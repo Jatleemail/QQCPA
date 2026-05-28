@@ -21,4 +21,10 @@
     <PackageReference Include="System.Configuration.ConfigurationManager" Version="9.0.*" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Resource Include="Assets\Resources\Icons\**\*.png" />
+    <Resource Include="Assets\Icons\**\*.png" />
+    <Resource Include="Assets\Images\*.png" />
+  </ItemGroup>
+
 </Project>
