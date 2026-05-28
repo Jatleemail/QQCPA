@@ -1,0 +1,18 @@
+<UserControl x:Class="QQCPA.Views.CustomerManagement.OverviewPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Background="White">
+        <WrapPanel Margin="20" ItemWidth="200" ItemHeight="120">
+            <Button x:Name="BtnCustomer" Content="客户组织" Width="180" Height="100" Margin="10"
+                    Click="BtnCustomer_Click" FontSize="14" FontWeight="Bold"/>
+            <Button x:Name="BtnContract" Content="合同管理" Width="180" Height="100" Margin="10"
+                    Click="BtnContract_Click" FontSize="14" FontWeight="Bold"/>
+            <Button x:Name="BtnChannel" Content="销售渠道" Width="180" Height="100" Margin="10"
+                    Click="BtnChannel_Click" FontSize="14" FontWeight="Bold"/>
+            <Button x:Name="BtnContact" Content="联系人管理" Width="180" Height="100" Margin="10"
+                    Click="BtnContact_Click" FontSize="14" FontWeight="Bold"/>
+            <Button x:Name="BtnServiceUnit" Content="服务单位" Width="180" Height="100" Margin="10"
+                    Click="BtnServiceUnit_Click" FontSize="14" FontWeight="Bold"/>
+        </WrapPanel>
+    </Grid>
+</UserControl>

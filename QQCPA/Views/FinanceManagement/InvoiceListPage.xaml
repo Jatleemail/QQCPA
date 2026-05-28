@@ -1,0 +1,26 @@
+<UserControl x:Class="QQCPA.Views.FinanceManagement.InvoiceListPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid" xmlns:dxb="http://schemas.devexpress.com/winfx/2008/xaml/bars">
+    <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+        <dxb:ToolBarControl Grid.Row="0">
+            <dxb:BarButtonItem Content="新增" ItemClick="BtnAdd_Click"/>
+            <dxb:BarButtonItem Content="编辑" ItemClick="BtnEdit_Click"/>
+            <dxb:BarButtonItem Content="删除" ItemClick="BtnDelete_Click"/>
+            <dxb:BarButtonItem Content="刷新" ItemClick="BtnRefresh_Click"/>
+        </dxb:ToolBarControl>
+        <dxg:GridControl Grid.Row="1" x:Name="gridControl">
+            <dxg:GridControl.Columns>
+                <dxg:GridColumn FieldName="Title" Header="标题" Width="200"/>
+                <dxg:GridColumn FieldName="InvoiceCode" Header="发票代码" Width="100"/>
+                <dxg:GridColumn FieldName="InvoiceNumber" Header="发票号码" Width="120"/>
+                <dxg:GridColumn FieldName="Amount" Header="金额" Width="100"/>
+                <dxg:GridColumn FieldName="Type" Header="类型" Width="80"/>
+                <dxg:GridColumn FieldName="Status" Header="状态" Width="80"/>
+                <dxg:GridColumn FieldName="InvoiceDate" Header="开票日期" Width="100"/>
+            </dxg:GridControl.Columns>
+            <dxg:GridControl.View>
+                <dxg:TableView x:Name="gridView"/>
+            </dxg:GridControl.View>
+        </dxg:GridControl>
+    </Grid>
+</UserControl>

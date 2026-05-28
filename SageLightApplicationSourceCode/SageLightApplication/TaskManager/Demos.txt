@@ -1,0 +1,38 @@
+﻿//具体使用方法
+第一步：创建参数集合
+List<TaskParams> list = new List<TaskParams>();
+list.Add(new TaskParams("directoryname", tomail));
+list.Add(new TaskParams("filename",title));
+list.Add(new TaskParams("filecontent",content));
+
+第二步：创建任务
+TaskInfo info = taskExcution.OnCreateTask(Guid.NewGuid(), "只执行一次任务", TaskType.Once, TimeSpan.Zero, DateTime.MinValue, DateTime.MinValue, list);
+
+第三步：绑定委托，添加任务到任务池中
+if (info != null)
+{
+    info.Handler = new SageTasksHandler(test);
+    taskExcution.OnAddToTaskPool(info);//添加到任务池中
+}
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+TaskInfo info1 = taskExcution.OnCreateTask(Guid.NewGuid(), "循环执行任务，设定间隔时间", TaskType.Cycle, GetTimeSpan(), DateTime.MinValue, DateTime.MinValue, list);
+if (info1 != null)
+{
+    info1.Handler = new SageTasksHandler(test1);
+    taskExcution.OnAddToTaskPool(info1);//添加到任务池中
+}
+
+TaskInfo info2 = taskExcution.OnCreateTask(Guid.NewGuid(), "指定时间段执行，只执行一次", TaskType.ScheduleOnce, TimeSpan.Zero, new DateTime(2012, 9, 10, 17, 55, 0), new DateTime(2012, 9, 10, 18, 0, 0), list);
+if (info2 != null)
+{
+    info2.Handler = new SageTasksHandler(test2);
+    taskExcution.OnAddToTaskPool(info2);//添加到任务池中
+} 
+
+
+TaskInfo info3 = taskExcution.OnCreateTask(Guid.NewGuid(), "指定时间段执行，只执行一次", TaskType.ScheduleOnce, GetTimeSpan(), new DateTime(2012, 9, 10, 17, 55, 0), new DateTime(2012, 9, 10, 18, 0, 0), list);
+if (info3 != null)
+{
+    info3.Handler = new SageTasksHandler(test3);
+    taskExcution.OnAddToTaskPool(info3);//添加到任务池中
+}

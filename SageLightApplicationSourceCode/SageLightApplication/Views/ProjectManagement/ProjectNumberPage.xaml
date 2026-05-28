@@ -1,0 +1,125 @@
+﻿<navigation:Page x:Class="SageLightApplication.Views.ProjectManagement.ProjectNumberPage" 
+           xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" 
+           xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" 
+           xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+           xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+           xmlns:sdk="http://schemas.microsoft.com/winfx/2006/xaml/presentation/sdk"  
+           mc:Ignorable="d"
+           xmlns:toolkit="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Toolkit"
+           xmlns:controls="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls"
+           xmlns:my="clr-namespace:SageLightApplication.Controls"                 
+           xmlns:project ="clr-namespace:SageLightApplication.Views.ProjectManagement"
+           xmlns:ProjectConvert="clr-namespace:SageLightApplication.Views.ProjectManagement"
+           xmlns:DateConvert="clr-namespace:SageLightApplication.Lib.Converters;assembly=SageLightApplication.Lib"
+           xmlns:navigation="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Navigation"
+           xmlns:dataform ="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Data.DataForm.Toolkit"
+           Title="ProjectNumberPage Page" Loaded="Page_Loaded">
+    <UserControl.Resources>
+        <ProjectConvert:ProjectDataConverter x:Key="ProjectDataConverter"/>
+        <DateConvert:DateConverter x:Key="DateConverter"/>
+    </UserControl.Resources>
+    <Grid x:Name="MyProjectRoot">
+        <sdk:TabControl Style="{StaticResource PageTabControlStyle}">
+            <sdk:TabItem Header="{Binding Path=Title, RelativeSource={RelativeSource FindAncestor, AncestorType=sdk:Page, AncestorLevel=1}}" Style="{StaticResource PageTabItemStyle}">
+
+                <Grid x:Name="LayoutRoot">
+                    <Grid  Grid.Column="1">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="50"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <Border Grid.Row ="0" Grid.Column="0" Grid.ColumnSpan="2" BorderThickness="0,0,0,2" BorderBrush="{StaticResource LightBlueBrush}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="200"/>
+                                </Grid.ColumnDefinitions>
+                                <my:Toolbar x:Name="ProjectToolbar"  Grid.Row ="0" Grid.Column="0" ToolbarAction="ProjectToolbar_ToolbarAction" />
+                                <sdk:DataPager x:Name="ProjectDataPager"  DisplayMode="FirstLastPreviousNextNumeric" Source="{Binding ProjectCollectionView,Mode=TwoWay}" Grid.Row ="0" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                            </Grid>
+
+                        </Border>
+                        <sdk:DataGrid x:Name="ProjectGrid" Grid.Row="1"    CanUserSortColumns="True" AutoGenerateColumns="False" IsReadOnly="True"
+                          RowDetailsVisibilityMode="VisibleWhenSelected" HorizontalScrollBarVisibility="Auto"  SelectionMode="Single" >
+                            <sdk:DataGrid.RowGroupHeaderStyles>
+                                <Style TargetType="sdk:DataGridRowGroupHeader">
+                                    <Setter Property="PropertyNameVisibility" Value="Collapsed" />
+                                    <Setter Property="FontSize" Value="12"/>
+                                    <Setter Property="Height" Value="25"/>
+                                </Style>
+                            </sdk:DataGrid.RowGroupHeaderStyles>
+                            <sdk:DataGrid.Columns>
+                                <sdk:DataGridTextColumn Header="文号" Binding="{Binding ReferenceID, Converter={StaticResource ProjectDataConverter},ConverterParameter='ReferenceID'}"/>
+                                <sdk:DataGridTextColumn Header="服务机构" Binding="{Binding InstitutionID, Converter={StaticResource ProjectDataConverter},ConverterParameter='InstitutionID'}"/>
+                                <sdk:DataGridTextColumn Header="年度" Binding="{Binding Annual}"/> 
+                                <sdk:DataGridTextColumn Header="服务类型" Binding="{Binding ServiceTypeID, Converter={StaticResource ProjectDataConverter},ConverterParameter='ServiceTypeID'}"/>
+                                <sdk:DataGridTextColumn Header="字号" Binding="{Binding MarkName}"/>
+                                <sdk:DataGridTextColumn Header="初始编号" Binding="{Binding InitialNumber}"/>
+                                <sdk:DataGridTextColumn Header="流水号" Binding="{Binding SequenceNumber}"/>
+                                <sdk:DataGridTextColumn Header="保留编号" Binding="{Binding ReserveNumber}"/>
+                                <sdk:DataGridTextColumn Header="编号位数" Binding="{Binding DigitCapacity}"/>
+                            </sdk:DataGrid.Columns>
+
+                        </sdk:DataGrid>
+                        <dataform:DataForm x:Name="ProjectDataForm" ContentLoaded="ProjectDataForm_ContentLoaded" HorizontalAlignment="Stretch" AutoGenerateFields="False" AutoEdit="False" AutoCommit="False"
+                                   CommandButtonsVisibility="None"
+                                Grid.Row="2" >
+                            <dataform:DataForm.EditTemplate>
+                                <DataTemplate>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" MinWidth="250"/>
+                                            <ColumnDefinition Width="*" MinWidth="150"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="35"/>
+                                            <RowDefinition Height="35"/>
+                                            <RowDefinition Height="35"/>
+                                            <RowDefinition Height="35"/>
+                                            <RowDefinition Height="35"/>
+                                        </Grid.RowDefinitions>
+                                        <dataform:DataField Label="文号"  Grid.Row="0" Grid.Column="0" Height="25">
+                                            <ComboBox x:Name="RegionComboBox" DisplayMemberPath="Name" SelectedValuePath="ReferenceID" SelectedValue="{Binding ReferenceID, Mode=TwoWay}" Height="25"/>
+                                        </dataform:DataField>
+                                        <dataform:DataField Label="服务机构" Grid.Row="0" Grid.Column="1" Height="25">
+                                            <ComboBox x:Name="InstitutionIDTextBox"  DisplayMemberPath="Name" SelectedValuePath="InstitutionID" SelectedValue="{Binding InstitutionID, Mode=TwoWay}" Height="25" />
+                                        </dataform:DataField>
+                                        <dataform:DataField Label="年度" Grid.Row="1" Grid.Column="0" Height="25">
+                                            <TextBox x:Name="AnnualComboBox" Text="{Binding Annual, Mode=TwoWay}"  Height="25"/>
+                                        </dataform:DataField>
+                                        <dataform:DataField Label="服务类型" Grid.Row="3" Grid.Column="1" Height="25">
+                                            <ComboBox  x:Name="ServiceTypeIDComboBox"  DisplayMemberPath="Name" SelectedValuePath="FileDictionaryID" SelectedValue="{Binding ServiceTypeID, Mode=TwoWay}" Height="25"/>
+                                        </dataform:DataField>
+                                        <dataform:DataField Label="字号" Grid.Row="2" Grid.Column="0" Height="25">
+                                            <TextBox  x:Name="MarkNameComboBox" Text="{Binding MarkName,Mode=TwoWay}"  Height="25"/>
+                                        </dataform:DataField>
+                                        <dataform:DataField Label="初始编号" Grid.Row="1" Grid.Column="1" Height="25">
+                                            <TextBox  x:Name="InitialNumberNumerTextBox"  Text="{Binding InitialNumber,Mode=TwoWay}"  Height="25"/>
+                                        </dataform:DataField>
+                                        <dataform:DataField Label="流水号" Grid.Row="2" Grid.Column="1" Height="25">
+                                            <TextBox x:Name="SequenceNumberTextBox"  Text="{Binding SequenceNumber, Mode=TwoWay}" Height="25"/>
+                                        </dataform:DataField>
+                                        <dataform:DataField Label="保留编号"  Grid.Row="3" Grid.Column="0" Height="25">
+                                            <TextBox x:Name="ReserveNumberTextBox"  Text="{Binding ReserveNumber, Mode=TwoWay}" Height="25"/>
+                                        </dataform:DataField>
+                                        <dataform:DataField Label="编号位数"  Grid.Row="4" Grid.Column="0" Height="25">
+                                            <TextBox x:Name="DigitCapacityTextBox"  Text="{Binding DigitCapacity, Mode=TwoWay}" Height="25"/>
+                                        </dataform:DataField>
+                                    </Grid>
+                                </DataTemplate>
+                            </dataform:DataForm.EditTemplate>
+                        </dataform:DataForm>
+                    </Grid>
+
+
+                    
+                    <toolkit:HeaderedContentControl Grid.Column="0" Grid.ColumnSpan="2" Grid.Row="0" Grid.RowSpan="2"  HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <toolkit:BusyIndicator x:Name="myBusyIndicator" DisplayAfter="0" BusyContent="{Binding OtherString.BusyIndicator_DeleteData,Source={StaticResource ApplicationResources}}">
+                        </toolkit:BusyIndicator>
+                    </toolkit:HeaderedContentControl>
+                </Grid>
+            </sdk:TabItem>
+        </sdk:TabControl>
+    </Grid>
+</navigation:Page>

@@ -1,0 +1,180 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!-- 
+    Microsoft ResX Schema 
+    
+    Version 2.0
+    
+    The primary goals of this format is to allow a simple XML format 
+    that is mostly human readable. The generation and parsing of the 
+    various data types are done through the TypeConverter classes 
+    associated with the data types.
+    
+    Example:
+    
+    ... ado.net/XML headers & schema ...
+    <resheader name="resmimetype">text/microsoft-resx</resheader>
+    <resheader name="version">2.0</resheader>
+    <resheader name="reader">System.Resources.ResXResourceReader, System.Windows.Forms, ...</resheader>
+    <resheader name="writer">System.Resources.ResXResourceWriter, System.Windows.Forms, ...</resheader>
+    <data name="Name1"><value>this is my long string</value><comment>this is a comment</comment></data>
+    <data name="Color1" type="System.Drawing.Color, System.Drawing">Blue</data>
+    <data name="Bitmap1" mimetype="application/x-microsoft.net.object.binary.base64">
+        <value>[base64 mime encoded serialized .NET Framework object]</value>
+    </data>
+    <data name="Icon1" type="System.Drawing.Icon, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
+        <value>[base64 mime encoded string representing a byte array form of the .NET Framework object]</value>
+        <comment>This is a comment</comment>
+    </data>
+                
+    There are any number of "resheader" rows that contain simple 
+    name/value pairs.
+    
+    Each data row contains a name, and value. The row also contains a 
+    type or mimetype. Type corresponds to a .NET class that support 
+    text/value conversion through the TypeConverter architecture. 
+    Classes that don't support this are serialized and stored with the 
+    mimetype set.
+    
+    The mimetype is used for serialized objects, and tells the 
+    ResXResourceReader how to depersist the object. This is currently not 
+    extensible. For a given mimetype the value must be set accordingly:
+    
+    Note - application/x-microsoft.net.object.binary.base64 is the format 
+    that the ResXResourceWriter will generate, however the reader can 
+    read any of the formats listed below.
+    
+    mimetype: application/x-microsoft.net.object.binary.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Binary.BinaryFormatter
+            : and then encoded with base64 encoding.
+    
+    mimetype: application/x-microsoft.net.object.soap.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Soap.SoapFormatter
+            : and then encoded with base64 encoding.
+
+    mimetype: application/x-microsoft.net.object.bytearray.base64
+    value   : The object must be serialized into a byte array 
+            : using a System.ComponentModel.TypeConverter
+            : and then encoded with base64 encoding.
+    -->
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AssginNode" xml:space="preserve">
+    <value>分配</value>
+  </data>
+  <data name="BusyIndicator_DeleteData" xml:space="preserve">
+    <value>正在删除数据，请稍候...</value>
+  </data>
+  <data name="BusyIndicator_Loading" xml:space="preserve">
+    <value>数据读取中,请稍后...</value>
+  </data>
+  <data name="BusyIndicator_SavingData" xml:space="preserve">
+    <value>正在保存数据，请稍候...</value>
+  </data>
+  <data name="CreateChidItem_NeedSave" xml:space="preserve">
+    <value>您没有保存刚才的变动，是否保存更改进行后添加子项</value>
+  </data>
+  <data name="CreateChildItem_NoRealCollectionParent" xml:space="preserve">
+    <value>该实收信息并不存在，不能建立已收信息</value>
+  </data>
+  <data name="CreateChildItem_NoRealPayableParent" xml:space="preserve">
+    <value>该实付信息并不存在，不能建立已付信息</value>
+  </data>
+  <data name="CurrentItemNewItem" xml:space="preserve">
+    <value>正在编辑当前项,如果要新建,请点击取消按钮,放弃当前项的编辑。</value>
+  </data>
+  <data name="Dictionary_DefaultItem" xml:space="preserve">
+    <value>不限</value>
+  </data>
+  <data name="Dictionary_WordNull" xml:space="preserve">
+    <value>无</value>
+  </data>
+  <data name="InitActiveUser_Status" xml:space="preserve">
+    <value>活动</value>
+  </data>
+  <data name="ListAccountString" xml:space="preserve">
+    <value>共 {0} 条记录</value>
+  </data>
+  <data name="MessageBox_Title" xml:space="preserve">
+    <value>系统消息</value>
+  </data>
+  <data name="NaNContractNumber" xml:space="preserve">
+    <value>空合同编号</value>
+  </data>
+  <data name="NaNProjectNumber" xml:space="preserve">
+    <value>空项目编号</value>
+  </data>
+  <data name="NoCraeteRelatedIerms" xml:space="preserve">
+    <value>基本信息未保存，不可创建其他关联项</value>
+  </data>
+  <data name="Project_NumberRule" xml:space="preserve">
+    <value>{Reference}{Institution}[{MarkName}][{Annual}]{SequenceNumber}</value>
+  </data>
+  <data name="SearchWord_TempUser" xml:space="preserve">
+    <value>临时用户</value>
+  </data>
+  <data name="TabChanged_NeedSave" xml:space="preserve">
+    <value>您没有保存刚才的变动，选项卡改变将放弃这些改变，是否要继续改变选项卡？</value>
+  </data>
+  <data name="ValidationBeginEndTime" xml:space="preserve">
+    <value>开始时间不可晚于结束时间</value>
+  </data>
+</root>

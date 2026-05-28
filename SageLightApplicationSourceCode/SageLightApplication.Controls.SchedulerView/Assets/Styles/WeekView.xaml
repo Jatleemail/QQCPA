@@ -1,0 +1,11 @@
+﻿<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" 
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    
+    <SolidColorBrush x:Key="CurrentDateBorderBrush" Color="#EE9311" />
+    <Thickness x:Key="CurrentDateBorderThickness">1,0,1,1</Thickness>
+    <SolidColorBrush x:Name="ContentBorderBrush" Color="#B0B6BE" />
+    <Thickness x:Key="ContentBorderThickness">1,0,0,1</Thickness>
+    
+</ResourceDictionary>

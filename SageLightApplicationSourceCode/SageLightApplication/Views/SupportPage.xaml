@@ -1,0 +1,11 @@
+﻿<navigation:Page x:Class="SageLightApplication.Views.SupportPage" 
+           xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" 
+           xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" 
+           xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+           xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+           mc:Ignorable="d"
+           xmlns:navigation="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Navigation">
+    <Grid x:Name="LayoutRoot">
+        <TextBlock x:Name="HeaderText" Text="{Binding Path=PageStrings.SupportPage_Title, Source={StaticResource ApplicationResources}}"/>
+    </Grid>
+</navigation:Page>

@@ -1,0 +1,28 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<appSettings>
+  <!--BBS论坛配置-->
+  <!--<add key="SageLightBBSurl" value="http://localhost/SageLightBBS/sagelightdefaul.aspx?g=topics&amp;f={0}"/>-->
+  <add key="SageLightBBSurl" value="http://localhost:8080/sagelightdefaul.aspx?g=topics&amp;f={0}"/>
+  <add key="TencentUrl" value="tencent://message/?uin={0}&amp;Site=www.sagelight.cn&amp;Menu=yes"/>
+  <add key="CompanyBBSurl" value="http://localhost:8080/"/>
+	<!--客户基本信息-->
+	<add key="Customer_Name" value="北京全企会计师事务所"/>
+	<add key="Customer_Logo" value="images/logo.png"/>	
+	<add key="Customer_Website" value="www.qqcpa.com"/>
+
+  <!--头像信息-->
+  <add key="HeadImage_Path" value="HeadImage/"/>
+  
+	<!--文件配置信息-->
+	<add key="File_MaxSize" value=""/>
+	<add key="File_MaxUploads" value="10"/>
+  <add key="File_CustomParams" value=""/>
+  <add key="File_Filter" value="Office Files(*.doc;*.xls;*.ppt;*.mdb;*.pub;*.vsd;*.pst;*.eml)|*.doc;*.docx;*.xls;*.xlsx;*.ppt;*.pptx;*.mdb;*.mdbx;*.pub;*.vsd;*.pst;*.eml|Video Files(*.avi;*.mov;*.mpeg;*.wmv)|*.avi;*.mov;*.mpeg;*.wmv|Audio Files(*.midi;*.mp3;*.wav;*.wma)|*.midi;*.mp3;*.wav;*.wma|Image Files(*.bmp;*.jpg;*.gif;*.png;*.psd;*.tiff)|*.bmp;*.jpg;*.jpeg;*.gif;*.png;*.psd;*.tiff|All Files (*.*)|*.*"/>
+	<add key="File_ChunkSize" value="4194304"/>
+  
+  <!--Popup接收消息任务间隔时间-->
+  <add key ="TaskMonitoringTimeSpan" value="2000"/>
+  <add key="PopupMessageTaskTimeSpan" value="5000"/>
+  <add key="CanDelayTimeSpan" value="3000"/>
+  <add key="PopUPDownTimeSpan" value="15000"/>
+</appSettings>

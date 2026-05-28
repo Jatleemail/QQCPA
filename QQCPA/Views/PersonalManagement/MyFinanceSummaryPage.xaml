@@ -1,0 +1,26 @@
+<UserControl x:Class="QQCPA.Views.PersonalManagement.MyFinanceSummaryPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
+    xmlns:dxb="http://schemas.devexpress.com/winfx/2008/xaml/bars">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Background="#F5F5F5" Margin="0,0,0,5">
+            <TextBlock Text="我的项目财务汇总" FontSize="16" FontWeight="Bold" Margin="15,10"/>
+            <StackPanel Orientation="Horizontal" Margin="15,0,15,10">
+                <TextBlock x:Name="TxtProjectCount" FontSize="13" Margin="0,0,20,0" Foreground="#555"/>
+                <TextBlock x:Name="TxtActiveCount" FontSize="13" Foreground="#555"/>
+            </StackPanel>
+        </StackPanel>
+
+        <dxg:GridControl Grid.Row="1" x:Name="gridControl">
+            <dxg:GridControl.View>
+                <dxg:TableView ShowAutoFilterRow="True" ShowSearchPanelMode="Always"/>
+            </dxg:GridControl.View>
+        </dxg:GridControl>
+    </Grid>
+</UserControl>

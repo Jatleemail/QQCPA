@@ -1,0 +1,48 @@
+<UserControl x:Class="QQCPA.Views.ProjectManagement.ProjectDetailPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
+    xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
+    xmlns:dxb="http://schemas.devexpress.com/winfx/2008/xaml/bars">
+    <Grid>
+        <dx:DXTabControl>
+            <dx:DXTabItem Header="基本信息">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="10">
+                    <StackPanel x:Name="PanelInfo" Margin="5"/>
+                </ScrollViewer>
+            </dx:DXTabItem>
+            <dx:DXTabItem Header="任务管理">
+                <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                    <dxb:ToolBarControl Grid.Row="0">
+                        <dxb:BarButtonItem Content="新增任务" ItemClick="BtnTaskAdd_Click"/>
+                        <dxb:BarButtonItem Content="编辑" ItemClick="BtnTaskEdit_Click"/>
+                        <dxb:BarButtonItem Content="删除" ItemClick="BtnTaskDelete_Click"/>
+                        <dxb:BarButtonItem Content="刷新" ItemClick="BtnTaskRefresh_Click"/>
+                    </dxb:ToolBarControl>
+                    <dxg:GridControl Grid.Row="1" x:Name="gridTasks">
+                        <dxg:GridControl.View><dxg:TableView ShowAutoFilterRow="True" ShowSearchPanelMode="Always"/></dxg:GridControl.View>
+                    </dxg:GridControl>
+                </Grid>
+            </dx:DXTabItem>
+            <dx:DXTabItem Header="报告管理">
+                <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                    <dxb:ToolBarControl Grid.Row="0">
+                        <dxb:BarButtonItem Content="新增报告" ItemClick="BtnReportAdd_Click"/>
+                        <dxb:BarButtonItem Content="编辑" ItemClick="BtnReportEdit_Click"/>
+                        <dxb:BarButtonItem Content="删除" ItemClick="BtnReportDelete_Click"/>
+                        <dxb:BarButtonItem Content="刷新" ItemClick="BtnReportRefresh_Click"/>
+                        <dxb:BarButtonItem Content="修改历史" ItemClick="BtnReportHistory_Click"/>
+                    </dxb:ToolBarControl>
+                    <dxg:GridControl Grid.Row="1" x:Name="gridReports">
+                        <dxg:GridControl.View><dxg:TableView ShowAutoFilterRow="True" ShowSearchPanelMode="Always"/></dxg:GridControl.View>
+                    </dxg:GridControl>
+                </Grid>
+            </dx:DXTabItem>
+            <dx:DXTabItem Header="工作流">
+                <ContentControl x:Name="FlowContent"/>
+            </dx:DXTabItem>
+        </dx:DXTabControl>
+    </Grid>
+</UserControl>

@@ -1,0 +1,249 @@
+ï»¿<navigation:Page x:Class="SageLightApplication.Views.SystemManagement.UserEditPage" 
+           xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" 
+           xmlns:my="clr-namespace:SageLightApplication.Controls"
+           xmlns:sdk="http://schemas.microsoft.com/winfx/2006/xaml/presentation/sdk" 
+           xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" 
+           xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+           xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+           xmlns:dataform ="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Data.DataForm.Toolkit"
+           xmlns:controlsToolkit ="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Toolkit"
+           xmlns:navigation="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Navigation"
+           xmlns:Common ="clr-namespace:System.Windows;assembly=System.Windows.Controls"
+           xmlns:layoutToolkit="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Layout.Toolkit"
+           xmlns:LibConvert="clr-namespace:SageLightApplication.Lib.Converters;assembly=SageLightApplication.Lib"
+           xmlns:PersonnelConvert="clr-namespace:SageLightApplication.Views.PersonnelManagement"
+           Title="PersonnelPage Page" Loaded="Page_Loaded">
+    
+    <UserControl.Resources>
+        <LibConvert:SexBooleanConverter x:Key="SexConverter"/>
+        <LibConvert:DateConverter x:Key="DateConverter"/>
+        <LibConvert:BooleanConverter x:Key="BooleanConverter"/>
+        <PersonnelConvert:PersonnelDataConverter x:Key="PersonnelDataConverter"/>
+    </UserControl.Resources>
+
+    <sdk:TabControl Style="{StaticResource PageTabControlStyle}">
+        <sdk:TabItem Header="{Binding Path=Title, RelativeSource={RelativeSource FindAncestor, AncestorType=sdk:Page, AncestorLevel=1}}" Style="{StaticResource PageTabItemStyle}">
+            <Grid x:Name="LayoutRoot">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="45"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="300"/>
+                </Grid.ColumnDefinitions>
+                <my:Toolbar x:Name="myToolbar" Grid.Column="0" Grid.ColumnSpan="2" Grid.Row="0"/>
+
+                <my:FileBox x:Name="myFileBox" Grid.Row="1" Grid.Column="1" />
+
+                <dataform:DataForm Grid.Row="1" x:Name="UserDataForm" HorizontalAlignment="Stretch" AutoGenerateFields="False" AutoCommit="False" AutoEdit="False" Padding="0"
+                        CommandButtonsVisibility="None" ContentLoaded="UserDataForm_ContentLoaded">
+                    <dataform:DataForm.EditTemplate>
+                        <DataTemplate>
+                            <layoutToolkit:Accordion x:Name="baseinfoAccordion" BorderThickness="0" SelectionMode="ZeroOrMore" HorizontalAlignment="Stretch">
+                                <layoutToolkit:AccordionItem Height="Auto" HorizontalContentAlignment="Stretch" IsSelected="True" BorderThickness="0">
+                                    <layoutToolkit:AccordionItem.Header>
+                                        <Border BorderBrush="{StaticResource TextLightBlueBrush}" Background="{StaticResource SystemBack}" BorderThickness="0,0,0,1" Margin="-25,-6,-6,0" Padding="0,5,0,5">
+                                            <TextBlock FontSize="18" Text="åŸºæœ¬ä¿¡æ¯" Foreground="{StaticResource TextLightBlueBrush}"/>
+                                        </Border>
+                                    </layoutToolkit:AccordionItem.Header>
+                                    <layoutToolkit:AccordionItem.Content>
+                                        <Grid>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="auto"/>
+                                                <RowDefinition Height="auto"/>
+                                                <RowDefinition Height="auto"/>
+                                                <RowDefinition Height="auto"/>
+                                                <RowDefinition Height="auto"/>
+                                                <RowDefinition Height="auto"/>
+                                                <RowDefinition Height="auto"/>
+                                                <RowDefinition Height="auto"/>
+                                                <RowDefinition Height="auto"/>
+                                            </Grid.RowDefinitions>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="auto"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <dataform:DataField Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="1" LabelVisibility="Collapsed" >
+                                                <TextBox Text="{Binding LoginName, Mode=TwoWay}"/>
+                                            </dataform:DataField>
+                                            
+                                            <Grid  Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="1">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="auto"/>
+                                                </Grid.ColumnDefinitions>
+
+                                                <dataform:DataField Grid.Column="0" Grid.ColumnSpan="1" LabelVisibility="Collapsed" >
+                                                    <PasswordBox x:Name="MPasswordBox" Password="{Binding EncryptPassword, Mode=TwoWay}" PasswordChanged="MPasswordBox_PasswordChanged" GotFocus="MPasswordBox_GotFocus"/>
+                                                </dataform:DataField>
+                                                
+                                                <dataform:DataField Grid.Column="1" LabelVisibility="Collapsed" IsEnabled="False">
+                                                    <StackPanel>
+                                                        <TextBlock x:Name="USBTokenTextBlock" Text="{Binding Error,Mode=TwoWay, NotifyOnValidationError=True, ValidatesOnExceptions=True}" Visibility="Collapsed"/>
+                                                        <CheckBox x:Name="USBTokenCheckBox" Width="100" Click="USBTokenButton_Click">
+                                                            <TextBlock  Text="{Binding PageStrings.UserEditPage_USBTokenButton,Source={StaticResource ApplicationResources}}" VerticalAlignment="Center" />
+                                                        </CheckBox>
+                                                    </StackPanel>
+                                                </dataform:DataField>
+                                            </Grid>
+
+                                            <Grid  Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="1">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                
+                                                <dataform:DataField Grid.Column="0" Grid.ColumnSpan="1" LabelVisibility="Collapsed" >
+                                                    <PasswordBox x:Name="RPasswordBox" Password="{Binding RPassword, Mode=TwoWay,ValidatesOnExceptions=True, NotifyOnValÚÎÓ\·H‰)ã]ìA{å	\s°q yƒÌp6mVÖN„Ü¨ñcóe÷\k¾éþO˜X z*~LØO#qIù>V˜È \WŽ«|ÁêOgF í£mÄqzLL’aGªð´¤PÊˆÛFIø’—Ôï³ßÛä?ÛHš“÷;Ò©k½õrÚÄ¡ˆþõ1§÷l¬Z…¯£bÿÇx÷ÌšAç£éá3¡zþÌåYxžö+lßFKº9´6­‘°–]‘W/íÐºÑ±*¬ÈëM­©Å€¤ºf¡¸žýàYž7Õ*Ì,ñ8@ÎK_ÑF
+mf%ŠÍ m2äñW2e5F†“	­À§.Bèfl ÒF"J†c=öÏÍ>ª™6ÍZw(ÙÍî—	øä¸î9~sÁ¥N‡Aà6liBX×0»§£ŠÑÃÉºxÝ/Âó-ºihAË;úñ¡AñŸËÑ4ôÌ´eåMbzÛù7Õ‘;À8ç,ñS.Lgs»¥o¬¶þ?weŽ—0#œ•äÖžàäÏ‘;C«¸o]ÓÛV¥…eWfõçÄ`¤VR€…·„Ìv2ž—ïÑäXœ¼€ƒOîqªƒ{Zëe¹ZíåÆ®êN:8ìÇjè²©Pœbs"yoŸ„&«Ï
+´[­ÓAˆÛ&ÓüàÂ*˜t7‘nO8™­¥¶ÒÌý¦7ñ*Û·S{VFFÅxNÜe’?ó$¹úìzaˆLh/<ÿúPÛ%QzŒº`ÃA„Ý:Å¸()®î”Øc6çˆ‰k75ªAÜ™¶ZâyˆdÄ!»
+¬-ö§]Q#¨Øoé¨ŠˆF¶±coÝ[«ŸØ(º™Ì°«åo`.b#:i†¦ÊÕÐ{ÎÅ°hÃó¸òtcŸè<“1Þöü}ì™¢õÙa×1¿-óOmŠô¬ï˜¤í¹ý–ò÷XZÏÕÉð­X÷{=qÈ{ƒËˆ¥®ëà0Î¯èE÷"#VÉþŠ¢¼j (þ.?¶»^Œ=½ŸMDîÉ!…UîÝƒuNÜÿtÕ&¤J‰¡,vúÒæÇx’D­ïG³@ŽdÞW‚V"¸tœ&BsÚ¡Õ9l´Ý}; w	GÖø]oOhFNù³à˜—FÍµUÑƒMÌ¼àø ŠU­Ûœ u¸ÎTòPÀwjM–ÝõÅó«„Z=[2éUò&ßª“—éñ‘×S9×q*Û=ÔUô}³Izwð¬YÍsÙmMÅù0hÞèíÙ~ú|÷6ÞÖLá=kc€aË0ÌîÐ~+xHf
+"„9”ºË“ˆÔºm^1 °(ï}}ãö\Å¾² ÔC¬wÙ¯ýÚ(¦È#‹Äí¶þ%àlÔïõÔÖ€aš)’ª+>Sþx»ú#¢x„ÀÃ”:‰ ¯9Õc¨x%]Ú4”½è€ÜvÐÙ9¨÷±Þs°¢®TWÛÃŠ…<AïnEž6 (AXúGÿ)/åäÃ¬\t#†]µîKÑ‡V·šÓti*ëÙ°! 9Ž»x
+ºR€]³ÛA¾œ±pÈ@p²ÊÃjEÎ6(Íi6·ìÞ›½%ƒ(«r?&üŸúo+±‹óúR‹ç„<r_DüGª»—ëzsÆà•$ˆ”ˆçj[Ðk‘`‘©¨¦ ¾ÝF‰£H®£€ÛvoÚlD4Ë"VÀ¢!alÊôW©’ÿÃÛ@îî®®™m6rôö‹ëTñXxŸ;kér)ƒVT?D]š ¾i•ô#8`Ûb'Ú]>Å/ÁØ× ŸznfD[â$Ãù›s=y'¤ŠY63ØUØßó§{Vç{w%Säº‹«Q˜[Ýûç‘Û•î4|yÂE„ïª—¸+²ò¶ts/™JkJ4ûYÊþH£ûú6BP&„îüØÇ¢9ç›Å›ÊÚž¤ÒÔ‡#oZÝFts5|!°
+Æì‹Nk{oL·ˆ\U¹Ý­iWV8~';§šÔ)q¡ö%v‘xs÷Ü$>ñ­®vfK=Zò3Ê¥!ÅÔØîœ½<à¸òd.6ƒ »záŽGæsålÈEpâ“)½ÎkñŸXRÊ;K‰QÓ^zW%Þ<¹Ý‚~È’Ú°FaÖOü8ÀM'‰(æþ¦AÐJfo¹ø¸2X„0Më<pnÈÝŠÕ5ŽÖ[.BxçIÏ[šC,
+³!rñóý_ÑÙqÃ'žy¯ŸÁå¦²H*»¨§ÛŸ…ÑëHû¬»-V“o¤­ï6Ùù÷”N§Ÿ-„)ãé¡ß¤áÍ €8èà)O%îaås;¹¯ž¹ÿIõÈgÛS–“»CrÏG™.¶8è_ul?íN,ê’jË	ª'aIÙšÙ»„Iñ§Iö	Ò@gõÞÜ.úð†»ˆÜ¢›Öÿ›8@Œ›ð-Œþ%Íi1Ü‘>œ¿ð>ƒ;"Ñ„0”ZÐ¢«~4ÌçÕþ[4äÀÖ@»`¨H@‡ùvËfÍ¨ªÇŽñù{ >Ž9JÂ>¼›˜÷‹’ß„Ôf•_æNý´¯êE´}øï×.¤®p`Jsá²Ü#oºÕtùQ•ò“PÈÛ,†eu'FPìÉ*A}ª(snk9+ó-3_;×¬ŒÔ»±žÉÚî¹£ªTÅùs€K¡J4ÙrRŽ¾ÊoÂTîmäR,©ñ´íû%¤¯Wáò€™ãdƒh“]áº$’ä4²„Y¨I^‚7Èö«‰°¿½Bv¾!rgD®ðn»‰"æž÷sLÛCñöKáåá2wbe£ÏdtŒ¥WùÃˆéŒ­§v£2ý³v4aV`ð|«Ï_…—Ç¦“5ðpˆ*¥nä,(¯-„wûÃ™)ÇN³L""ÝËëô4-Ší®AtO€ôd#ä­:5u¶°…õ"DŸ:c7ÚƒýÄÇ\·?«K¦h¨PÖ®…
+#ÓlBL-´Ù˜Qæ¸,y‹6®*3‰èÚ$ª¯t¾›ñAò¥Cz#¡ŠO|YÚoi÷;âhúP±fà#õÉjnÙ\p¸L\€ 
+}÷±Îj‡F·XSÕƒéÖ‰C%¯è·mö?*¤~Ž¨˜„cÈì¯Ni3ªc´
+¤8| ÏÙOGÓ{öýË¬tªÄãðxU,
+Ïoù7¸G¾¬^„7j€MzoßŸm§÷Ò-üŠäE0…3¶­ÇÈ”Šáìf’\tÂ›ÑüzÄ” ‹: ëF;M¯¦QÁðƒT—õýïË·ºtÐ1ci±Jøæõ©Œw)êûÇXB°XHWØ:7m(žÂX7nŽWþ=D„•¬åAÖ2«:Ë š~‘õÚCFÕh/w2[Œ}Ar"µF®-|õê½K}æÏ?ßÜJ×Ó°ÿÿÄŒbŒ{Âž¿;¹³U¾·þ±Þ†šRkŽ>´mv^çÀý&ëmæ†ÙkµÔ°ÄJùüµIK7äwNwÎxV¬ŠD2SÅÇ´œc*óÃ&õÊÙ·WðºòÎMtþÄKj2€ÂÉ¢Ð½ª‡SàH±‘º1™»X¯Yc×Nê­“«&‰
+#ÕÆÿÛÎ˜~×Rh4øŸ9KíH1RÅß?øëh¬ïT—@èQ9g„ÍIð×í‘_ª™Ì>;œ¿ío¶´Šé{Öî'þHXÿVÄÅbj©(ÂgÄ’K½óz«„8îŸW¨is#ÙEÕ¿Ezl¤J_‚£k÷[¨eë(ýˆKEG=Ðgòvè›¡|²ZXµàÖ*í0mºáQË–ÄíÃ"ÙÐ¶… ÃßŽ«8 ‹´÷ê¸ >	¡·æØgÇƒõ´Zð„ñói¸œ¼§(Øz•¤_exIÔAõC-D3âtz.ÙóøbíDõ¬˜Ð…œ4”m³ÄöLÛ˜ÚbFA{:Žm°â¸PJ†w!zuÆl2BË*ò¨]ƒÒL(óâàûe'lŽýz¼@ :¤'Y†òˆì†¹ÞlÏLÖâ•ÚÊôŸƒ´ÎFi è{Kž¯ËÕƒ~H,MLÅ³É¾ÿM©¡ºALºC+‚ S€ÖC5«„·²ºt!®Ã<PÙ ÌÃõr”Ý¥8Äz0BÃ­E&dT€kMÝÚÎ?IR””¼,¶Uƒ¾e*)˜«,ªå‡þþJº4Šq®B¡óñý“?þÏUfÖ´Õú"]Ç¤	v]ëtY9‘Þœ—+jµ/ßXlÌ»0	œÑËá–ŸDÿµî§œRz*ºu
+xðg M21 Ã¢[ÍÑBz5vÃÔÊ¾©‘¼þ½C†hdv³„÷QEÅ–:Žj!*P›@å¹0„]+¼1ÌL]ï‡ñƒ‰€çé_¤Âà:9*ßÒ]¶µV[©·¼‘ êw wëª“^à ªrà"ÃÞåÐ]!“æâDN[,«9ËðÑŽàÜÇÛžèÈÅå%^„¶Ù¶<z‰H¯Èè‚'y+‡ú¹†]±EÜ[àcj}L™ÓI|$®ßHåÔ
+þzäÑ+ó±õ ¨@ÒEOÍ{ÿM‡.Àßå˜6¼Ï4úïÄAzQõ-ž«õ¸VÍoK®çô[­q(.9Ã|NÿCˆ]uíMÁE'ë 3ÎhI«6±PFÎïúÅŽ´zZyó:A]ýyP‰·êùGËîxÇäÀÑ'¨³rçHâüË#“á˜zÁ#2”:š£­c}Ú¤ˆ`3Ë"‹µxŒ“j|'âvRQ\—
+èÓzGLvÆ´ò‡H	–ÌÜ<yâk<CsîoG@÷Ã‰Ì·ó´¢çÞLt¡o[¶=ò-.Ðºs§çÛsô,d·=N }gpB“ ÛN¢W¥Y‡™ó•déÉÞ7Šz¶§ HæÈ»['€P2{S•¾Ã›d2—Æpl¢ø„ås[Ow•X“ô ®ÈÞ–ü	ÿŒçÿÐBci¥mäídXÙê™æ0iÌÊ›M¥FÅcÒMCcÿ.¹î¡±™Þý§ÝT)=k)…êÂ ÉJ*÷MÆIä_½ Ú×:´îŽJZ¸jTO¨dÚëêBPe
+7Š˜q«ø0ãs?]¾ƒr¢]2ýˆœýßáÔ‚:OYåotX³.”îÚ’>>ÜÌ^É±èA•÷Ü5†Cs†•0•\¾|4µšQÌ§²ÿÇ³*Dçc‘.4sj,[‚^eeà“ÓêK¼‰]
+²h‡ÎÚòÊ|øßØx™*_·j®Û¯–©í‹epÎÖb_¡'0+aÃê†¤Êì.å²|IÏ?vÓ‚T9)iSLÈ’¸Käå*qD‘®Ž£A½®¨žüÜßøDQÖþìaF™ÆwÖ?-1•T„~g©ó¤[‹¥á²ÿ¥~c0“Y)l¢‰ï‚c¶]õê¿Zm=;¸Ø.Û6ˆ¬@m"yB*iòœ"ëG[º10Š±5=ôËTFËcPdÛˆ t‰›çÖt ù;ä}²b`N¨°%+Åv¤¨ÍF¹kôJ­Í( ý!Î¨Ñ'ãÕóÆtê¤âðÑFÒ—º€H!úhð®Ì	¡ßÀ	H½ÌPjzO<yö—õ(6žÀ—µ¯‹Ç³Òü{ˆàªFåKÚÜ –kx™W:óâVR~)\"+6"Ú¹ûà^ý3ë9
+œ]Ým÷äÑ8’¿Gs«–ÊUËo…k‘LÔ0¿ÀK¯ÃZB·"cB5+nyÍ¾©¹&·b	ã'¨{ŠC&VG
+-þá‚ûašs^íªØ{9«§±v~õ»Ea¿×ÆXJ	r'{D¢`¥jž¾PÂÖÔ¦åaM=Š¨ì€·| b¬=°ËÓØÃiŠšX~_³²6U-£xÍÐMÛ…s%Ž¼ÿ„ CD@ë“ëñ3^4]¯l]Ì&Nõ~Â÷¨ò©6ëæSTzõ@F÷' á?;ö†š”ÒOJÀæ’º³jQ8ðûØ¸BaýnrAE¾zˆ#Ô­išZÖÊxžÒt€ŸU_#~ÁOâô«^>Ñà£×ÁÄ¢MW‰‡©3b7Q¥êSÖ(lŸ1#tg»n½ÐVeTE|þ>ü1JHµ9ÅÇÖv’ËúÖâ#»Ê^®À¸à&6+v›B«ªã¸ô´	1,=:Ò HapÂyy
+G®Ô]·O‚=í‡Ñ tÄ	'¦]p|Z O×Éx´AT´t2@æÌœwüZÖ÷r'ú¤Îb…‘k‘õo.†èðwÄ0ª«žž2S^£NšÂyíÜË6E´Q–B>§óyº:»e£tµ¡ZS¥À9(Î/\Iô‡ÆÅ-I1>ŒÒ÷ß°/ÌEæGš{Ä˜¬uÿ1Åué{JŠ¥GóVW<©bÞ…Xœ’Èë",ÏhøÏW¦LÕ(e…FLÔ¿¶³îILÐ!uß±D· …þkÈ¨(ÇÚd÷çK¥Î†×‚YµÒ‰~ð—ZõÇÞþ¾u¯O_fØm<PÃ½¯ÃdyäŽ.Kà®F n6Ò’)¬»}””£c¬ §÷K-)aëñ²vÁñ]šcfŠ WÛßøø­*…KºÝ0Pƒ1ñêb{³Ð	†öMmÖe-µ5'þÆZ”F’Jf|Ør~ª1ú†iÒ1KŠ8ZÒÄLJ¥O"‡	ÿehR`weµqëÉ@M¥Z½#Dí3Ð†{Cò?æ»LLC:`-â£sItÈÂÈý'r§|ízqX}_×ÈEÁxÂn`±#1”^àÌjrW·w½˜ ÖëîÖŠEy_ìÀÖ›…}w ÇSÎKO‹ Ýö<þ‘sóè{g@ŠpQ'NnHËrf±eÃütºÖür6zzÔ†H?\^&‚†ØÂåúÔ“ín¿Y˜Û	{P”"+4®I+°z©2T«Oùì²~XqLOf¾Õ7};—ùûßAá€ñÇŠ—Ï|‘r˜“bú{ÃõÄ^8«O4½ð+fsZJT-í0³lÎ´\}~ÆNZGwÎ¸Ó¢ !K[E¡8rÑ“„Ã0Ñü,„+üÞPÎm¹ùI\+ž'²ÐK/cÛ´­ûiÐF4V½ˆ&AÊ*ºÃÀÌQÊç¢¥¿¾Êól@'o6ÍuZÅ‹¿Ìé=7_ÇQgâ Ï„´	ò¹S}Åær’tâˆ=ý,þ\k.t”gTX"ðè–Á2™-”Ì¡VªX˜ÛÕãàæ¼EùÖÒ|Ï†Åø4 ê)Ú3lxäÊ^wÏ$±lÿ¹6íg3áˆŽ2lî$keÞÝÝBóå)#ÕEn#•_‡ðÅÙ@!ipDtï?A2ðW†y›¦²MwÔµeÿùê­³@LRƒŽ 29BÈÞ
+ènE\˜Š´×?Ëx–;k!%¸I»Y!î»KBs›.ïUü;Ð!)z-ýáæ]~'ÄâOÅ´>M‘¥ehr	áíÑq‰‡\¨ãGpéQ«Õz’Ž3°P(±"³Œ†vøí¡A®Ák’Û˜:’¢-á0i@Ã£Âi²þ} B+XŽÆ£'¸ñ>Ùr½ÔÚvWéØ[ÖdÃ˜iA¨Ø§èª¬ŒæÈT¼d;[®1tQIìžÉb$QdÆv	ÐŸ;à‹­ì+ëç ?<#IlYQõÀzaµZ’ûHsÞØ¡OöÃOX‘ºâÂFœ\Å|_{ûOLX”ä¼ñ0Ú–õuÂò@·T*Â€D«M\RÞœ¨ã•û$Ì$½ã?5›“Ña€Ôýªæ$0˜—Ýx4ú‹ëTí±ìØ±3óÜõzæÀØ··™û¨zÅ\G†vSmF¾š.±œÂÐñBÑ›[×/Þ£÷×É2éY3Þ‡ñ5}Jr²Ù—út‚Ó})?µåM»ïhy…ú†ŒKF£pþNY}Íy9Zx9y’Â=²¶/$ À›‹Q§õ³72æ: IÌ¯X)ß9÷xˆ¯$33ƒaÕ1`ÀÒ¥wí÷!(1Î&eŽ÷˜a]ÿ¥3È1bÐbxè=€<v¹«Ððó²q’³ß$"§kZ>Ÿ<ÜÎy	ê]Î~Üà¨—òƒ¥È:Ø/°Mí-X?ÓÊæÉeÀ"õÜIÅßâc C^u"ó‰†7Ó†Æh-â6v¯Ÿf·Ÿ`®À¹Ÿä¸¿ªlÔ‘Dƒšì,åñ{ß:oõ  Õiƒ3‹	ðuížD¦]ecX*¾ç÷N0”Á­Hh\‘F÷Ã7É7=ÞM–¥¦°D‡›k«#Ôe>;ÇÃ.u3Ùcž÷#>¤Ùå›¶Son|ÃëÕÏŒ:'ÏèÚ›¯¸"…€%rk1pÒE:b³ôBõ=%‘Y¹läèÙø¼FßDCkØ¶éz¦]6Ý!_w•g/ìèq”ù×:®ÀÙô°{ôœ.;p¥Kõ—»øã)öÂ*àôMÂÞ`y×À»¡ò"	¼k´Á­Í/ø£1³†ëbKo:±îë-ä‘¶{ÊÐ–¦Â„=-èDœ›ŸÿaRWÇxïÅ*4toM­–ÒÙö}o²AnU´a{övôûùÜ¶U×µ«½ÓË² A&ôi±{X¯ð_mHÕdÝ`ê,•<ðÒHý÷3ÃSVKÒK”$f å2‚x—Ü'ÏÕ"É#ˆ‹TJß?ÔÝ=¤Kx½l”lí·i…,8ÈM\=l‘¿€N‰oô!Úæ}[ÕkQ>¸¶—Mÿ_Vw¾=Æ|ƒ$~ç’Œ-¸¨-«‰am±˜DNÛøc<;qi’æÎ`g`
+»\nqáaV6%,NqÆ¯r˜Ø¾&27Ä†S>ÔÚ‹Y¾
+ødY‰âÛ‡Åf°ï“LÏÈþÅÇ| ×w^v¼ýþØÖð—8sç«F¢½ÙÚh>‹7vúî ‘X,‡lªÔÓsñ».Œ\âšâÔ˜a•¨šoÞÅ}(SÚ…Nn$Yun¡pL½ŒãÝÌ¯H$‚új—â^£*íu4UêþËz$þ¤À-Ï(Ø×Ÿ’Ò^Í£Øx0â¦¶VµjÖt`8´„­:Ôa{T±H:R§±—MåÊ›JÐáwø ÍWy?qërp›%éùÔÛ†óã‹€pƒ}u=Y™°r¢Ø1™ÌzëiÇ”1Xº ŠßhŽ8ä9ÕÞD «D(¶ãÈú„¢¼† /LñÒ/bÊºlùyh`œò—²Ü.˜ÑîçQ‚Œ?Bw§@é:B
+šX·+ˆx¿Í‚FR…R‘Ú^Sí)j¨Àh›£^«•ˆ”ÁBÿÜR1(´h]•W+!ò¬²z€"~ãõpä7ê~;^)TMW5måK½RœúA¾Lþßbî4½âã.ðD¿ã×aÐcwõlºô®!p‚ÞYiv¬Æ‹%ù)¥hð9ÒeHmÒe„aÎÛ[@€ªbÝ"í	Ã^ÙÜË†Au®™õÄb·nŒG{ü¿r"1–ë:›ÈÖüÂöyÓ—(.¹àð™ùrä›‹1`·Ó×•—uà^Ë7.Ïø•€ø—gQ!ÉÿqPñÀºqm©Ôæ¢#î
+l
+Ì$6>Ë±÷¶¾;ê“¯äàè^ÑÐƒ“·šíGž”úÇhžF„|
+úñù2LTH1h¾S¹•Zh`T¥xòýVŒ5 Y©óûÓù©Ç;Lˆ QˆfÝÑ)Qú áCwø£55vp}þvRÁÆ![ï0e]ÙAÅ}CùÒ_/öåÇÉ×2q…Ø½c$;Q\\¹“c¯?ß<Nê<8UX~¿”€lÌÀw¦~;Œ»ZLû5¯U%íQPÖÕC}ì¦$u±Ò~÷ÉÆ jÈ´û]	2®ŒùUø¿{qö@ °ÑY}¹‚aHçÓyhºêhƒüC´GSÜOê³²ÆÒ'*	5ßSŸ3.{’¾‡Â¶¦¬úÏÖh+‰ù¿üFîB·Ç×Öp«O$™hÏ¥G®dSUŽ%Ç¥ÖY¸v`F.èÕ&TÒ<{bçV÷–=¶çGè¦înh T·‚/.g{üHž“¸?gn!Šmõ÷œŽTÂiÌø:¿Ú!?]Qrò ‰$Êó¬)Åì]E—jŠgŒÏÒ”#WMøû8ôˆOœî3ØÄeÙã­&òLUO¢¹–à'JrŽVRq|á­54­]ÇéÁ§*¯fºLT)ÿ^½ØGv¥Ã¶#8sºèáB4@søÕìX
+ÛÅ…ÜÂÛf!§ÿ"5å×fÄ’—‰Ä›,K~È“;°no{tøi¿.c}|ÂˆIÝÌTo8Þ–ëÍ«ÇZBó_Þ¢ˆ¹!mògž`Ð:Ù„ý­»*Ð4¤ÃGòêgyö.‰êÍåË‘px.ZK¿¯Y”EÈ½"oaA^WtcêÁfå6o¡DÅd{yÙp¨\ûø·Í0VQD0Ç¿˜=04#9Á`Zf±À³Šš±ˆÃ’€Ž/ OKP¼¶c1µ ÌøâzÊ¯Éƒùm¦ayvIeQƒçD'ö¿G±Zž¡8$“SØVCž»5zz±¸Rz÷ÞÛT©Ä´¶)ßóÈª	éÜ{M
+pZ«©Ögu‘ ôyBýüÖáEeñ>¬‚­ùL`on¾2ã¾ˆq1ÐÌœÒ:ÇmJ¿ª±ÆÕÊÆU{…Å^_4ç¶}²VOÕT€Ykr‰Ð~¹U€#ê[š’aÄSÔ+Åu›Žózï‚e!}¦¬a«,nŠQ—)EÂraèËÁ@x‡Â/¯ßy`þÏXY)ó-”)½$Œõ¥b‹D§Ø’tÓãYUµ‘Pf =ý¾¡¨l×ž}_Ï¿èôB«†Å|siT×¹Ñk^B4Ò,ÿÿ,ÿQÁsï€p¸R}Ðs³Ê4ñ¨¦ëi'dW4 ­	ÈœÍ3w-™h6ÂíTí9ZÌH™5B›yÆ2R®¼Ñ{xp‚ø¼AËAÁ¦AÈxH©ûÂP•žHÚW¹æEÇ²K{èÔJ;²?®©tgû}Ä	÷õúÚÌN”ÂAZÍëMÖflÃŠ@Eª…â¼Õ¶ì¾3ˆÅíþic!816õÏÒÃ¼Ä¤œFâ>éªNîkMdšæ[-gÐ\Jèƒc\ªŸ¨H5å]ª²bgZ­2è²§ôv—mý3ÏŠäU«È ¦‘²“9æá±¨ió÷E•£Úû`U<‘×A²,&Œ­ÿ8i8þ°µýÿÏ ™‡\ë•á. ¸¼„ú4e@f›@eÃóy‹QÁàf~Ëº{‘ÊÅÎùõVI0ê¤È-¼Çè¿&:Û…Y
+Ì¡ü'eÃ”Oß#S»[µ—øµ¢t¢Å²ñV5˜ÙÈõ`÷ž–Û¥ô¾èŸ‹O©Ì:¦æË¤Rô6¾¦ØOP·“TX™§ê }c’®ž½ú+‘õ*AyûOí_£æ¢	ÁWo¡g}¤mó‰Œú|¸’„ÔHú =‚ŽþÐU¶ ?ï€Jœ"ª—ŽZe)è:îÁYŸéÎ$—fàL ^ 'î3®ÍðgLÈ˜È	uH©m€idïl¶Üæ²£:{TííiqJ6Ù O(Û€V‹`ì¸–à.6|þzc3Q?Þãu5Êÿ.÷ÙG')ÌóÚÁgáÿfœDI•?‚FéŒœ9*‘û§Ì Fèçç\«ÃíH·Dþ¢Þ”ñ'#|ZÏ-}Ýj›îÞeç]Àd¦lPåµ²ZAÒ¦S¿j5¼GN„_¸À¢2J"U­·‚•ØÐnŒôÿÂ)
+gü³×ä'²–2t¦¡H8ÐÁµAÆhRZîëje5çó’ªúG3çÍ^Èa³ ‡öûnÄŸbžûÌv©^ºTøHñOÐËRÁ´*½ÓB¼ ÎöW—Ÿ›åRàr$ªÅ¨¼gÃ\Xƒêm´
+x¡ß¶Š¤®h.R Ï½ËGdÎª¸Ë.É]á¢¨{˜žKiƒ½DÓ¤…I 7´¥)Í˜¡¤æ³Õ8§E§:ÿLÖ±Iž³yQ*{™õ0¥"!ª¬/,Ù?Ò)Ç!Ö¤ìä3|—×ðx2j ßþá9òº6ù:Z’ãú¡
+´Íï%¶:ßá£Ã ýS;rà0¨·ë8K›tï¡®ƒÁL:ošìí¯åld†Á%—üÑök¸þ&Æ¯­ùÚ=<vË 6æÏÀ¨ÕÊPBà¿<w ÛSg×’Yfn³pB'@a`‘ÛN°<ÌWoIrmª#‘ïg:'ñqT?·Næ~Ðœ{¦¿Œï¾5-­’¡v¼$$:’Ãò
+M¶F×hÜ¥UÅqj»C«i,„ñêþ) -	³Ü0qa7¸¼ªÛ=ðm Ä%ÕpÌØûO‘uV€ì¯U+M,wmÃŽ¤}Yr ²þôœˆ:3?p±»iáœ,}=î,ì7 eb.€]›û{aåâ›=ïG—Rƒ87“$¾©Yãó"ÑµŒÞµ7)ë¤ôáë¨¡ÍKø¶mö†V1ü#9]ƒƒÀ'A
+ôZAh´c½ëê¼ãÛg£”Ûmã#wÖ4:ÞŠØ¦åM¢ˆÖíì
+/—.‹ÑüŒ8Œd)ø®Vª¦â¯^›ÐZï€h”	7Ä´Cž˜XßOñ\Ö|QCÖ
+¾*oWôÕˆÜ
+lpHÀÀ"~Œ9çLyˆü§£l9H&ù@"‡÷¡zÌ
+¡h•¥³ü"jB8›’Öò®øøh¾„=™¨þëÞrÈtÚó=“O~™œŸI¿uwFâ g.éð”Ðá4´!1öÄKlÔýŽîz®+É4L1ãaûËª)voxÈ¦LýÇû9íøÌÊð$«®ÓÙæÛ©0NŽ¸8²àÝüÇ7JKø>ü˜ö­&?ÔõGˆyÊpº7’ö_ÛŠ±®WÁÝ‡.FÉ!éKcd=6‘KÒt	˜ýzºåÈÑÈïL©”ûÀ–Q>µ˜´Ò­ßD}öK‹TÌ-“‚fDùîpI«»v£fÞÈT»¯uº^?eÁéäZÑœê[c©%ëô8=tVüäþdJ²ƒ—&¤ŽÅ[ NC å×“22"³”ä‚l£yœ2¦ü†ßkÇ“ÿÖWpÍ³€*ƒ‰'§3Hô£gµ³1:·'Kí›†óK|&ÇÄÖbxÂAÌÒ(¬DW¼¾€ØtÛÂÚ–N|OjWx—%jØ	¸Ptó†dû¢·9bl@)‡ÖV¶Ö2Ñx”ÐDÆÿÉ¥ñp?DÒÏþ,!/ßE.”“~¥ÎŸ°ÄÜ…ø°#Øïtñˆ/–Eð´}”j}×œœô2Úôo³ÃÍåÂ6Hôþ©Roæäá&°@Ä¾¤ìÚ·ˆrX¢,c£Âk†zÒ# ÿS”K»ÙšÓçb/ë&bã)VFx1Ýå.•ø}þ½œn`?‰Ê›_Î/Ë‹hªJ<|, D¤ —•|e ¢s—lÌÒÏpÓš½E¸ßàÈ¸e|ÊÁª<šsD][>gÂ7#ækuæû£ÜBíØ¸¨dÚd¹.ªò›ð÷šò!l8#]œÁ:Õ#±BHn’Ý~Uï;Ÿ»H'’;GïÂäº™À8ðé³s¶ª	Ûg1«
+f—È²‚üuC%–—ª“ê ¬×uNËx‹A*¶(Uí¥ìÄ.rªU~†Þgm–ßÁ¶r´|ÿV•Im/PÑÖÆÍŒo¥‡m¡¯jø¤Í"=k_¬£×Îüú×åÝt²oIÝT;”7³0QÌBÊõÉw«W¨pe\ªt¸ˆÉ¯ðM=˜Ã…Ž_jš…¥~äÿ1×\×*&WìÛÜóÙº~’fˆŠHp»\é“ÞÃØ@¸¶M[óRP	ka(úFXœ¨—FM9ÒC‹ÄYö¸‰¢ÔsqUTÌ+gf‚mÈù³¾®wl¨õg%eƒø®*¢O)°û3
+x¾I%DÍÞfuó^Ù\GÁŸó#ºÎé_­eØ²Oä¨&Vy—¾]ëE(	ÚqT*4f{aðGá½êjÙbÃ5õ¡w×_A»ÀôpVéA„äOt~ïÝ¦èHÞé’µ¸½Á ä¼èWœ`ò‘wè°Î;ŠòìtåF.sÁ.Æ5œ½2<Í<êÈj?[5k…iBÿýÆ…çòùÑŸÆ+µ<¥úüÄS8ûà;$Lüû¼ž¸õª=¸nðü	6¯Ï&‘†Ê©lëntä-U@6Iöu‘± žU@*‚â\Â²P¦RÔP=¿7û[ÌÒ^Cmý
+öAò&Í#V:-ñ&}XÛ×ìÎy‰—Ü|ƒñŠìÅõr€‹†Õë–U(ÄÂ¬y'Å ¨zóå.è›ïµ` fE’•È³é‡Â=Äf7	¬žuíwXËðèØÓ+‰ëÔ•HT5PÎ”<?ËFµÏ9Ó|8îEA¤I:7C÷Ì°=§,
+Q œ‡rãU˜¿g”u?-\µ6BzŽ†¼FROK‘“oÓìîÔüå•/3›Åÿ• mÉi‚Ö?¶%Q„)W©o Ý²&I;mLÂïžAŽÏ<ó¸àG8k6èÍ­©«O_t³2¸ÕHÊ'“P<cnÚ¶ã	=#41RqÏevà¸ƒET3ºñ‚È7²[*©ÃÒ§8Ä´¤B¶ý ¼´ò ª64•ç?áúµÄµ(kû@¾B©¿ÚNóÛª~`ç4m÷ív3°äqðŠù`ò…Ùv4”Ø­ZaÓ!ö	™–z;ýš {K¯›6c¼€‘t=û‰–·æ˜éÏ{_a~²½úÃ+Ü‘6±æ§@ûQ+â±PT¥†ô-˜S:u…±°å‹ïxxÝ6}•²ÎmG–9ø]¶‹ÏÕ¯JUÑ¿k^ÇuÆVÖ®dA>x€ÍÑ¡BßP³÷®‘Uûõž^Ìù=AY¨[5ë9 àn¹üð0e¯6]8ttûo¯äã@=ÅbRˆ´Ì„^Ó»Ç³Rp¤a™êröðâ?ˆ¡iþÞÖ}:8³‹¦xžäP6„î¨ô^ Š›Aç®\M&í±Ìíó@ðÝÐ!g´ØJ_6?("ûÿyÞ¾»Ò(ð¡Øîêxp}göTWq¦Èå«›ÛÖ—«ø‘Å-Ï'úý¯(t¹ã²Ê—è÷Ž< ‰¼ýòæ“e4lœ–²¨¶€C.l½P¥`Í~˜÷æúÈ§'†õFãkKhèÆ!R¼×¸“n¸—‹Uä·d¬‹Ð—÷]|{	#
+µ¦”@7"gãñ-ñ£ z Ôr.1M35—1É+Ë&Òa¬â}¼Gn)*Ê‰Áž`HØÎGc9óÑMœ"cP^B†owY ú•iÀZ"˜µjçæ7ÐzBõF÷¥®ì6i[ ã6Ò¬´?wSGzç+/1R9¤ø*2™	_\m‹åŸø¯AÙ*¨¨©Â¹Ü]EæUñ,Žj|¼ö~„¦ÃiPŒ![±ó|Àþ—Ö›k³rÝÑlZ5À®…›ú€cƒoô3±
+•á2~A!:z?–ˆèiç…}ÃCy* ¦0õyäœE"îZ^»}/É£¾co±Í†ˆ%qÅ‚ö’ÃWÔxý®CÜbª˜f[»‚‚Àë2¬­Nù<*n<°	ÄXÃì#Ì!€æð/'UÄÞÂ³;Ý7U	Ì»±\;ÉùTì†Ëd(“ëË×²ôúxÜhMTC¿§-au4¡„KvÁG¶”/ÿècÿg÷?,'Ð·Z(5¥	`íÓí…¯™dMÞ€?&ó§¢õµBœ·Õ¼¿~û½õÃ+%êŸCXõWZ‡F€!r0dÄM8¹l&
+Ü-AØAÓÍ(Úë-îáôêgSŠb:N\â%Ô·½zWP`Æòcà%Ík=fÿZ¬gD…æ™‚´ÞyDðöñ‰Dí q¬/eÙÙ4)>ˆ$¾çwŠ‘¦gÜ¢q­D¼X,ÓØ k((œQìï¿‡€}Â(a™2ÏQ”u>F94.‹="_J7ð×7‡S%[wö™O¬Ã»
+«×ñuWë—r.MEÚþˆ”añ,šØk™8(ÑgÖù"ï«Iñƒ£mR3CxXpvD4ö­,ØTv·¨ß-Ðe èÞ«æ¸Dº	ºTØåfƒ³gx«ì_ÄÈKùU‡ýw•Ó\•›7Çålo
+:2TÔ:q³mŸ+ž+ŸvPú÷H¨ûå÷>GoBQ¯ÙÌ‘û©;Âu¯ûEåo»*úgž’¿_=³âëÕþ3cÕ-?'˜ÜÇt­-³/6°ÜcÁãÚ£Fs½&òÌÙ4gmq_³LY%‰ÕPa­‰a=_<Ø™njÍ¬ÂÐqÎ…  Ñ´ç¥Ð¶1S´ ÷øÓI0á·›”\¿ÑÂÌië{¬ý?þN Gƒœ‚Ý³M2^ìTH3\:¢‚1mž@åxª‡$¡IS«¤4Y”™áþç!ÈmsõMoˆŸí
+;Y/nU"#BÞ;È’/‰
+F:½ÀËŸÙiOÎâÓVrEJ(²-ÅÀzíÇ#„Jº"7ŒßÞLL€óUU§Pçš?9±]P²œÕôÔã§oíh1s·Ár¾›cZ¹ÂtÄ€ d	UåÜÉ
+ÈÅî©Ÿw;’É°T
+¿A2uÍÚ-¹È“Dòb‹^hLso|Õ[íVžÅ–8“&Ó
+×‡üî¶ÝÉÆ»c^Í’F$”A\Yè‘5B‰¯<º¸68’M¨oVŸ®í]>ûd#ÜEñßñëe…|¨8ø xlÓùK®|àSâ¤Ò`Ç™…¤ŸšŽ)…ó<ø4„Ïnú–{t@˜8)º³x:Qíbý±õ.%ƒ2ÐïfQ\”ðLmFýBÜ®Ù>f©LFgs'H?N5OŒnÎxâì¹ý›K ..ÉÇÐcFŸcõ€wMnûpíõXÊê‹YÚ¢-Ø§êž(#„_¦é#¥Œ­êLr°Úõov2ÛŸq’«‘<VfÕD¯¬l‚¿’%n‡xÕêýb0©Ü]Êƒ&
+âóî¢Œ,BeÌ|N,øùÅá¼úXz‘ÄF´B{åýÙÇ ¾ø5pcáNv¨ê%ß—Lª¹ U¬ÜùðYÈ<}G[!%8ÅdÏÁÃ®¯Ñ˜”¬éñÿ«„™,æÐ‚R'y½ô¨ëN¤òÍ²ëQæ?õÂûP@k‡©F¡çeø:–áEúSýæ(’€°²3ìAíIÜ?dºŒeBƒõ/NøWQ½—âøwü~ÏÞT]–&º§DÌæ»ç'í}¿Kó²5z„a<4G½v8<f3}ü¬•ù`›<„<òÓ›jÆ 9Ç²9ÁŸ3hYÖüÐÝ>”^£Ö!Ÿ¤
+Ý`|n¬YŠ°`iËÖÙvâ*-Ûéû+öÛÃ±í+ýW8¦.Üø›"­½eª’ÛÉVmY¿¸o›‡sˆ.ý>•5eÆ›Îsn®>lNÌ4%œp*á¨OûêÜ¤>¾ë£ZÚˆgýØ¬fe?àgÐE­zšH½£Œà1ÃÌŽ¹SÉ…\M±cÔFyZ¦€Ž6Ç	Î¿±®Ì›)I€šøÆìJa²Ëü“zv–nÑ:þÔ1ýHz\Ü›Ñ1”åéÆø„`WO"< $É»…?O^4éïÖ*_—y¢¶R	X{ú¿#5Z)N}$2`If£«Æ1È@u®>€FžŽåöU<
+ÃIýùjhr÷›™Z	¹;mrž6
+Ún^®ØUÌÍ^5‚”³«ì­3š®„ðu›˜1rÜº?ƒ-’é!xö"¸•¯T|P(­o?2=¦GqkÐ8Îè4Ö Yª‚µu¥Å—SèCR…vO¸ºï/Qº­£L”=T°#Ž­È`ØÛâwã<5,Æ}÷ nîÕ—žðž7ajv[v_kñþÀÿü­þ‚sáƒnuV0—Xd¸EÑrsƒ¢)VÂ`
+Åà×úŸŽ@(`wâWNIGe¥ÑÝJ6›¬RKwª<Ó•}[ÇkÅ´h1ýÒKæ}0¼yêÝÏEÛ•óñàé~kkÏz4sÿªïâIgÈÐ£”)š±Æ
+s2²2‡:ˆÈÄm•Ìoip!mSX8Ùh$µ‡RN êöîË¾gX™-«çÓ?ßˆPKç|j±¤+nk¦×§Qiœÿ¾!ã¬ãÙÆv{Ûy-"’Rê•¤Ø‡GëZjó(65þœZ`¨DwËgÉ»Øñ¨‚ã7¹×Ñ¾ %¢ôÞ'¯‡MÚ±ÇaW3*ÕË;l'a§n†°kå0ÁxsQø!¾bÊ¨w€v&žñõLën	‡¿ûˆýÌbg€»>Èû‚L%oìaTò¯“ƒ?œohZÒ@jìjÌÇ¹µðÖ\ü6¤CÝ†E=¬ ñ’×™ÕypìuŽ=KòÙ|ê´bÖ¤±*Ô @	¦yõŸ5·œ¼YG¨½¸9Ù›¸œ®ót“©GÊœdäàMË%E¦öa_~T„@ú:PucˆãåãðFŠÆ r‹“p‘“ÕO#W{AH—étŒë½8ÛMNVŸW–ôà€Óø ÕaK°UaÄ$•*'<i‰ZÄ¡æjž"Äö^°ñÔŠ
+ü¦ryd"tk¹•]£.µUi·Þ0Di8JðŠ ¶SrrèÙc¨N‘¹%&ìåXòVè*ÿÎl,í\yEäz|qî£x÷IÃ}žý¥ÏôË¡]ªA°‡;ã³¡ìžïÜÍ“-_ñÀD"¬Öp+ŠÓ*zòŽU÷ç‘³Â¦ž§·PÏÿGZJ^]D|0p
+LÝ=²‰pŽTæa’f‰á3:D»bmg;LŠÕ'å¿UÚ3I‚ÃšÌ¥˜Ý¬È¬«}â…nÐQc{ÌcûÞ¿Ð©s©èó)]N›B2åà”ùÅQÇÎ1â
+€®›²{‡Ü±›Ä”îeìÑ;se›U)¯¹Éø?—ã“™ÿ×Œpçùu*ˆÜ°ð¿ño}¾ ˆ×†—g‹7Åß8u€
+.üUîPäÞÉ?ÀÊô¢ÎÖ°"åÖøIxŠ*QÓ 0Ž^áà$f¶¼•4½þOk<æšBþ–½àfê« ,bÈ¹b€Ò“[°˜yAæÅ'(§ˆ¿@ILÂH{7§þP)ÆZ³%ô¶ÂÏ34üJ¬ª™à•v‚ ÐßœÀQ®c¢©ãûÊqÑL÷wG‰{¯ñ¢ecEû8†ƒ©ŠÒA—MßëDCr¿ðÛ¡…w$Ãh;÷} 		@@¦ŸÌÌ5Nç«ùú¾HN?¨Œ—µÑRëþß½_¹«ÙWË:\&vÔâÌˆéc‚e‘²©Ýû&¯>Lã¹FlÿÜ ‹ð:‚/D×#IRÀßQØŒËM©-ú/õã%h½ˆ …»WehÉ /Et¬FÈJ’.â|oÇ"ï1x;:e}lz¯@²QÍ)±Hoù¦Ô÷inìÄž	åž“Ô$X2úYfZÐoçšC1X–O4Ö…*ê$´ì)+¡ò¤xükj¤Q›k­[\Fªkúr;è?ZûNiê×˜¾æñô'ŽïÕNH,ÀPÅÇ(±
+yÕ2@ÅÕßõmÂåyÁüA QZº˜«Cfqñá‚ê×(Å©×¦Ý@ÑÞéJ“£ Jî&·pbŠ5)òw.$èIµ’÷4 ï0@_äe>‹äQ]ÿ‹)ì^¯³.xMÕÄ10P§9¯tÑ%Zä“Wþ2®Hƒ'uioc—¡·o pÇT XÁfpššç„¸&›aJÛ.E<ÇÛ”˜Š…hf9š|Þ×A]2“ô‰-@³:¶L0ˆžJøØÅËötúÔ†±±Žaîn`*,°’ž™3¤*p'Ïõ Ú8²A4Ÿ ¿“Nâù‡NÆÓ¥î2Å¶•æTši{­–D›Ïr/&>¿ÆBˆyÔY; TÇ§œqAšÍÎã¸-š]Ù‰&ÌH-u»5D •Ù»éuçØ¹Ã¿å¡|[¤VxüÅ8j]zøiÕÿX°¬mÖ+x$xŸ+Söú¿úã†©ãÒJlŽ(îˆYy,Ié7kö)4ãVXQ°J#>ÖÒŠ!Ý(óð‹’ês‹‡¾ó˜Mz5qš+÷°¸Ôl3¯¦‹ÍÐÊ9ºÑ«¥_"ñù¬üT…+_Ñm1yPA üt(^ó²Á4y9ì“·nK¢Õ
+0ÕÔy–Õ&ŽÄ0[+Â¸·& –þ ¡ºÏ‚$ÈäÀà¾WÅZK5&!ý…b¹è>1€+èòB&+ÃV¿˜/[]-Ñ{jiŒþB[Hˆ«Ž~¬”’m$ÖÍAwxfô‚¡»¤ùAIü’óïÉhé­Z7=Ïêâ Ê[›¹÷|ËrlÁXônhÖBÕ·3…ì~Æ\1.y&®iE)b¡Lxã‡Â˜SRß«*ËâºûáP_)}ãîoQI1ŠÌh€ É|'¬¿³ã`°+1$ž¦Ü+ª~_»íù§p¯’èvZw:êé¬1LXNò°ÑyÿxµÅÞSz|æJ³èìk§¼Ü4è„­O’GOï$ÝAº`»‘ñN»°7@¬xL¾w¡°(VŠ—Ýø|p…ØvQ‘Œ-)©ýVSÝK]àÉÓ†˜0§ß–'ÑÜ!Mþ-JTºÄßß'7årMVã¦–›)!FrÖ]—MÁÂÅÔ´ŽCý+0OåÃ]3øì¬XáËèÓ„(<Ò~îC•íØa~¸Z“ˆÄ‹¬Ÿ–ÙÓÓ[|ëß³—ÂUŽ7¬r«>ã_?ÿ%{"„Ð, éÑRÞöÐOJúè
+Rô¼%OAv‘¹éUJåªð ³•ù	"aÎÃXeÓ>´ókÑSµµÎR¨¹ö°íÙ
+ÝÛ‹Úpw/O“,4Š¥ÅKÓrý|(KVl2ÄÝîƒÕ‚;Š2§—ýº9æt7	äõè±¥@`ê¾…VâÍóŒƒ{ÐõÖ5Q¥ïY¾ÓþkÚßNšv9Wd²e®]&]õl©ž@äÑâ¥¹¢ ×U¦;y‚'k@îôQçVLŸ±¯§ày¨QÒkKbFSS€…º<H}´Ç¥Äx0¶žj¯ªŒ¨Z^\¡øCŸ
+X<W®!.´>s6ÆbµÚœ©ü=(¸ÊE²8`ºúŠ+:¨e±Ü¯²E(T–ÀƒôD5ÖIYL$F{ÎÜW¢—”E#…!fß£/Þ.mè¯ŒÁ÷ÍÛFÂ­\ “8ú‹@AÍä©M-¦öŒêÖC¾ÌVô,óuøÒ"K„6Sé()wnI¾#c5ßZTwÜÓº¬È7ñ¼LâÒ=	~ÄRzCža#v½O__’ŠW2A®®ºtuÊeMó™&PðÈÚD[Ø^‘7ÚÂ‡X© ˜´œƒ¶È(³F¾¥û—¿6 ©ˆ€¯ðÉÄãjw0iÞs£s[¡Ì ë•®?5©µ=Î™EKCÉHDØ(~^cÀˆx¿"^!L•V/Õ¢–ÿl{Ä;×ÐÕ{@#ìŒõ”¹L‹®Bd§+€4ª°a°³X—$lQŽ IsEnabled="False" Text="{Binding Level, Converter={StaticResource PersonnelDataConverter},ConverterParameter='SysDictionary', Mode=OneWay}"></TextBox>
+                                                    <Button Grid.Column="1" Content="{Binding PageStrings.WorkFlowNodePage_WordModify,Source={StaticResource ApplicationResources}}" x:Name="ModifyLevelButton" Click="ModifyLevelButton_Click"/>
+                                                </Grid>
+                                            </dataform:DataField>
+                                    
+                                            <dataform:DataField Grid.Row="14" Grid.Column="1" LabelVisibility="Collapsed" >
+                                              
+                                                    <TextBox Text="{Binding Description,Mode=TwoWay}"/>
+                                              
+                                            </dataform:DataField>
+
+                                            <dataform:DataField Grid.Row="13" Grid.Column="1" LabelVisibility="Collapsed">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"></ColumnDefinition>
+                                                        <ColumnDefinition Width="auto"></ColumnDefinition>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBox Grid.Column="0" IsEnabled="False" Text="{Binding Profession, Converter={StaticResource PersonnelDataConverter},ConverterParameter='SysDictionary', Mode=OneWay}"></TextBox>
+                                                    <Button Grid.Column="1" Content="{Binding PageStrings.WorkFlowNodePage_WordModify,Source={StaticResource ApplicationResources}}" x:Name="ModifyProfessionButton" Click="ModifyProfessionButton_Click"/>
+                                                </Grid>
+                                            </dataform:DataField>
+                                            <dataform:DataField Grid.Row="12" Grid.Column="1" LabelVisibility="Collapsed">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"></ColumnDefinition>
+                                                        <ColumnDefinition Width="auto"></ColumnDefinition>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBox Grid.Column="0" IsEnabled="False" Text="{Binding Qualification, Converter={StaticResource PersonnelDataConverter},ConverterParameter='SysDictionary', Mode=OneWay}"></TextBox>
+                                                    <Button Grid.Column="1" Content="{Binding PageStrings.WorkFlowNodePage_WordModify,Source={StaticResource ApplicationResources}}" x:Name="ModifyQualificationButton" Click="ModifyQualificationButton_Click"/>
+                                                </Grid>
+                                            </dataform:DataField>
+
+                                         
+
+                                            <dataform:DataField Grid.Row="15" Grid.Column="1" LabelVisibility="Collapsed">
+
+                                                <TextBox Text="{Binding EmergencyPerson,Mode=TwoWay}"/>
+
+                                            </dataform:DataField>
+
+                                            <dataform:DataField Grid.Row="16" Grid.Column="1" LabelVisibility="Collapsed">
+
+                                                <TextBox Text="{Binding EmergencyPhone,Mode=TwoWay}"/>
+
+                                            </dataform:DataField>
+
+                                            <TextBlock Grid.Row="0" Grid.Column="0" Text="*æˆ·ç±" HorizontalAlignment="Right"  VerticalAlignment="Center"/>
+                                            <TextBlock  Grid.Row="1" Grid.Column="0" Text="*å®¶åº­åœ°å€" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                            <TextBlock  Grid.Row="2" Grid.Column="0"  Text="*å®¶åº­ç”µè¯" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                            <TextBlock  Grid.Row="3" Grid.Column="0" Text="*æ‰‹æœº" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Row="4" Grid.Column="0"  Text="*QQ" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Row="5" Grid.Column="0"  Text="MSN" HorizontalAlignment="Right"  VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Row="6" Grid.Column="0"  Text="*é‚®ç®±" HorizontalAlignment="Right"  VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Row="7" Grid.Column="0"  Text="*æ–‡åŒ–ç¨‹åº¦" HorizontalAlignment="Right"  VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Row="8" Grid.Column="0"  Text="*å­¦åŽ†" HorizontalAlignment="Right"  VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Row="9" Grid.Column="0"  Text="*æ¯•ä¸šé™¢æ ¡" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Row="10" Grid.Column="0"  Text="*ä¸“ä¸š" HorizontalAlignment="Right"  VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Row="11" Grid.Column="0"  Text="*çº§åˆ«" HorizontalAlignment="Right"  VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Row="14" Grid.Column="0"  Text="å…´è¶£çˆ±å¥½" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Row="13" Grid.Column="0"  Text="èŒç§°" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Row="12" Grid.Column="0"  Text="*èµ„è´¨" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Row="15" Grid.Column="0"  Text="*ç´§æ€¥è”ç³»äºº" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Row="16" Grid.Column="0"  Text="*è”ç³»äººç”µè¯" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </layoutToolkit:AccordionItem.Content>
+                                </layoutToolkit:AccordionItem>
+                            </layoutToolkit:Accordion>
+                        </DataTemplate>
+                    </dataform:DataForm.EditTemplate>
+                </dataform:DataForm>
+
+                <controlsToolkit:HeaderedContentControl Grid.Column="0" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <controlsToolkit:BusyIndicator x:Name="myBusyIndicator" DisplayAfter="0"
+                                        BusyContent="{Binding OtherString.BusyIndicator_SavingData,Source={StaticResource ApplicationResources}}">
+                    </controlsToolkit:BusyIndicator>
+                </controlsToolkit:HeaderedContentControl>
+                <sdk:GridSplitter Grid.Column="1" Grid.Row="1" HorizontalAlignment="Left" VerticalAlignment="Stretch" />
+
+            </Grid>
+        </sdk:TabItem>
+    </sdk:TabControl>
+</navigation:Page>

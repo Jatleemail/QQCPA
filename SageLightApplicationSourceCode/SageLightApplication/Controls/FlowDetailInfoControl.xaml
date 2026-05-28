@@ -1,0 +1,41 @@
+﻿<UserControl x:Class="SageLightApplication.Controls.FlowDetailInfoControl"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:project ="clr-namespace:SageLightApplication.Views.ProjectManagement"
+    xmlns:sdk="http://schemas.microsoft.com/winfx/2006/xaml/presentation/sdk" Loaded="UserControl_Loaded">
+    
+    <Grid x:Name="LayoutRoot" Background="White">
+        <Grid.RowDefinitions>
+            <RowDefinition/>
+            <RowDefinition Height="40"/>
+            <RowDefinition/>
+        </Grid.RowDefinitions>
+        
+        <StackPanel Grid.Row="1" Orientation="Horizontal">
+            <TextBlock Text="当前流程："></TextBlock>
+            <TextBlock x:Name="FLowNameTextBlock"  Text="{Binding FlowName}" Width="200"></TextBlock>
+            <TextBlock Text="当前节点："></TextBlock>
+            <TextBlock x:Name="NodeNameTextBlock"  Text="{Binding NodeName}" Width="150"></TextBlock>
+            <TextBlock Text="当前处理人："></TextBlock>
+            <TextBlock x:Name="DealNameTextBlock"  Text="{Binding UserName}" Width="200"></TextBlock>
+        </StackPanel>
+        <sdk:DataGrid  x:Name="FlowDetailGrid"   AutoGenerateColumns="False" IsReadOnly="True" Grid.Row="2" 
+                      RowDetailsVisibilityMode="VisibleWhenSelected" CanUserSortColumns="True" SelectionMode="Single" VerticalScrollBarVisibility="Visible">
+            <sdk:DataGrid.RowGroupHeaderStyles>
+                <Style TargetType="sdk:DataGridRowGroupHeader">
+                    <Setter Property="PropertyNameVisibility" Value="Collapsed" />
+                    <Setter Property="FontSize" Value="12"/>
+                    <Setter Property="Height" Value="25"/>
+                </Style>
+            </sdk:DataGrid.RowGroupHeaderStyles>
+            <sdk:DataGrid.Columns>
+                <sdk:DataGridTextColumn Header="操作历史" Binding="{Binding NodeName}"/>
+                <sdk:DataGridTextColumn Header="处理人" Binding="{Binding DealUser}"/>
+                <sdk:DataGridTextColumn Header="处理时间" Binding="{Binding CompleteTime}"/>
+                <sdk:DataGridTextColumn Header="处理意见" Binding="{Binding Opinion}"/>
+            </sdk:DataGrid.Columns>
+        </sdk:DataGrid>
+    </Grid>
+</UserControl>

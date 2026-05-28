@@ -1,0 +1,382 @@
+﻿<UserControl x:Class="SageLightApplication.Views.FinanceManagement.ProFinanceDataSummaryPage"
+    xmlns:sdk="http://schemas.microsoft.com/winfx/2006/xaml/presentation/sdk"  
+           xmlns:my="clr-namespace:SageLightApplication.Controls" 
+           xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" 
+           xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" 
+           xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+           xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"           
+           xmlns:navigation="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Navigation"           
+           xmlns:toolkit="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Toolkit"
+           xmlns:controls="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls"
+           xmlns:layoutToolkit="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Layout.Toolkit"
+           xmlns:ProjectConvert="clr-namespace:SageLightApplication.Views.ProjectManagement"
+           xmlns:DateConvert="clr-namespace:SageLightApplication.Lib.Converters;assembly=SageLightApplication.Lib"
+           xmlns:popupMenu="clr-namespace:SageLightApplication.Lib.PopupMenu;assembly=SageLightApplication.Lib"
+           xmlns:src="clr-namespace:SageLightApplication.Views.FinanceManagement"
+           xmlns:Data="clr-namespace:SageLightApplication.Controls.Data;assembly=SageLightApplication.Controls.Data"
+           Loaded="Control_Loaded">
+    <UserControl.Resources>
+        <DateConvert:DateConverter x:Key="DateConverter"/>
+        <DateConvert:ContentDateConverter x:Key="ContentDateConverter"/>
+        <src:FinanceDataConverter x:Key="UserNameConvert"/>
+    </UserControl.Resources>
+    <Grid x:Name="LayoutRoot">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="310"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
+                    <Grid >
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition/>
+                            <ColumnDefinition/>
+                            <ColumnDefinition/>
+                            <ColumnDefinition/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="45"/>
+                            <RowDefinition Height="50"/>
+                            <RowDefinition Height="50"/>
+                            <RowDefinition Height="30"/>
+                            <RowDefinition Height="50"/>
+                            <RowDefinition Height="30"/>
+                            <RowDefinition Height="50"/>
+                            <RowDefinition Height="30"/>
+                            <RowDefinition Height="50"/>
+                            <RowDefinition Height="30"/>
+                            <RowDefinition Height="50"/>
+                            <RowDefinition Height="30"/>
+                        </Grid.RowDefinitions>
+                        <Border Grid.Column="0" Grid.ColumnSpan="4" BorderThickness="0,0,0,2" BorderBrush="{StaticResource LightBlueBrush}" Padding="0,10,0,0">
+                            <TextBlock Text="条件选项" FontSize="16" Foreground="{StaticResource LightBlueBrush}"/>
+                        </Border>
+                        <my:SearchToolbar x:Name="ProjectSearchToolbar" ToolbarAction="ProjectSearchToolbar_ToolbarAction" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="4"/>
+                        <TextBlock Text="机    构" VerticalAlignment="Center" Grid.Row ="2" Grid.Column="0" Grid.ColumnSpan="2"/>
+                        <ComboBox x:Name="InstitutionComboBox" DisplayMemberPath="Name" SelectedValuePath="InstitutionID"  Grid.Row ="2" Grid.Column="1" Grid.ColumnSpan="3" Height="25"/>
+
+                        <TextBlock Text="服务类型" VerticalAlignment="Center" Grid.Row ="3" Grid.Column="0" />
+                        <ComboBox x:Name="ServiceComboBox" DisplayMemberPath="Name" SelectionChanged="ServiceCombox_SelectionChanged" SelectedValuePath="FileDictionaryID"   Grid.Row ="3" Grid.Column="1"  Height="25"/>
+                        <ComboBox x:Name="SunServiceComboBox" ItemsSource="{Binding SunServiceList, Mode=TwoWay}" DisplayMemberPath="Name" SelectedValuePath="FileDictionaryID"   Grid.Row ="3" Grid.Column="2" Grid.ColumnSpan="2" Height="25"/>
+
+                        <TextBlock Text="年    度" VerticalAlignment="Center"  Grid.Row ="4" Grid.Column="0" Margin="0, 1, 0, 1"/>
+                        <ComboBox x:Name="AnnualComboBox"  Grid.Row ="4" Grid.Column="1" Margin="0, 1, 0, 1" Height="25"/>
+                        <TextBlock Text="状    态" HorizontalAlignment="Center" VerticalAlignment="Center" Grid.Row ="4" Grid.Column="2" />
+                        <ComboBox x:Name="StatusComboBox" DisplayMemberPath="Name" SelectedValuePath="ProjectDictionaryID"  Grid.Row ="4" Grid.Column="3"  Height="25"/>
+
+                        <TextBlock Text="名    称" VerticalAlignment="Center" Margin="15,0,5,0" Visibility="Collapsed"/>
+                        <TextBox x:Name="NameTextBox" Visibility="Collapsed" HorizontalAlignment="Left"/>
+                        <Border Grid.Row ="5" Grid.Column="0" Grid.ColumnSpan="4" BorderThickness="0,0,0,2" BorderBrush="{StaticResource LightBlueBrush}"  VerticalAlignment="Bottom">
+                            <TextBlock Text="附加选项" FontSize="16" Foreground="{StaticResource LightBlueBrush}" />
+                        </Border>
+
+                        <TextBlock Text="业务人员" VerticalAlignment="Center" Grid.Row ="6" Grid.Column="0" />
+                        <ComboBox x:Name="SalesComboBox" DisplayMemberPath="Name" SelectedValuePath="UserID"  Grid.Row ="6" Grid.Column="1"  Height="25"/>
+
+                        <TextBlock Text="项目经理" HorizontalAlignment="Center"  VerticalAlignment="Center" Grid.Row ="6" Grid.Column="2" />
+                        <ComboBox x:Name="PMCombobox" DisplayMemberPath="Name" SelectedValuePath="UserID"  Grid.Row ="6" Grid.Column="3"  Height="25" />
+
+                        <TextBlock Text="项目助理"  VerticalAlignment="Center" Grid.Row ="7" Grid.Column="0" Margin="0, 1, 0, 1"/>
+                        <ComboBox x:Name="AssistantComboBox" DisplayMemberPath="Name" SelectedValuePath="UserID"  Grid.Row ="7" Grid.Column="1"  Height="25"/>
+
+                        <TextBlock Text="创建人员" HorizontalAlignment="Center" VerticalAlignment="Center" Grid.Row ="7" Grid.Column="2"/>
+                        <ComboBox x:Name="CreateUserComboBox" DisplayMemberPath="Name" SelectedValuePath="UserID"  Grid.Row ="7" Grid.Column="3"  Height="25"/>
+
+                        <TextBlock Text="部    门"  VerticalAlignment="Center" Grid.Row ="8" Grid.Column="0" Margin="0, 12, 0, 12"/>
+                        <!--<ComboBox x:Name="OrgComboBox" DisplayMemberPath="Name" SelectedValuePath="OrganizationID"  Grid.Row ="8" Grid.Column="1"  Height="25"/>-->
+                        <my:ComboBoxTree  Grid.Row ="8" Grid.Column="1" Margin="0, 12, 0, 12" Height="25" x:Name="DepartmentComboBox" IsRecursionEnabled="True" DisplayMemberPath="Name" SelectedValuePath="OrganizationID" ChildMemberPath="OrganizationID" ParentMemberPath="ParentOrganizationID" />
+
+                        <TextBlock Text="销售渠道" HorizontalAlignment="Center" VerticalAlignment="Center" Grid.Row ="8" Grid.Column="2" />
+                        <Data:SGComboBox x:Name="ChannelComboBox" DisplayMemberPath="Name" SelectedValuePath="ChannelID"  Grid.Row ="8" Grid.Column="3"  Height="25" PopupWidth="120"/>
+                        <!--<my:SageLightComboBox x:Name="ChannelComboBox" DisplayMemberPath="Name" SelectedValuePath="ChannelID"  Grid.Row ="8" Grid.Column="3"  Height="25" IsItemsPager="True" Type="channel" Style="{StaticResource SearchPagerComboBox}"/>-->
+
+                        <TextBlock Text="开始日期" VerticalAlignment="Center" Grid.Row ="9" Grid.Column="0"/>
+                        <controls:DatePicker x:Name="BeginDate1"  SelectedDateFormat="Short"  Grid.Row ="9" Grid.Column="1" Grid.ColumnSpan="2"   Height="25" Margin="0,2,43,2" />
+                        <controls:DatePicker x:Name="BeginDate2"  SelectedDateFormat="Short" Grid.Row ="9" Grid.Column="2" Grid.ColumnSpan="2"  Height="25" Margin="41,2,0,2" />
+
+                        <TextBlock Text="收    款" VerticalAlignment="Center" Grid.Row ="10" Grid.Column="0"/>
+                        <ComboBox x:Name="RealCollectedCombobox"   Grid.Row ="10" Grid.Column="1"  Height="25"  />
+                        <TextBlock Text="   绩效"  VerticalAlignment="Center" Grid.Row ="10" Grid.Column="2"/>
+                        <ComboBox x:Name="PerformaceCombobox"   Grid.Row ="10" Grid.Column="3"  Height="25"  />
+                <!--<TextBlock Text="完成时间" VerticalAlignment="Center" Grid.Row ="10" Grid.Column="0"/>
+                        <controls:DatePicker x:Name="CompleteDate1"  SelectedDateFormat="Short" Grid.Row ="10" Grid.Column="1"  Grid.ColumnSpan="2" Height="25" Margin="0,2,43,2"/>
+                        <controls:DatePicker x:Name="CompleteDate2"  SelectedDateFormat="Short" Grid.Row ="10" Grid.Column="2"  Grid.ColumnSpan="3" Height="25"  Margin="41,2,0,2"/>
+
+                        <TextBlock Text="结束日期"  VerticalAlignment="Center" Grid.Row ="11" Grid.Column="0"/>
+                        <controls:DatePicker x:Name="FinishDate1"  SelectedDateFormat="Short" Grid.Row ="11" Grid.Column="1" Grid.ColumnSpan="2"   Height="25" Margin="0,2,43,2"/>
+                        <controls:DatePicker x:Name="FinishDate2"  SelectedDateFormat="Short" Grid.Row ="11" Grid.Column="2" Grid.ColumnSpan="2"  Height="25"  Margin="41,2,0,2"/>-->
+                    </Grid>
+                </ScrollViewer>
+                <Grid  Grid.Column="1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition/>
+                        <ColumnDefinition/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="50"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="auto" />
+                    </Grid.RowDefinitions>
+                    <Border Grid.Row ="0" Grid.Column="0" Grid.ColumnSpan="2" BorderThickness="0,0,0,2" BorderBrush="{StaticResource LightBlueBrush}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition/>
+                                <ColumnDefinition/>
+                            </Grid.ColumnDefinitions>
+                            <!--<CheckBox x:Name="SelectedAllCheckBox" Checked="SelectedAllCheckBox_Checked" Unchecked="SelectedAllCheckBox_Unchecked"  Grid.Row="0" Grid.Column="0" Width="50">全选</CheckBox>-->
+                            <my:Toolbar x:Name="ProjectToolbar" ToolbarAction="ProjectToolbar_ToolbarAction" Grid.Row ="0" Grid.Column="0"/>
+                            <StackPanel Orientation="Horizontal" Grid.Row ="0" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <TextBlock x:Name="DataAccountText"  Text="" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                <sdk:DataPager x:Name="ProjectDataPager"  DisplayMode="FirstLastPreviousNextNumeric" Grid.Row ="0" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Grid>
+                            </Border>
+                    <sdk:DataGrid x:Name="FinanceGrid" Grid.Row="1" Grid.ColumnSpan="2" Margin="10,0,0,0" AutoGenerateColumns="False" IsReadOnly="True"
+                          RowDetailsVisibilityMode="VisibleWhenSelected" CanUserSortColumns="True" SelectionMode="Single" HorizontalScrollBarVisibility="Auto"  VerticalScrollBarVisibility="Auto" LoadingRowDetails="FinanceGrid_LoadingRowDetails">
+                <sdk:DataGrid.RowGroupHeaderStyles>
+                    <Style TargetType="sdk:DataGridRowGroupHeader">
+                        <Setter Property="PropertyNameVisibility" Value="Collapsed" />
+                        <Setter Property="FontSize" Value="12"/>
+                        <Setter Property="Height" Value="25"/>
+                    </Style>
+                </sdk:DataGrid.RowGroupHeaderStyles>
+                <sdk:DataGrid.Columns>
+                    <sdk:DataGridTemplateColumn Header="绩效">
+                        <sdk:DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <!--<Button Name="checkPerformance" Content="{Binding IsPerformance, ConverterParameter=IsPerformance, Converter={StaticResource ContentDateConverter}}" Click="checkPerformance_Checked"/>-->
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition/>
+                                        <ColumnDefinition/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <Button Grid.Row="0" Grid.Column="0" Name="checkPerformance" Content="修改" Click="checkPerformance_Checked"/>
+                                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding IsPerformance, ConverterParameter=IsPerformance, Converter={StaticResource ContentDateConverter},Mode=TwoWay}" ></TextBlock>
+                                </Grid>
+                            </DataTemplate>
+                        </sdk:DataGridTemplateColumn.CellTemplate>
+                    </sdk:DataGridTemplateColumn>
+                    <sdk:DataGridTextColumn Header="项目编号" Binding="{Binding ProjectNumber}"/>
+                    <sdk:DataGridTemplateColumn Header="项目">
+                        <sdk:DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <HyperlinkButton x:Name="ProjectHyperLink" Tag="{Binding ProjectID}" Content="{Binding Name}" Click="ProjectHyperLink_Click" Foreground="{StaticResource LightBlueBrush}"/>
+                            </DataTemplate>
+                        </sdk:DataGridTemplateColumn.CellTemplate>
+                    </sdk:DataGridTemplateColumn>
+                    <sdk:DataGridTemplateColumn Header="应收金额" CanUserSort="True" SortMemberPath="AccountReceiveable">
+                        <sdk:DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock  TextAlignment="Right" Text="{Binding AccountReceiveable, StringFormat=###\,###\,###\,##0.00}"/>
+                            </DataTemplate>
+                        </sdk:DataGridTemplateColumn.CellTemplate>
+                    </sdk:DataGridTemplateColumn>
+                    <sdk:DataGridTemplateColumn Header="已收金额" CanUserSort="True" SortMemberPath="HasAmount">
+                        <sdk:DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock  TextAlignment="Right" Text="{Binding HasAmount, StringFormat=###\,###\,###\,##0.00}"/>
+                            </DataTemplate>
+                        </sdk:DataGridTemplateColumn.CellTemplate>
+                    </sdk:DataGridTemplateColumn>
+                    <sdk:DataGridTemplateColumn Header="未收金额" CanUserSort="True" SortMemberPath="NotHasAmount">
+                        <sdk:DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock  TextAlignment="Right" Text="{Binding NotHasAmount, Mode=OneWay, StringFormat=###\,###\,###\,##0.00}"/>
+                            </DataTemplate>
+                        </sdk:DataGridTemplateColumn.CellTemplate>
+                    </sdk:DataGridTemplateColumn>
+                    <sdk:DataGridTemplateColumn Header="收款结算" CanUserSort="True" SortMemberPath="RecivedBalanceAmount">
+                        <sdk:DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock x:Name="RecivedBalanceButton" HorizontalAlignment="Right"   Foreground="{StaticResource LightBlueBrush}" Text="{Binding RecivedBalanceAmount, Mode=OneWay, StringFormat=###\,###\,###\,##0.00}" Tag="{Binding AccountReceiveable}"/>
+                                <!--<HyperlinkButton x:Name="RecivedBalanceButton" Click="RecivedBalanceButton_Click" IsEnabled="False" Loaded="RecivedBalanceButton_Loaded"  HorizontalAlignment="Right"   Foreground="{StaticResource LightBlueBrush}" Content="{Binding RecivedBalanceAmount, Mode=OneWay, StringFormat=###\,###\,###\,##0.00}" Tag="{Binding AccountReceiveable}"/>-->
+                            </DataTemplate>
+                        </sdk:DataGridTemplateColumn.CellTemplate>
+                    </sdk:DataGridTemplateColumn>
+                    <sdk:DataGridTemplateColumn Header="应付金额" CanUserSort="True" SortMemberPath="Payable">
+                        <sdk:DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock  TextAlignment="Right" Text="{Binding Payable, Mode=OneWay, StringFormat=###\,###\,###\,##0.00}"/>
+                            </DataTemplate>
+                        </sdk:DataGridTemplateColumn.CellTemplate>
+                    </sdk:DataGridTemplateColumn>
+                    <sdk:DataGridTemplateColumn Header="已付金额" CanUserSort="True" SortMemberPath="HasPayable">
+                        <sdk:DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock  TextAlignment="Right" Text="{Binding HasPayable, Mode=OneWay, StringFormat=###\,###\,###\,##0.00}"/>
+                            </DataTemplate>
+                        </sdk:DataGridTemplateColumn.CellTemplate>
+                    </sdk:DataGridTemplateColumn>
+                    <sdk:DataGridTemplateColumn Header="未付金额" CanUserSort="True" SortMemberPath="NotPayable">
+                        <sdk:DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock  TextAlignment="Right" Text="{Binding NotPayable, Mode=OneWay, StringFormat=###\,###\,###\,##0.00}"/>
+                            </DataTemplate>
+                        </sdk:DataGridTemplateColumn.CellTemplate>
+                    </sdk:DataGridTemplateColumn>
+                    <sdk:DataGridTemplateColumn Header="付款结算" CanUserSort="True" SortMemberPath="PayableBalanceAmount">
+                        <sdk:DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock x:Name="PayableBalanceButton" HorizontalAlignment="Right"   Foreground="{StaticResource LightBlueBrush}" Text="{Binding PayableBalanceAmount, Mode=OneWay, StringFormat=###\,###\,###\,##0.00}" Tag="{Binding Payable}"/>
+                                <!--<HyperlinkButton x:Name="PayableBalanceButton" Click="PayableBalanceButton_Click" Loaded="PayableBalanceButton_Loaded" IsEnabled="False"  HorizontalAlignment="Right"   Foreground="{StaticResource LightBlueBrush}" Content="{Binding PayableBalanceAmount, Mode=OneWay, StringFormat=###\,###\,###\,##0.00}" Tag="{Binding Payable}"/>-->
+                            </DataTemplate>
+                        </sdk:DataGridTemplateColumn.CellTemplate>
+                    </sdk:DataGridTemplateColumn>
+                    <sdk:DataGridTemplateColumn Header="利润" CanUserSort="True" SortMemberPath="Profit">
+                        <sdk:DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock  TextAlignment="Right" Text="{Binding Profit, Mode=OneWay, StringFormat=###\,###\,###\,##0.00}"/>
+                            </DataTemplate>
+                        </sdk:DataGridTemplateColumn.CellTemplate>
+                    </sdk:DataGridTemplateColumn>
+                    <!--<sdk:DataGridTemplateColumn Header="提成">
+                                    <sdk:DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <CheckBox Tag="{Binding ContractID}"/>
+                                        </DataTemplate>
+                                    </sdk:DataGridTemplateColumn.CellTemplate>
+                                </sdk:DataGridTemplateColumn>
+                                <sdk:DataGridTemplateColumn Header="绩效">
+                                    <sdk:DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <CheckBox Tag="{Binding ContractID}"/>
+                                        </DataTemplate>
+                                    </sdk:DataGridTemplateColumn.CellTemplate>
+                                </sdk:DataGridTemplateColumn>-->
+                </sdk:DataGrid.Columns>
+                <sdk:DataGrid.RowDetailsTemplate>
+                    <DataTemplate>
+                        <controls:TabControl>
+                            <controls:TabItem Header="收款信息" Height="Auto">
+                                <sdk:DataGrid x:Name="RecieveDataGrid"  AutoGenerateColumns="False" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="Blue" IsReadOnly="True"
+                          RowDetailsVisibilityMode="VisibleWhenSelected" SelectionMode="Single" Tag="{Binding ContractID}">
+                                    <sdk:DataGrid.Columns>
+                                        <sdk:DataGridTemplateColumn Header="应收金额">
+                                            <sdk:DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock  TextAlignment="Right" Text="{Binding ReceivedAmount, Mode=OneWay, StringFormat=###\,###\,###\,##0.00}"/>
+                                                </DataTemplate>
+                                            </sdk:DataGridTemplateColumn.CellTemplate>
+                                        </sdk:DataGridTemplateColumn>
+                                        <sdk:DataGridTemplateColumn Header="已收金额">
+                                            <sdk:DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock  TextAlignment="Right" Text="{Binding HasRecevied, Mode=OneWay, StringFormat=###\,###\,###\,##0.00}"/>
+                                                </DataTemplate>
+                                            </sdk:DataGridTemplateColumn.CellTemplate>
+                                        </sdk:DataGridTemplateColumn>
+                                        <sdk:DataGridTemplateColumn Header="未收金额">
+                                            <sdk:DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock  TextAlignment="Right" Text="{Binding NoPaying, Mode=OneWay, StringFormat=###\,###\,###\,##0.00}"/>
+                                                </DataTemplate>
+                                            </sdk:DataGridTemplateColumn.CellTemplate>
+                                        </sdk:DataGridTemplateColumn>
+                                        <!--<sdk:DataGridTemplateColumn Header="结算">
+                                                        <sdk:DataGridTemplateColumn.CellTemplate>
+                                                            <DataTemplate>
+                                                                <HyperlinkButton x:Name="BalanceButton" Content="结算"/>
+                                                            </DataTemplate>
+                                                        </sdk:DataGridTemplateColumn.CellTemplate>
+                                                    </sdk:DataGridTemplateColumn>-->
+                                    </sdk:DataGrid.Columns>
+                                </sdk:DataGrid>
+                            </controls:TabItem>
+                            <controls:TabItem Header="付款信息" Height="Auto">
+                                <sdk:DataGrid x:Name="RealPayableDataGrid"  AutoGenerateColumns="False" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="Blue" IsReadOnly="True"
+                                                        RowDetailsVisibilityMode="VisibleWhenSelected" SelectionMode="Single" Tag="{Binding ProjectID}">
+                                    <sdk:DataGrid.Columns>
+                                        <sdk:DataGridTemplateColumn Header="应付金额">
+                                            <sdk:DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock  TextAlignment="Right" Text="{Binding Paying, Mode=OneWay, StringFormat=###\,###\,###\,##0.00}"/>
+                                                </DataTemplate>
+                                            </sdk:DataGridTemplateColumn.CellTemplate>
+                                        </sdk:DataGridTemplateColumn>
+                                        <sdk:DataGridTemplateColumn Header="已付金额">
+                                            <sdk:DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock  TextAlignment="Right" Text="{Binding HasPaying, Mode=OneWay, StringFormat=###\,###\,###\,##0.00}"/>
+                                                </DataTemplate>
+                                            </sdk:DataGridTemplateColumn.CellTemplate>
+                                        </sdk:DataGridTemplateColumn>
+                                        <sdk:DataGridTemplateColumn Header="未付金额">
+                                            <sdk:DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock  TextAlignment="Right" Text="{Binding NoPaying, Mode=OneWay, StringFormat=###\,###\,###\,##0.00}"/>
+                                                </DataTemplate>
+                                            </sdk:DataGridTemplateColumn.CellTemplate>
+                                        </sdk:DataGridTemplateColumn>
+                                        <!--<sdk:DataGridTemplateColumn Header="结算">
+                                                        <sdk:DataGridTemplateColumn.CellTemplate>
+                                                            <DataTemplate>
+                                                                <HyperlinkButton x:Name="BalanceButton" Content="结算"  Tag="{Binding NoPaying}" />
+                                                            </DataTemplate>
+                                                        </sdk:DataGridTemplateColumn.CellTemplate>
+                                                    </sdk:DataGridTemplateColumn>-->
+                                    </sdk:DataGrid.Columns>
+                                </sdk:DataGrid>
+                            </controls:TabItem>
+                        </controls:TabControl>
+                    </DataTemplate>
+                </sdk:DataGrid.RowDetailsTemplate>
+            </sdk:DataGrid>
+            <Border Grid.Row ="2" BorderThickness="1" Margin="15,0,0,0" Grid.ColumnSpan="2" BorderBrush="{StaticResource LightBlueBrush}" ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                <StackPanel Orientation="Vertical" Margin="0,5,0,5">
+                    <StackPanel HorizontalAlignment="Right" VerticalAlignment="Center" Orientation="Horizontal">
+                        <Border BorderThickness="0,0,1,0" BorderBrush="{StaticResource LightBlueBrush}">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="10,0,10,0">
+                                <TextBlock Text="应收合计："/>
+                                <TextBlock x:Name="ReceivedTextBlock" Foreground="Red"/>
+                            </StackPanel>
+                        </Border>
+                        <Border BorderThickness="0,0,1,0" BorderBrush="{StaticResource LightBlueBrush}">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="10,0,10,0">
+                                <TextBlock Text="已收合计："/>
+                                <TextBlock x:Name="HasReceivedTextBlock" Foreground="Red"/>
+                            </StackPanel>
+                        </Border>
+                        <Border BorderThickness="0,0,1,0" BorderBrush="{StaticResource LightBlueBrush}">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="10,0,10,0">
+                                <TextBlock Text="未收合计："/>
+                                <TextBlock Name="NoHasReceivedTextBlock" Foreground="Red"/>
+                            </StackPanel>
+                        </Border>
+                        <Border BorderThickness="0" BorderBrush="{StaticResource LightBlueBrush}">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="10,0,10,0">
+                                <TextBlock Text="利润合计："/>
+                                <TextBlock Name="ProfitTextBlock" Foreground="Red"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                    <StackPanel HorizontalAlignment="Right" VerticalAlignment="Center" Orientation="Horizontal" Margin="0,10,0,0">
+                        <Border BorderThickness="0,0,1,0" BorderBrush="{StaticResource LightBlueBrush}">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="10,0,10,0">
+                                <TextBlock Text="应付合计："/>
+                                <TextBlock x:Name="PayableTextBlock" Foreground="Red"/>
+                            </StackPanel>
+                        </Border>
+                        <Border BorderThickness="0,0,1,0" BorderBrush="{StaticResource LightBlueBrush}">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="10,0,10,0">
+                                <TextBlock Text="已付合计："/>
+                                <TextBlock Name="HasPayabledTextBlock" Foreground="Red"/>
+                            </StackPanel>
+                        </Border>
+                        <Border BorderThickness="0" BorderBrush="{StaticResource LightBlueBrush}">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="10,0,10,0">
+                                <TextBlock Text="未付合计："/>
+                                <TextBlock Name="NoHasPayabledTextBlock" Foreground="Red"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+                <controls:GridSplitter Grid.Column="1"  VerticalAlignment="Stretch"  HorizontalAlignment ="Left" />
+                <toolkit:HeaderedContentControl Grid.Column="0" Grid.ColumnSpan="2" Grid.Row="0" Grid.RowSpan="2"  HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <toolkit:BusyIndicator x:Name="myBusyIndicator" DisplayAfter="0" BusyContent="{Binding OtherString.BusyIndicator_DeleteData, Source={StaticResource ApplicationResources}}"/>
+                </toolkit:HeaderedContentControl>
+            </Grid>
+</UserControl>

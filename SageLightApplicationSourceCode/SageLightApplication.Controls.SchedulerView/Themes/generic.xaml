@@ -1,0 +1,735 @@
+﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:vsm="clr-namespace:System.Windows;assembly=System.Windows"
+                    xmlns:tk="http://schemas.microsoft.com/winfx/2006/xaml/presentation/toolkit"
+                    xmlns:tkinput="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Input.Toolkit"
+                    xmlns:sdk="http://schemas.microsoft.com/winfx/2006/xaml/presentation/sdk"
+                    xmlns:localAppCal="clr-namespace:SageLightApplication.Controls.SchedulerView"
+                    xmlns:localAppCalPanel="clr-namespace:SageLightApplication.Controls.SchedulerView.Panels"
+                    xmlns:localAppConverter="clr-namespace:SageLightApplication.Controls.SchedulerView.Converters">
+
+    <SolidColorBrush x:Name="brushBorderBrush" Color="#6593CF" />
+
+    <localAppConverter:BooleanToVisibilityConverter x:Key="BooleanConverter" />
+    <localAppConverter:BooleanToScrollbarVisibilityConverter x:Key="BooleanScrollbarConverter" />
+    <localAppConverter:DateToDayStringConverter x:Key="DateToDayString" />
+    <localAppConverter:DateTimeToShortDateConverter x:Key="DateTimeToShortDateConverter" />
+    <localAppConverter:TimeSpanToStringConverter x:Key="TimeSpanToStringConverter" />
+    <localAppConverter:AppointmentItemsExtVisibilityConverter x:Key="AppointmentItemsExtVisibilityConverter" />
+    <localAppConverter:AppointmentItemsExtMarginConverter x:Key="AppointmentItemsExtMarginConverter" />
+    
+    <!-- ucCalendar -->
+    <Style TargetType="localAppCal:ucCalendar">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="localAppCal:ucCalendar">
+                    <Grid>
+                        <tk:BusyIndicator x:Name="biWait"
+                                          BusyContent="请等待数据加载..."
+                                          IsBusy="True">
+                            <Border BorderBrush="{StaticResource brushBorderBrush}"
+                                    BorderThickness="1"
+                                    Margin="25">
+                                <tk:DockPanel x:Name="dpContent"
+                                              LastChildFill="True"
+                                              Background="#F0F1F2" />
+                            </Border>
+                        </tk:BusyIndicator>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ucHeader -->
+    <Style TargetType="localAppCal:ucHeader">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="localAppCal:ucHeader">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <StackPanel Orientation="Horizontal" 
+                                    Grid.Row="0">
+                            <localAppCal:ucGuideButton x:Name="btnDay"                                                        
+                                                       ButtonType="Day" 
+                                                       ButtonText="日" 
+                                                       Height="35" 
+                                                       Width="50"
+                                                       Background_BackgroundBrush="{Binding Path=HeaderView.DayBackground_BackgroundBrush}"
+                                                       Background_BorderBrush="{Binding Path=HeaderView.DayBackground_BorderBrush}"
+                                                       Background_BorderThickness="{Binding Path=HeaderView.DayBackground_BorderThickness}" 
+                                                       Background_AnimationBrush="{Binding Path=HeaderView.DayBackground_AnimationBrush}"
+                                                       HoverBrush="{Binding Path=HeaderView.DayHoverBrush}"
+                                                       SelectedBrush="{Binding Path=HeaderView.DaySelectedBrush}"
+                                                       NormalBrush="{Binding Path=HeaderView.DayNormalBrush}"
+                                                       Visibility="{Binding ShowDay, Converter={StaticResource BooleanConverter}}"/>
+                            <localAppCal:ucGuideButton x:Name="btnWeek" 
+                                                       ButtonType="Week" 
+                                                       ButtonText="周" 
+                                                       Height="35" 
+                                                       Width="50"
+                                                       Background_BackgroundBrush="{Binding HeaderView.WeekBackground_BackgroundBrush}"
+                                                       Background_BorderBrush="{Binding HeaderView.WeekBackground_BorderBrush}"
+                                                       Background_BorderThickness="{Binding HeaderView.WeekBackground_BorderThickness}" 
+                                                       Background_AnimationBrush="{Binding HeaderView.WeekBackground_AnimationBrush}"
+                                                       HoverBrush="{Binding HeaderView.WeekHoverBrush}"
+                                                       SelectedBrush="{Binding HeaderView.WeekSelectedBrush}"
+                                                       NormalBrush="{Binding HeaderView.WeekNormalBrush}"
+                                                       Visibility="{Binding ShowWeek, Converter={StaticResource BooleanConverter}}"/>
+                            <localAppCal:ucGuideButton x:Name="btnMonth" 
+                                                       ButtonType="Month" 
+                                                       ButtonText="月" 
+                                                       Height="35" 
+                                                       Width="50"
+                                                       Background_BackgroundBrush="{Binding HeaderView.MonthBackground_BackgroundBrush}"
+                                                       Background_BorderBrush="{Binding HeaderView.MonthBackground_BorderBrush}"
+                                                       Background_BorderThickness="{Binding HeaderView.MonthBackground_BorderThickness}" 
+                                                       Background_AnimationBrush="{Binding HeaderView.MonthBackground_AnimationBrush}"
+                                                       HoverBrush="{Binding HeaderView.MonthHoverBrush}"
+                                                       SelectedBrush="{Binding HeaderView.MonthSelectedBrush}"
+                                                       NormalBrush="{Binding HeaderView.MonthNormalBrush}"
+                                                       Visibility="{Binding ShowMonth, Converter={StaticResource BooleanConverter}}"/>
+                            <localAppCal:ucGuideButton x:Name="btnYear" 
+                                                       ButtonType="Year" 
+                                                       ButtonText="年" 
+                                                       Height="35" 
+                                                       Width="50"
+                                                       Background_BackgroundBrush="{Binding HeaderView.YearBackground_BackgroundBrush}"
+                                                       Background_BorderBrush="{Binding HeaderView.YearBackground_BorderBrush}"
+                                                       Background_BorderThickness="{Binding HeaderView.YearBackground_BorderThickness}" 
+                                                       Background_AnimationBrush="{Binding HeaderView.YearBackground_AnimationBrush}"
+                                                       HoverBrush="{Binding HeaderView.YearHoverBrush}"
+                                                       SelectedBrush="{Binding HeaderView.YearSelectedBrush}"
+                                                       NormalBrush="{Binding HeaderView.YearNormalBrush}"
+                                                       Visibility="{Binding ShowYear, Converter={StaticResource BooleanConverter}}"/>
+
+                            <StackPanel Orientation="Horizontal" 
+                                        VerticalAlignment="Center"
+                                        Visibility="{Binding ShowWorkWeek, Converter={StaticResource BooleanConverter}}" >
+                                <RadioButton x:Name="rbShowWorkWeek" 
+                                             IsChecked="true" 
+                                             Content="工作日" 
+                                             Margin="15,0,0,0"
+                                             Visibility="{Binding IsWorkWeekVisible, Converter={StaticResource BooleanConverter}}" />
+                                <RadioButton x:Name="rbShowFullWeek" 
+                                             Content="整周" 
+                                             Margin="5,0,0,0"
+                                             Visibility="{Binding IsWorkWeekVisible, Converter={StaticResource BooleanConverter}}" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" 
+                                    Margin="5" 
+                                    Grid.Row="1">
+                            <localAppCal:ucImageButton x:Name="btnPrevious"
+                                                       ButtonContentHeight="25"
+                                                       ButtonContentWidth="25"
+                                                       ButtonFill="{x:Null}"
+                                                       Height="25"
+                                                       Width="25">
+                                <localAppCal:ucImageButton.ButtonContent>
+                                    <Image Source="/SageLightApplication.Controls.SchedulerView;component/Assets/Images/Previous.png" />
+                                </localAppCal:ucImageButton.ButtonContent>
+                            </localAppCal:ucImageButton>
+                            <localAppCal:ucImageButton x:Name="btnNext"
+                                                       ButtonContentHeight="25"
+                                                       ButtonContentWidth="25"
+                                                       ButtonFill="{x:Null}"
+                                                       Height="25"
+                                                       Width="25"
+                                                       Margin="5,0,0,0">
+                                <localAppCal:ucImageButton.ButtonContent>
+                                    <Image Source="/SageLightApplication.Controls.SchedulerView;component/Assets/Images/Next.png" />
+                                </localAppCal:ucImageButton.ButtonContent>
+                            </localAppCal:ucImageButton>
+
+                            <TextBlock Text="{Binding DateInView}" 
+                                       HorizontalAlignment="Center" 
+                                       VerticalAlignment="Center" 
+                                       Margin="10,0,0,0" />
+                        </StackPanel>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ucContent -->
+    <Style TargetType="localAppCal:ucContent">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="localAppCal:ucContent">
+                    <ContentPresenter />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ucDaysOfWeek -->
+    <Style TargetType="localAppCal:ucDaysOfWeek">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="localAppCal:ucDaysOfWeek">
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>                           
+                           
+                            <ContentControl x:Name="ccContent"
+                                            Grid.Row="0"
+                                            Height="{Binding Path=CalendarViewModel.DaysOfWeekItemHeight}" />
+                            
+                            <ScrollViewer x:Name="svAppointments"
+                                          Grid.Row="1"
+                                          Height="50"                                          
+                                          Visibility="{Binding CalendarViewModel, Converter={StaticResource AppointmentItemsExtVisibilityConverter}}" />
+                        </Grid>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ucDayOfWeekItem -->
+    <Style TargetType="localAppCal:ucDayOfWeekItem">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="localAppCal:ucDayOfWeekItem">
+                    <Border x:Name="brdRoot"
+                            BorderBrush="{Binding Path=ActiveBorderBrush}"
+                            BorderThickness="{Binding Path=ActiveBorderThickness}"
+                            Background="{Binding Path=ActiveBackground}"
+                            Width="{TemplateBinding Width}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <TextBlock Grid.Column="0"
+                                       HorizontalAlignment="Left"
+                                       VerticalAlignment="Center"
+                                       TextAlignment="Center"
+                                       TextWrapping="NoWrap"
+                                       Margin="1.5,0,0,0"
+                                       Text="{Binding Path=CalendarViewModel.CurrentDate, Converter={StaticResource DateToDayString}, ConverterParameter=ShortDay}"
+                                       Visibility="{Binding DisplayShortDay, Converter={StaticResource BooleanConverter}}" />
+                            <TextBlock Grid.Column="1"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"
+                                       TextAlignment="Center"
+                                       TextWrapping="NoWrap"
+                                       Margin="2,0,0,0"
+                                       Text="{Binding Path=CalendarViewModel.CurrentDate, Converter={StaticResource DateToDayString}, ConverterParameter=LongDay}" />
+                        </Grid>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ucTimeSlots -->
+    <Style TargetType="localAppCal:ucTimeSlots">
+        <Setter Property="ItemsPanel">
+            <Setter.Value>
+                <ItemsPanelTemplate>
+                    <StackPanel Orientation="Vertical" />
+                </ItemsPanelTemplate>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="localAppCal:ucTimeSlots">
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="{Binding DayTimeSlotBorderBrush}"
+                            BorderThickness="{Binding DayTimeSlotBorderThickness}">
+                        <ItemsPresenter />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ucTimeSlotItem -->
+    <Style TargetType="localAppCal:ucTimeSlotItem">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="localAppCal:ucTimeSlotItem">
+                    <Border x:Name="BrdRoot"
+                            Width="{Binding Path=CalendarViewModel.TimeSlotWidth}"
+                            VerticalAlignment="Top"
+                            Background="{Binding ActiveBackground}"
+                            BorderBrush="{Binding ActiveBorderBrush}"
+                            BorderThickness="{Binding ActiveBorderThickness}"
+                            Height="{TemplateBinding Height}">
+                        <StackPanel Orientation="Horizontal" 
+                                    VerticalAlignment="Top" 
+                                    HorizontalAlignment="Center">
+                            <TextBlock Foreground="{Binding Path=TimeSlotView.ContentForeground}" 
+                                       FontSize="16" 
+                                       Margin="0,3,0,0"
+                                       VerticalAlignment="Top"
+                                       Text="{Binding Hour}"/>
+                            <TextBlock Foreground="{Binding Path=TimeSlotView.ContentForeground}" 
+                                       Margin="1.5,0,0,0"
+                                       VerticalAlignment="Top"
+                                       Text="{Binding Minute}" />
+                        </StackPanel>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ucDay -->
+    <Style TargetType="localAppCal:ucDay">
+        <Setter Property="ItemsPanel">
+            <Setter.Value>
+                <ItemsPanelTemplate>
+                    <StackPanel Orientation="Vertical" />
+                </ItemsPanelTemplate>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="localAppCal:ucDay">
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}">
+                        <ScrollViewer x:Name="svContent"
+                                      Padding="0"
+                                      BorderThickness="0,1,0,0"
+                                      BorderBrush="#4C535C"
+                                      VerticalScrollBarVisibility="{Binding IsInWeekView, Converter={StaticResource BooleanScrollbarConverter}}">
+
+                            <Grid>
+                                <ContentControl x:Name="ccAppointments"
+                                                Canvas.ZIndex="2" />
+
+                                <tk:DockPanel LastChildFill="True" 
+                                              Canvas.ZIndex="1">
+                                    <ContentControl x:Name="ccTimeSlots"
+                                                    tk:DockPanel.Dock="Left" />
+
+                                    <ItemsPresenter />
+                                </tk:DockPanel>
+                            </Grid>
+                        </ScrollViewer>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ucDayItem -->
+    <Style TargetType="localAppCal:ucDayItem">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="localAppCal:ucDayItem">
+                    <Border Width="{Binding Path=CalendarViewModel.DayItemWidth}"
+                            Height="{Binding Path=CalendarViewModel.DayItemHeight}"
+                            BorderBrush="{Binding Path=DayView.ContentBorderBrush}"
+                            BorderThickness="{Binding Path=DayView.ContentBorderThickness}"
+                            Background="{Binding Path=ActiveContentBackground}">
+                        <Grid>
+                            <Border CornerRadius="4,4,4,4" 
+                                    Visibility="{Binding CreateAppointment, Converter={StaticResource BooleanConverter}}"
+                                    BorderBrush="{Binding Path=DayView.ContentHoverBorderBrush}" 
+                                    BorderThickness="{Binding Path=DayView.ContentHoverBorderThickness}"
+                                    Opacity="{Binding MouseOverOpacity}" 
+                                    Background="{Binding Path=DayView.ContentHoverBackground}">
+                                <TextBlock Text="点击增加内容" 
+                                           HorizontalAlignment="Center" 
+                                           VerticalAlignment="Center" 
+                                           Foreground="{Binding Path=DayView.ContentForeground}" />
+                            </Border>
+                        </Grid>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ucWeek -->
+    <Style TargetType="localAppCal:ucWeek">
+        <Setter Property="ItemsPanel">
+            <Setter.Value>
+                <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="localAppCal:ucWeek">
+                    <ScrollViewer x:Name="svContent"
+                                  Padding="0"
+                                  BorderThickness="{Binding Path=WeekView.CurrentDateBorderThickness}"
+                                  BorderBrush="{Binding Path=WeekView.CurrentDateBorderBrush}">
+
+                        <Grid>
+                            <ContentControl x:Name="ccAppointments"
+                                            Canvas.ZIndex="2" />
+                            
+                            <tk:DockPanel LastChildFill="True" Canvas.ZIndex="1">
+                                <ContentControl x:Name="ccTimeSlots"
+                                                tk:DockPanel.Dock="Left" />
+
+                                <ItemsPresenter />
+                            </tk:DockPanel>
+                        </Grid>
+                    </ScrollViewer>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ucMonth -->
+    <Style TargetType="localAppCal:ucMonth">
+        <Setter Property="ItemsPanel">
+            <Setter.Value>
+                <ItemsPanelTemplate>
+                    <tk:WrapPanel />
+                </ItemsPanelTemplate>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="localAppCal:ucMonth">
+                    <ScrollViewer x:Name="svContent"
+                                  Padding="0"
+                                  BorderThickness="0" 
+                                  VerticalScrollBarVisibility="Auto">
+                        <Grid HorizontalAlignment="Left"
+                              VerticalAlignment="Top"
+                              Margin="0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="20" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Grid x:Name="grdMonthLegend"
+                                  Grid.Column="0" />
+
+                            <ItemsPresenter HorizontalAlignment="Right"
+                                            Grid.Column="1"/>
+                        </Grid>
+                    </ScrollViewer>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ucMonthItem -->
+    <Style TargetType="localAppCal:ucMonthItem">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="localAppCal:ucMonthItem">
+                    <Border BorderBrush="{Binding Active_ContentBorderBrush}"
+                            BorderThickness="{Binding Active_ContentBorderThickness}"
+                            Background="{Binding Active_ContentBackground}"
+                            Width="{Binding MonthItemHeight}"
+                            Height="{Binding MonthItemWidth}">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="18"/>
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+
+                            <Border x:Name="brdHeader"
+                                    Grid.Row="0"
+                                    Cursor="Hand"
+                                    Width="Auto"
+                                    VerticalAlignment="Top"
+                                    Background="{Binding Active_ContentHeaderBackground}"
+                                    BorderBrush="{Binding Active_ContentHeaderBorderBrush}"
+                                    BorderThickness="{Binding Active_ContentHeaderBorderThickness}">
+                                <TextBlock VerticalAlignment="Top"
+                                           HorizontalAlignment="Center"
+                                           TextAlignment="Left"
+                                           Text="{Binding DisplayText}"
+                                           Foreground="{Binding Active_ContentHeaderForeground}" />
+                            </Border>
+                            <Border Grid.Row="1"
+                                    Background="{Binding Active_ContentBackground}"
+                                    BorderBrush="{Binding Active_ContentBorderBrush}"
+                                    BorderThickness="{Binding Active_ContentBorderThickness}">
+                                <StackPanel x:Name="spAppointments"
+                                            Orientation="Vertical"
+                                            Background="{Binding Active_ContentBackground}" />
+                            </Border>
+                        </Grid>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ucYear -->
+    <Style TargetType="localAppCal:ucYear">
+        <Setter Property="ItemsPanel">
+            <Setter.Value>
+                <ItemsPanelTemplate>
+                    <StackPanel Orientation="Vertical" />
+                </ItemsPanelTemplate>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="localAppCal:ucYear">
+                    <ScrollViewer x:Name="svContent"
+                                  Padding="0">
+                        <Grid>
+                            <ItemsPresenter />
+                        </Grid>
+                    </ScrollViewer>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ucGuideButton -->
+    <Style TargetType="localAppCal:ucGuideButton">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="localAppCal:ucGuideButton">
+                    <Grid>
+                        <Border x:Name="Part_Background" 
+                                Background="{TemplateBinding Background_BackgroundBrush}" 
+                                BorderBrush="{TemplateBinding Background_BorderBrush}" 
+                                BorderThickness="{TemplateBinding Background_BorderThickness}">
+                            <Grid Margin="1">
+                                <Border x:Name="Part_BackgroundAnimation" 
+                                        Opacity="{TemplateBinding Background_AnimationOpacity}" 
+                                        Background="{TemplateBinding Background_AnimationBrush}"/>
+                                <Rectangle x:Name="Part_BackgroundGradient" 
+                                           Fill="{TemplateBinding Background_BackgroundGradientActive}" />
+                            </Grid>
+                        </Border>
+
+                        <TextBlock TextAlignment="Center"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center" 
+                                   Text="{TemplateBinding ButtonText}" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ucImageButton -->
+    <Style TargetType="localAppCal:ucImageButton">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="localAppCal:ucImageButton">
+                    <Grid Height="{TemplateBinding Height}"
+                          Width="{TemplateBinding Width}" 
+                          Background="{TemplateBinding Background}"
+                          HorizontalAlignment="Left"
+                          Cursor="Hand">
+                        <vsm:VisualStateManager.VisualStateGroups>
+                            <vsm:VisualStateGroup x:Name="CommonStates">
+                                <vsm:VisualState x:Name="Normal"/>
+                                <vsm:VisualState x:Name="MouseOver">
+                                </vsm:VisualState>
+                                <vsm:VisualState x:Name="Pressed" />
+                                <vsm:VisualState x:Name="Disabled" />
+                            </vsm:VisualStateGroup>
+                            <vsm:VisualStateGroup x:Name="FocusStates">
+                                <vsm:VisualState x:Name="Focused" />
+                                <vsm:VisualState x:Name="Unfocused" />
+                            </vsm:VisualStateGroup>
+                        </vsm:VisualStateManager.VisualStateGroups>
+
+                        <ContentPresenter HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"
+                                          Content="{TemplateBinding ButtonContent}" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ucAppointment -->
+    <Style TargetType="localAppCal:ucAppointment">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="localAppCal:ucAppointment">
+                    <Grid x:Name="Root" Margin="0">
+                        <ToolTipService.ToolTip>
+                            <ToolTip Background="Beige">
+                                <ToolTip.Content>
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="15" />
+                                            <RowDefinition Height="15" />
+                                            <RowDefinition Height="15" />
+                                            <RowDefinition Height="*" />
+                                        </Grid.RowDefinitions>
+
+                                        <StackPanel Grid.Row="0"
+                                                    Orientation="Horizontal">
+                                            <TextBlock Margin="0,0,10,0"
+                                                       Text="开始日期: " />
+                                            <TextBlock Margin="0,0,10,0"
+                                                       TextWrapping="Wrap"
+                                                       Text="{Binding StartDate, Converter={StaticResource DateTimeToShortDateConverter}}" />
+                                            <TextBlock Margin="0,0,30,0"
+                                                       Text="{Binding StartTime}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Row="1"
+                                                    Orientation="Horizontal">
+                                            <TextBlock Margin="7,0,10,0"
+                                                       Text="结束日期: " />
+                                            <TextBlock Margin="0,0,10,0"
+                                                       Text="{Binding EndDate, Converter={StaticResource DateTimeToShortDateConverter}}" />
+                                            <TextBlock Text="{Binding EndTime}" />
+                                        </StackPanel>
+
+                                        <TextBlock Grid.Row="2"
+                                                   Margin="26,0,0,0"
+                                                   Text="内容: " />
+                                        <TextBlock Grid.Row="3"
+                                                   Height="Auto"
+                                                   Width="Auto"
+                                                   TextWrapping="Wrap"
+                                                   Margin="5"
+                                                   Text="{Binding Desc}" />
+                                    </Grid>
+                                </ToolTip.Content>
+                            </ToolTip>
+                        </ToolTipService.ToolTip>
+
+                        <Rectangle Margin="6,6,0,0" 
+                                   RadiusX="6" 
+                                   RadiusY="6" 
+                                   Stroke="Black" 
+                                   StrokeThickness="3" 
+                                   Opacity=".2" />
+
+                        <Border x:Name="brdRoot" 
+                                Margin="{Binding Converter={StaticResource AppointmentItemsExtMarginConverter}, ConverterParameter=Root}"
+                                BorderBrush="Blue" 
+                                BorderThickness="1" 
+                                CornerRadius="6"
+                                Background="{Binding Path=AppointmentValueViewModel.Color}">
+
+                            <TextBlock Height="Auto"
+                                       Width="Auto"
+                                       TextWrapping="Wrap"
+                                       Margin="{Binding Converter={StaticResource AppointmentItemsExtMarginConverter}, ConverterParameter=Text}"
+                                       Text="{Binding Desc}"
+                                       Foreground="Black" />
+                        </Border>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ucAppointmentItem -->
+    <Style TargetType="localAppCal:ucAppointmentItem">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="localAppCal:ucAppointmentItem">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock Grid.Row="0"
+                                   Grid.Column="0"
+                                   Height="16" 
+                                   Text="开始日期:" 
+                                   Width="72"
+                                   TextAlignment="Right"/>
+                        <sdk:DatePicker Grid.Row="0"
+                                        Grid.Column="1"
+                                        SelectedDate="{Binding StartDate, Mode=TwoWay}"/>
+                        
+                        <TextBlock Grid.Row="0"
+                                   Grid.Column="2"
+                                   Width="72" 
+                                   Text="结束日期:" 
+                                   Height="19" 
+                                   TextAlignment="Right"/>
+                        <sdk:DatePicker Grid.Row="0"
+                                        Grid.Column="3"
+                                        SelectedDate="{Binding EndDate, Mode=TwoWay}"/>
+                        
+                        <TextBlock Grid.Row="1"
+                                   Grid.Column="0"
+                                   Width="72" 
+                                   Text="开始时间:" 
+                                   Height="19"
+                                   TextAlignment="Right"/>
+                        <tkinput:TimePicker Grid.Row="1"
+                                            Grid.Column="1"
+                                            Width="102"
+                                            Format="Short"                                            
+                                            Value="{Binding StartTime, Mode=TwoWay, Converter={StaticResource TimeSpanToStringConverter}}"/>
+
+                        <TextBlock Grid.Row="1"
+                                   Grid.Column="2"
+                                   Width="72" 
+                                   Text="结束时间:" 
+                                   Height="19"
+                                   TextAlignment="Right"/>
+                        <tkinput:TimePicker Grid.Row="1"
+                                            Grid.Column="3"
+                                            Width="102" 
+                                            Format="Short"
+                                            Value="{Binding EndTime, Mode=TwoWay, Converter={StaticResource TimeSpanToStringConverter}}"/>
+
+                        <TextBlock Grid.Row="2"
+                                   Grid.Column="0"
+                                   Width="72" 
+                                   Text="描述:" 
+                                   TextAlignment="Right"/>
+                        <TextBox Grid.Row="2"
+                                 Grid.Column="1"
+                                 Grid.ColumnSpan="4"
+                                 Height="100"
+                                 TextWrapping="Wrap"
+                                 HorizontalAlignment="Stretch"
+                                 Text="{Binding Desc, Mode=TwoWay}"/>
+                        
+                        <TextBlock Grid.Row="3"
+                                   Grid.Column="0"
+                                   Height="19" 
+                                   Width="72" 
+                                   Text="重要程度:" />                       
+                        <ComboBox Grid.Row="3"
+                                  Grid.Column="1"
+                                  Height="27" />
+                        <Button Grid.Row="4"
+                                Grid.Column="3"
+                                x:Name="btnSubmit"
+                                Height="23" 
+                                Width="74" 
+                                Content="提交" />
+                        
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>

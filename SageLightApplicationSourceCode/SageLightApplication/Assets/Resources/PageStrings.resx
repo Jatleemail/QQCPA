@@ -1,0 +1,846 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!-- 
+    Microsoft ResX Schema 
+    
+    Version 2.0
+    
+    The primary goals of this format is to allow a simple XML format 
+    that is mostly human readable. The generation and parsing of the 
+    various data types are done through the TypeConverter classes 
+    associated with the data types.
+    
+    Example:
+    
+    ... ado.net/XML headers & schema ...
+    <resheader name="resmimetype">text/microsoft-resx</resheader>
+    <resheader name="version">2.0</resheader>
+    <resheader name="reader">System.Resources.ResXResourceReader, System.Windows.Forms, ...</resheader>
+    <resheader name="writer">System.Resources.ResXResourceWriter, System.Windows.Forms, ...</resheader>
+    <data name="Name1"><value>this is my long string</value><comment>this is a comment</comment></data>
+    <data name="Color1" type="System.Drawing.Color, System.Drawing">Blue</data>
+    <data name="Bitmap1" mimetype="application/x-microsoft.net.object.binary.base64">
+        <value>[base64 mime encoded serialized .NET Framework object]</value>
+    </data>
+    <data name="Icon1" type="System.Drawing.Icon, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
+        <value>[base64 mime encoded string representing a byte array form of the .NET Framework object]</value>
+        <comment>This is a comment</comment>
+    </data>
+                
+    There are any number of "resheader" rows that contain simple 
+    name/value pairs.
+    
+    Each data row contains a name, and value. The row also contains a 
+    type or mimetype. Type corresponds to a .NET class that support 
+    text/value conversion through the TypeConverter architecture. 
+    Classes that don't support this are serialized and stored with the 
+    mimetype set.
+    
+    The mimetype is used for serialized objects, and tells the 
+    ResXResourceReader how to depersist the object. This is currently not 
+    extensible. For a given mimetype the value must be set accordingly:
+    
+    Note - application/x-microsoft.net.object.binary.base64 is the format 
+    that the ResXResourceWriter will generate, however the reader can 
+    read any of the formats listed below.
+    
+    mimetype: application/x-microsoft.net.object.binary.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Binary.BinaryFormatter
+            : and then encoded with base64 encoding.
+    
+    mimetype: application/x-microsoft.net.object.soap.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Soap.SoapFormatter
+            : and then encoded with base64 encoding.
+
+    mimetype: application/x-microsoft.net.object.bytearray.base64
+    value   : The object must be serialized into a byte array 
+            : using a System.ComponentModel.TypeConverter
+            : and then encoded with base64 encoding.
+    -->
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AboutPage_Title" xml:space="preserve">
+    <value>关于</value>
+    <comment>产品描述页面</comment>
+  </data>
+  <data name="DefaultPage_Title" xml:space="preserve">
+    <value>缺省页面</value>
+  </data>
+  <data name="EnterprisePage_Title" xml:space="preserve">
+    <value>企业论坛</value>
+    <comment>企业门户页面</comment>
+  </data>
+  <data name="FileSearchPage_CannotAddFolder" xml:space="preserve">
+    <value>您不能在此建立文件夹</value>
+  </data>
+  <data name="FileSearchPage_CannotDelFolder" xml:space="preserve">
+    <value>您不能删除此文件夹</value>
+  </data>
+  <data name="FileSearchPage_DataBaseFileReError" xml:space="preserve">
+    <value>数据库错误，文件 "{0}" 重复</value>
+    <comment>{0}文件名</comment>
+  </data>
+  <data name="FileSearchPage_DataBaseLoadError" xml:space="preserve">
+    <value>数据库异常</value>
+  </data>
+  <data name="FileSearchPage_DataBaseLoadNotComplete" xml:space="preserve">
+    <value>数据库数据还未读取完成，继续等待？</value>
+  </data>
+  <data name="FileSearchPage_ISSubmitting" xml:space="preserve">
+    <value>正在进行其他操作，请稍候再试</value>
+  </data>
+  <data name="FileSearchPage_SearchButtonName" xml:space="preserve">
+    <value>搜索</value>
+  </data>
+  <data name="FileSearchPage_SearchTabItemName" xml:space="preserve">
+    <value>搜索</value>
+  </data>
+  <data name="FileSearchPage_UploadTabItemName" xml:space="preserve">
+    <value>管理</value>
+  </data>
+  <data name="HelpPage_Title" xml:space="preserve">
+    <value>使用帮助</value>
+    <comment>系统帮助页面</comment>
+  </data>
+  <data name="HomePage_Title" xml:space="preserve">
+    <value>管理系统</value>
+    <comment>个人首页</comment>
+  </data>
+  <data name="InstitutionPage_DeleteingItem" xml:space="preserve">
+    <value>确定要删除机构信息“{0}”吗？</value>
+  </data>
+  <data name="InstitutionPage_DeleteSuccess" xml:space="preserve">
+    <value>机构信息删除成功！</value>
+  </data>
+  <data name="InstitutionPage_ReduplicateName" xml:space="preserve">
+    <value>机构名称重复，请重新输入</value>
+  </data>
+  <data name="InstitutionPage_SaveSuccess" xml:space="preserve">
+    <value>机构信息保存成功！</value>
+  </data>
+  <data name="MainPage_Login" xml:space="preserve">
+    <value>登录</value>
+  </data>
+  <data name="MainPage_Logout" xml:space="preserve">
+    <value>注销</value>
+  </data>
+  <data name="OrganizationPage_DeleteingItem" xml:space="preserve">
+    <value>确定要删除组织信息“{0}”吗？</value>
+  </data>
+  <data name="OrganizationPage_DeleteSuccess" xml:space="preserve">
+    <value>机构信息删除成功！</value>
+  </data>
+  <data name="OrganizationPage_ReduplicateName" xml:space="preserve">
+    <value>组织名称重复，请重新输入！</value>
+  </data>
+  <data name="OrganizationPage_SaveCompleted" xml:space="preserve">
+    <value>组织信息保存成功！</value>
+  </data>
+  <data name="SupportPage_Title" xml:space="preserve">
+    <value>技术支持</value>
+    <comment>技术支持页面</comment>
+  </data>
+  <data name="FileSearchPage_WordGreaterThan" xml:space="preserve">
+    <value>大于</value>
+  </data>
+  <data name="FileSearchPage_WordYear" xml:space="preserve">
+    <value>年</value>
+  </data>
+  <data name="RolePage_RejectOperation" xml:space="preserve">
+    <value>“管理员”角色不允许修改或删除！</value>
+  </data>
+  <data name="RolePage_DeleteSuccess" xml:space="preserve">
+    <value>角色信息删除成功！</value>
+  </data>
+  <data name="RolePage_ReduplicateName" xml:space="preserve">
+    <value>角色名称重复，请重新输入！</value>
+  </data>
+  <data name="RolePage_SaveSuccess" xml:space="preserve">
+    <value>角色信息保存成功！</value>
+  </data>
+  <data name="RolePage_DeleteingItem" xml:space="preserve">
+    <value>确定要删除角色信息“{0}”吗？</value>
+  </data>
+  <data name="FileSearchPage_WordCreateTime" xml:space="preserve">
+    <value>发布时间</value>
+  </data>
+  <data name="FileSearchPage_WordCreateUser" xml:space="preserve">
+    <value>发布人</value>
+  </data>
+  <data name="FileSearchPage_WordFileSize" xml:space="preserve">
+    <value>文件大小</value>
+  </data>
+  <data name="FileSearchPage_WordFileType" xml:space="preserve">
+    <value>文件类型</value>
+  </data>
+  <data name="InstitutionPage_ValidationMessage" xml:space="preserve">
+    <value>输入信息存在错误，请修改内容或撤销操作</value>
+  </data>
+  <data name="FileSearchPage_CannotModifyFolder" xml:space="preserve">
+    <value>您不能修改此文件夹</value>
+  </data>
+  <data name="AuthorityPage_CancelChanges" xml:space="preserve">
+    <value>当前角色{0}有未保存的信息，是否取消保存？</value>
+  </data>
+  <data name="AuthorityPage_SaveUserRoleSuccess" xml:space="preserve">
+    <value>保存用户角色信息成功！</value>
+  </data>
+  <data name="AuthorityPage_SaveModuleSuccess" xml:space="preserve">
+    <value>当前角色的模块权限保存成功！</value>
+  </data>
+  <data name="ProjectListPage_DeleteingItem" xml:space="preserve">
+    <value>确定要删除项目“{0}”及相关信息吗？</value>
+  </data>
+  <data name="ProjectListPage_RejectDelete" xml:space="preserve">
+    <value>当前项目已经启动，不允许删除，仅允许状态为“潜在”的项目删除！</value>
+  </data>
+  <data name="PersonnelPage_BaseInfoTabItemName" xml:space="preserve">
+    <value>基本信息</value>
+  </data>
+  <data name="PersonnelPage_JobchangesTabItemName" xml:space="preserve">
+    <value>职位变动</value>
+  </data>
+  <data name="ProjectPage_SaveBasicInfoSuccess" xml:space="preserve">
+    <value>项目基本信息保存成功！</value>
+  </data>
+  <data name="Reportpage_DeleteSuccess" xml:space="preserve">
+    <value>报告信息删除成功！</value>
+  </data>
+  <data name="Reportpage_SaveSuccess" xml:space="preserve">
+    <value>项目报告基本信息保存成功！</value>
+  </data>
+  <data name="UserEditPage_ReduplicateName" xml:space="preserve">
+    <value>姓名已存在，请重新输入！</value>
+  </data>
+  <data name="UserEditPage_SaveCompleted" xml:space="preserve">
+    <value>用户信息保存成功！</value>
+  </data>
+  <data name="UserEditPage_DeleteingItem" xml:space="preserve">
+    <value>确定要删除用户“{0}”吗？</value>
+  </data>
+  <data name="UserEditPage_DeleteSuccess" xml:space="preserve">
+    <value>用户删除成功！</value>
+  </data>
+  <data name="PerformanceListPage_AttendanceTabItemName" xml:space="preserve">
+    <value>考勤</value>
+  </data>
+  <data name="PerformanceListPage_ProjectTabItemName" xml:space="preserve">
+    <value>项目</value>
+  </data>
+  <data name="WorkflowPage_BaseInfoDeleteSuccess" xml:space="preserve">
+    <value>流程删除成功！</value>
+  </data>
+  <data name="WorkflowPage_BaseInfoReduplicate" xml:space="preserve">
+    <value>此表单有流程关联，不能删除。如需删除此表单请将所有关联流程删除后再删除此表单！</value>
+  </data>
+  <data name="WorkflowPage_BaseInfoSaveCompleted" xml:space="preserve">
+    <value>流程保存成功！</value>
+  </data>
+  <data name="WorkflowPage_DeleteingBaseInfoItem" xml:space="preserve">
+    <value>确定要删除流程“{0}”吗？</value>
+  </data>
+  <data name="WorkflowPage_DeleteingFormTypeItem" xml:space="preserve">
+    <value>确定要删除表单“{0}”吗？</value>
+  </data>
+  <data name="WorkflowPage_FlowNodeReduplicate" xml:space="preserve">
+    <value>此流程有节点关联，不能删除。如需删除此流程请将所有关联节点删除后再删除此流程！</value>
+  </data>
+  <data name="WorkflowPage_FormTypeDeleteSuccess" xml:space="preserve">
+    <value>表单删除成功！</value>
+  </data>
+  <data name="WorkflowPage_FormTypeSaveCompleted" xml:space="preserve">
+    <value>表单保存成功！</value>
+  </data>
+  <data name="WorkFlowNodePage_DeleteingItem" xml:space="preserve">
+    <value>确定要删除节点“{0}”吗？</value>
+  </data>
+  <data name="WorkFlowNodePage_DeleteSuccess" xml:space="preserve">
+    <value>节点删除成功！</value>
+  </data>
+  <data name="WorkFlowNodePage_SaveCompleted" xml:space="preserve">
+    <value>节点保存成功！</value>
+  </data>
+  <data name="WorkFlowNodePage_WordModify" xml:space="preserve">
+    <value>选择</value>
+  </data>
+  <data name="WorkflowPage_BaseInfoNeedSave" xml:space="preserve">
+    <value>此流程为新建流程，请先保存后再建立流程下的节点</value>
+  </data>
+  <data name="PersonnelPage_DeleteingJobchangesItem" xml:space="preserve">
+    <value>确认要删除此条变迁记录吗？</value>
+  </data>
+  <data name="PersonnelPage_DeleteJobchangesSuccess" xml:space="preserve">
+    <value>删除记录成功！</value>
+  </data>
+  <data name="PersonnelPage_SaveJobchangesCompleted" xml:space="preserve">
+    <value>职位变迁信息保存成功！</value>
+  </data>
+  <data name="PersonnelPage_EmployInfoTabItemName" xml:space="preserve">
+    <value>雇佣关系</value>
+  </data>
+  <data name="PersonnelPage_DeleteEmployInfoSuccess" xml:space="preserve">
+    <value>删除记录成功！</value>
+  </data>
+  <data name="PersonnelPage_DeleteingEmployInfoItem" xml:space="preserve">
+    <value>确认要删除此条雇佣记录吗？</value>
+  </data>
+  <data name="PersonnelPage_SaveEmployInfoCompleted" xml:space="preserve">
+    <value>雇佣关系信息保存成功！</value>
+  </data>
+  <data name="PersonnelListPage_WordDepartment" xml:space="preserve">
+    <value>部门</value>
+  </data>
+  <data name="PersonnelListPage_WordName" xml:space="preserve">
+    <value>姓名</value>
+  </data>
+  <data name="PersonnelListPage_WordWorkTime" xml:space="preserve">
+    <value>入职时间</value>
+  </data>
+  <data name="OverviewPage_WordMore" xml:space="preserve">
+    <value>查看更多&gt;&gt;</value>
+  </data>
+  <data name="CustomerListPage_WordName" xml:space="preserve">
+    <value>名称</value>
+  </data>
+  <data name="CustomerPage_BaseInfoTabItemName" xml:space="preserve">
+    <value>基本信息</value>
+  </data>
+  <data name="CustomerPage_DeleteingItem" xml:space="preserve">
+    <value>确定要删除客户“{0}”吗？</value>
+  </data>
+  <data name="CustomerPage_DeleteSuccess" xml:space="preserve">
+    <value>客户删除成功！</value>
+  </data>
+  <data name="CustomerPage_CPTabItemName" xml:space="preserve">
+    <value>联系人</value>
+  </data>
+  <data name="CustomerPage_DeleteCPSuccess" xml:space="preserve">
+    <value>联系人删除成功！</value>
+  </data>
+  <data name="CustomerPage_DeleteingCPItem" xml:space="preserve">
+    <value>确定要删除联系人“{0}”吗？</value>
+  </data>
+  <data name="CustomerPage_SaveCompleted" xml:space="preserve">
+    <value>客户保存成功！</value>
+  </data>
+  <data name="CustomerPage_SaveCPCompleted" xml:space="preserve">
+    <value>联系人保存成功！</value>
+  </data>
+  <data name="CustomerPage_BaseInfoNeedSave" xml:space="preserve">
+    <value>此客户为新建客户，请先保存后再建立客户联系人！</value>
+  </data>
+  <data name="SalesChannelListPage_DeleteingItem" xml:space="preserve">
+    <value>确定要删除渠道“{0}”吗？</value>
+  </data>
+  <data name="SalesChannelListPage_DeleteSuccess" xml:space="preserve">
+    <value>渠道删除成功！</value>
+  </data>
+  <data name="SalesChannelListPage_Reduplicate" xml:space="preserve">
+    <value>此渠道有关联关系，不能删除。如需删除此渠道请将所有关联关系删除后再删除此渠道！</value>
+  </data>
+  <data name="SalesChannelListPage_SaveCompleted" xml:space="preserve">
+    <value>渠道保存成功！</value>
+  </data>
+  <data name="UserEditPage_UnbindButton" xml:space="preserve">
+    <value> 解除绑定 </value>
+  </data>
+  <data name="UserEditPage_USBTokenButton" xml:space="preserve">
+    <value>绑定身份锁</value>
+  </data>
+  <data name="UserEditPage_USBTokenInUse" xml:space="preserve">
+    <value>此身份锁已绑定在 "{0}" 身上，请先取消身份锁在此人身上的绑定，再进行现在的绑定操作！</value>
+  </data>
+  <data name="CustomerListPage_Channel" xml:space="preserve">
+    <value>销售渠道</value>
+  </data>
+  <data name="CustomerListPage_EstablishTime" xml:space="preserve">
+    <value>创建日期</value>
+  </data>
+  <data name="CustomerListPage_OrganizationType" xml:space="preserve">
+    <value>组织形式</value>
+  </data>
+  <data name="CustomerListPage_Trade" xml:space="preserve">
+    <value>所属行业</value>
+  </data>
+  <data name="UserEditPage_USBTokenUnknown" xml:space="preserve">
+    <value>未知错误！</value>
+  </data>
+  <data name="CustomerPage_ContractTabItemName" xml:space="preserve">
+    <value>合同</value>
+  </data>
+  <data name="ProjectInfoPage_ReportInfoControlNewReport" xml:space="preserve">
+    <value>请先点击保存报告信息</value>
+  </data>
+  <data name="ContractPage_BaseInfoNeedSave" xml:space="preserve">
+    <value>此合同为新建合同，请先保存基本信息再保存详细信息！</value>
+  </data>
+  <data name="ContractPage_DeletePayableSuccess" xml:space="preserve">
+    <value>合同应付款信息删除成功！</value>
+  </data>
+  <data name="ContractPage_DeleteingPayableItem" xml:space="preserve">
+    <value>确定要删除合同应付款信息“{0}”吗？</value>
+  </data>
+  <data name="ContractPage_DeleteingItem" xml:space="preserve">
+    <value>确定要删除合同 “{0}”吗？</value>
+  </data>
+  <data name="ContractPage_DeleteSuccess" xml:space="preserve">
+    <value>合同“{0}”删除成功！</value>
+  </data>
+  <data name="ContractPage_SaveCompleted" xml:space="preserve">
+    <value>合同基本信息保存成功！</value>
+  </data>
+  <data name="ContractPage_SaveDetailInfoCompleted" xml:space="preserve">
+    <value>详细信息保存成功！</value>
+  </data>
+  <data name="CustomerPage_DetailInfoTabItemName" xml:space="preserve">
+    <value>合同款项</value>
+  </data>
+  <data name="UserEditPage_ReduplicateLoginName" xml:space="preserve">
+    <value>用户名已存在，请重新输入！</value>
+  </data>
+  <data name="FinanceSummaryPage_Title" xml:space="preserve">
+    <value>财务总表</value>
+  </data>
+  <data name="ContractListPage_BeginTime" xml:space="preserve">
+    <value>开始日期</value>
+  </data>
+  <data name="ContractListPage_EndTime" xml:space="preserve">
+    <value>结束日期</value>
+  </data>
+  <data name="ContractListPage_Channel" xml:space="preserve">
+    <value>销售渠道</value>
+  </data>
+  <data name="ContractListPage_Customer" xml:space="preserve">
+    <value>客户及服务单位</value>
+  </data>
+  <data name="ContractListPage_Service" xml:space="preserve">
+    <value>服务单位</value>
+  </data>
+  <data name="ContractListPage_WordName" xml:space="preserve">
+    <value>名称</value>
+  </data>
+  <data name="ContractPage_BaseInfoNotLatent" xml:space="preserve">
+    <value>合同已经进行不能删除！</value>
+  </data>
+  <data name="ContractListPage_Sales" xml:space="preserve">
+    <value>业务人员</value>
+  </data>
+  <data name="RealCollectionListPage_DeleteingItem" xml:space="preserve">
+    <value>确定要删除实收条目“{0}”吗？</value>
+  </data>
+  <data name="SalesChannelListPage_CreateTime" xml:space="preserve">
+    <value>创建时间</value>
+  </data>
+  <data name="SalesChannelListPage_OrganizationType" xml:space="preserve">
+    <value>组织形式</value>
+  </data>
+  <data name="SalesChannelListPage_Sales" xml:space="preserve">
+    <value>业务人员</value>
+  </data>
+  <data name="SalesChannelListPage_Source" xml:space="preserve">
+    <value>来源</value>
+  </data>
+  <data name="SalesChannelListPage_WordName" xml:space="preserve">
+    <value>名称</value>
+  </data>
+  <data name="FinanceListPage_DeleteingItem" xml:space="preserve">
+    <value>确定要删除收款“{0}”及相关信息吗？</value>
+  </data>
+  <data name="FinancePage_SaveBasicInfoSuccess" xml:space="preserve">
+    <value>实收信息保存成功！</value>
+  </data>
+  <data name="WorkFlowNodePage_ReduplicateName" xml:space="preserve">
+    <value>节点名称已存在，请重新输入！</value>
+  </data>
+  <data name="WorkflowPage_BaseInfoReduplicateName" xml:space="preserve">
+    <value>流程版本已存在，请重新输入！</value>
+  </data>
+  <data name="Reportpage_DeleteFailed" xml:space="preserve">
+    <value>报告中有多项修改记录，不能被删除！</value>
+  </data>
+  <data name="ContractPage_PayableInUse" xml:space="preserve">
+    <value>此合同应付信息正在使用，不能删除。如需删除此详细信息请将所有关联删除后再删除此详细信息！</value>
+  </data>
+  <data name="RealPayableListPage_DeletingItem" xml:space="preserve">
+    <value>确定要删除实付条目“{0}”吗？</value>
+  </data>
+  <data name="FinancePage_SaveRealPayableInfoSuccess" xml:space="preserve">
+    <value>实付信息保存成功！</value>
+  </data>
+  <data name="PayableListPage_DeleteingItem" xml:space="preserve">
+    <value>确定要删除应付款“{0}”及相关信息吗？</value>
+  </data>
+  <data name="FinancePage_SaveHasPayableInfoSuccess" xml:space="preserve">
+    <value>已付信息保存成功！</value>
+  </data>
+  <data name="FinancePage_SavePayableInfoSuccess" xml:space="preserve">
+    <value>应付款项保存成功！</value>
+  </data>
+  <data name="InvoiceListPage_DeleteingBaseInfoItem" xml:space="preserve">
+    <value>确定要删除发票"{0}"吗？</value>
+  </data>
+  <data name="InvoiceInfoListPage_BaseInfoReduplicate" xml:space="preserve">
+    <value>此发票有关联信息，不能删除，如需删除此发票请先删除关联信息</value>
+  </data>
+  <data name="InvoiceInfoListPage_DeleteSuccess" xml:space="preserve">
+    <value>发票删除成功</value>
+  </data>
+  <data name="FinancePage_DeletePayableInfo" xml:space="preserve">
+    <value>此应付信息已经包含相关(已、实)付款信息，不允许删除，请先删除相关的(已、实)付款信息！</value>
+  </data>
+  <data name="FinancePayable_DeleteingItem" xml:space="preserve">
+    <value>确定要删除应付款项“{0}”信息吗？</value>
+  </data>
+  <data name="FinancePage_DeleteRealPayableInfo" xml:space="preserve">
+    <value>删除失败!此实付信息已包含相关已付信息！若要删除，请先删除相关已付信息..</value>
+  </data>
+  <data name="HasPayableListPage_DeletingItem" xml:space="preserve">
+    <value>确定要删除已付条目“{0}”吗？</value>
+  </data>
+  <data name="RealCollectionInfoPage_DeleteHasReceiveInfo" xml:space="preserve">
+    <value>确定要删除已收信息“{0}”吗？</value>
+  </data>
+  <data name="RealCollectionInfoPage_DeleteInfo" xml:space="preserve">
+    <value>确定要删除实收信息“{0}”吗？</value>
+  </data>
+  <data name="UserEditPage_ModifyHeadImage" xml:space="preserve">
+    <value>选择头像</value>
+  </data>
+  <data name="SystemInformationPage" xml:space="preserve">
+    <value>通告信息发表成功!</value>
+  </data>
+  <data name="SystemInformation_DeleteingItem" xml:space="preserve">
+    <value>确定要删除通知“{0}”吗？</value>
+  </data>
+  <data name="CustomerListPage_Sales" xml:space="preserve">
+    <value>业务人员</value>
+  </data>
+  <data name="WorkFlowNodePage_WithCreateNumber" xml:space="preserve">
+    <value>已在其他节点生成编号，若继续则会取消在其他节点生成编号，是否继续？</value>
+  </data>
+  <data name="RealCollectionPage_SaveCompleted" xml:space="preserve">
+    <value>已收数据保存成功！</value>
+  </data>
+  <data name="RealCollectionInfoPageSaveCompleted" xml:space="preserve">
+    <value>保存成功</value>
+  </data>
+  <data name="CustomerPage_PayablelInfoTabItemName" xml:space="preserve">
+    <value>应付信息</value>
+  </data>
+  <data name="InvoiceInfoPage_SaveData" xml:space="preserve">
+    <value>发票申请保存成功！</value>
+  </data>
+  <data name="PayableInfoPage_DeleteHaspayable" xml:space="preserve">
+    <value>操作失败！请保存后再试...</value>
+  </data>
+  <data name="PayableInfoPage_MoneyContractProjectBeCkecked" xml:space="preserve">
+    <value>金额、合同、项目为必填项！</value>
+  </data>
+  <data name="PayableInfoPage_MoneyNotEquals" xml:space="preserve">
+    <value>已付金额合计已不等于实付金额，请修改！</value>
+  </data>
+  <data name="PayableInfoPage_OverPayableMoney" xml:space="preserve">
+    <value>"{0}"已付金额合计超过此合同项目应付金额！</value>
+  </data>
+  <data name="SettelAccountsWindow_SaveSuccess" xml:space="preserve">
+    <value>结算信息保存成功！</value>
+  </data>
+  <data name="ContractPage_InfoTabItemName" xml:space="preserve">
+    <value>应收信息</value>
+  </data>
+  <data name="SettleAccountsWindows_Waring" xml:space="preserve">
+    <value>保存失败，结算值与已付金额合计已超过应付金额！</value>
+  </data>
+  <data name="FinancePage_ConditionHasRecieve" xml:space="preserve">
+    <value>有回款</value>
+  </data>
+  <data name="FinancePage_ConditionNo" xml:space="preserve">
+    <value>否</value>
+  </data>
+  <data name="FinancePage_ConditionNoRecieve" xml:space="preserve">
+    <value>无回款</value>
+  </data>
+  <data name="FinancePage_ConditionRecieve" xml:space="preserve">
+    <value>回款选项</value>
+  </data>
+  <data name="FinancePage_ConditionRecieveComplete" xml:space="preserve">
+    <value>回款完成</value>
+  </data>
+  <data name="FinancePage_ConditionTitle" xml:space="preserve">
+    <value>是否结算</value>
+  </data>
+  <data name="FinancePage_ConditionYes" xml:space="preserve">
+    <value>是</value>
+  </data>
+  <data name="FinancePage_ConditionHasPayable" xml:space="preserve">
+    <value>有付款</value>
+  </data>
+  <data name="FinancePage_ConditionNoPayable" xml:space="preserve">
+    <value>无付款</value>
+  </data>
+  <data name="FinancePage_ConditionPayableComplete" xml:space="preserve">
+    <value>付款完成</value>
+  </data>
+  <data name="FinancePage_ConditionPayable" xml:space="preserve">
+    <value>付款选项</value>
+  </data>
+  <data name="SettleAccountsWindows_HasRecived" xml:space="preserve">
+    <value>已收：</value>
+  </data>
+  <data name="SettleAccountsWindows_NoRecived" xml:space="preserve">
+    <value>未收：</value>
+  </data>
+  <data name="SettleAccountsWindows_Recived" xml:space="preserve">
+    <value>应收：</value>
+  </data>
+  <data name="FinanceInvoicePage_DeleteingList" xml:space="preserve">
+    <value>确定要删除发票"{0}"吗？</value>
+  </data>
+  <data name="FinanceInvoicePage_DeleteSuccess" xml:space="preserve">
+    <value>发票删除成功！</value>
+  </data>
+  <data name="FinanceInvoicePage_DeleteingWaring" xml:space="preserve">
+    <value>删除失败！发票已已启动流程</value>
+  </data>
+  <data name="ProjectPageNumberRulePage_Create" xml:space="preserve">
+    <value>项目编号记录创建成功！</value>
+  </data>
+  <data name="ProjectPageNumberRulePage_Deleteing" xml:space="preserve">
+    <value>确定要删除该条项目编号吗？</value>
+  </data>
+  <data name="ProjectPageNumberRulePage_DeleteSuccess" xml:space="preserve">
+    <value>删除成功！</value>
+  </data>
+  <data name="ProjectPageNumberRulePage_DeleteWaring" xml:space="preserve">
+    <value>删除失败！</value>
+  </data>
+  <data name="ProjectPageNumberRulePage_Save" xml:space="preserve">
+    <value>项目编号修改成功！</value>
+  </data>
+  <data name="SettleAccountsWindows_MoneyTypeWaring" xml:space="preserve">
+    <value>金额格式不正确，请修改！</value>
+  </data>
+  <data name="MessagePage_DeleteingWaring" xml:space="preserve">
+    <value>删除失败！只有消息发布人才可删除本条信息！</value>
+  </data>
+  <data name="PersonnelListPage_UserStatus" xml:space="preserve">
+    <value>用户状态</value>
+  </data>
+  <data name="ProjectInfoPage_ProjectInfoStr" xml:space="preserve">
+    <value>项目信息</value>
+  </data>
+  <data name="ReceiveableInfoPage_OverPayableMoney" xml:space="preserve">
+    <value>已收金额合计超过此合同项目应收金额！</value>
+  </data>
+  <data name="PayableInfoPage_NoPayableInfo" xml:space="preserve">
+    <value>《{0}》对应的项目暂无应付款项,请先创建该项目的相关应付!</value>
+  </data>
+  <data name="ReceiveablePage_RealCollectionAmountWaring" xml:space="preserve">
+    <value>已收金额合计不等于实收金额，请修改。</value>
+  </data>
+  <data name="InvoicePage_AmountWaring" xml:space="preserve">
+    <value>开票金额已大于发票总金额！</value>
+  </data>
+  <data name="PayableInfoPage_MoneyTypeError" xml:space="preserve">
+    <value>金额格式错误！</value>
+  </data>
+  <data name="PayableInfoPage_PleaseWrite" xml:space="preserve">
+    <value>请输入</value>
+  </data>
+  <data name="RealCollectionInfoPage_DeleteSuccess" xml:space="preserve">
+    <value>删除成功！</value>
+  </data>
+  <data name="FinancePage_SaveReceiveableInfoSuccess" xml:space="preserve">
+    <value>应收信息保存成功！</value>
+  </data>
+  <data name="RealCollectionInfoPage_SaveWaring" xml:space="preserve">
+    <value>已收款项、合同、项目、金额为必填项！</value>
+  </data>
+  <data name="WorkFlowNodePage_WithisStartNode" xml:space="preserve">
+    <value>已在其他节点设为开始节点，若继续则会取消在其他节点的设置，是否继续？</value>
+  </data>
+  <data name="SettleAccountsWindows_Negativenumber" xml:space="preserve">
+    <value>结算金额必须大于等于0！</value>
+  </data>
+  <data name="FinancePage_ConditionRecieveable" xml:space="preserve">
+    <value>收款选项</value>
+  </data>
+  <data name="SageLightPager_Size" xml:space="preserve">
+    <value>20</value>
+  </data>
+  <data name="SearchFilter_BeginDate" xml:space="preserve">
+    <value>2000-01-01</value>
+  </data>
+  <data name="SearchFilter_EndDate" xml:space="preserve">
+    <value>2020-12-31</value>
+  </data>
+  <data name="FinancePage_ConditionAnnualOption" xml:space="preserve">
+    <value>年度筛选</value>
+  </data>
+  <data name="CustomerPage_ProjectlInfoTabItemName" xml:space="preserve">
+    <value>项目</value>
+  </data>
+  <data name="CustomerListPage_Reduplicate" xml:space="preserve">
+    <value>此客户正在使用,不能删除。</value>
+  </data>
+  <data name="ContractListPage_Reduplicate" xml:space="preserve">
+    <value>此合同正在使用,不能删除。</value>
+  </data>
+  <data name="ProjectListPage_Reduplicate" xml:space="preserve">
+    <value>此项目正在使用，不能删除。</value>
+  </data>
+  <data name="ComboBoxFirstItem" xml:space="preserve">
+    <value>不限</value>
+  </data>
+  <data name="FinancePage_DateFilter" xml:space="preserve">
+    <value>时间条件</value>
+  </data>
+  <data name="FinancePage_ConditionMonth" xml:space="preserve">
+    <value>本月</value>
+  </data>
+  <data name="FinancePage_ConditionNow" xml:space="preserve">
+    <value>当天</value>
+  </data>
+  <data name="FinancePage_ConditionThreeMonths" xml:space="preserve">
+    <value>三个月内</value>
+  </data>
+  <data name="FinancePage_ConditionWeek" xml:space="preserve">
+    <value>本周</value>
+  </data>
+  <data name="FinancePage_ConditionYear" xml:space="preserve">
+    <value>本年度</value>
+  </data>
+  <data name="ContractPage_DeleteingReceiveableItem" xml:space="preserve">
+    <value>确定要删除合同应收信息“{0}”吗？</value>
+  </data>
+  <data name="ContractPage_DeleteReceiveableSuccess" xml:space="preserve">
+    <value>合同应收信息删除成功！</value>
+  </data>
+  <data name="ContractPage_ReceiveableInUse" xml:space="preserve">
+    <value>此合同应收信息正在使用，不能删除。如需删除此详细信息请将所有关联删除后再删除此详细信息！</value>
+  </data>
+  <data name="PayableInfoPage_DeleteWaring" xml:space="preserve">
+    <value>已付信息“{0}”删除失败，请重试！</value>
+  </data>
+  <data name="RealCollectionAmountWaring" xml:space="preserve">
+    <value>已收金额合计已超出实收金额，请修改。</value>
+  </data>
+  <data name="RealPayableAmountWaring" xml:space="preserve">
+    <value>已付金额合计已超出实付金额，请修改。</value>
+  </data>
+  <data name="ReceiveableInfoPage_DeleteWaring" xml:space="preserve">
+    <value>已收信息“{0}”删除失败，请重试！</value>
+  </data>
+  <data name="ReceivedInfoPage_NoPayableInfo" xml:space="preserve">
+    <value>《{0}》对应的项目暂无应收款项,请先创建该项目的相关应收!</value>
+  </data>
+  <data name="CustomerPage_HasInvoiceInfoTabItemName" xml:space="preserve">
+    <value>发票信息</value>
+  </data>
+  <data name="CustomerPage_HasPayableInfoTabItemName" xml:space="preserve">
+    <value>已付信息</value>
+  </data>
+  <data name="CustomerPage_HasReceiveInfoTabItemName" xml:space="preserve">
+    <value>已收信息</value>
+  </data>
+  <data name="InstitutionPage_DeleteBankAccount" xml:space="preserve">
+    <value>确定要删除银行账户“{0}”吗？</value>
+  </data>
+  <data name="InstitutionPage_AccountDeleteSuccess" xml:space="preserve">
+    <value>"{0}"账户信息删除成功！</value>
+  </data>
+  <data name="InstitutionPage_AccountDeleteWaring" xml:space="preserve">
+    <value>"{0}"账户已在其他业务中使用，不可进行删除</value>
+  </data>
+  <data name="FileSearchPage_ShareTabItemName" xml:space="preserve">
+    <value>共享</value>
+  </data>
+  <data name="RealCollectionPage_SendHasInfomationContent" xml:space="preserve">
+    <value>项目《{0}》已收金额 {1} 元。</value>
+  </data>
+  <data name="RealCollectionPage_SendHasInfomationTitle" xml:space="preserve">
+    <value>项目《{0}》已收款</value>
+  </data>
+  <data name="RealPayablePage_SendHasInfomationContent" xml:space="preserve">
+    <value>项目《{0}》已付金额 {1} 元。</value>
+  </data>
+  <data name="RealPayablePage_SendHasInfomationTitle" xml:space="preserve">
+    <value>项目《{0}》已付款</value>
+  </data>
+  <data name="ProjectInfoWindow_CompleteStatusReportinfo" xml:space="preserve">
+    <value>在完成阶段必须填写报告信息中的，领出人，领取方式，防伪编号，请把报告信息补全！</value>
+  </data>
+  <data name="ProjectInfoWindow_VerifyStatusReportinfo" xml:space="preserve">
+    <value>在审核阶段必须填写报告信息中的，服务单位，子编号，服务子类，报告形式，签字人，请把报告信息补全！</value>
+  </data>
+  <data name="ProjectInfoWindow_NoReportinfo" xml:space="preserve">
+    <value>请填写报告信息！</value>
+  </data>
+  <data name="ProjectInfoWindow_NoaddtheRecieveInfo" xml:space="preserve">
+    <value>请填写合同应收金额！</value>
+  </data>
+  <data name="CustPage_DupItem" xml:space="preserve">
+    <value>该客户已经存在不能重复建立！</value>
+  </data>
+  <data name="ReportFlow_CannotDelete" xml:space="preserve">
+    <value>已经启动报告修改流程不能删除！</value>
+  </data>
+</root>

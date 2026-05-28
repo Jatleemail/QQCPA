@@ -1,0 +1,27 @@
+﻿<UserControl x:Class="SageLightApplication.Controls.PopupMessage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:toolkit="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Toolkit"
+    mc:Ignorable="d"
+    xmlns:sdk="http://schemas.microsoft.com/winfx/2006/xaml/presentation/sdk" Loaded="UserControl_Loaded" Height="250" Width="200">
+
+    <Grid x:Name="LayoutRoot" Margin="0,0,0,0" >
+        
+        <Grid.RowDefinitions>
+            <RowDefinition Height="20"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <toolkit:DockPanel Width="auto" Grid.Row="0" LastChildFill="True">
+            
+            <Button Content="X" Height="19" HorizontalAlignment="right" Margin="0,0,2,0" Name="closeButton" VerticalAlignment="Top" Width="25" Click="closeButton_Click" />
+        </toolkit:DockPanel>
+
+        <ListBox Style="{StaticResource GreenListBoxStyle}" x:Name="messageListBox" Margin="2,2,2,2" SelectionChanged="messageListBox_SelectionChanged" Grid.Row="1" ItemsSource="{Binding}">
+           
+        </ListBox>
+        
+    </Grid>
+</UserControl>

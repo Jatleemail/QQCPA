@@ -1,0 +1,406 @@
+﻿<controls:ChildWindow x:Class="SageLightApplication.Views.CustomerManagement.ContractWindow" 
+           xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" 
+           xmlns:my="clr-namespace:SageLightApplication.Controls"
+           xmlns:sdk="http://schemas.microsoft.com/winfx/2006/xaml/presentation/sdk" 
+           xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" 
+           xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+           xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+           xmlns:controls="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls" 
+           xmlns:dataform ="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Data.DataForm.Toolkit"
+           xmlns:controlsToolkit ="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Toolkit"
+           xmlns:navigation="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Navigation"
+           xmlns:Common ="clr-namespace:System.Windows;assembly=System.Windows.Controls" 
+           xmlns:layoutToolkit="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Layout.Toolkit"
+           xmlns:LibConvert="clr-namespace:SageLightApplication.Lib.Converters;assembly=SageLightApplication.Lib"
+           xmlns:CustomerConvert="clr-namespace:SageLightApplication.Views.CustomerManagement"
+           xmlns:ProjectConvert="clr-namespace:SageLightApplication.Views.ProjectManagement"
+           xmlns:project ="clr-namespace:SageLightApplication.Views.ProjectManagement"
+           xmlns:Data="clr-namespace:SageLightApplication.Controls.Data;assembly=SageLightApplication.Controls.Data"
+           xmlns:src="clr-namespace:SageLightApplication.Views.FinanceManagement"
+           Style="{StaticResource ChildWindowStyle}"
+           Loaded="Page_Loaded">
+    <controls:ChildWindow.Resources>
+        <LibConvert:SexBooleanConverter x:Key="SexConverter"/>
+        <LibConvert:DateConverter x:Key="DateConverter"/>
+        <LibConvert:BooleanConverter x:Key="BooleanConverter"/>
+        <CustomerConvert:CustomerDataConverter x:Key="CustomerDataConverter"/>
+        <ProjectConvert:ProjectDataConverter x:Key="ProjectDataConverter"/>
+        <src:FinanceDataConverter x:Key="FinanceDataConverter"/>
+    </controls:ChildWindow.Resources>
+    <Grid x:Name="LayoutRoot">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="40"/>
+                    <RowDefinition Height="auto"/>
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="300"/>
+                </Grid.ColumnDefinitions>
+                <my:Toolbar x:Name="myToolbar" Grid.Column="0" Grid.ColumnSpan="2" Grid.Row="0" Margin="0,0,0,10"/>
+                <my:FileBox x:Name="myFileBox" Grid.Row="1" Grid.Column="1" SecondTitle="【基本信息】"/>
+                <sdk:TabControl Grid.Row="1" Grid.Column="0" Margin="5" x:Name="ContractTabControl" Padding="1" SelectionChanged="ContractTabControl_SelectionChanged">
+                    <sdk:TabItem Name="BaseInfoTabItem" Header="{Binding PageStrings.CustomerPage_BaseInfoTabItemName, Source={StaticResource ApplicationResources}}" >
+                        <dataform:DataForm x:Name="BaseInfoDataForm" HorizontalAlignment="Stretch" AutoGenerateFields="False" AutoCommit="False" AutoEdit="False" Padding="0"
+                        CommandButtonsVisibility="None" ContentLoaded="BaseInfoDataForm_ContentLoaded" Height="420">
+                            <dataform:DataForm.EditTemplate>
+                                <DataTemplate>
+                                    <StackPanel>
+                                        <dataform:DataField Label="名称" Visibility="Collapsed">
+                                            <TextBox Text="{Binding Name, Mode=TwoWay}"/>
+                                        </dataform:DataField>
+                                        <dataform:DataField Label="*状态">
+                                            <ComboBox x:Name="statusComboBox" DisplayMemberPath="Name" SelectedValuePath="DictionaryID" />
+                                        </dataform:DataField>
+                                        <dataform:DataField Label="*年度">
+                                            <ComboBox x:Name="AnnualComboBox" SelectedValue="{Binding Annual, Mode=TwoWay}"/>
+                                        </dataform:DataField>
+                                        <dataform:DataField Label="*机构">
+                                            <!--<ComboBox x:Name="InstitutionComboBox" DisplayMemberPath="Name" SelectedValuePath="InstitutionID"/>-->
+                                            <Grid>
+                                        <TextBox x:Name="InstitutionTextBox"  Padding="1,1,20,1" IsEnabled="False" Tag="{Binding InstitutionID,Mode=TwoWay}"></TextBox>
+                                                <Button x:Name="ModifyInstitutionButton" Click="ModifyInstitutionButton_Click" Tag="0" Width="18" Height="18" Margin="0,0,2,0" HorizontalAlignment="Right" Style="{StaticResource TextButton}">
+                                                    <Path Data="M10,50 L90,50 M49.917,10 L49.667,90" Fill="White" Height="14" Margin="-1,-1,0,0" Stretch="Fill" Stroke="White" StrokeThickness="3.5" UseLayoutRounding="False" Width="14"/>
+                                                </Button>
+                                            </Grid>
+                                        </dataform:DataField>
+                                        <dataform:DataField Label="*客户">
+                                            <Grid>
+                                                <TextBox x:Name="CustomerTextBox"  IsEnabled="False" Tag="{Binding Customers,Mode=TwoWay}"></TextBox>
+                                                <Button x:Name="ModifyCustomersButton" Click="ModifyCustomersButton_Click" Tag="0" Width="18" Height="18" Margin="0,0,2,0" HorizontalAlignment="Right" Style="{StaticResource TextButton}">
+                                                    <Path Data="M10,50 L90,50 M49.917,10 L49.667,90" Fill="White" Height="14" Margin="-1,-1,0,0" Stretch="Fill" Stroke="White" StrokeThickness="3.5" UseLayoutRounding="False" Width="14"/>
+                                                </Button>
+                                            </Grid>
+                                        </dataform:DataField>
+                                        <dataform:DataField Label="*服务单位">
+                                        <Grid>
+                                            <TextBox x:Name="ServiceOrgTextBox" IsEnabled="False" Tag="{Binding ServiceOrganization,Mode=TwoWay}"></TextBox>
+                                            <Button x:Name="ModifyServiceTargetButton" Click="ModifyServiceTargetButton_Click" Tag="1" Width="18" Height="18" Margin="0,0,2,0" HorizontalAlignment="Right" Style="{StaticResource TextButton}">
+                                                <Path Data="M10,50 L90,50 M49.917,10 L49.667,90" Fill="White" Height="14" Margin="-1,-1,0,0" Stretch="Fill" Stroke="White" StrokeThickness="3.5" UseLayoutRounding="False" Width="14"/>
+                                            </Button>
+                                        </Grid>
+                                        </dataform:DataField>
+                                        <dataform:DataField Label="*销售渠道">
+                                            <Grid>
+                                                <TextBox x:Name="ChannelTextBox" IsEnabled="False" Tag="{Binding ChannelID,Mode=TwoWay}"></TextBox>
+                                                <!--<Button x:Name="ModifyChannelButton" Click="ModifyChannelButton_Click" Tag="1" Width="18" Height="18" Margin="0,0,2,0" HorizontalAlignment="Right" Style="{StaticResource TextButton}">
+                                                    <Path Data="M10,50 L90,50 M49.917,10 L49.667,90" Fill="White" Height="14" Margin="-1,-1,0,0" Stretch="Fill" Stroke="White" StrokeThickness="3.5" UseLayoutRounding="False" Width="14"/>
+                                                </Button>-->
+                                            </Grid>
+                                        </dataform:DataField>
+                                        <dataform:DataField Label="*业务人员">
+                                            <Grid>
+                                                <TextBox x:Name="SalesTextBox" IsEnabled="False" Text="{Binding SalesUserID, Converter={StaticResource CustomerDataConverter},ConverterParameter='AllUserIDs', Mode=OneWay}"></TextBox>
+                                                <!--<Button x:Name="ModifySalesButton" Click="ModifySalesButton_Click" Tag="1" Width="18" Height="18" Margin="0,0,2,0" HorizontalAlignment="Right" Style="{StaticResource TextButton}">
+                                                    <Path Data="M10,50 L90,50 M49.917,10 L49.667,90" Fill="White" Height="14" Margin="-1,-1,0,0" Stretch="Fill" Stroke="White" StrokeThickness="3.5" UseLayoutRounding="False" Width="14"/>
+                                                </Button>-->
+                                             </Grid>
+                                        </dataform:DataField>
+                                <dataform:DataField Label="创建人员">
+                                    <TextBox x:Name="ContratCreateTextBox" IsEnabled="False" Text="{Binding CreateUserID, Converter={StaticResource CustomerDataConverter},ConverterParameter='AllUserID'}"></TextBox>
+                                </dataform:DataField>
+                                <dataform:DataField Label="开始日期">
+                                            <sdk:DatePicker  x:Name="BeginTimePicker" SelectedDate="{Binding BeginDate, Mode=TwoWay}" SelectedDateFormat="Short" DisplayDateEnd="1/1/2099" DisplayDateStart="1/1/1900"/>
+                                        </dataform:DataField>
+                                        <dataform:DataField Label="结束日期">
+                                            <sdk:DatePicker  x:Name="EndTimePicker" SelectedDate="{Binding EndDate, Mode=TwoWay}" SelectedDateFormat="Short" DisplayDateEnd="1/1/2099" DisplayDateStart="1/1/1900"/>
+                                        </dataform:DataField>
+                                        <dataform:DataField Label="说明">
+                                            <TextBox Text="{Binding Description, Mode=TwoWay}" TextWrapping="Wrap" Height="50"/>
+                                        </dataform:DataField>
+                                    </StackPanel> 
+                                </DataTemplate>
+                            </dataform:DataForm.EditTemplate>
+                        </dataform:DataForm>
+                    </sdk:TabItem>
+                    <sdk:TabItem Name="ReceiveableInfoTabItem" Header="{Binding PageStrings.ContractPage_InfoTabItemName, Source={StaticResource ApplicationResources}}">
+                        <Grid VerticalAlignment="Stretch" Margin="0">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="2*"/>
+                            </Grid.RowDefinitions>
+                            <sdk:DataGrid x:Name="ReceiveableInfoGrid" Grid.Row="0" AutoGenerateColumns="False" IsReadOnly="True" Height="200"
+                                        RowDetailsVisibilityMode="VisibleWhenSelected"  LoadingRow="ReceivedGrid_LoadingRow" CanUserSortColumns="True" SelectionMode="Single" VerticalScrollBarVisibility="Visible" SelectionChanged="DetailInfoGrid_SelectionChanged">
+                                <sdk:DataGrid.RowGroupHeaderStyles>
+                                    <Style TargetType="sdk:DataGridRowGroupHeader">
+                                        <Setter Property="PropertyNameVisibility" Value="Collapsed" />
+                                        <Setter Property="Height" Value="25"/>
+                                    </Style>
+                                </sdk:DataGrid.RowGroupHeaderStyles>
+                                <sdk:DataGrid.Columns>
+                                    <sdk:DataGridTextColumn Header="应收内容" Binding="{Binding Title}"/>
+                                    <sdk:DataGridTemplateColumn Header="项目">
+                                        <sdk:DataGridTemplateColumn.CellEditingTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Name="ProjectNum" VerticalAlignment="Center"/>
+                                            </DataTemplate>
+                                        </sdk:DataGridTemplateColumn.CellEditingTemplate>
+                                    </sdk:DataGridTemplateColumn>
+                                    <sdk:DataGridTextColumn Header="金    额" Binding="{Binding Amount,StringFormat=###\,\###\,\###\,\###\,\##0.00}"/>
+                            <sdk:DataGridTextColumn Header="开始时间" Binding="{Binding BeginTime}"/>
+                            <sdk:DataGridTextColumn Header="结束时间" Binding="{Binding EndTime}"/>
+                            <sdk:DataGridTextColumn Header="收款类型" Binding="{Binding ReceiveableType, Converter={StaticResource CustomerDataConverter},ConverterParameter='PayMoneyType'}"/>
+                                </sdk:DataGrid.Columns>
+                            </sdk:DataGrid>
+                            <dataform:DataForm x:Name="ReceiveableDataForm" Grid.Row="1" HorizontalAlignment="Stretch" AutoGenerateFields="False" AutoCommit="False" AutoEdit="False" Padding="0"
+                        CommandButtonsVisibility="None" ContentLoaded="DetailInfoDataForm_ContentLoaded">
+                                <dataform:DataForm.EditTemplate>
+                                    <DataTemplate>
+                                        <StackPanel>
+                                            <dataform:DataField Label="应收内容">
+                                                <TextBox Text="{Binding Title, Mode=TwoWay}"/>
+                                            </dataform:DataField>
+                                            <dataform:DataField Label="项    目"   Height="25">
+                                                <Grid>
+                                                    <TextBox x:Name="ProjectTextBox" IsEnabled="False" Tag="{Binding ProjectID,Mode=TwoWay}"></TextBox>
+                                                    <Button x:Name="ModifyProjectButton" Click="ModifyProjectButton_Click" Tag="1" Width="18" Height="18" Margin="0,0,2,0" HorizontalAlignment="Right" Style="{StaticResource TextButton}">
+                                                        <Path Data="M10,50 L90,50 M49.917,10 L49.667,90" Fill="White" Height="14" Margin="-1,-1,0,0" Stretch="Fill" Stroke="White" StrokeThickness="3.5" UseLayoutRounding="False" Width="14"/>
+                                                    </Button>
+                                                </Grid>
+                                            </dataform:DataField>
+                                            <dataform:DataField Label="金    额">
+                                                <TextBox Text="{Binding Amount, StringFormat=###\,\###\,\###\,\###\,\##0.00, Mode=TwoWay}"/>
+                                            </dataform:DataField>
+                                    <dataform:DataField Label="开始时间"  Height="25">
+                                        <controls:DatePicker x:Name="BeginDate1"  SelectedDateFormat="Short" SelectedDate="{Binding BeginTime,Mode=TwoWay}"  />
+                                    </dataform:DataField>
+                                    <dataform:DataField Label="结束时间"  Height="25">
+                                        <controls:DatePicker x:Name="BeginDate2"  SelectedDateFormat="Short"  SelectedDate="{Binding EndTime,Mode=TwoWay}"  />
+                                    </dataform:DataField>
+                                    <dataform:DataField Label="收款类型"  Height="25">
+                                                <ComboBox x:Name="ReceiveableTypeComboBox"  DisplayMemberPath="Name"  SelectedValuePath="DictionaryID"  Height="25"/>
+                                            </dataform:DataField>
+                                            <dataform:DataField Label="说    明"  Height="50">
+                                                <TextBox x:Name="DesTexBox"  Text="{Binding Description,Mode=TwoWay}" Height="50"  />
+                                            </dataform:DataField>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </dataform:DataForm.EditTemplate>
+                            </dataform:DataForm>
+                            <sdk:GridSplitter Grid.Row="1" HorizontalAlignment="Stretch" VerticalAlignment="Top" />
+                        </Grid>
+                    </sdk:TabItem>
+                    <sdk:TabItem Name="PayableInfoTabItem" Header="{Binding PageStrings.CustomerPage_PayablelInfoTabItemName, Source={StaticResource ApplicationResources}}">
+                        <Grid VerticalAlignment="Stretch" Margin="0">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="2*"/>
+                            </Grid.RowDefinitions>
+                            <sdk:DataGrid x:Name="PayableInfoGrid" Grid.Row="0" AutoGenerateColumns="False" IsReadOnly="True" LoadingRow="PayableInfoGrid_LoadingRow"
+                                        RowDetailsVisibilityMode="VisibleWhenSelected" CanUserSortColumns="True" SelectionMode="Single" VerticalScrollBarVisibility="Visible"  SelectionChanged="PayableInfoGrid_SelectionChanged">
+                                <sdk:DataGrid.RowGroupHeaderStyles>
+                                    <Style TargetType="sdk:DataGridRowGroupHeader">
+                                        <Setter Property="PropertyNameVisibility" Value="Collapsed" />
+                                        <Setter Property="Height" Value="25"/>
+                                    </Style>
+                                </sdk:DataGrid.RowGroupHeaderStyles>
+                                <sdk:DataGrid.Columns>
+                                    <sdk:DataGridTextColumn Header="应付内容" Binding="{Binding Title}"/>
+                                    <sdk:DataGridTemplateColumn Header="项目">
+                                        <sdk:DataGridTemplateColumn.CellEditingTemplate>
+                                        <DataTemplate>
+                                        <TextBlock Name="ProjectNum" VerticalAlignment="Center"/>
+                                        </DataTemplate>
+                                    </sdk:DataGridTemplateColumn.CellEditingTemplate>
+                                    </sdk:DataGridTemplateColumn>
+                                    <!--<sdk:DataGridTextColumn Header="项目" Binding="{Binding ProjectNumber}"/>-->
+                                    <sdk:DataGridTextColumn Header="金额" Binding="{Binding Amount,StringFormat=###\,\###\,\###\,\###\,\##0.00,Mode=TwoWay}"/>
+                                    <sdk:DataGridTextColumn Header="付款类型" Binding="{Binding AccountPayableType,Mode=TwoWay, Converter={StaticResource CustomerDataConverter}, ConverterParameter='PayMoneyWay'}"/>
+                                    <sdk:DataGridTextColumn Header="付款方式" Binding="{Binding AccountPayableWay,Mode=TwoWay,  Converter={StaticResource CustomerDataConverter},ConverterParameter='PayMoneyType'}"/>
+                                    <!--<sdk:DataGridTextColumn Header="付款机构" Binding="{Binding InstitutionID,Mode=TwoWay,Converter={StaticResource CustomerDataConverter},ConverterParameter='InstitutionID'}"/>-->
+                                </sdk:DataGrid.Columns>
+                            </sdk:DataGrid>
+                            <dataform:DataForm x:Name="PayableInfoDataForm" Grid.Row="1" HorizontalAlignment="Stretch" AutoGenerateFields="False" AutoCommit="False" AutoEdit="False" Padding="0"
+                        CommandButtonsVisibility="None"  ContentLoaded="PayableInfoDataForm_ContentLoaded">
+                                <dataform:DataForm.EditTemplate>
+                                    <DataTemplate>
+                                        <StackPanel>
+                                            <dataform:DataField Label="应付内容">
+                                                <TextBox Text="{Binding Title, Mode=TwoWay}"/>
+                                            </dataform:DataField>
+                                            <dataform:DataField Label="项目" Height="25">
+                                                <Grid>
+                                                    <TextBox x:Name="P_ProjectTextBox" IsEnabled="False" Tag="{Binding ProjectID,Mode=TwoWay}"></TextBox>
+                                                    <Button x:Name="PModifyProjectButton" Click="PModifyProjectButton_Click" Tag="1" Width="18" Height="18" Margin="0,0,2,0" HorizontalAlignment="Right" Style="{StaticResource TextButton}">
+                                                        <Path Data="M10,50 L90,50 M49.917,10 L49.667,90" Fill="White" Height="14" Margin="-1,-1,0,0" Stretch="Fill" Stroke="White" StrokeThickness="3.5" UseLayoutRounding="False" Width="14"/>
+                                                    </Button>
+                                                </Grid>
+                                            </dataform:DataField>
+                                            <dataform:DataField Label="金额">
+                                                <TextBox Text="{Binding Amount, StringFormat=###\,\###\,\###\,\###\,\##0.00, Mode=TwoWay}"/>
+                                            </dataform:DataField>
+                                            <dataform:DataField Label="付款类型"  Height="25">
+                                                <ComboBox x:Name="PayableTypeComboBox"  DisplayMemberPath="Name"  SelectedValuePath="DictionaryID"  Height="25"/>
+                                            </dataform:DataField>
+                                            <dataform:DataField Label="付款方式"  Height="25">
+                                                <ComboBox x:Name="PayableWayComboBox"  DisplayMemberPath="Name"  SelectedValuePath="DictionaryID"  Height="25"/>
+                                            </dataform:DataField>
+                                            <dataform:DataField Label="说  明"  Height="50">
+                                                <TextBox x:Name="DesTexBox"  Text="{Binding Description,Mode=TwoWay}" Height="50"  />
+                                            </dataform:DataField>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </dataform:DataForm.EditTemplate>
+                            </dataform:DataForm>
+                            <sdk:GridSplitter Grid.Row="1" HorizontalAlignment="Stretch" VerticalAlignment="Top" />
+                        </Grid>
+                    </sdk:TabItem>
+                    <sdk:TabItem Name="HasReceiveInfoTabItem" Header="{Binding PageStrings.CustomerPage_HasReceiveInfoTabItemName, Source={StaticResource ApplicationResources}}">
+                        <sdk:DataGrid x:Name="HasReceivedGrid" AutoGenerateColumns="False" ItemsSource="{Binding HasReceivePageView}" LoadingRow="HasReceivedGrid_LoadingRow"
+                                         RowDetailsVisibilityMode="VisibleWhenSelected" IsReadOnly="True" VerticalAlignment="Stretch" HorizontalAlignment="Stretch" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled"  SelectionMode="Single" >
+                    <sdk:DataGrid.RowGroupHeaderStyles>
+                        <Style TargetType="sdk:DataGridRowGroupHeader">
+                            <Setter Property="PropertyNameVisibility" Value="Collapsed" />
+                            <Setter Property="Height" Value="25"/>
+                        </Style>
+                    </sdk:DataGrid.RowGroupHeaderStyles>
+                    <sdk:DataGrid.Columns>
+                        <sdk:DataGridTextColumn Header="已收内容" Binding="{Binding Title,Mode=TwoWay}"/>
+                        <sdk:DataGridTextColumn Header="金额" Binding="{Binding Amount,StringFormat=###\,\###\,\###\,\###\,\##0.00,Mode=TwoWay}"/>
+                        <sdk:DataGridTemplateColumn Header="项目">
+                            <sdk:DataGridTemplateColumn.CellEditingTemplate>
+                                <DataTemplate>
+                                    <TextBlock Name="ProjectNum" VerticalAlignment="Center"/>
+                                </DataTemplate>
+                            </sdk:DataGridTemplateColumn.CellEditingTemplate>
+                        </sdk:DataGridTemplateColumn>
+                        <sdk:DataGridTextColumn Header="说明" Binding="{Binding Description,Mode=OneWay}"/>
+                    </sdk:DataGrid.Columns>
+                </sdk:DataGrid>
+                    </sdk:TabItem>
+                    <sdk:TabItem Name="HasPayableInfoTabItem" Header="{Binding PageStrings.CustomerPage_HasPayableInfoTabItemName, Source={StaticResource ApplicationResources}}">
+                        <sdk:DataGrid Grid.Row="0" x:Name="HasPayableDataGrid" AutoGenerateColumns="False" HorizontalAlignment="Stretch"  VerticalAlignment="Stretch" Background="Blue" IsReadOnly="True" LoadingRow="HasPayableDataGrid_LoadingRow"
+                          RowDetailsVisibilityMode="VisibleWhenSelected" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled"   SelectionMode="Single" Margin="0 ,5 ,0,5"
+                          ItemsSource="{Binding HasPayablePageView}">
+                        <sdk:DataGrid.Columns>
+                        <sdk:DataGridTextColumn Header="已付内容" Binding="{Binding Title,Mode=TwoWay}"/>
+                        <sdk:DataGridTextColumn Header="金额" Binding="{Binding Amount,StringFormat=###\,\###\,\###\,\###\,\##0.00,Mode=TwoWay}"/>
+                        <sdk:DataGridTemplateColumn Header="项目">
+                            <sdk:DataGridTemplateColumn.CellEditingTemplate>
+                                <DataTemplate>
+                                    <TextBlock Name="ProjectNum" VerticalAlignment="Center"/>
+                                </DataTemplate>
+                            </sdk:DataGridTemplateColumn.CellEditingTemplate>
+                        </sdk:DataGridTemplateColumn>
+                        <sdk:DataGridTextColumn Header="付款类型" Binding="{Binding HasPayableType,Converter={StaticResource FinanceDataConverter},ConverterParameter=HasPayableType}"/>
+                        <sdk:DataGridTextColumn Header="说明" Binding="{Binding Description,Mode=OneWay}"/>
+
+                    </sdk:DataGrid.Columns>
+                    </sdk:DataGrid>
+                    </sdk:TabItem>
+                    <sdk:TabItem Name="HasInvoiceInfoTabItem" Header="{Binding PageStrings.CustomerPage_HasInvoiceInfoTabItemName, Source={StaticResource ApplicationResources}}">
+                        <sdk:DataGrid x:Name="InvoiceGrid" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Margin="10,0,0,0" AutoGenerateColumns="False" IsReadOnly="True"
+                          RowDetailsVisibilityMode="VisibleWhenSelected" CanUserSortColumns="True" SelectionMode="Single" VerticalScrollBarVisibility="Auto"
+                          ItemsSource="{Binding HasInvoicePageView}">
+                    <sdk:DataGrid.RowGroupHeaderStyles>
+                        <Style TargetType="sdk:DataGridRowGroupHeader">
+                            <Setter Property="PropertyNameVisibility" Value="Collapsed" />
+                            <Setter Property="FontSize" Value="12"/>
+                            <Setter Property="Height" Value="25"/>
+                        </Style>
+                    </sdk:DataGrid.RowGroupHeaderStyles>
+                    <sdk:DataGrid.Columns>
+                        <sdk:DataGridTemplateColumn Header="发票项目">
+                            <sdk:DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <HyperlinkButton x:Name="InvoiceHyperLink" Click="InvocieHyperLink_Click" Tag="{Binding InvoiceID}" Content="{Binding Title}" Foreground="{StaticResource LightBlueBrush}"/>
+                                </DataTemplate>
+                            </sdk:DataGridTemplateColumn.CellTemplate>
+                        </sdk:DataGridTemplateColumn>
+                        <sdk:DataGridTemplateColumn Header="金    额">
+                            <sdk:DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock x:Name="Amount" HorizontalAlignment="Right" Text="{Binding Amount, Mode=OneWay, StringFormat=###\,###\,###\,##0.00}" />
+                                </DataTemplate>
+                            </sdk:DataGridTemplateColumn.CellTemplate>
+                        </sdk:DataGridTemplateColumn>
+                        <sdk:DataGridTextColumn Header="收款机构" Binding="{Binding InstitutionID, ConverterParameter=InstitutionID, Converter={StaticResource FinanceDataConverter}, Mode=OneWay}"/>
+                        <sdk:DataGridTextColumn Header="付款单位" Binding="{Binding CustomerID, ConverterParameter=ServiceCampanyID, Converter={StaticResource FinanceDataConverter}, Mode=OneWay}"/>
+                        <sdk:DataGridTextColumn Header="申请人员" Binding="{Binding InvoicingUser, ConverterParameter=AllUserID, Converter={StaticResource FinanceDataConverter}, Mode=OneWay}"/>
+                        <sdk:DataGridTextColumn Header="状态" Binding="{Binding Status, ConverterParameter=ProjectStatus, Converter={StaticResource FinanceDataConverter}, Mode=OneWay}"/>
+                        <sdk:DataGridTextColumn Header="发票号" Binding="{Binding InvoiceNumber, Mode=OneWay}"/>
+                        <sdk:DataGridTextColumn Header="发票代码" Binding="{Binding InvoiceCode, Mode=OneWay}"/>
+                    </sdk:DataGrid.Columns>
+                </sdk:DataGrid>
+                    </sdk:TabItem>
+                    <sdk:TabItem Name="ProjectInfoTabItem" Header="{Binding PageStrings.CustomerPage_ProjectlInfoTabItemName, Source={StaticResource ApplicationResources}}">
+                <Grid>
+                    <sdk:DataGrid x:Name="ProjectGrid" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"  Margin="10,0,0,0" CanUserSortColumns="True" AutoGenerateColumns="False" IsReadOnly="True" LoadingRow="ProjectGrid_LoadingRow"
+                                  RowDetailsVisibilityMode="VisibleWhenSelected" HorizontalScrollBarVisibility="Auto"  SelectionMode="Single" VerticalScrollBarVisibility="Auto" LoadingRowDetails="ProjectGrid_LoadingRowDetails">
+                        <sdk:DataGrid.RowGroupHeaderStyles>
+                            <Style TargetType="sdk:DataGridRowGroupHeader">
+                                <Setter Property="PropertyNameVisibility" Value="Collapsed" />
+                                <Setter Property="FontSize" Value="12"/>
+                                <Setter Property="Height" Value="25"/>
+                            </Style>
+                        </sdk:DataGrid.RowGroupHeaderStyles>
+                        <sdk:DataGrid.Columns>
+                            <sdk:DataGridTemplateColumn>
+                                <sdk:DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <CheckBox x:Name="ProjectCheckBox" Checked="SelectedCheckBox_Checked" Unchecked="SelectedCheckBox_Unchecked"  Tag="{Binding ProjectID}" DataContextChanged="ProjectCheckBox_DataContextChanged"  IsEnabled="{Binding Status, Converter={StaticResource ProjectDataConverter},ConverterParameter='StatusIsEnable'}"/>
+                                    </DataTemplate>
+                                </sdk:DataGridTemplateColumn.CellTemplate>
+                            </sdk:DataGridTemplateColumn>
+                            <sdk:DataGridTemplateColumn>
+                                <sdk:DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Image Name="imgMenu" Source="/Assets/Resources/Icons/MenuIcon/menu.png" Width="16" Height="16" Cursor="Hand" MouseLeftButtonUp="imgMenu_MouseLeftButtonUp"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </sdk:DataGridTemplateColumn.CellTemplate>
+                            </sdk:DataGridTemplateColumn>
+                            <sdk:DataGridTextColumn Header="状态" Binding="{Binding Status, Converter={StaticResource ProjectDataConverter},ConverterParameter='ProjectStatus'}"/>
+                            <sdk:DataGridTemplateColumn Header="项目编号">
+                                <sdk:DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <HyperlinkButton x:Name="ProjectHyperLink" Tag="{Binding ProjectID}" Content="{Binding Number}" Foreground="{StaticResource LightBlueBrush}" Click="ProjectHyperLink_Click"/>
+                                    </DataTemplate>
+                                </sdk:DataGridTemplateColumn.CellTemplate>
+                            </sdk:DataGridTemplateColumn>
+                            <sdk:DataGridTextColumn Header="项目名称" Binding="{Binding Name}"/>
+                            <sdk:DataGridTextColumn Header="业务人员" Binding="{Binding SalesUserID, Converter={StaticResource ProjectDataConverter},ConverterParameter='SalesUserID'}"/>
+                            <sdk:DataGridTextColumn Header="服务类型" Binding="{Binding ServiceTypeID, Converter={StaticResource ProjectDataConverter},ConverterParameter='ServiceTypeID'}"/>
+                            <sdk:DataGridTextColumn Header="开始日期" Binding="{Binding BeginTime, Converter={StaticResource DateConverter}}"/>
+                            <sdk:DataGridTextColumn Header="项目经理" Binding="{Binding PMUserID,Converter={StaticResource ProjectDataConverter},ConverterParameter='PMUserID'}"/>
+                            <sdk:DataGridTextColumn Header="项目助理" Binding="{Binding AssistantUserIDs, Converter={StaticResource ProjectDataConverter},ConverterParameter='AssistantUserIDs'}"/>
+                        </sdk:DataGrid.Columns>
+                        <sdk:DataGrid.RowDetailsTemplate>
+                            <DataTemplate>
+                                <controls:TabControl>
+                                    <controls:TabItem  Header="项目报告" Height="Auto">
+                                        <sdk:DataGrid   AutoGenerateColumns="False" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="Blue" IsReadOnly="True"
+                                  RowDetailsVisibilityMode="VisibleWhenSelected" SelectionMode="Single" Tag="{Binding ProjectID}">
+                                            <sdk:DataGrid.Columns>
+
+                                                <sdk:DataGridTextColumn Header="服务对象" Binding="{Binding ServiceCampanyID,Mode=TwoWay,Converter={StaticResource ProjectDataConverter},ConverterParameter='ServiceCampanyID'}"/>
+                                                <sdk:DataGridTextColumn Header="服务子类" Binding="{Binding SunServiceTypeID,Mode=TwoWay,Converter={StaticResource ProjectDataConverter},ConverterParameter='SunServiceTypeID'}"/>
+                                                <sdk:DataGridTextColumn Header="报告份数" Binding="{Binding ReportNum,Mode=TwoWay}"/>
+                                                <sdk:DataGridTextColumn Header="开始期间" Binding="{Binding BeginTime,Mode=TwoWay, Converter={StaticResource DateConverter}}"/>
+                                                <sdk:DataGridTextColumn Header="结束期间" Binding="{Binding EndTime,Mode=TwoWay, Converter={StaticResource DateConverter}}"/>
+                                            </sdk:DataGrid.Columns>
+                                        </sdk:DataGrid>
+                                    </controls:TabItem>
+                                    <controls:TabItem  Header="项目流程" Height="Auto">
+                                        <project:ProjectFlowControl   VerticalAlignment="Stretch" HorizontalAlignment="Stretch" Tag="{Binding TransationGUID}"/>
+                                    </controls:TabItem>
+                                </controls:TabControl>
+                            </DataTemplate>
+                        </sdk:DataGrid.RowDetailsTemplate>
+                    </sdk:DataGrid>
+                    <StackPanel HorizontalAlignment="Center" Visibility="Collapsed">
+                        <ListBox x:Name="LstPopupMenu"/>
+                    </StackPanel>
+                </Grid>
+            </sdk:TabItem>
+          </sdk:TabControl>
+                <controlsToolkit:HeaderedContentControl Grid.Column="0" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <controlsToolkit:BusyIndicator x:Name="myBusyIndicator" DisplayAfter="0"
+                                        BusyContent="{Binding OtherString.BusyIndicator_SavingData,Source={StaticResource ApplicationResources}}">
+                    </controlsToolkit:BusyIndicator>
+                </controlsToolkit:HeaderedContentControl>
+                <sdk:GridSplitter Grid.Column="1" Grid.Row="1" HorizontalAlignment="Left" VerticalAlignment="Stretch" />
+
+            </Grid>
+
+</controls:ChildWindow>

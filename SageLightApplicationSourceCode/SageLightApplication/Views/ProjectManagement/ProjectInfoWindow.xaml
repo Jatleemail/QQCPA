@@ -1,0 +1,58 @@
+﻿<controls:ChildWindow xmlns:sdk="http://schemas.microsoft.com/winfx/2006/xaml/presentation/sdk"   
+                      x:Class="SageLightApplication.Views.ProjectManagement.ProjectInfoWindow" 
+           xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" 
+           xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" 
+           xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+           xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+           xmlns:controls="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls"
+           xmlns:navigation="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Navigation" 
+           xmlns:mycontrol="clr-namespace:SageLightApplication.Controls"
+           xmlns:controlsToolkit="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Toolkit"
+           xmlns:project ="clr-namespace:SageLightApplication.Views.ProjectManagement"
+           Style="{StaticResource ChildWindowStyle}"
+           Loaded="Page_Loaded">
+
+            <Grid x:Name="LayoutRoot">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="40"/>
+                    <RowDefinition Height="7"/>
+                    <RowDefinition Height="auto"/>
+                    <RowDefinition Height="7"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <mycontrol:Toolbar Grid.Row="0" x:Name="ProjectToolbar" Margin="5 10 0 0" VerticalAlignment="Stretch"/>
+                <StackPanel Grid.Row="1" Orientation="Horizontal" Background="White" Visibility="Collapsed">
+                    <TextBlock   Text="项目编号：" Margin="10,0,0,0"/>
+                    <TextBlock x:Name="ProjectNumTextBlock"  Margin="10,0,0,0" Text="{Binding ProjectNumber,Mode=TwoWay}"/>
+                    <TextBlock Text="项目名称: " Margin="10,0,0,0"/>
+                    <TextBlock x:Name="ProjectNameTextBlock" Margin="10,0,0,0" Text="{Binding ProjectName,Mode=TwoWay}"/>
+                    <TextBlock Text="项目状态: " Margin="10,0,0,0"/>
+                    <TextBlock x:Name="ProjectStatusTextBlock" Margin="10,0,0,0" Text="{Binding ProjectStatus,Mode=TwoWay}"/>
+                </StackPanel>
+                <project:ProjectFlowControl  Grid.Row="2" x:Name="ProjectFlowControl" VerticalAlignment="Stretch" HorizontalAlignment="Stretch" />
+                <StackPanel Height="15" Grid.Row="3"></StackPanel>
+                <sdk:TabControl x:Name="ProjectTabControl" Grid.Row="4" VerticalAlignment="Stretch" HorizontalAlignment="Stretch" SelectionChanged="ProjectTabControl_SelectionChanged">
+                    <sdk:TabItem Header="基本信息" x:Name="BasicInfoTabItem">
+                        <project:BasicInfoControl x:Name="BasicInfoControl" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+                    </sdk:TabItem>
+                    <sdk:TabItem Header="报告信息" x:Name="ReportInfoTabItem">
+                        <project:ReportInfoControl x:Name="ReportInfoControl" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+                    </sdk:TabItem>
+                    <sdk:TabItem Header="流程明细" x:Name="FlowTabItem">
+                        <mycontrol:FlowDetailInfoControl x:Name="FlowDetailInfo" Loaded="FlowDetailInfo_Loaded" VerticalAlignment="Top" />
+                    </sdk:TabItem>
+                    <sdk:TabItem Header="总结信息" x:Name="SummaryTabItem" Visibility="Collapsed">
+
+                    </sdk:TabItem>
+                    <sdk:TabItem Header="关联项目" x:Name="RelateProjectTabItem">
+                        <project:ServiceProjectControl x:Name="SerivceProjectControl" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+                    </sdk:TabItem>
+            
+        </sdk:TabControl>
+                <controlsToolkit:HeaderedContentControl Grid.Row="4" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <controlsToolkit:BusyIndicator x:Name="ProjectBusyIndicator" DisplayAfter="0"
+                                           BusyContent="{Binding OtherString.BusyIndicator_SavingData,Source={StaticResource ApplicationResources}}">
+                    </controlsToolkit:BusyIndicator>
+                </controlsToolkit:HeaderedContentControl>
+            </Grid>
+</controls:ChildWindow>

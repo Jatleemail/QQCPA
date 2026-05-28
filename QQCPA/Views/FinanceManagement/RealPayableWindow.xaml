@@ -1,0 +1,49 @@
+<dx:DXWindow x:Class="QQCPA.Views.FinanceManagement.RealPayableWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
+    xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
+    Title="实付编辑" Height="450" Width="500" ResizeMode="NoResize" WindowStartupLocation="CenterScreen">
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="80"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+
+        <TextBlock Grid.Row="0" Grid.Column="0" Text="款项:" VerticalAlignment="Center" Margin="0,3"/>
+        <dxe:TextEdit Grid.Row="0" Grid.Column="1" x:Name="TxtTitle" Height="28" Margin="0,3"/>
+
+        <TextBlock Grid.Row="1" Grid.Column="0" Text="金额:" VerticalAlignment="Center" Margin="0,3"/>
+        <dxe:TextEdit Grid.Row="1" Grid.Column="1" x:Name="TxtAmount" Height="28" Margin="0,3"/>
+
+        <TextBlock Grid.Row="2" Grid.Column="0" Text="付款方式:" VerticalAlignment="Center" Margin="0,3"/>
+        <dxe:ComboBoxEdit Grid.Row="2" Grid.Column="1" x:Name="CmbPayWay" Height="28" Margin="0,3" IsTextEditable="False"/>
+
+        <TextBlock Grid.Row="3" Grid.Column="0" Text="收款对象:" VerticalAlignment="Center" Margin="0,3"/>
+        <dxe:TextEdit Grid.Row="3" Grid.Column="1" x:Name="TxtPayTarget" Height="28" Margin="0,3"/>
+
+        <TextBlock Grid.Row="4" Grid.Column="0" Text="付款机构:" VerticalAlignment="Center" Margin="0,3"/>
+        <dxe:TextEdit Grid.Row="4" Grid.Column="1" x:Name="TxtInstitution" Height="28" Margin="0,3"/>
+
+        <TextBlock Grid.Row="5" Grid.Column="0" Text="账户ID:" VerticalAlignment="Center" Margin="0,3"/>
+        <dxe:TextEdit Grid.Row="5" Grid.Column="1" x:Name="TxtAccount" Height="28" Margin="0,3"/>
+
+        <TextBlock Grid.Row="6" Grid.Column="0" Text="编号:" VerticalAlignment="Center" Margin="0,3"/>
+        <dxe:TextEdit Grid.Row="6" Grid.Column="1" x:Name="TxtSerial" Height="28" Margin="0,3"/>
+
+        <TextBlock Grid.Row="7" Grid.Column="0" Text="付款日期:" VerticalAlignment="Center" Margin="0,3"/>
+        <dxe:DateEdit Grid.Row="7" Grid.Column="1" x:Name="DatPayTime" Height="28" Margin="0,3"/>
+
+        <TextBlock Grid.Row="8" Grid.Column="0" Text="说明:" VerticalAlignment="Center" Margin="0,3"/>
+        <dxe:TextEdit Grid.Row="8" Grid.Column="1" x:Name="TxtDesc" Height="28" Margin="0,3"/>
+
+        <StackPanel Grid.Row="9" Grid.ColumnSpan="2" HorizontalAlignment="Right" VerticalAlignment="Bottom" Orientation="Horizontal">
+            <dx:SimpleButton x:Name="BtnSave" Content="保存" Width="80" Click="BtnSave_Click"/>
+            <dx:SimpleButton x:Name="BtnCancel" Content="取消" Width="80" Margin="10,0,0,0" Click="BtnCancel_Click"/>
+        </StackPanel>
+    </Grid>
+</dx:DXWindow>

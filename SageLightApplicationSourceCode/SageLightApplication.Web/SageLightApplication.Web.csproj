@@ -1,0 +1,275 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <ProductVersion>
+    </ProductVersion>
+    <SchemaVersion>2.0</SchemaVersion>
+    <ProjectGuid>{85D9DBC7-8447-4889-8B77-D70B7D3D3E80}</ProjectGuid>
+    <ProjectTypeGuids>{349c5851-65df-11da-9384-00065b846f21};{fae04ec0-301f-11d3-bf4b-00c04f79efbc}</ProjectTypeGuids>
+    <OutputType>Library</OutputType>
+    <AppDesignerFolder>Properties</AppDesignerFolder>
+    <RootNamespace>SageLightApplication.Web</RootNamespace>
+    <AssemblyName>SageLightApplication.Web</AssemblyName>
+    <TargetFrameworkVersion>v4.0</TargetFrameworkVersion>
+    <UseIISExpress>false</UseIISExpress>
+    <SilverlightApplicationList>{7C9F3DE8-8970-4BC1-884A-B2A5F539836C}|..\SageLightApplication\SageLightApplication.csproj|ClientBin|False</SilverlightApplicationList>
+    <FileUpgradeFlags>
+    </FileUpgradeFlags>
+    <UpgradeBackupLocation>
+    </UpgradeBackupLocation>
+    <OldToolsVersion>4.0</OldToolsVersion>
+    <IISExpressSSLPort />
+    <IISExpressAnonymousAuthentication />
+    <IISExpressWindowsAuthentication />
+    <IISExpressUseClassicPipelineMode />
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <OutputPath>bin\</OutputPath>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <OutputPath>bin\</OutputPath>
+    <DefineConstants>TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="EPPlus">
+      <HintPath>..\SharedItems\EPPlus.dll</HintPath>
+    </Reference>
+    <Reference Include="LinqKit">
+      <HintPath>..\SharedItems\LinqKit.dll</HintPath>
+    </Reference>
+    <Reference Include="log4net">
+      <HintPath>..\SharedItems\log4net.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.CSharp" />
+    <Reference Include="System.ComponentModel.DataAnnotations" />
+    <Reference Include="System.Data.Entity" />
+    <Reference Include="System.Runtime.Serialization" />
+    <Reference Include="System.Security" />
+    <Reference Include="System.ServiceModel" />
+    <Reference Include="System.ServiceModel.DomainServices.EntityFramework, Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35" />
+    <Reference Include="System.ServiceModel.DomainServices.Hosting, Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35, processorArchitecture=MSIL" />
+    <Reference Include="System.ServiceModel.DomainServices.Hosting.OData, Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35" />
+    <Reference Include="System.ServiceModel.DomainServices.Server, Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35, processorArchitecture=MSIL" />
+    <Reference Include="System.Web.DynamicData" />
+    <Reference Include="System.Web.Entity" />
+    <Reference Include="System.Web.ApplicationServices" />
+    <Reference Include="System" />
+    <Reference Include="System.Data" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Data.DataSetExtensions" />
+    <Reference Include="System.Web.Extensions" />
+    <Reference Include="System.Xml.Linq" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Web" />
+    <Reference Include="System.Xml" />
+    <Reference Include="System.Configuration" />
+    <Reference Include="System.Web.Services" />
+    <Reference Include="System.EnterpriseServices" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="ClientBin\SageLightApplication.xap" />
+    <Content Include="Global.asax" />
+    <Content Include="HttpHandlers\HttpAppointmentHandler.ashx" />
+    <EntityDeploy Include="Models\SageLightDBModel.edmx">
+      <Generator>EntityModelCodeGenerator</Generator>
+      <LastGenOutput>SageLightDBModel.Designer.cs</LastGenOutput>
+    </EntityDeploy>
+    <None Include="Service References\MessageSDKService\SageLightApplication.Web.MessageSDKService.mo.datasource">
+      <DependentUpon>Reference.svcmap</DependentUpon>
+    </None>
+    <None Include="Service References\MessageSDKService\SageLightApplication.Web.MessageSDKService.statusReport.datasource">
+      <DependentUpon>Reference.svcmap</DependentUpon>
+    </None>
+    <None Include="Service References\MessageSDKService\SDKService.wsdl" />
+    <None Include="Service References\MessageSDKService\SDKService.xsd">
+      <SubType>Designer</SubType>
+    </None>
+    <None Include="Service References\SageLightBBSForums\SageLightApplication.Web.SageLightBBSForums.MembershipCreateStatus.datasource">
+      <DependentUpon>Reference.svcmap</DependentUpon>
+    </None>
+    <None Include="Service References\SageLightBBSForums\yafMembership.disco" />
+    <None Include="Service References\SageLightBBSForums\configuration91.svcinfo" />
+    <None Include="Service References\SageLightBBSForums\configuration.svcinfo" />
+    <None Include="Service References\SageLightBBSForums\Reference.svcmap">
+      <Generator>WCF Proxy Generator</Generator>
+      <LastGenOutput>Reference.cs</LastGenOutput>
+    </None>
+    <None Include="Service References\MessageSDKService\configuration91.svcinfo" />
+    <None Include="Service References\MessageSDKService\configuration.svcinfo" />
+    <None Include="Service References\MessageSDKService\Reference.svcmap">
+      <Generator>WCF Proxy Generator</Generator>
+      <LastGenOutput>Reference.cs</LastGenOutput>
+    </None>
+    <Content Include="MailBody.txt" />
+    <Content Include="MailBodyForInformation.txt" />
+    <Content Include="Services\ErrorLogService.asmx" />
+    <Content Include="Startup.html" />
+    <Content Include="Silverlight.js" />
+    <None Include="Service References\SageLightBBSForums\yafMembership.wsdl" />
+    <Content Include="Web.config">
+      <SubType>Designer</SubType>
+    </Content>
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\SageLightApplication.Lib\DataHelpers\CombinationFilterStr.cs">
+      <Link>LinkItems\CombinationFilterStr.cs</Link>
+    </Compile>
+    <Compile Include="..\SageLightApplication.Lib\DataHelpers\DataConfigModel.cs">
+      <Link>LinkItems\DataConfigModel.cs</Link>
+    </Compile>
+    <Compile Include="..\SageLightApplication.Lib\DataHelpers\DataValidator.cs">
+      <Link>LinkItems\DataValidator.cs</Link>
+    </Compile>
+    <Compile Include="..\SageLightApplication.Lib\DataHelpers\NumberInString.cs">
+      <Link>LinkItems\NumberInString.cs</Link>
+    </Compile>
+    <Compile Include="..\SageLightApplication.Lib\DataHelpers\StringLike.cs">
+      <Link>LinkItems\StringLike.cs</Link>
+    </Compile>
+    <Compile Include="..\SageLightApplication.Lib\Definitions\Constants.cs">
+      <Link>LinkItems\Constants.cs</Link>
+    </Compile>
+    <Compile Include="..\SageLightApplication.Lib\Definitions\DirectoryContents.cs">
+      <Link>LinkItems\DirectoryContents.cs</Link>
+    </Compile>
+    <Compile Include="..\SageLightApplication.Lib\Definitions\ProjectSearchCondition.cs">
+      <Link>LinkItems\ProjectSearchCondition.cs</Link>
+    </Compile>
+    <Compile Include="Global.asax.cs">
+      <DependentUpon>Global.asax</DependentUpon>
+    </Compile>
+    <Compile Include="LogSystem\LogSystem.cs" />
+    <Compile Include="MessageSystem\EUCPComm.cs" />
+    <Compile Include="MessageSystem\GlobalDate.cs" />
+    <Compile Include="MessageSystem\MailSystem.cs" />
+    <Compile Include="MessageSystem\SMSContent.cs" />
+    <Compile Include="MessageSystem\SMSReport.cs" />
+    <Compile Include="MessageSystem\SMSSystem.cs" />
+    <Compile Include="Models\SageLightDBModel.Designer.cs">
+      <AutoGen>True</AutoGen>
+      <DesignTime>True</DesignTime>
+      <DependentUpon>SageLightDBModel.edmx</DependentUpon>
+    </Compile>
+    <Compile Include="Properties\AssemblyInfo.cs" />
+    <Compile Include="Resources\LogInformation.Designer.cs">
+      <AutoGen>True</AutoGen>
+      <DesignTime>True</DesignTime>
+      <DependentUpon>LogInformation.resx</DependentUpon>
+    </Compile>
+    <Compile Include="RockeyHelper\RY3_RockeyModel_X86.cs" />
+    <Compile Include="RockeyHelper\USBTokenModule.cs" />
+    <Compile Include="Service References\MessageSDKService\Reference.cs">
+      <AutoGen>True</AutoGen>
+      <DesignTime>True</DesignTime>
+      <DependentUpon>Reference.svcmap</DependentUpon>
+    </Compile>
+    <Compile Include="Service References\SageLightBBSForums\Reference.cs">
+      <AutoGen>True</AutoGen>
+      <DesignTime>True</DesignTime>
+      <DependentUpon>Reference.svcmap</DependentUpon>
+    </Compile>
+    <Compile Include="Services\AuthenticationService.cs" />
+    <Compile Include="Services\Customize\FinanceDomainService.cs" />
+    <Compile Include="Services\Customize\ProcedureDomainService.cs" />
+    <Compile Include="Services\ErrorLogService.asmx.cs">
+      <DependentUpon>ErrorLogService.asmx</DependentUpon>
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="Services\ForumsService.cs" />
+    <Compile Include="Services\Customize\CustomerDomainService.cs" />
+    <Compile Include="Services\Customize\FlowDomainService.cs" />
+    <Compile Include="Services\Customize\KnowledgeDomainService.cs" />
+    <Compile Include="Services\Customize\PersonnelDomainService.cs" />
+    <Compile Include="Services\Customize\ProjectDomainService.cs" />
+    <Compile Include="Services\Customize\SystemDomainService.cs" />
+    <Compile Include="Services\Generate\CustomerDomainService.cs" />
+    <Compile Include="Services\Generate\CustomerDomainService.metadata.cs" />
+    <Compile Include="Services\Generate\FinanceDomainService.cs" />
+    <Compile Include="Services\Generate\FinanceDomainService.metadata.cs" />
+    <Compile Include="Services\Generate\FlowDomainService.cs" />
+    <Compile Include="Services\Generate\FlowDomainService.metadata.cs" />
+    <Compile Include="Services\Generate\KnowledgeDomainService.cs" />
+    <Compile Include="Services\Generate\KnowledgeDomainService.metadata.cs" />
+    <Compile Include="Services\Generate\PersonalDomainService.cs" />
+    <Compile Include="Services\Generate\PersonnelDomainService.cs" />
+    <Compile Include="Services\Generate\PersonnelDomainService.metadata.cs" />
+    <Compile Include="Services\Generate\ProjectDomainService.cs" />
+    <Compile Include="Services\Generate\ProjectDomainService.metadata.cs" />
+    <Compile Include="Services\Generate\SystemDomainService.cs" />
+    <Compile Include="Services\Generate\SystemDomainService.metadata.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="HttpHandlers\HttpFileDownloadHandler.ashx" />
+    <Content Include="HttpHandlers\HttpFileManageHandler.ashx" />
+    <Content Include="HttpHandlers\HttpFileUploadHandler.ashx" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="AppConfig.xml">
+      <SubType>Designer</SubType>
+    </Content>
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="DataConfig.xml">
+      <SubType>Designer</SubType>
+    </Content>
+  </ItemGroup>
+  <ItemGroup>
+    <WCFMetadata Include="Service References\" />
+  </ItemGroup>
+  <ItemGroup>
+    <WCFMetadataStorage Include="Service References\MessageSDKService\" />
+    <WCFMetadataStorage Include="Service References\SageLightBBSForums\" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\LogInformation.resx">
+      <Generator>ResXFileCodeGenerator</Generator>
+      <LastGenOutput>LogInformation.Designer.cs</LastGenOutput>
+    </EmbeddedResource>
+  </ItemGroup>
+  <ItemGroup />
+  <PropertyGroup>
+    <VisualStudioVersion Condition="'$(VisualStudioVersion)' == ''">10.0</VisualStudioVersion>
+    <VSToolsPath Condition="'$(VSToolsPath)' == ''">$(MSBuildExtensionsPath32)\Microsoft\VisualStudio\v$(VisualStudioVersion)</VSToolsPath>
+  </PropertyGroup>
+  <Import Project="$(MSBuildBinPath)\Microsoft.CSharp.targets" />
+  <Import Project="$(VSToolsPath)\WebApplications\Microsoft.WebApplication.targets" Condition="'$(VSToolsPath)' != ''" />
+  <Import Project="$(MSBuildExtensionsPath32)\Microsoft\VisualStudio\v10.0\WebApplications\Microsoft.WebApplication.targets" Condition="false" />
+  <ProjectExtensions>
+    <VisualStudio>
+      <FlavorProperties GUID="{349c5851-65df-11da-9384-00065b846f21}">
+        <WebProjectProperties>
+          <UseIIS>False</UseIIS>
+          <AutoAssignPort>True</AutoAssignPort>
+          <DevelopmentServerPort>4112</DevelopmentServerPort>
+          <DevelopmentServerVPath>/</DevelopmentServerVPath>
+          <IISUrl>http://localhost/TestSageLightApplication.Web</IISUrl>
+          <NTLMAuthentication>False</NTLMAuthentication>
+          <UseCustomServer>False</UseCustomServer>
+          <CustomServerUrl>
+          </CustomServerUrl>
+          <SaveServerSettingsInUserFile>False</SaveServerSettingsInUserFile>
+        </WebProjectProperties>
+      </FlavorProperties>
+    </VisualStudio>
+  </ProjectExtensions>
+  <!-- To modify your build process, add your task inside one of the targets below and uncomment it. 
+       Other similar extension points exist, see Microsoft.Common.targets.
+  <Target Name="BeforeBuild">
+  </Target>
+  <Target Name="AfterBuild">
+  </Target>
+  -->
+</Project>

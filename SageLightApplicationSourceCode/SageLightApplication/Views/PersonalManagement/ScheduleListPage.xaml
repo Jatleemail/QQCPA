@@ -1,0 +1,18 @@
+﻿<navigation:Page x:Class="SageLightApplication.Views.PersonalManagement.ScheduleListPage" 
+           xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" 
+           xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" 
+           xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+           xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+           xmlns:SLOutlook="clr-namespace:SageLightApplication.Controls.SchedulerView;assembly=SageLightApplication.Controls.SchedulerView"
+           xmlns:SLOutlookVM="clr-namespace:SageLightApplication.Controls.SchedulerView.ViewModel;assembly=SageLightApplication.Controls.SchedulerView"
+           mc:Ignorable="d"
+           xmlns:navigation="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Navigation"
+           Title="ScheduleListPage" Loaded="Page_Loaded">
+    <Grid x:Name="LayoutRoot">
+        <ScrollViewer x:Name="PageScrollViewer" >
+            <StackPanel >
+                <SLOutlook:ucCalendar x:Name="outlook"  Height="600" Width="Auto"/>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</navigation:Page>

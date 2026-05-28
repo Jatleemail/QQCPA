@@ -1,0 +1,28 @@
+﻿<Application xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" 
+             xmlns:Converter="clr-namespace:SageLightApplication.Lib.Converters;assembly=SageLightApplication.Lib"
+             xmlns:Resource ="clr-namespace:SageLightApplication.Assets.Resources"
+             x:Class="SageLightApplication.App"             
+             >
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Assets/Styles/Windows7/CoreStyles.xaml"/>
+                <ResourceDictionary Source="Assets/Styles/Windows7/SDKStyles.xaml"/>
+                <ResourceDictionary Source="Assets/Styles/Windows7/ExpandStyle.xaml"/>
+                <ResourceDictionary Source="Assets/Styles/Windows7/SageLightControls.xaml"/>
+                <!--<ResourceDictionary Source="Assets/Styles/Cosmopolitan/SDKStyles.xaml"/>
+                <ResourceDictionary Source="Assets/Styles/Cosmopolitan/ExpandStyle.xaml"/>-->
+                <!--<ResourceDictionary Source="Assets/Styles/AccentColor/CoreStyles.xaml"/>
+                <ResourceDictionary Source="Assets/Styles/AccentColor/SDKStyles.xaml"/>
+                <ResourceDictionary Source="Assets/Styles/AccentColor/ExpandStyle.xaml"/>-->
+                <ResourceDictionary>
+                    <Resource:ApplicationResources x:Key="ApplicationResources" />                    
+                    <Converter:NotOperatorValueConverter x:Key="NotOperatorValueConverter" />
+                    <Converter:DateConverter x:Key="DateConverter"/>
+                    <Converter:ListDateConverter x:Key="ListDateConverter"/>
+                </ResourceDictionary>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

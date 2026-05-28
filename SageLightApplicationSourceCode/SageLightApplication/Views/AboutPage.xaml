@@ -1,0 +1,15 @@
+﻿<navigation:Page x:Class="SageLightApplication.Views.AboutPage" 
+           xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" 
+           xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" 
+           xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+           xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+           xmlns:my="clr-namespace:SageLightApplication.Controls"
+           xmlns:pcontrols="clr-namespace:SageLightApplication.Views.ProjectManagement"
+           xmlns:project ="clr-namespace:SageLightApplication.Controls"
+           mc:Ignorable="d"
+           xmlns:navigation="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Navigation" xmlns:sdk="http://schemas.microsoft.com/winfx/2006/xaml/presentation/sdk">
+    <Grid x:Name="LayoutRoot">
+        
+        <project:ServiceControl x:Name="ServerInfoControl"  HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+    </Grid>
+</navigation:Page>

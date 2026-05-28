@@ -1,0 +1,56 @@
+﻿<navigation:Page x:Class="SageLightApplication.Views.KnowledgeManagement.OverviewPage" 
+           xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" 
+           xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" 
+           xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+           xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+           mc:Ignorable="d"
+                xmlns:item="clr-namespace:SageLightApplication.Controls"
+           xmlns:navigation="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Navigation"
+           xmlns:sdk="http://schemas.microsoft.com/winfx/2006/xaml/presentation/sdk" 
+           d:DesignWidth="640" d:DesignHeight="480"
+           Title="OverviewPage Page">
+    <navigation:Page.Resources>
+        <DataTemplate x:Name="WrapTemplate">
+            <item:FileItem />
+        </DataTemplate>
+        <DataTemplate x:Name="ListTemplate">
+            <item:FileItemListStyle />
+        </DataTemplate>
+    </navigation:Page.Resources>
+    <Grid x:Name="LayoutRoot">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <sdk:TabControl Grid.Row="0" Grid.Column="0" Margin="30,30,15,15" Style="{StaticResource PageTabControlStyle}">
+            <sdk:TabItem Header="{Binding Path=Title, RelativeSource={RelativeSource FindAncestor, AncestorType=sdk:Page, AncestorLevel=1}}" Style="{StaticResource PageTabItemStyle}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition/>
+                        <RowDefinition Height="180"/>
+                    </Grid.RowDefinitions>
+                    <ListBox x:Name="NewFileList" BorderThickness="0" Style="{StaticResource WrapListBox}" FlowDirection="LeftToRight" ScrollViewer.HorizontalScrollBarVisibility="Hidden">
+                    </ListBox>
+                    <Rectangle StrokeThickness="1" Stroke="Red" Grid.Row="1" StrokeDashArray="2,5" Margin="10"/>
+                    <Grid Grid.Row="1" Margin="15">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="25"/>
+                            <RowDefinition/>
+                        </Grid.RowDefinitions>
+                        <Border BorderThickness="0,0,0,1" BorderBrush="#FFC9C9C9" Margin="5,0,5,0">
+                            <TextBlock Text="注意事项" FontSize="16"></TextBlock>
+                        </Border>
+                        <StackPanel Grid.Row="1" Margin="5" Orientation="Vertical">
+                            <TextBlock Text="1. 请上传类属于知识管理的分类中的知识文件；"/>
+                            <TextBlock Text="2. 如果文件超过100MB，请将知识文件拆解上传；" Margin="0,5,0,0"/>
+                            <TextBlock Text="3. 请上传类属于知识管理的分类中的知识文件；" Margin="0,5,0,0"/>
+                            <TextBlock Text="4. 请上传类属于知识管理的分类中的知识文件；" Margin="0,5,0,0"/>
+                            <TextBlock Text="5. 请上传类属于知识管理的分类中的知识文件。" Margin="0,5,0,0"/>
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+            </sdk:TabItem>
+        </sdk:TabControl>
+        <HyperlinkButton Grid.Row="0" Grid.Column="0" Margin="30,30,15,15" Click="HyperlinkButton_Click" Style="{StaticResource NotUnderlineHyperlinkButtonStyle}"
+              Foreground="White" Background="Gray" Content="{Binding Path=PageStrings.OverviewPage_WordMore,Source={StaticResource ApplicationResources}}" NavigateUri="/HomePage" TargetName="ContentFrame" HorizontalAlignment="Right" VerticalAlignment="Top"/>
+    </Grid>
+</navigation:Page>

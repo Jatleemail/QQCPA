@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="DevExpress.Images" Version="25.2.*" />
+    <PackageReference Include="DevExpress.Wpf.Grid" Version="25.2.*" />
+    <PackageReference Include="DevExpress.Wpf.Scheduler" Version="25.2.*" />
+    <PackageReference Include="DevExpress.Wpf.ThemesLW" Version="25.2.*" />
+    <PackageReference Include="FluentFTP" Version="52.*" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="9.0.*">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="9.0.*" />
+    <PackageReference Include="System.Configuration.ConfigurationManager" Version="9.0.*" />
+  </ItemGroup>
+
+</Project>

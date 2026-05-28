@@ -1,0 +1,130 @@
+﻿<navigation:Page x:Class="SageLightApplication.Views.PersonalManagement.ProjectListPage" 
+           xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" 
+           xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" 
+           xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+           xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+           xmlns:sdk="http://schemas.microsoft.com/winfx/2006/xaml/presentation/sdk"  
+           mc:Ignorable="d"
+           xmlns:toolkit="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Toolkit"
+           xmlns:controls="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls"
+           xmlns:my="clr-namespace:SageLightApplication.Controls"                 
+           xmlns:project ="clr-namespace:SageLightApplication.Views.ProjectManagement"
+           xmlns:ProjectConvert="clr-namespace:SageLightApplication.Views.ProjectManagement"
+           xmlns:DateConvert="clr-namespace:SageLightApplication.Lib.Converters;assembly=SageLightApplication.Lib"
+           xmlns:navigation="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Navigation"
+           Title="我的项目" Loaded="Page_Loaded">
+    <UserControl.Resources>
+        <ProjectConvert:ProjectDataConverter x:Key="ProjectDataConverter"/>
+        <DateConvert:DateConverter x:Key="DateConverter"/>
+    </UserControl.Resources>
+    <Grid x:Name="MyProjectRoot">
+        <sdk:TabControl Style="{StaticResource PageTabControlStyle}">
+            <sdk:TabItem Header="{Binding Path=Title, RelativeSource={RelativeSource FindAncestor, AncestorType=sdk:Page, AncestorLevel=1}}" Style="{StaticResource PageTabItemStyle}">
+
+                <Grid x:Name="LayoutRoot">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="310"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
+                        <Grid >
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition/>
+                                <ColumnDefinition/>
+                                <ColumnDefinition/>
+                                <ColumnDefinition/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="60"/>
+                                <RowDefinition Height="25"/>
+                                <RowDefinition Height="25"/>
+                                <RowDefinition Height="30"/>
+                                <RowDefinition Height="30"/>
+                                <RowDefinition Height="30"/>
+                                <RowDefinition Height="50"/>
+                                <RowDefinition Height="30"/>
+                                <RowDefinition Height="50"/>
+                                <RowDefinition Height="30"/>
+                                <RowDefinition Height="50"/>
+                                <RowDefinition Height="30"/>
+                            </Grid.RowDefinitions>
+                            <my:SearchToolbar x:Name="ProjectSearchToolbar" ToolbarAction="ProjectSearchToolbar_ToolbarAction" Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="4"/>
+                            <Border Grid.Row ="1" Grid.Column="0" Grid.ColumnSpan="4" BorderThickness="0,0,0,2" BorderBrush="{StaticResource LightBlueBrush}" >
+                                <TextBlock Text="基本选项" FontSize="16" Foreground="{StaticResource LightBlueBrush}"/>
+                            </Border>
+
+                            <TextBlock Text="类    别" VerticalAlignment="Center" Grid.Row ="2" Grid.Column="0" Grid.ColumnSpan="2"/>
+                            <ComboBox x:Name="ContentTypeComboBox" DisplayMemberPath="Name" SelectedValuePath="FileDictionaryID"  Grid.Row ="2" Grid.Column="1" Grid.ColumnSpan="3" Height="25"/>
+
+                            <TextBlock Text="年    度" VerticalAlignment="Center" Grid.Row ="3" Grid.Column="0" Grid.ColumnSpan="2"/>
+                            <ComboBox x:Name="YearsComboBox" Grid.Row ="3" Grid.Column="1" Grid.ColumnSpan="3" Height="25"/>
+
+                            <TextBlock Text="状    态" VerticalAlignment="Center" Grid.Row ="4" Grid.Column="0" Grid.ColumnSpan="2"/>
+                            <ComboBox x:Name="StatusComboBox" DisplayMemberPath="Name" SelectedValuePath="ProjectDictionaryID"  Grid.Row ="4" Grid.Column="1" Grid.ColumnSpan="3" Height="25"/>
+                        </Grid>
+                    </ScrollViewer>
+                    <Grid  Grid.Column="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition/>
+                            <ColumnDefinition/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="50"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <Border Grid.Row ="0" Grid.Column="0" Grid.ColumnSpan="2" BorderThickness="0,0,0,2" BorderBrush="{StaticResource LightBlueBrush}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition/>
+                                    <ColumnDefinition/>
+                                </Grid.ColumnDefinitions>
+                                <my:Toolbar x:Name="ProjectToolbar"  Grid.Row ="0" Grid.Column="0" ToolbarAction="ProjectToolbar_ToolbarAction" />
+                                <sdk:DataPager x:Name="ProjectDataPager"  DisplayMode="FirstLastPreviousNextNumeric" Source="{Binding ProjectCollectionView,Mode=TwoWay}" Grid.Row ="0" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                            </Grid>
+
+                        </Border>
+                        <sdk:DataGrid x:Name="ProjectGrid" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"  ItemsSource="{Binding ProjectCollectionView,Mode=TwoWay}"  CanUserSortColumns="True" AutoGenerateColumns="False" IsReadOnly="True"
+                          RowDetailsVisibilityMode="VisibleWhenSelected" HorizontalScrollBarVisibility="Auto"  SelectionMode="Single" >
+                            <sdk:DataGrid.RowGroupHeaderStyles>
+                                <Style TargetType="sdk:DataGridRowGroupHeader">
+                                    <Setter Property="PropertyNameVisibility" Value="Collapsed" />
+                                    <Setter Property="FontSize" Value="12"/>
+                                    <Setter Property="Height" Value="25"/>
+                                </Style>
+                            </sdk:DataGrid.RowGroupHeaderStyles>
+                            <sdk:DataGrid.Columns>
+                                <sdk:DataGridTextColumn Header="状态" Binding="{Binding Status, Converter={StaticResource ProjectDataConverter},ConverterParameter='ProjectStatus'}"/>
+                                <sdk:DataGridTemplateColumn Header="项目编号">
+                                    <sdk:DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <HyperlinkButton x:Name="ProjectHyperLink" VerticalAlignment="Center" Tag="{Binding ProjectID}" Content="{Binding Number}" Click="ProjectHyperLink_Click" Foreground="{StaticResource LightBlueBrush}" FontSize="14"/>
+                                        </DataTemplate>
+                                    </sdk:DataGridTemplateColumn.CellTemplate>
+                                </sdk:DataGridTemplateColumn>
+                                <!--<sdk:DataGridTemplateColumn Header="项目论坛">
+                                    <sdk:DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Button x:Name="BBSButton" Content="项目论坛"  Tag="{Binding BBSFormID}"/>
+                                        </DataTemplate>
+                                    </sdk:DataGridTemplateColumn.CellTemplate>
+                                </sdk:DataGridTemplateColumn>-->
+                                <sdk:DataGridTextColumn Header="业务人员" Binding="{Binding SalesUserID, Converter={StaticResource ProjectDataConverter},ConverterParameter='SalesUserID'}"/>
+                                <sdk:DataGridTextColumn Header="服务类型" Binding="{Binding ServiceTypeID, Converter={StaticResource ProjectDataConverter},ConverterParameter='ServiceTypeID'}"/>
+                                <sdk:DataGridTextColumn Header="年度" Binding="{Binding Annual}"/>
+                                <sdk:DataGridTextColumn Header="项目经理" Binding="{Binding PMUserID,Converter={StaticResource ProjectDataConverter},ConverterParameter='PMUserID'}"/>
+                                <sdk:DataGridTextColumn Header="项目助理" Binding="{Binding AssistantUserIDs, Converter={StaticResource ProjectDataConverter},ConverterParameter='AssistantUserIDs'}"/>
+                            </sdk:DataGrid.Columns>
+
+                        </sdk:DataGrid>
+                    </Grid>
+
+                    <sdk:GridSplitter Grid.Column="1"  VerticalAlignment="Stretch"  HorizontalAlignment ="Left" />
+                    <toolkit:HeaderedContentControl Grid.Column="0" Grid.ColumnSpan="2" Grid.Row="0" Grid.RowSpan="2"  HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <toolkit:BusyIndicator x:Name="myBusyIndicator" DisplayAfter="0" BusyContent="{Binding OtherString.BusyIndicator_DeleteData,Source={StaticResource ApplicationResources}}">
+                        </toolkit:BusyIndicator>
+                    </toolkit:HeaderedContentControl>
+                </Grid>
+            </sdk:TabItem>
+        </sdk:TabControl>
+    </Grid>
+</navigation:Page>

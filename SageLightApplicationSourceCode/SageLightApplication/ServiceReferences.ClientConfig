@@ -1,0 +1,17 @@
+﻿<configuration>
+    <system.serviceModel>
+        <bindings>
+            <basicHttpBinding>
+                <binding name="ErrorLogServiceSoap" maxBufferSize="2147483647"
+                    maxReceivedMessageSize="2147483647">
+                    <security mode="None" />
+                </binding>
+            </basicHttpBinding>
+        </bindings>
+        <client>
+            <endpoint address="http://localhost:57966/Services/ErrorLogService.asmx"
+                binding="basicHttpBinding" bindingConfiguration="ErrorLogServiceSoap"
+                contract="ErrorLogServiceReference.ErrorLogServiceSoap" name="ErrorLogServiceSoap" />
+        </client>
+    </system.serviceModel>
+</configuration>

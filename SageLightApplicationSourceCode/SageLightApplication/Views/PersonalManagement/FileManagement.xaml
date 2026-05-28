@@ -1,0 +1,97 @@
+﻿<UserControl x:Class="SageLightApplication.Views.PersonalManagement.FileManagement"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:controlsToolkit ="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Toolkit"
+    xmlns:item="clr-namespace:SageLightApplication.Controls"  Loaded="UserControl_Loaded"
+    xmlns:my="clr-namespace:SageLightApplication.Views.PersonalManagement"
+   >
+    <UserControl.Resources>
+        <DataTemplate x:Name="WrapTemplate">
+            <item:FileItem />
+        </DataTemplate>
+        <DataTemplate x:Name="ListTemplate">
+            <item:FileItemListStyle />
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <StackPanel Margin="0,15,0,15" Grid.Row="0" Grid.Column="0" HorizontalAlignment="Stretch" Orientation="Horizontal">
+            <Button x:Name="NewFolderButton" Click="NewFolderButton_Click" Margin="5,0,5,0" Padding="15,3,15,3" Height="30">
+                <Button.Content>
+                    <StackPanel Orientation="Horizontal">
+                        <Image Margin="0,0,5,0" Source="/Assets/Resources/Icons/ActionIcon/newfolder.png" Width="20" Height="20"></Image>
+                        <TextBlock VerticalAlignment="Center" Text="{Binding ControlStrings.FileBox_NewFolderButtonContent,Source={StaticResource ApplicationResources}}"/>
+                    </StackPanel>
+                </Button.Content>
+            </Button>
+            <Button x:Name="ModifyFileButton" Click="ModifyFileButton_Click" Margin="5,0,5,0" Padding="15,3,15,3" Height="30">
+                <Button.Content>
+                    <StackPanel Orientation="Horizontal">
+                        <Image Margin="0,0,5,0" Source="/Assets/Resources/Icons/ActionIcon/edit.png" Width="20" Height="20"></Image>
+                        <TextBlock VerticalAlignment="Center" Text="{Binding ControlStrings.FileBox_ModifyFileButtonContent,Source={StaticResource ApplicationResources}}"/>
+                    </StackPanel>
+                </Button.Content>
+            </Button>
+            <Button x:Name="UploadFileButton" Click="UploadFileButton_Click" Margin="5,0,5,0" Padding="15,3,15,3" Height="30">
+                <Button.Content>
+                    <StackPanel Orientation="Horizontal">
+                        <Image Margin="0,0,5,0" Source="/Assets/Resources/Icons/ActionIcon/upload.png" Width="20" Height="20"></Image>
+                        <TextBlock VerticalAlignment="Center" Text="{Binding ControlStrings.FileBox_UploadFileButtonContent,Source={StaticResource ApplicationResources}}"/>
+                    </StackPanel>
+                </Button.Content>
+            </Button>
+            <Button x:Name="DownloadFileButton" Click="DownloadFileButton_Click" Margin="5,0,5,0" Padding="15,3,15,3" Height="30">
+                <Button.Content>
+                    <StackPanel Orientation="Horizontal">
+                        <Image Margin="0,0,5,0" Source="/Assets/Resources/Icons/ActionIcon/download.png" Width="20" Height="20"></Image>
+                        <TextBlock VerticalAlignment="Center" Text="{Binding ControlStrings.FileBox_DownloadFileButtonContent,Source={StaticResource ApplicationResources}}"/>
+                    </StackPanel>
+                </Button.Content>
+            </Button>
+            <Button x:Name="DeleteFileButton" Click="DeleteFileButton_Click" Margin="5,0,5,0" Padding="15,3,15,3" Height="30">
+                <Button.Content>
+                    <StackPanel Orientation="Horizontal">
+                        <Image Margin="0,0,5,0" Source="/Assets/Resources/Icons/ActionIcon/delete.png" Width="18" Height="18"></Image>
+                        <TextBlock VerticalAlignment="Center" Text="{Binding ControlStrings.FileBox_DeleteFileButtonContent,Source={StaticResource ApplicationResources}}"/>
+                    </StackPanel>
+                </Button.Content>
+            </Button>
+            <Button x:Name="BackButton" Click="BackButton_Click" Margin="5,0,5,0" Padding="15,3,15,3" Height="30">
+                <Button.Content>
+                    <StackPanel Orientation="Horizontal">
+                        <Image Margin="0,0,5,0" Source="/Assets/Resources/Icons/ActionIcon/back.png" Width="18" Height="18"></Image>
+                        <TextBlock VerticalAlignment="Center" Text="{Binding ControlStrings.FileBox_BackButtonContent,Source={StaticResource ApplicationResources}}"/>
+                    </StackPanel>
+                </Button.Content>
+            </Button>
+        </StackPanel>
+
+        <ComboBox Grid.Row="0" HorizontalAlignment="Right"  x:Name="ListStyleCombo" Margin="5,0,5,0" Width="100" Height="30" SelectionChanged="ListStyleCombo_SelectionChanged">
+            <ComboBoxItem>
+                <TextBlock Text="详细信息"/>
+            </ComboBoxItem>
+
+            <ComboBoxItem>
+                <TextBlock Text="图标"/>
+            </ComboBoxItem>
+        </ComboBox>
+
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Background="White"  
+                      BorderThickness="{Binding RelativeSource={RelativeSource FindAncestor, AncestorType=my:FileManagement, AncestorLevel=1}, Path=BorderThickness}"
+                      BorderBrush="{Binding RelativeSource={RelativeSource FindAncestor, AncestorType=my:FileManagement, AncestorLevel=1}, Path=BorderBrush}">
+            <ListBox x:Name="FileList" BorderThickness="0" Style="{StaticResource WrapListBox}" Drop="FileList_Drop" MouseLeftButtonUp="FileList_MouseLeftButtonUp" AllowDrop="True" FlowDirection="LeftToRight" ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="FileList_SelectionChanged">
+
+            </ListBox>
+        </ScrollViewer>
+
+        <controlsToolkit:BusyIndicator BusyContent="" Grid.Row="1" x:Name="myBusyIndicator" DisplayAfter="0" HorizontalAlignment="Center" VerticalAlignment="Center">
+
+        </controlsToolkit:BusyIndicator>
+    </Grid>
+</UserControl>

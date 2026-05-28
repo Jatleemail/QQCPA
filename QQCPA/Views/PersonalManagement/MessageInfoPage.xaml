@@ -1,0 +1,42 @@
+<UserControl x:Class="QQCPA.Views.PersonalManagement.MessageInfoPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
+    xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core">
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="80"/><ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <TextBlock Grid.Row="0" Grid.ColumnSpan="2" Text="消息详情 / 发送消息" FontSize="18"
+                   FontWeight="Bold" Margin="0,0,0,15"/>
+
+        <TextBlock Grid.Row="1" Grid.Column="0" Text="收件人:" Margin="0,5" VerticalAlignment="Center"/>
+        <dxe:TextEdit Grid.Row="1" Grid.Column="1" x:Name="TxtToUserId" Height="28"/>
+
+        <TextBlock Grid.Row="2" Grid.Column="0" Text="标题:" Margin="0,5" VerticalAlignment="Center"/>
+        <dxe:TextEdit Grid.Row="2" Grid.Column="1" x:Name="TxtTitle" Height="28"/>
+
+        <TextBlock Grid.Row="3" Grid.Column="0" Text="状态:" Margin="0,5" VerticalAlignment="Center"/>
+        <TextBlock Grid.Row="3" Grid.Column="1" x:Name="TxtStatus" VerticalAlignment="Center"
+                   FontWeight="Bold" Margin="0,5"/>
+
+        <TextBlock Grid.Row="4" Grid.Column="0" Text="内容:" Margin="0,5" VerticalAlignment="Center"/>
+        <dxe:TextEdit Grid.Row="4" Grid.Column="1" x:Name="TxtContent" Height="120"
+                       VerticalContentAlignment="Top" TextWrapping="Wrap" AcceptsReturn="True"/>
+
+        <StackPanel Grid.Row="5" Grid.ColumnSpan="2" HorizontalAlignment="Right"
+                    VerticalAlignment="Bottom" Orientation="Horizontal" Margin="0,10">
+            <dx:SimpleButton x:Name="BtnSend" Content="发送" Width="80" Click="BtnSend_Click"/>
+            <dx:SimpleButton x:Name="BtnMarkRead" Content="标记已读" Width="80" Margin="10,0,0,0"
+                             Click="BtnMarkRead_Click"/>
+            <dx:SimpleButton x:Name="BtnReply" Content="回复" Width="80" Margin="10,0,0,0"
+                             Click="BtnReply_Click"/>
+        </StackPanel>
+    </Grid>
+</UserControl>

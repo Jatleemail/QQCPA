@@ -1,0 +1,39 @@
+<dx:DXWindow x:Class="QQCPA.Views.SystemManagement.WorkFlowFormTypeEditWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
+    xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
+    Title="流程模板编辑" Height="350" Width="450" ResizeMode="NoResize"
+    WindowStartupLocation="CenterScreen">
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="80"/><ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <TextBlock Grid.Row="0" Grid.Column="0" Text="名称:" VerticalAlignment="Center" Margin="0,5"/>
+        <dxe:TextEdit Grid.Row="0" Grid.Column="1" x:Name="TxtName" Height="28" Margin="0,5"/>
+
+        <TextBlock Grid.Row="1" Grid.Column="0" Text="模块:" VerticalAlignment="Center" Margin="0,5"/>
+        <dxe:ComboBoxEdit Grid.Row="1" Grid.Column="1" x:Name="CmbModule" Height="28" Margin="0,5"/>
+
+        <TextBlock Grid.Row="2" Grid.Column="0" Text="服务类型:" VerticalAlignment="Center" Margin="0,5"/>
+        <dxe:SpinEdit Grid.Row="2" Grid.Column="1" x:Name="SpnServiceType" Height="28" Margin="0,5" MinValue="0" MaxValue="9999"/>
+
+        <TextBlock Grid.Row="3" Grid.Column="0" Text="描述:" VerticalAlignment="Center" Margin="0,5"/>
+        <dxe:TextEdit Grid.Row="3" Grid.Column="1" x:Name="TxtDesc" Height="28" Margin="0,5"/>
+
+        <TextBlock Grid.Row="4" Grid.Column="0" Text="启用:" VerticalAlignment="Center" Margin="0,5"/>
+        <dxe:CheckEdit Grid.Row="4" Grid.Column="1" x:Name="ChkActive" Margin="0,5" IsChecked="True"/>
+
+        <StackPanel Grid.Row="5" Grid.ColumnSpan="2" HorizontalAlignment="Right"
+                    VerticalAlignment="Bottom" Orientation="Horizontal">
+            <dx:SimpleButton x:Name="BtnSave" Content="保存" Width="80" Click="BtnSave_Click"/>
+            <dx:SimpleButton x:Name="BtnCancel" Content="取消" Width="80" Margin="10,0,0,0" Click="BtnCancel_Click"/>
+        </StackPanel>
+    </Grid>
+</dx:DXWindow>

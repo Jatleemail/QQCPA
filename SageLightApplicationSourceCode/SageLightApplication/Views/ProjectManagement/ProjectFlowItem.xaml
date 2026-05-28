@@ -1,0 +1,35 @@
+﻿<UserControl x:Class="SageLightApplication.Views.ProjectManagement.ProjectFlowItem"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:DateConvert="clr-namespace:SageLightApplication.Lib.Converters;assembly=SageLightApplication.Lib"
+    xmlns:ProjectConvert="clr-namespace:SageLightApplication.Views.ProjectManagement"
+    mc:Ignorable="d">
+    <UserControl.Resources>
+        <DateConvert:DateConverter x:Key="DateConverter"/>
+        <ProjectConvert:ProjectDataConverter x:Key="ProjectDataConverter"/>
+    </UserControl.Resources>
+    <Grid x:Name="LayoutRoot" MinHeight="{Binding MinHeight}" MinWidth="{Binding MinWidth}" Height="{Binding Height}" Width="{Binding Width}" VerticalAlignment="Stretch" HorizontalAlignment="Stretch">
+        <Grid.Background>
+            <ImageBrush ImageSource="{Binding BackgroundImage}"/>
+        </Grid.Background>
+        
+        <ToolTipService.ToolTip>
+            <StackPanel Orientation="Vertical">
+                <TextBlock x:Name="ToolTipCaptionText"  FontSize="{Binding FontSize}" Margin="15,0,15,0" Text="{Binding Item.NodeName}" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Top"/>
+                <TextBlock x:Name="ToolTipTimeText" FontSize="{Binding FontSize}" Margin="15,0,15,0" Text="{Binding Item.CompleteTime, Converter={StaticResource DateConverter}}" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Top"/>
+            </StackPanel>
+        </ToolTipService.ToolTip>
+        
+        <StackPanel x:Name="TextStackPanel" Margin="5" VerticalAlignment="Center" HorizontalAlignment="Center" Orientation="Vertical">
+            <TextBlock x:Name="CaptionText" Foreground="{StaticResource WhiteBrush}" FontSize="{Binding FontSize}" Margin="15,0,15,0" Text="{Binding Item.NodeName}" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Top"/>
+            <TextBlock x:Name="TimeText"  Foreground="{StaticResource WhiteBrush}" FontSize="{Binding FontSize,Converter={StaticResource ProjectDataConverter},ConverterParameter='SmallFontSize',Mode=OneWay}" Margin="15,0,15,0" Text="{Binding Item.CompleteTime, Converter={StaticResource DateConverter}}" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Top"/>
+        </StackPanel>
+        
+        <Grid HorizontalAlignment="Right" VerticalAlignment="top" Margin="0,5,5,0" Height="auto" Width="auto">
+            <Image Width="25" Height="25" Visibility="{Binding NumberVisibility}" HorizontalAlignment="Center" VerticalAlignment="Center" Source="/Assets/Images/Internal/ProjectFlowControl/NumberBackgroundImage.png" />
+            <TextBlock x:Name="NumberText" FontSize="{Binding FontSize}" Text="{Binding Item.Number}" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,2,2"/>
+        </Grid>
+    </Grid>
+</UserControl>

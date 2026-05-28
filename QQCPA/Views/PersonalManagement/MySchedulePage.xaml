@@ -1,0 +1,24 @@
+<UserControl x:Class="QQCPA.Views.PersonalManagement.MySchedulePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
+    xmlns:dxb="http://schemas.devexpress.com/winfx/2008/xaml/bars">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <dxb:ToolBarControl Grid.Row="0">
+            <dxb:BarButtonItem Content="新增日程" ItemClick="BtnAdd_ItemClick"/>
+            <dxb:BarButtonItem Content="刷新" ItemClick="BtnRefresh_ItemClick"/>
+            <dxb:BarStaticItem Content="我的日程" Alignment="Far"/>
+        </dxb:ToolBarControl>
+
+        <dxg:GridControl Grid.Row="1" x:Name="gridControl">
+            <dxg:GridControl.View>
+                <dxg:TableView x:Name="gridView"/>
+            </dxg:GridControl.View>
+        </dxg:GridControl>
+    </Grid>
+</UserControl>

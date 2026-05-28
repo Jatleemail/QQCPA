@@ -1,0 +1,121 @@
+ï»¿<navigation:Page x:Class="SageLightApplication.Views.SystemManagement.AuthorityPage" 
+           xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" 
+           xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" 
+           xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+           xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"          
+           xmlns:myControls ="clr-namespace:SageLightApplication.Controls"         
+           xmlns:navigation="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Navigation" 
+           xmlns:controlsToolkit ="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Toolkit"
+           xmlns:sdk="http://schemas.microsoft.com/winfx/2006/xaml/presentation/sdk"
+           xmlns:my="clr-namespace:SageLightApplication.Controls"
+           xmlns:layoutToolkit="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Layout.Toolkit"
+           xmlns:lib="clr-namespace:SageLightApplication.Lib.Converters;assembly=SageLightApplication.Lib"
+           Loaded="Page_Loaded">
+    <navigation:Page.Resources>
+        <ResourceDictionary>
+            <lib:BooleanConverter x:Key="BoolConverter"/>
+        </ResourceDictionary>
+    </navigation:Page.Resources>
+
+    <sdk:TabControl Style="{StaticResource PageTabControlStyle}">
+        <sdk:TabItem Header="{Binding Path=Title, RelativeSource={RelativeSource FindAncestor, AncestorType=sdk:Page, AncestorLevel=1}}" Style="{StaticResource PageTabItemStyle}">
+            <Grid x:Name="LayoutRoot">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="30"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <my:Toolbar x:Name="myToolbar" Grid.Row="0" Height="30" HorizontalAlignment="Left"  VerticalAlignment="Top"/>
+                <sdk:TabControl Name="myTabControl" Grid.Row="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" SelectionChanged="myTabControl_SelectionChanged">
+                    <sdk:TabItem Header="è§’è‰²â€”>ç”¨æˆ·" Name="userRoleTabItem">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="200"/>
+                                <ColumnDefinition Width="250"/>
+                                <ColumnDefinition Width="100"/>
+                                <ColumnDefinition Width="250"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <ListBox x:Name="RoleListBox1" Grid.Column="0" SelectionMode="Single" VerticalAlignment="Stretch" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled" 
+                            SelectionChanged="RoleListBox1_SelectionChanged"  ItemsSource="{Binding RoleList,Mode=TwoWay}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Name}" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock Grid.Column="1" Text="å¾…æŽˆæƒç”¨æˆ·åˆ—è¡¨ï¼ˆæ”¯æŒæ‹–æ‹½æ“ä½œï¼‰" Margin="10,5,10,10"></TextBlock>
+                            <myControls:FixedListBoxDragDropTarget Grid.Column="1" AllowDrop="true" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                                <ListBox x:Name="UnSelectUserListBox"  Margin="10,30,10,0" SelectionMode="Extended"  VerticalAlignment="Stretch" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ItemsSource="{Binding UnSelectUserList,Mode=TwoWay}">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding Name}"/>
+                                                <sdk:Label Content="["/>
+                                                <TextBlock Text="{Binding LoginName}"/>
+                                                <sdk:Label Content="]"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </myControls:FixedListBoxDragDropTarget>
+                            <StackPanel Grid.Column="2" Orientation="Vertical" VerticalAlignment="Center">
+                                <Button x:Name="selectButton" Click="selectButton_Click"  Margin="10,10,10,10">
+                                    <Button.Content>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Image Source="/Assets/Resources/Icons/ActionIcon/rightarrow.png" Width="64" Height="32"></Image>
+                                        </StackPanel>
+                                    </Button.Content>
+                                </Button>
+                                <Button x:Name="unselectButton" Click="unselectButton_Click"  Margin="10,10,10,10">
+                                    <Button.Content>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Image Source="/Assets/Resources/Icons/ActionIcon/leftarrow.png" Width="64" Height="32"></Image>
+                                        </StackPanel>
+                                    </Button.Content>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Grid.Column="3" Text="å·²æŽˆæƒç”¨æˆ·åˆ—è¡¨ï¼ˆæ”¯æŒæ‹–æ‹½æ“ä½œï¼‰" Margin="10,5,10,10"></TextBlock>
+                            <myControls:FixedListBoxDragDropTarget  Grid.Column="3" AllowDrop="true" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                                <ListBox x:Name="SelectUserListBox" Margin="10,30,10,0" SelectionMode="Extended"  VerticalAlignment="Stretch" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ItemsSource="{Binding SelectUserList,Mode=TwoWay}">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding Name}"/>
+                                                <sdk:Label Content="["/>
+                                                <TextBlock Text="{Binding LoginName}"/>
+                                                <sdk:Label Content="]"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </myControls:FixedListBoxDragDropTarget>
+                        </Grid>
+                    </sdk:TabItem>
+                    <sdk:TabItem Header="è§’è‰²â€”>æ¨¡å—" Name="roleModuleTabItem">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="200"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <ListBox x:Name="RoleListBox2" Grid.Column="0" SelectionMode="Single" VerticalAlignment="Stretch" ScrollViewer.VerticalScrollBarVisibility="Auto" ScgÓªå ­*LWªiì¨§ü<’kä79ÌGÜÔm¯Ö#÷Ò•—` ¨öà=’§ÍÜDâŽ® Hv¬„`¤+ß1Œ«ñcF“ñû¼¸ŠMÜÕ‚µõx^ÐÆTè×OÄ-#/îDF\ŸŠ0C§+ÄßÍL^ëÂñÿ¹øì‘"9ª,™Ç HÑ¦aÆÒOY©ê*eªÕÒD
+®»8¶M5g”³k…¡×ÍmÏµÀ”oø8Aù­¡šoB×“œû…Ô_žÈ¿«o‰ìBËŠ¥×hd;.œBÊ~œ÷`#Ôû15øÔ8‡iýÝñÛŽòšGn’r)t==Ý>iŒžÃd­u<b«G]„MÓ©¬Ú\˜²ü¹$”S'}Yé³Ü¸!sñŒ/œìèk'gïanÉåá)
+}]ÆY:ÍSÇÏ4„­ëtzˆ÷³%úp.²ƒWÝ Üa²PðÒ^÷-G})8¡àÏvvª§ÃþXø›ýI‚\¨j!N7çã¦(¤«øÎ‰á_·ý!øb5Ç’øý ;O9³Î.6²KŒÉO÷J˜?UKû¬ïSÔ4Íq˜ Ò“73+”>ç8‡~Ö6;h%j¼¸çÁT¶†æF©M9Óä‡º^¸…(k{•ÇK~„vüàfÆ™†O…`#Úþ‹Ze^F*¥G#-óÅµ(fBô6þ'næ¡k÷}Á š„82Ä¨“ù¿éÙ!Ny5½ø,Ä†Å³gu)·])Ó`‰Wí2Å!Ï;žÄ$‡Q ›eôeÂHÄ%Âw`ÈAAS.ˆ8¬¥Btb€‹L¦ÝÂ {Äb_1CºðžÏµçi™¼\bôƒ7|}´(úò&ßH?Ò;¬wsþP r$ÛgÛñs’!Âí6ÚkŸ@{²‹ò¥êÐÜRÄþÄîPgÎøþåÂ ýêÙq#-ç«_NFÉ•©ñ»Dez¢i!õ/Zï’58'“l&³cà	?kÚ%ÁÒÓ¨Ò>Çzk8÷±P¿8svÛL˜ïúb8Ý"f1»¬w”gJmð#e½]46Ä/Æõ½¾x°aCŠÁœ(tæ¯~Z»½L®´²`ÔŠ‰ì—³¸KÖše©!…±Cç†c÷@1¿õÑ+¤Žãi˜8«Í$—t‹%®¶6Qw¡iì¥åÉ]ß&Ã›-ÀNÐ¿3€§´sˆq±ò(Æ1ÇÿµÁÛf[Óøä™ãmscVõpß¥hÇDòö$3€ÜGàºR9È{™ß¾µø¢¢
+ZÕlè¦¨ohkFGàÎë¹g.†5Hû_¯Þ€‹_·w¬™»þùµÆœw)¤®6d³dÌÉpæåONë8’!×h„h”`.E.¬²špœ?.)C'T‹x7Îy¿.oÓžå2êÙçÆ{PðžæÉ!…ÈÐ©@ªc½{r\ 'x@üŸ8ž@öx¦Ág¯¡E_~U0‚k\%múÙý@ñg)Sì@ñÀ&Xz˜c~<gÛ-aÁtó”’¬C|ŠÈs‘ž/Õ“)¦ž™.Þkç±ž;AGÉí€–FŠÉ·Xè9Çƒ†R3}áÖÔn²ð‡ø0Ù¶A!Ž:…áW‘:óZi3ü’–íÏE[sQ"7¶FPèTv7$ »S·—*Ù1»
+°¤VBeKœr«¾‰<ÉþºlF%Kzƒ¯3µé"N‚Ë»|v=¨yô%æ™î7­n"Äbý¸¦Í¦ #úL\`¢jÙ–F•05HB}@•2·²Gjç'		Ñà"ßâ˜„*ê)Ps;06½¤OŸnÜ‹âQë=ÞF: WcÞÀa…Ý˜ý:„åý²½ÐFñ¿)fšá!~SJSt×€2Z®àhJÅf‘æ•ÇW‡@J˜¤	ÿßmkÆø0 í8ýESÏ<;‰sŒàðý%„ÖI8Ô‰·|ínB‰¦ï†ÍgeÿÍdAáòpYéÕ€!Eì›’ÁÑê|@-@ƒw­Kë|5Dðß¹ÈRz+ÉMÑéF*¾?–<¨Óo8ü.(¶òh÷ÊAIÂ‚®ù\W—¢ŸJ!údËž~AÏOˆÕ†¥ƒa¦ÎIÙÕêÇû¾Çn…¼Žj{¾,ji ùŸØ‰ûÊØRŒÌLÓî®JÖÂ_é0 {>¨ìÝI" åîýŸÁwùFOÓ¨¡p),L&ÛðAtxÙ¬!TæB‹%kû“ªS‚n<Û.°àÆdK|-ÿ†C—BO2Éô}z½+Û_%?wA,éÃ9·ø8Yðá:ý÷!‹[™ol8¼©rÎ°Ï?þNÏÝŠþ3ÇÆA6´Ã ;®ú²êVÇG™W´PwÞºußÕ¨à¦Ý.¹!$çþ»9è÷œWI‡TëHš&Þ#D{S#þçœ„|p1˜§ŽèßÆÀ¥üY°ë9»ô!l¾Î?Ë‡ lª±q«¦i kliº÷£¸ÆZ¡N¤yÂÉ‘H¤©&é@T–ñYìÉ1:0ÅtO£ð.3l­,„rl„8¢ìì¢çìØÝLBD[4iD¼ÄÈ’$±EŸ³-iüœ°{Ô5ÈÅ¨e†ø$²¸ÀLX‹ Ã/çdŠƒÍÒö´ËJM]Vô>˜êipºy[íç—–~ÑL	7-*Œf¸‡ŠâåCà\î‡•:òæ3ëþÇ1ï#R4kÖ¦XÄñ">0ÕÞ	ÔD‹Øô£á£w@GhŒB!å	‹ýÓë ÇrEXCÛ#-ÖÀhøì›×¢¶ú/–¡RgX’˜¢–¶Q‡p!`|§¸š¬ñ²º\ž
+É'zI|¢¼1nŠû¬ÄQËÌÊyø~šÿn.üŒáF—ð‹DEžÒ <€“ÁXÐf!öe<ƒ6Š
+}˜:n¿Í@l…;Ã±àºÈåêç¼®Ê¿…*c#v¸²'Í"Ây§NÄ¼oÂ(¹‚'”[bÖ´–Ó5t0¡ !F{qe;n4„Sê·<Oî¾&xýœwZÅ~ÝµèZµ€œ]®&©§V§qSñ¤À®‹ÿ÷_¦×­!+R=='T)w°.§>ag_ÈŠ£`{ ¿×g`'#r>õg¾qÌÆìSôNi§<ÈÎ°Œ0ú›À•£±(¢FoÖU‚šÍôTíY)Ë=ÉOŠË¦“Ž$¬`ÀW“ìÐ9›ÂôÌˆÆñúÌ>ø…ŒÎªixÈGç‚jw^né„4F˜ªòP°õýþkµ1ù&M:.“Þ¼šL\“Qìí’Mí?™Je%£î¥S%4^‘ÒÃ\4@”¼çŒ{îéÑùaçUˆí0©›fÞ¡þãªŽ)ãnªÊæžúSË_›=LqD¿JîÀ÷°‚Mâ—·POs˜Ì”‰ÒÙbwuOg~„´¨ ^d›öRîJ	ï7ÚGÔ‹xà…vô±ÃJòžõ»™11DžPÊIŸc÷­½ Egj7_·ËT6PyÁÄŠ¨5òAÒ—òOËÄª° y=çõýýÃ­æ9±©>LV›¸Ûñ-˜	VÛé{”ô`EO÷Àf|«h5ôr}*Þ1ÝýA6á9ÃooÐ¿.ÔžDqœ`yM¶'gÂ·¯9ý†-$¬ån+¯9ešX%k¨ÄÆï¹A9ˆ¨ëúäHºm’á„ f»àÐ(ßDæâCZ^®Á2[IXÙ%W¬‘·ÃåAcÉ%âZh¤üúC¦nCþª(©†pY&øDˆ“ÃË Zce9$ª­×ãêcÕÙlŠ÷³«Lû>Ä"yd–4ÑÎJ$ðÅ\î]ÍQ:Ã»‘¿‡Z]‹&zF›- VÛzH¦ÚŽÂ•3À®l­è?ÁïF&?ê™fä‚½ÂÅ`ô4€‹‰ïˆÔã P‹rdšñ\ÍÁ¶F #/6óÒEemÆƒ0Ã%_ë?UO·å»1 ú\çö+V
+wVHûKfk¼šÜcñä„¢§“™@DÂe i­“KcUQÃªË+ÆÜMïìÊs^ `m¯,C*~–tœAF“ÏX	q,S÷Ž< ‰¼ýòæ“e4lœ–²¨¶€C.l½P¥`Í~˜÷æúÈ§'†õFãkKhèÆ!R¼×¸“n¸—‹Uä·d¬‹Ð—÷]|{	#
+µ¦”@7"gãñ-ñ£ z Ôr.1M35—1É+Ë&Òa¬â}¼Gn)*Ê‰Áž`HØÎGc9óÑMœ"cP^B†owY ú•iÀZ"˜µjçæ7ÐzBõF÷¥®ì6i[ ã6Ò¬´?wSGzç+/1R9¤ø*2™	_\m‹åŸø¯AÙ*¨¨©Â¹Ü]EæUñ,Žj|¼ö~„¦ÃiPŒ![±ó|Àþ—Ö›k³rÝÑlZ5À®…›ú€cƒoô3±
+•á2~A!:z?–ˆèiç…}ÃCy* ¦0õyäœE"îZ^»}/É£¾co±Í†ˆ%qÅ‚ö’ÃWÔxý®CÜbª˜f[»‚‚Àë2¬­Nù<*n<°	ÄXÃì#Ì!€æð/'UÄÞÂ³;Ý7U	Ì»±\;ÉùTì†Ëd(“ëË×²ôúxÜhMTC¿§-au4¡„KvÁG¶”/ÿècÿg÷?,'Ð·Z(5¥	`íÓí…¯™dMÞ€?&ó§¢õµBœ·Õ¼¿~û½õÃ+%êŸCXõWZ‡F€!r0dÄM8¹l&
+Ü-AØAÓÍ(Úë-îáôêgSŠb:N\â%Ô·½zWP`Æòcà%Ík=fÿZ¬gD…æ™‚´ÞyDðöñ‰Dí q¬/eÙÙ4)>ˆ$¾çwŠ‘¦gÜ¢q­D¼X,ÓØ k((œQìï¿‡€}Â(a™2ÏQ”u>F94.‹="_J7ð×7‡S%[wö™O¬Ã»
+«×ñuWë—r.MEÚþˆ”añ,šØk™8(ÑgÖù"ï«Iñƒ£mR3CxXpvD4ö­,ØTv·¨ß-Ðe èÞ«æ¸Dº	ºTØåfƒ³gx«ì_ÄÈKùU‡ýw•Ó\•›7Çålo
+:2TÔ:q³mŸ+ž+ŸvPú÷H¨ûå÷>GoBQ¯ÙÌ‘û©;Âu¯ûEåo»*úgž’¿_=³âëÕþ3cÕ-?'˜ÜÇt­-³/6°ÜcÁãÚ£Fs½&òÌÙ4gmq_³LY%‰ÕPa­‰a=_<Ø™njÍ¬ÂÐqÎ…  Ñ´ç¥Ð¶1S´ ÷øÓI0á·›”\¿ÑÂÌië{¬ý?þN Gƒœ‚Ý³M2^ìTH3\:¢‚1mž@åxª‡$¡IS«¤4Y”™áþç!ÈmsõMoˆŸí
+;Y/nU"#BÞ;È’/‰
+F:½ÀËŸÙiOÎâÓVrEJ(²-ÅÀzíÇ#„Jº"7ŒßÞLL€óUU§Pçš?9±]P²œÕôÔã§oíh1s·Ár¾›cZ¹ÂtÄ€ d	UåÜÉ
+ÈÅî©Ÿw;’É°T
+¿A2uÍÚ-¹È“Dòb‹^hLso|Õ[íVžÅ–8“&Ó
+×‡üî¶ÝÉÆ»c^Í’F$”A\Yè‘5B‰¯<º¸68’M¨oVŸ®í]>ûd#ÜEñßñëe…|¨8ø xlÓùK®|àSâ¤Ò`Ç™…¤ŸšŽ)…ó<ø4„Ïnú–{t@˜8)º³x:Qíbý±õ.%ƒ2ÐïfQ\”ðLmFýBÜ®Ù>f©LFgs'H?N5OŒnÎxâì¹ý

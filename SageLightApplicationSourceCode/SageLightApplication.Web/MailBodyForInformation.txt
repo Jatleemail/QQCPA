@@ -1,0 +1,16 @@
+﻿<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN">
+<html>
+<head>
+  <meta content="text/html;charset=UTF-8" http-equiv="Content-Type">
+</head>
+<body><body style="padding:0px; margin:0px; font-family:Tahoma, sans-serif; font-size:13px;">    
+<div style="background-color:#4ca4e3;border-bottom:solid 1px #3b6d92;padding:10px 40px;font-size:28px;color:#fcfdff;">
+SageLight<span style="color:#d5e8f9;"></span>
+</div>
+<div style="margin:0px 40px;">
+<h1 style="font-weight: normal;border-bottom: dashed 1px #cccccc;color: #000;font-size: 26px;padding: 0px 0px 15px 0px;margin-bottom: 20px;">新通知: <a href="http://sagelight-pc:8000" style="color: #1A6DB3;">{0}</a></h1>
+<p style="margin-top: 20px;"><a href="http://sagelight-pc:8000" style="color: #1A6DB3;">{1}</a> 发给您了一份新通知: <a href="http://sagelight-pc:8000" style="color: #1A6DB3;">{2}</a> .</p>
+<p style="margin-top: 20px;">您的工作站地址: <a href="http://sagelight-pc:8000" style="color: #1A6DB3;">http://sagelight-pc:8000</a></p>
+</div>
+</body></body>
+</html>

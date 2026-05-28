@@ -1,0 +1,32 @@
+<UserControl x:Class="QQCPA.Views.PersonalManagement.MessagePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
+    xmlns:dxb="http://schemas.devexpress.com/winfx/2008/xaml/bars">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <dxb:ToolBarControl Grid.Row="0">
+            <dxb:BarButtonItem Content="标记已读" ItemClick="BtnMarkRead_ItemClick"/>
+            <dxb:BarButtonItem Content="查看详情" ItemClick="BtnViewDetail_ItemClick"/>
+            <dxb:BarButtonItem Content="删除" ItemClick="BtnDelete_ItemClick"/>
+            <dxb:BarButtonItem Content="刷新" ItemClick="BtnRefresh_ItemClick"/>
+            <dxb:BarStaticItem x:Name="TxtUnreadCount" Content="未读: 0" Alignment="Far"/>
+        </dxb:ToolBarControl>
+
+        <dxg:GridControl Grid.Row="1" x:Name="gridControl">
+            <dxg:GridControl.Columns>
+                <dxg:GridColumn FieldName="Title" Header="标题" Width="200"/>
+                <dxg:GridColumn FieldName="SenderName" Header="发送人" Width="100"/>
+                <dxg:GridColumn FieldName="SendTime" Header="时间" Width="120"/>
+                <dxg:GridColumn FieldName="IsRead" Header="已读" Width="60"/>
+            </dxg:GridControl.Columns>
+            <dxg:GridControl.View>
+                <dxg:TableView x:Name="gridView" MouseDoubleClick="TableView_MouseDoubleClick"/>
+            </dxg:GridControl.View>
+        </dxg:GridControl>
+    </Grid>
+</UserControl>

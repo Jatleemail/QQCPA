@@ -1,0 +1,109 @@
+﻿<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" 
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <SolidColorBrush x:Key="DayBackground_AnimationBrush" Color="#FF448DCA" />
+    <SolidColorBrush x:Key="DayBackground_BackgroundBrush" Color="White" />
+    <SolidColorBrush x:Key="DayBackground_BorderBrush" Color="Black" />
+    <Thickness x:Key="DayBackground_BorderThickness">1</Thickness>
+
+    <LinearGradientBrush x:Name="DayHoverBrush" EndPoint="0.5,1" StartPoint="0.5,0">
+        <GradientStop Color="#FFFFD767" Offset="0.491"/>
+        <GradientStop Color="#FFFFE69E" Offset="0.362"/>
+        <GradientStop Color="#FFFFAB3F" Offset="0.871"/>
+        <GradientStop Color="#FFFFAB3F" Offset="0.71"/>
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Name="DayNormalBrush" EndPoint="0.5,1" StartPoint="0.5,0">
+        <GradientStop Color="#FFC7CBD1" Offset="0.491"/>
+        <GradientStop Color="#FFF2F3F4" Offset="0.362"/>
+        <GradientStop Color="#FFDBDEE1" Offset="0.871"/>
+        <GradientStop Color="#FFCCD0D5" Offset="0.71"/>
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Name="DaySelectedBrush" EndPoint="0.5,1" StartPoint="0.5,0">
+        <GradientStop Color="#FFFFAB3F" Offset="0.491"/>
+        <GradientStop Color="#FFFEE07A" Offset="0.362"/>
+        <GradientStop Color="#FFFEDA82" Offset="0.871"/>
+        <GradientStop Color="#FEFEB251" Offset="0.71"/>
+    </LinearGradientBrush>
+
+    <SolidColorBrush x:Key="WeekBackground_AnimationBrush" Color="#FF448DCA" />
+    <SolidColorBrush x:Key="WeekBackground_BackgroundBrush" Color="White" />
+    <SolidColorBrush x:Key="WeekBackground_BorderBrush" Color="Black" />
+    <Thickness x:Key="WeekBackground_BorderThickness">0,1,1,1</Thickness>
+
+    <LinearGradientBrush x:Name="WeekHoverBrush" EndPoint="0.5,1" StartPoint="0.5,0">
+        <GradientStop Color="#FFFFD767" Offset="0.491"/>
+        <GradientStop Color="#FFFFE69E" Offset="0.362"/>
+        <GradientStop Color="#FFFFAB3F" Offset="0.871"/>
+        <GradientStop Color="#FFFFAB3F" Offset="0.71"/>
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Name="WeekNormalBrush" EndPoint="0.5,1" StartPoint="0.5,0">
+        <GradientStop Color="#FFC7CBD1" Offset="0.491"/>
+        <GradientStop Color="#FFF2F3F4" Offset="0.362"/>
+        <GradientStop Color="#FFDBDEE1" Offset="0.871"/>
+        <GradientStop Color="#FFCCD0D5" Offset="0.71"/>
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Name="WeekSelectedBrush" EndPoint="0.5,1" StartPoint="0.5,0">
+        <GradientStop Color="#FFFFAB3F" Offset="0.491"/>
+        <GradientStop Color="#FFFEE07A" Offset="0.362"/>
+        <GradientStop Color="#FFFEDA82" Offset="0.871"/>
+        <GradientStop Color="#FEFEB251" Offset="0.71"/>
+    </LinearGradientBrush>
+
+    <SolidColorBrush x:Key="MonthBackground_AnimationBrush" Color="#FF448DCA" />
+    <SolidColorBrush x:Key="MonthBackground_BackgroundBrush" Color="White" />
+    <SolidColorBrush x:Key="MonthBackground_BorderBrush" Color="Black" />
+    <Thickness x:Key="MonthBackground_BorderThickness">0,1,1,1</Thickness>
+
+    <LinearGradientBrush x:Name="MonthHoverBrush" EndPoint="0.5,1" StartPoint="0.5,0">
+        <GradientStop Color="#FFFFD767" Offset="0.491"/>
+        <GradientStop Color="#FFFFE69E" Offset="0.362"/>
+        <GradientStop Color="#FFFFAB3F" Offset="0.871"/>
+        <GradientStop Color="#FFFFAB3F" Offset="0.71"/>
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Name="MonthNormalBrush" EndPoint="0.5,1" StartPoint="0.5,0">
+        <GradientStop Color="#FFC7CBD1" Offset="0.491"/>
+        <GradientStop Color="#FFF2F3F4" Offset="0.362"/>
+        <GradientStop Color="#FFDBDEE1" Offset="0.871"/>
+        <GradientStop Color="#FFCCD0D5" Offset="0.71"/>
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Name="MonthSelectedBrush" EndPoint="0.5,1" StartPoint="0.5,0">
+        <GradientStop Color="#FFFFAB3F" Offset="0.491"/>
+        <GradientStop Color="#FFFEE07A" Offset="0.362"/>
+        <GradientStop Color="#FFFEDA82" Offset="0.871"/>
+        <GradientStop Color="#FEFEB251" Offset="0.71"/>
+    </LinearGradientBrush>
+
+    <SolidColorBrush x:Key="YearBackground_AnimationBrush" Color="#FF448DCA" />
+    <SolidColorBrush x:Key="YearBackground_BackgroundBrush" Color="White" />
+    <SolidColorBrush x:Key="YearBackground_BorderBrush" Color="Black" />
+    <Thickness x:Key="YearBackground_BorderThickness">0,1,1,1</Thickness>
+
+    <LinearGradientBrush x:Name="YearHoverBrush" EndPoint="0.5,1" StartPoint="0.5,0">
+        <GradientStop Color="#FFFFD767" Offset="0.491"/>
+        <GradientStop Color="#FFFFE69E" Offset="0.362"/>
+        <GradientStop Color="#FFFFAB3F" Offset="0.871"/>
+        <GradientStop Color="#FFFFAB3F" Offset="0.71"/>
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Name="YearNormalBrush" EndPoint="0.5,1" StartPoint="0.5,0">
+        <GradientStop Color="#FFC7CBD1" Offset="0.491"/>
+        <GradientStop Color="#FFF2F3F4" Offset="0.362"/>
+        <GradientStop Color="#FFDBDEE1" Offset="0.871"/>
+        <GradientStop Color="#FFCCD0D5" Offset="0.71"/>
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Name="YearSelectedBrush" EndPoint="0.5,1" StartPoint="0.5,0">
+        <GradientStop Color="#FFFFAB3F" Offset="0.491"/>
+        <GradientStop Color="#FFFEE07A" Offset="0.362"/>
+        <GradientStop Color="#FFFEDA82" Offset="0.871"/>
+        <GradientStop Color="#FEFEB251" Offset="0.71"/>
+    </LinearGradientBrush>
+
+</ResourceDictionary>

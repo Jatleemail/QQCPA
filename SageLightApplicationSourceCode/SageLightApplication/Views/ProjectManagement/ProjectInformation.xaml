@@ -1,0 +1,15 @@
+﻿<navigation:Page xmlns:sdk="http://schemas.microsoft.com/winfx/2006/xaml/presentation/sdk"  x:Class="SageLightApplication.Views.ProjectManagement.ProjectInformation" 
+           xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" 
+           xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" 
+           xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+           xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+           mc:Ignorable="d"
+           xmlns:navigation="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Navigation"
+           d:DesignWidth="1280" d:DesignHeight="800"
+           Title="ProjectInformation Page">
+    <Grid x:Name="LayoutRoot">
+        <StackPanel x:Name="ToolBarPanel" Orientation="Horizontal">
+            <sdk:DataPager PageSize="10" Width="187" Height="28" Canvas.Left="20"/>
+        </StackPanel>
+    </Grid>
+</navigation:Page>

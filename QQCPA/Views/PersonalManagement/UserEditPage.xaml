@@ -1,0 +1,40 @@
+<UserControl x:Class="QQCPA.Views.PersonalManagement.UserEditPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
+    xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core">
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="80"/><ColumnDefinition Width="250"/>
+        </Grid.ColumnDefinitions>
+
+        <TextBlock Grid.Row="0" Grid.ColumnSpan="2" Text="修改个人信息" FontSize="16" FontWeight="Bold"
+                   Margin="0,0,0,15"/>
+
+        <TextBlock Grid.Row="1" Grid.Column="0" Text="登录名:" Margin="0,5" VerticalAlignment="Center"/>
+        <dxe:TextEdit Grid.Row="1" Grid.Column="1" x:Name="TxtLoginName" Height="28" IsReadOnly="True"/>
+
+        <TextBlock Grid.Row="2" Grid.Column="0" Text="姓名:" Margin="0,5" VerticalAlignment="Center"/>
+        <dxe:TextEdit Grid.Row="2" Grid.Column="1" x:Name="TxtUserName" Height="28"/>
+
+        <TextBlock Grid.Row="3" Grid.Column="0" Text="邮箱:" Margin="0,5" VerticalAlignment="Center"/>
+        <dxe:TextEdit Grid.Row="3" Grid.Column="1" x:Name="TxtEmail" Height="28"/>
+
+        <TextBlock Grid.Row="4" Grid.Column="0" Text="电话:" Margin="0,5" VerticalAlignment="Center"/>
+        <dxe:TextEdit Grid.Row="4" Grid.Column="1" x:Name="TxtPhone" Height="28"/>
+
+        <TextBlock Grid.Row="5" Grid.Column="0" Text="新密码:" Margin="0,5" VerticalAlignment="Center"/>
+        <dxe:PasswordBoxEdit Grid.Row="5" Grid.Column="1" x:Name="TxtPassword" Height="28"/>
+
+        <StackPanel Grid.Row="7" Grid.ColumnSpan="2" HorizontalAlignment="Right"
+                    VerticalAlignment="Bottom" Orientation="Horizontal">
+            <dx:SimpleButton x:Name="BtnSave" Content="保存" Width="80" Click="BtnSave_Click"/>
+        </StackPanel>
+    </Grid>
+</UserControl>

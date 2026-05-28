@@ -1,0 +1,1481 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <ProductVersion>8.0.50727</ProductVersion>
+    <SchemaVersion>2.0</SchemaVersion>
+    <ProjectGuid>{7C9F3DE8-8970-4BC1-884A-B2A5F539836C}</ProjectGuid>
+    <ProjectTypeGuids>{A1591282-1198-4647-A2B1-27E5FF5F6F3B};{fae04ec0-301f-11d3-bf4b-00c04f79efbc}</ProjectTypeGuids>
+    <OutputType>Library</OutputType>
+    <AppDesignerFolder>Properties</AppDesignerFolder>
+    <RootNamespace>SageLightApplication</RootNamespace>
+    <AssemblyName>SageLightApplication</AssemblyName>
+    <TargetFrameworkIdentifier>Silverlight</TargetFrameworkIdentifier>
+    <TargetFrameworkVersion>v5.0</TargetFrameworkVersion>
+    <SilverlightVersion>$(TargetFrameworkVersion)</SilverlightVersion>
+    <SilverlightApplication>true</SilverlightApplication>
+    <SupportedCultures>zh-Hans</SupportedCultures>
+    <XapOutputs>true</XapOutputs>
+    <GenerateSilverlightManifest>true</GenerateSilverlightManifest>
+    <XapFilename>SageLightApplication.xap</XapFilename>
+    <SilverlightManifestTemplate>Properties\AppManifest.xml</SilverlightManifestTemplate>
+    <SilverlightAppEntry>SageLightApplication.App</SilverlightAppEntry>
+    <TestPageFileName>SageLightApplicationTestPage.html</TestPageFileName>
+    <CreateTestPage>true</CreateTestPage>
+    <ValidateXaml>true</ValidateXaml>
+    <EnableOutOfBrowser>true</EnableOutOfBrowser>
+    <OutOfBrowserSettingsFile>Properties\OutOfBrowserSettings.xml</OutOfBrowserSettingsFile>
+    <UsePlatformExtensions>false</UsePlatformExtensions>
+    <ThrowErrorsInValidation>true</ThrowErrorsInValidation>
+    <LinkedServerProject>..\SageLightApplication.Web\SageLightApplication.Web.csproj</LinkedServerProject>
+    <InBrowserSettingsFile>Properties\InBrowserSettings.xml</InBrowserSettingsFile>
+    <RequireInBrowserElevation>true</RequireInBrowserElevation>
+  </PropertyGroup>
+  <!-- This property group is only here to support building this project using the 
+       MSBuild 3.5 toolset. In order to work correctly with this older toolset, it needs 
+       to set the TargetFrameworkVersion to v3.5 -->
+  <PropertyGroup Condition="'$(MSBuildToolsVersion)' == '3.5'">
+    <TargetFrameworkVersion>v3.5</TargetFrameworkVersion>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <OutputPath>Bin\Debug</OutputPath>
+    <DefineConstants>DEBUG;TRACE;SILVERLIGHT</DefineConstants>
+    <NoStdLib>true</NoStdLib>
+    <NoConfig>true</NoConfig>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <OutputPath>Bin\Release</OutputPath>
+    <DefineConstants>TRACE;SILVERLIGHT</DefineConstants>
+    <NoStdLib>true</NoStdLib>
+    <NoConfig>true</NoConfig>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <PropertyGroup>
+    <SignManifests>false</SignManifests>
+  </PropertyGroup>
+  <PropertyGroup>
+    <ManifestCertificateThumbprint>835CFE65301E6DE381E4D1206E3DD1A41302D2DF</ManifestCertificateThumbprint>
+  </PropertyGroup>
+  <PropertyGroup>
+    <ManifestKeyFile>SageLightApplication_TemporaryKey.pfx</ManifestKeyFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="FloatableWindow">
+      <HintPath>..\SharedItems\FloatableWindow.dll</HintPath>
+      <EmbedInteropTypes>False</EmbedInteropTypes>
+    </Reference>
+    <Reference Include="Microsoft.Windows.Data.DomainServices, Version=2.0.5.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35, processorArchitecture=MSIL" />
+    <Reference Include="mpost.SilverlightFramework">
+      <HintPath>..\SharedItems\mpost.SilverlightFramework.dll</HintPath>
+    </Reference>
+    <Reference Include="mscorlib" />
+    <Reference Include="System.ComponentModel.DataAnnotations, Version=5.0.5.0, Culture=neutral, PublicKeyToken=ddd0da4d3e678217, processorArchitecture=MSIL" />
+    <Reference Include="System.Data.Services.Client, Version=5.0.5.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35, processorArchitecture=MSIL" />
+    <Reference Include="System.Runtime.Serialization" />
+    <Reference Include="System.ServiceModel" />
+    <Reference Include="System.ServiceModel.DomainServices.Client, Version=2.0.5.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35, processorArchitecture=MSIL" />
+    <Reference Include="System.ServiceModel.DomainServices.Client.Web, Version=2.0.5.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35, processorArchitecture=MSIL" />
+    <Reference Include="System.ServiceModel.Web.Extensions, Version=5.0.5.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35, processorArchitecture=MSIL" />
+    <Reference Include="System.Windows" />
+    <Reference Include="system" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Net" />
+    <Reference Include="System.Windows.Controls, Version=5.0.5.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35, processorArchitecture=MSIL" />
+    <Reference Include="System.Windows.Controls.Data, Version=5.0.5.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35, processorArchitecture=MSIL" />
+    <Reference Include="System.Windows.Controls.Data.DataForm.Toolkit, Version=5.0.5.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35, processorArchitecture=MSIL" />
+    <Reference Include="System.Windows.Controls.Data.Input, Version=5.0.5.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35, processorArchitecture=MSIL" />
+    <Reference Include="System.Windows.Controls.DomainServices, Version=2.0.5.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35, processorArchitecture=MSIL" />
+    <Reference Include="System.Windows.Controls.Input, Version=5.0.5.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35, processorArchitecture=MSIL" />
+    <Reference Include="System.Windows.Controls.Input.Toolkit, Version=5.0.5.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35, processorArchitecture=MSIL" />
+    <Reference Include="System.Windows.Controls.Layout.Toolkit, Version=5.0.5.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35, processorArchitecture=MSIL" />
+    <Reference Include="System.Windows.Controls.Navigation, Version=5.0.5.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35, processorArchitecture=MSIL" />
+    <Reference Include="System.Windows.Controls.Toolkit, Version=5.0.5.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35, processorArchitecture=MSIL" />
+    <Reference Include="System.Windows.Data, Version=5.0.5.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35, processorArchitecture=MSIL" />
+    <Reference Include="System.Xml" />
+    <Reference Include="System.Windows.Browser" />
+    <Reference Include="System.Xml.Linq, Version=5.0.5.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35, processorArchitecture=MSIL" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="App.xaml.cs">
+      <DependentUpon>App.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Assets\Resources\ApplicationResources.cs" />
+    <Compile Include="Assets\Resources\ApplicationStrings.Designer.cs">
+      <AutoGen>True</AutoGen>
+      <DesignTime>True</DesignTime>
+      <DependentUpon>ApplicationStrings.resx</DependentUpon>
+    </Compile>
+    <Compile Include="Assets\Resources\ControlStrings.Designer.cs">
+      <AutoGen>True</AutoGen>
+      <DesignTime>True</DesignTime>
+      <DependentUpon>ControlStrings.resx</DependentUpon>
+    </Compile>
+    <Compile Include="Assets\Resources\OtherStrings.Designer.cs">
+      <AutoGen>True</AutoGen>
+      <DesignTime>True</DesignTime>
+      <DependentUpon>OtherStrings.resx</DependentUpon>
+    </Compile>
+    <Compile Include="Assets\Resources\WindowStrings.Designer.cs">
+      <AutoGen>True</AutoGen>
+      <DesignTime>True</DesignTime>
+      <DependentUpon>WindowStrings.resx</DependentUpon>
+    </Compile>
+    <Compile Include="Assets\Resources\PageStrings.Designer.cs">
+      <AutoGen>True</AutoGen>
+      <DesignTime>True</DesignTime>
+      <DependentUpon>PageStrings.resx</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\CheckBoxTree.xaml.cs">
+      <DependentUpon>CheckBoxTree.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\CheckBoxTreeProperty.cs" />
+    <Compile Include="Controls\ComboBoxTree.xaml.cs">
+      <DependentUpon>ComboBoxTree.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\ContextMenu.cs" />
+    <Compile Include="Controls\FileBox.xaml.cs">
+      <DependentUpon>FileBox.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\FileItem.xaml.cs">
+      <DependentUpon>FileItem.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\FixedListBoxDragDropTarget.cs" />
+    <Compile Include="Controls\FlowDetailInfoControl.xaml.cs">
+      <DependentUpon>FlowDetailInfoControl.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\FlowManagementControl.xaml.cs">
+      <DependentUpon>FlowManagementControl.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\BBSCtl.xaml.cs">
+      <DependentUpon>BBSCtl.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\IMFloatableControl.xaml.cs">
+      <DependentUpon>IMFloatableControl.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\InsertURL.xaml.cs">
+      <DependentUpon>InsertURL.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\MessageBoard.xaml.cs">
+      <DependentUpon>MessageBoard.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\MessageBoardWindow.xaml.cs">
+      <DependentUpon>MessageBoardWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\PopupMessage.xaml.cs">
+      <DependentUpon>PopupMessage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\PopupMessageCtl.xaml.cs">
+      <DependentUpon>PopupMessageCtl.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\RTBContextMenu.cs" />
+    <Compile Include="Controls\SageLightComboBox.cs" />
+    <Compile Include="Controls\SageLightListBox.cs" />
+    <Compile Include="Controls\SageLightRichText.xaml.cs">
+      <DependentUpon>SageLightRichText.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\SearchBox.xaml.cs">
+      <DependentUpon>SearchBox.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\SearchToolbar.xaml.cs">
+      <DependentUpon>SearchToolbar.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\SelectFlowControl.xaml.cs">
+      <DependentUpon>SelectFlowControl.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\SystemMenu.xaml.cs">
+      <DependentUpon>SystemMenu.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\Toolbar.xaml.cs">
+      <DependentUpon>Toolbar.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\FileItemListStyle.xaml.cs">
+      <DependentUpon>FileItemListStyle.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\SearchItem.xaml.cs">
+      <DependentUpon>SearchItem.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Helpers\SearchFilter.cs" />
+    <Compile Include="Helpers\SGComboBoxBinding.cs" />
+    <Compile Include="LogSystem\LogSystem.cs" />
+    <Compile Include="Models\AmountError.cs" />
+    <Compile Include="Models\ISelection.cs" />
+    <Compile Include="Models\SelectionModels.cs" />
+    <Compile Include="Service References\ErrorLogServiceReference\Reference.cs">
+      <AutoGen>True</AutoGen>
+      <DesignTime>True</DesignTime>
+      <DependentUpon>Reference.svcmap</DependentUpon>
+    </Compile>
+    <Compile Include="TaskManager\BaseTaskMgr.cs" />
+    <Compile Include="TaskManager\TaskExcution.cs" />
+    <Compile Include="TaskManager\TaskInfo.cs" />
+    <Compile Include="TaskManager\TaskParams.cs" />
+    <Compile Include="TaskManager\TaskType.cs" />
+    <Compile Include="Views\CustomerManagement\ConnectionPersonHyperLink.xaml.cs">
+      <DependentUpon>ConnectionPersonHyperLink.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Helpers\DataFieldExtensions.cs" />
+    <Compile Include="Helpers\FileDictionaryConverter.cs" />
+    <Compile Include="Helpers\GetSystemModule.cs" />
+    <Compile Include="Helpers\GetUserPermission.cs" />
+    <Compile Include="Helpers\ModelDataConverter.cs" />
+    <Compile Include="Helpers\USBTokenModule.cs" />
+    <Compile Include="Helpers\USBTokenValidateModule.cs" />
+    <Compile Include="MainPage.xaml.cs">
+      <DependentUpon>MainPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Models\CommonDataModel.cs" />
+    <Compile Include="Models\DataConfigModel.cs" />
+    <Compile Include="Models\DictionaryModel.cs" />
+    <Compile Include="Models\KnowledgeModel.cs" />
+    <Compile Include="Models\LoginModel.cs" />
+    <Compile Include="Models\ModulePermissionModel.cs" />
+    <Compile Include="Models\OrganizationModel.cs" />
+    <Compile Include="Models\PersonnelModel.cs" />
+    <Compile Include="Models\SystemMenuModel.cs" />
+    <Compile Include="Models\HeadImageModel.cs" />
+    <Compile Include="Properties\AssemblyInfo.cs" />
+    <Compile Include="Views\AboutPage.xaml.cs">
+      <DependentUpon>AboutPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\CustomerManagement\ContractListPage.xaml.cs">
+      <DependentUpon>ContractListPage.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Views\CustomerManagement\ContractWindow.xaml.cs">
+      <DependentUpon>ContractWindow.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Views\CustomerManagement\OverviewPage.xaml.cs">
+      <DependentUpon>OverviewPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\CustomerManagement\CustomerListPage.xaml.cs">
+      <DependentUpon>CustomerListPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\CustomerManagement\CustomerDataConverter.cs" />
+    <Compile Include="Views\CustomerManagement\CustomerWindow.xaml.cs">
+      <DependentUpon>CustomerWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\CustomerManagement\SalesChannelWindow.xaml.cs">
+      <DependentUpon>SalesChannelWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\CustomerManagement\ServiceUnitListPage.xaml.cs">
+      <DependentUpon>ServiceUnitListPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\CustomerManagement\SalesChannelListPage.xaml.cs">
+      <DependentUpon>SalesChannelListPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\DefaultPage.xaml.cs">
+      <DependentUpon>DefaultPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\EnterprisePage.xaml.cs">
+      <DependentUpon>EnterprisePage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\FinanceManagement\ContractFinanceDataSummaryPage.xaml.cs">
+      <DependentUpon>ContractFinanceDataSummaryPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\FinanceManagement\FinanceDataConverter.cs" />
+    <Compile Include="Views\FinanceManagement\FinanceSummaryPage.xaml.cs">
+      <DependentUpon>FinanceSummaryPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\FinanceManagement\HasPayableWindow.xaml.cs">
+      <DependentUpon>HasPayableWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\FinanceManagement\HasReceivedWindow.xaml.cs">
+      <DependentUpon>HasReceivedWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\FinanceManagement\IFinanceControl.cs" />
+    <Compile Include="Views\FinanceManagement\INinanceControl.cs" />
+    <Compile Include="Views\FinanceManagement\InvoiceInfoWindow.xaml.cs">
+      <DependentUpon>InvoiceInfoWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\FinanceManagement\InvoiceListPage.xaml.cs">
+      <DependentUpon>InvoiceListPage.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Views\FinanceManagement\OverviewPage.xaml.cs">
+      <DependentUpon>OverviewPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\FinanceManagement\PayableInfoWindow.xaml.cs">
+      <DependentUpon>PayableInfoWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\FinanceManagement\PayableListPage.xaml.cs">
+      <DependentUpon>PayableListPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\FinanceManagement\ProFinanceDataSummaryPage.xaml.cs">
+      <DependentUpon>ProFinanceDataSummaryPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\FinanceManagement\RealCollectionInfoPage.xaml.cs">
+      <DependentUpon>RealCollectionInfoPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\FinanceManagement\RealCollectionInfoWindow.xaml.cs">
+      <DependentUpon>RealCollectionInfoWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\FinanceManagement\RealCollectionListPage.xaml.cs">
+      <DependentUpon>RealCollectionListPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\KnowledgeManagement\BBSPage.xaml.cs">
+      <DependentUpon>BBSPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\KnowledgeManagement\FileManagement.xaml.cs">
+      <DependentUpon>FileManagement.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\KnowledgeManagement\FileSearchPage.xaml.cs">
+      <DependentUpon>FileSearchPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\KnowledgeManagement\InformationPage.xaml.cs">
+      <DependentUpon>InformationPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\PersonalManagement\FileInformationWindow.xaml.cs">
+      <DependentUpon>FileInformationWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\PersonalManagement\FileManagement.xaml.cs">
+      <DependentUpon>FileManagement.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\PersonalManagement\MessageInfoPage.xaml.cs">
+      <DependentUpon>MessageInfoPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\PersonalManagement\MessagePage.xaml.cs">
+      <DependentUpon>MessagePage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\PersonalManagement\MyFinanceSummaryPage.xaml.cs">
+      <DependentUpon>MyFinanceSummaryPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\PersonalManagement\PersFileDictionaryConverter.cs" />
+    <Compile Include="Views\PersonalManagement\PersonalFilePage.xaml.cs">
+      <DependentUpon>PersonalFilePage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\PersonalManagement\ProfilePage.xaml.cs">
+      <DependentUpon>ProfilePage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\PersonalManagement\ProjectListPage.xaml.cs">
+      <DependentUpon>ProjectListPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\PersonalManagement\ReportListPage.xaml.cs">
+      <DependentUpon>ReportListPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\PersonalManagement\ScheduleListPage.xaml.cs">
+      <DependentUpon>ScheduleListPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\PersonalManagement\UserEditPage.xaml.cs">
+      <DependentUpon>UserEditPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\PersonnelManagement\InformationInfoPage.xaml.cs">
+      <DependentUpon>InformationInfoPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\PersonnelManagement\InformationListPage.xaml.cs">
+      <DependentUpon>InformationListPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\PersonnelManagement\PerformanceListPage.xaml.cs">
+      <DependentUpon>PerformanceListPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\PersonnelManagement\PersonnelListPage.xaml.cs">
+      <DependentUpon>PersonnelListPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\PersonnelManagement\ReportListPage.xaml.cs">
+      <DependentUpon>ReportListPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\PersonnelManagement\PersonnelPage.xaml.cs">
+      <DependentUpon>PersonnelPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\PersonnelManagement\PersonnelDataConverter.cs" />
+    <Compile Include="Views\ProjectManagement\BasicInfoControl.xaml.cs">
+      <DependentUpon>BasicInfoControl.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\ProjectManagement\IProjectControl.cs" />
+    <Compile Include="Views\ProjectManagement\MonitorListPage.xaml.cs">
+      <DependentUpon>MonitorListPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\ProjectManagement\ProjectDataConverter.cs" />
+    <Compile Include="Views\KnowledgeManagement\FileInformationWindow.xaml.cs">
+      <DependentUpon>FileInformationWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\ProjectManagement\ProjectFlowControl.xaml.cs">
+      <DependentUpon>ProjectFlowControl.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\ProjectManagement\ProjectFlowItem.xaml.cs">
+      <DependentUpon>ProjectFlowItem.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\ProjectManagement\ProjectInfoWindow.xaml.cs">
+      <DependentUpon>ProjectInfoWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\ProjectManagement\ProjectListPage.xaml.cs">
+      <DependentUpon>ProjectListPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\ProjectManagement\ProjectNumberPage.xaml.cs">
+      <DependentUpon>ProjectNumberPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\ProjectManagement\ReportHistoryControl.xaml.cs">
+      <DependentUpon>ReportHistoryControl.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\ProjectManagement\ReportHistoryListWindow.xaml.cs">
+      <DependentUpon>ReportHistoryListWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\ProjectManagement\ReportHistoryWindow.xaml.cs">
+      <DependentUpon>ReportHistoryWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\ProjectManagement\ReportInfoControl.xaml.cs">
+      <DependentUpon>ReportInfoControl.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\ProjectManagement\ServiceProjectControl.xaml.cs">
+      <DependentUpon>ServiceProjectControl.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\ProjectManagement\ServiceProjectListPage.xaml.cs">
+      <DependentUpon>ServiceProjectListPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\ProjectManagement\StaffSchedulePage.xaml.cs">
+      <DependentUpon>StaffSchedulePage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\SystemManagement\AuthorityPage.xaml.cs">
+      <DependentUpon>AuthorityPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\SystemManagement\DictionaryPage.xaml.cs">
+      <DependentUpon>DictionaryPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\SystemManagement\InitWorkFlowlList.cs" />
+    <Compile Include="Views\SystemManagement\InstitutionPage.xaml.cs">
+      <DependentUpon>InstitutionPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\SystemManagement\LogPage.xaml.cs">
+      <DependentUpon>LogPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\SystemManagement\OrganizationPage.xaml.cs">
+      <DependentUpon>OrganizationPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\SystemManagement\OtherPage.xaml.cs">
+      <DependentUpon>OtherPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\ServiceControl.xaml.cs">
+      <DependentUpon>ServiceControl.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\SystemManagement\ProjectNumberPage.xaml.cs">
+      <DependentUpon>ProjectNumberPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\SystemManagement\UserEditPage.xaml.cs">
+      <DependentUpon>UserEditPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\SystemManagement\SystemDataConverter.cs" />
+    <Compile Include="Views\SystemManagement\WorkFlowFormTypeWindow.xaml.cs">
+      <DependentUpon>WorkFlowFormTypeWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\SystemManagement\WorkFlowModel.cs" />
+    <Compile Include="Views\SystemManagement\WorkflowPage.xaml.cs">
+      <DependentUpon>WorkflowPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\SystemManagement\RolePage.xaml.cs">
+      <DependentUpon>RolePage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\SystemManagement\UserPage.xaml.cs">
+      <DependentUpon>UserPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\SystemManagement\WorkFlowNodePage.xaml.cs">
+      <DependentUpon>WorkFlowNodePage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\IntroductionPage.xaml.cs">
+      <DependentUpon>IntroductionPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Windows\ConnectionPersonChildWindow.xaml.cs">
+      <DependentUpon>ConnectionPersonChildWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Windows\ErrorWindow.xaml.cs">
+      <DependentUpon>ErrorWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\HelpPage.xaml.cs">
+      <DependentUpon>HelpPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\HomePage.xaml.cs">
+      <DependentUpon>HomePage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\KnowledgeManagement\OverviewPage.xaml.cs">
+      <DependentUpon>OverviewPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Windows\FlowWindow.xaml.cs">
+      <DependentUpon>FlowWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Windows\ListBoxWithCheckBoxWindow.xaml.cs">
+      <DependentUpon>ListBoxWithCheckBoxWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Windows\LoginWindow.xaml.cs">
+      <DependentUpon>LoginWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\PersonalManagement\OverviewPage.xaml.cs">
+      <DependentUpon>OverviewPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\PersonnelManagement\OverviewPage.xaml.cs">
+      <DependentUpon>OverviewPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\ProjectManagement\OverviewPage.xaml.cs">
+      <DependentUpon>OverviewPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\SupportPage.xaml.cs">
+      <DependentUpon>SupportPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\SystemManagement\OverviewPage.xaml.cs">
+      <DependentUpon>OverviewPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Windows\PopupWindow.xaml.cs">
+      <DependentUpon>PopupWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Windows\MultiSelectWindow.xaml.cs">
+      <DependentUpon>MultiSelectWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Windows\SendMessWindow.xaml.cs">
+      <DependentUpon>SendMessWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Windows\ServiceInfoWindow.xaml.cs">
+      <DependentUpon>ServiceInfoWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Windows\SettleAccountsWindow.xaml.cs">
+      <DependentUpon>SettleAccountsWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Windows\ShareWindow.xaml.cs">
+      <DependentUpon>ShareWindow.xaml</DependentUpon>
+    </Compile>
+  </ItemGroup>
+  <ItemGroup>
+    <ApplicationDefinition Include="App.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </ApplicationDefinition>
+    <Page Include="Assets\Styles\AccentColor\Brushes.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Assets\Styles\AccentColor\CoreStyles.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Assets\Styles\AccentColor\ExpandStyle.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Assets\Styles\AccentColor\Fonts.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Assets\Styles\AccentColor\SDKStyles.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Assets\Styles\Cosmopolitan\Brushes.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Assets\Styles\Cosmopolitan\CoreStyles.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Assets\Styles\Cosmopolitan\ExpandStyle.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Assets\Styles\Cosmopolitan\Fonts.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Assets\Styles\Cosmopolitan\SDKStyles.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Assets\Styles\Windows7\Brushes.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Assets\Styles\Windows7\CoreStyles.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Assets\Styles\Windows7\ExpandStyle.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Assets\Styles\Windows7\Fonts.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Assets\Styles\Windows7\SDKStyles.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Assets\Styles\Windows7\SageLightControls.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Controls\CheckBoxTree.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Controls\ComboBoxTree.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Controls\FileBox.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Controls\FileItem.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Controls\FlowDetailInfoControl.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Controls\FlowManagementControl.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Controls\BBSCtl.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Controls\IMFloatableControl.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Controls\InsertURL.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Controls\MessageBoard.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Controls\MessageBoardWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Controls\PopupMessage.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Controls\PopupMessageCtl.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Controls\SageLightRichText.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Controls\SearchBox.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Controls\SearchToolbar.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Controls\SelectFlowControl.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Controls\SystemMenu.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Controls\Toolbar.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Controls\FileItemListStyle.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Controls\SearchItem.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Views\CustomerManagement\ConnectionPersonHyperLink.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="MainPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\AboutPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\CustomerManagement\ContractListPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\CustomerManagement\ContractWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\CustomerManagement\OverviewPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\CustomerManagement\CustomerListPage.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Views\CustomerManagement\CustomerWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Views\CustomerManagement\SalesChannelWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Views\CustomerManagement\ServiceUnitListPage.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Views\CustomerManagement\SalesChannelListPage.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Views\DefaultPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\EnterprisePage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\FinanceManagement\ContractFinanceDataSummaryPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\FinanceManagement\FinanceSummaryPage.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Views\FinanceManagement\HasPayableWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\FinanceManagement\HasReceivedWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\FinanceManagement\InvoiceInfoWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\FinanceManagement\InvoiceListPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\FinanceManagement\PayableInfoWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\FinanceManagement\PayableListPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\FinanceManagement\ProFinanceDataSummaryPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\FinanceManagement\RealCollectionInfoPage.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Views\FinanceManagement\RealCollectionInfoWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\FinanceManagement\RealCollectionListPage.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Views\KnowledgeManagement\BBSPage.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Views\KnowledgeManagement\FileManagement.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Views\KnowledgeManagement\FileSearchPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\KnowledgeManagement\FileInformationWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Views\KnowledgeManagement\InformationPage.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Views\PersonalManagement\FileInformationWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Views\PersonalManagement\FileManagement.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Views\PersonalManagement\MessageInfoPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\PersonalManagement\MessagePage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\PersonalManagement\MyFinanceSummaryPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\PersonalManagement\PersonalFilePage.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Views\PersonalManagement\ProfilePage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\PersonalManagement\ProjectListPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\PersonalManagement\ReportListPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\PersonalManagement\ScheduleListPage.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Views\PersonalManagement\UserEditPage.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Views\PersonnelManagement\InformationInfoPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\PersonnelManagement\InformationListPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\PersonnelManagement\PerformanceListPage.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Views\PersonnelManagement\PersonnelListPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\PersonnelManagement\ReportListPage.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Views\PersonnelManagement\PersonnelPage.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Views\ProjectManagement\BasicInfoControl.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\ProjectManagement\MonitorListPage.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Views\ProjectManagement\ProjectFlowControl.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\ProjectManagement\ProjectFlowItem.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\ProjectManagement\ProjectInfoWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\ProjectManagement\ProjectListPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\ProjectManagement\ProjectNumberPage.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Views\ProjectManagement\ReportHistoryControl.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\ProjectManagement\ReportHistoryListWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\ProjectManagement\ReportHistoryWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\ProjectManagement\ReportInfoControl.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\ProjectManagement\ServiceProjectControl.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\ProjectManagement\ServiceProjectListPage.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Views\ProjectManagement\StaffSchedulePage.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Views\SystemManagement\AuthorityPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\SystemManagement\DictionaryPage.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Views\SystemManagement\InstitutionPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\SystemManagement\LogPage.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Views\SystemManagement\OrganizationPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\SystemManagement\OtherPage.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Controls\ServiceControl.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\SystemManagement\ProjectNumberPage.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Views\SystemManagement\UserEditPage.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Views\SystemManagement\WorkFlowFormTypeWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\SystemManagement\WorkflowPage.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Views\SystemManagement\RolePage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\SystemManagement\UserPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\SystemManagement\WorkFlowNodePage.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Views\IntroductionPage.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Windows\ConnectionPersonChildWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Windows\ErrorWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Views\FinanceManagement\OverviewPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\HelpPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\HomePage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\KnowledgeManagement\OverviewPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Windows\FlowWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Windows\ListBoxWithCheckBoxWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Windows\LoginWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\PersonalManagement\OverviewPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\PersonnelManagement\OverviewPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\ProjectManagement\OverviewPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\SupportPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\SystemManagement\OverviewPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Windows\PopupWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Windows\MultiSelectWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Windows\SendMessWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Windows\ServiceInfoWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Windows\SettleAccountsWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Windows\ShareWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Properties\AppManifest.xml" />
+    <None Include="Service References\ErrorLogServiceReference\ErrorLogService.wsdl" />
+    <None Include="Service References\ErrorLogServiceReference\SageLightApplication.ErrorLogServiceReference.WriteErrorLogResponse.datasource">
+      <DependentUpon>Reference.svcmap</DependentUpon>
+    </None>
+    <Content Include="Assets\Resources\Icons\MenuIcon\menu.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\RichTextIcon\Annotation_New.png" />
+    <Content Include="Assets\Resources\Icons\RichTextIcon\Bold.png" />
+    <Content Include="Assets\Resources\Icons\RichTextIcon\calendar.png" />
+    <Content Include="Assets\Resources\Icons\RichTextIcon\Copy.png" />
+    <Content Include="Assets\Resources\Icons\RichTextIcon\Cut.png" />
+    <Content Include="Assets\Resources\Icons\RichTextIcon\datagrid.png" />
+    <Content Include="Assets\Resources\Icons\RichTextIcon\edit.png" />
+    <Content Include="Assets\Resources\Icons\RichTextIcon\edit_16.png" />
+    <Content Include="Assets\Resources\Icons\RichTextIcon\Hyperlink.png" />
+    <Content Include="Assets\Resources\Icons\RichTextIcon\Hyperlink_big.png" />
+    <Content Include="Assets\Resources\Icons\RichTextIcon\Image.png" />
+    <Content Include="Assets\Resources\Icons\RichTextIcon\Italic.png" />
+    <Content Include="Assets\Resources\Icons\RichTextIcon\ltr.png" />
+    <Content Include="Assets\Resources\Icons\RichTextIcon\rtl.png" />
+    <Content Include="Assets\Resources\Icons\RichTextIcon\Underline.png" />
+    <Content Include="Assets\Resources\Icons\RichTextIcon\Paste_big.png" />
+    <Content Include="Assets\Resources\Icons\StatusIcon\vv-xpincon_01.png" />
+    <Content Include="Assets\Resources\Icons\StatusIcon\vv-xpincon_47.png" />
+    <Content Include="ServiceReferences.ClientConfig" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="Assets\Images\Internal\Background\FlowMap.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Images\Internal\Background\login-background.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Images\Internal\Background\login-close-buttom.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Images\Internal\Background\login-done-buttom.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Images\Internal\Background\menu-user-background.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Images\Internal\Background\middle.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Images\Internal\Background\top.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Images\Internal\menu-user-photo.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Images\Internal\ProjectFlowControl\DownArrow.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Images\Internal\ProjectFlowControl\ItemBackgroundNow.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Images\Internal\ProjectFlowControl\ItemBackgroundPast.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Images\Internal\ProjectFlowControl\ItemBackgroundWill.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Images\Internal\ProjectFlowControl\LeftArrow.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Images\Internal\ProjectFlowControl\NumberBackgroundImage.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Images\Internal\ProjectFlowControl\RightArrow.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\ActionIcon\cancel.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\ActionIcon\Forum.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\ActionIcon\leftarrow.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\ActionIcon\rightarrow.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\ActionIcon\start.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MainPageIcon\account.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MainPageIcon\file-explorer.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MainPageIcon\glossary.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MainPageIcon\man.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MainPageIcon\tests.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MainPageIcon\Users.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\Analysis.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\Calendar.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\Checklist.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\Content.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\Contract.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\CustomerManagement.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\CustomerManagementDown.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\FAQ.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\FinanceManagement.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\FinanceManagementDown.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\Increase.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\info.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\key.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\KnowledgeManagement.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\KnowledgeManagementDown.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\logout.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\man.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\Message.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\Metal-gold-blue.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\Money.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\PersonalManagement.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\PersonalManagementDown.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\PersonnelManagement.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\PersonnelManagementDown.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\ProjectManagement.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\ProjectManagementDown.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\Ruler.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\SystemManagement.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\SystemManagementDown.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\User-blue.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\User-yellow.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\Users.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\yuan.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <None Include="Service References\ErrorLogServiceReference\ErrorLogService.disco" />
+    <None Include="Service References\ErrorLogServiceReference\configuration91.svcinfo" />
+    <None Include="Service References\ErrorLogServiceReference\configuration.svcinfo" />
+    <None Include="Service References\ErrorLogServiceReference\Reference.svcmap">
+      <Generator>WCF Proxy Generator</Generator>
+      <LastGenOutput>Reference.cs</LastGenOutput>
+    </None>
+    <Content Include="TaskManager\Demos.txt" />
+    <None Include="Properties\OutOfBrowserSettings.xml" />
+    <None Include="Properties\InBrowserSettings.xml" />
+    <Content Include="Assets\Resources\Icons\ActionIcon\add.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\ActionIcon\alert.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\ActionIcon\back.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\ActionIcon\configure.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\ActionIcon\delete.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\ActionIcon\download.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\ActionIcon\edit.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\ActionIcon\export.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\ActionIcon\newfolder.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\ActionIcon\printer.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\ActionIcon\refresh.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\ActionIcon\save.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\ActionIcon\search.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\ActionIcon\success.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\ActionIcon\upload.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\FileIcon\accdb.png" />
+    <Content Include="Assets\Resources\Icons\FileIcon\avi.png" />
+    <Content Include="Assets\Resources\Icons\FileIcon\bmp.png" />
+    <Content Include="Assets\Resources\Icons\FileIcon\docx.png" />
+    <Content Include="Assets\Resources\Icons\FileIcon\eml.png" />
+    <Content Include="Assets\Resources\Icons\FileIcon\file.png" />
+    <Content Include="Assets\Resources\Icons\FileIcon\fla.png" />
+    <Content Include="Assets\Resources\Icons\FileIcon\folder.png" />
+    <Content Include="Assets\Resources\Icons\FileIcon\gif.png" />
+    <Content Include="Assets\Resources\Icons\FileIcon\html.png" />
+    <Content Include="Assets\Resources\Icons\FileIcon\jpeg.png" />
+    <Content Include="Assets\Resources\Icons\FileIcon\midi.png" />
+    <Content Include="Assets\Resources\Icons\FileIcon\mov.png" />
+    <Content Include="Assets\Resources\Icons\FileIcon\mp3.png" />
+    <Content Include="Assets\Resources\Icons\FileIcon\mpeg.png" />
+    <Content Include="Assets\Resources\Icons\FileIcon\pdf.png" />
+    <Content Include="Assets\Resources\Icons\FileIcon\png.png" />
+    <Content Include="Assets\Resources\Icons\FileIcon\pptx.png" />
+    <Content Include="Assets\Resources\Icons\FileIcon\psd.png" />
+    <Content Include="Assets\Resources\Icons\FileIcon\pst.png" />
+    <Content Include="Assets\Resources\Icons\FileIcon\pub.png" />
+    <Content Include="Assets\Resources\Icons\FileIcon\rar.png" />
+    <Content Include="Assets\Resources\Icons\FileIcon\text.png" />
+    <Content Include="Assets\Resources\Icons\FileIcon\tiff.png" />
+    <Content Include="Assets\Resources\Icons\FileIcon\vsd.png" />
+    <Content Include="Assets\Resources\Icons\FileIcon\wav.png" />
+    <Content Include="Assets\Resources\Icons\FileIcon\wma.png" />
+    <Content Include="Assets\Resources\Icons\FileIcon\wmv.png" />
+    <Content Include="Assets\Resources\Icons\FileIcon\xlsx.png" />
+    <Content Include="Assets\Resources\Icons\FileIcon\zip.png" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="Assets\Images\External\logo.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Images\Internal\Background\content.jpg">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Images\Internal\SageLightLogo.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\Book.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\communication.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\Configure.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\Documents.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\Download.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\Flag-yellow.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\Normal.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\Option.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\Private.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\Star.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Resources\Icons\MenuIcon\System.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\SageLightApplication.Controls.Data\SageLightApplication.Controls.Data.csproj">
+      <Project>{27d5e97a-1426-460b-9165-1d1c8aeb020d}</Project>
+      <Name>SageLightApplication.Controls.Data</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\SageLightApplication.Controls.SchedulerView\SageLightApplication.Controls.SchedulerView.csproj">
+      <Project>{D4052090-B04E-46CC-B69C-A8F820A734AE}</Project>
+      <Name>SageLightApplication.Controls.SchedulerView</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\SageLightApplication.Lib\SageLightApplication.Lib.csproj">
+      <Project>{65F07E6A-EE6D-4DA4-BFDB-C6F0783485FF}</Project>
+      <Name>SageLightApplication.Lib</Name>
+    </ProjectReference>
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\Resources\ApplicationStrings.resx">
+      <Generator>PublicResXFileCodeGenerator</Generator>
+      <LastGenOutput>ApplicationStrings.Designer.cs</LastGenOutput>
+      <SubType>Designer</SubType>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\Resources\ControlStrings.resx">
+      <Generator>PublicResXFileCodeGenerator</Generator>
+      <LastGenOutput>ControlStrings.Designer.cs</LastGenOutput>
+      <SubType>Designer</SubType>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\Resources\OtherStrings.resx">
+      <Generator>PublicResXFileCodeGenerator</Generator>
+      <LastGenOutput>OtherStrings.Designer.cs</LastGenOutput>
+      <SubType>Designer</SubType>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\Resources\WindowStrings.resx">
+      <Generator>PublicResXFileCodeGenerator</Generator>
+      <LastGenOutput>WindowStrings.Designer.cs</LastGenOutput>
+      <SubType>Designer</SubType>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\Resources\PageStrings.resx">
+      <Generator>PublicResXFileCodeGenerator</Generator>
+      <LastGenOutput>PageStrings.Designer.cs</LastGenOutput>
+      <SubType>Designer</SubType>
+    </EmbeddedResource>
+  </ItemGroup>
+  <ItemGroup>
+    <WCFMetadata Include="Service References\" />
+  </ItemGroup>
+  <ItemGroup>
+    <WCFMetadataStorage Include="Service References\ErrorLogServiceReference\" />
+  </ItemGroup>
+  <ItemGroup />
+  <Import Project="$(MSBuildExtensionsPath32)\Microsoft\Silverlight\$(SilverlightVersion)\Microsoft.Silverlight.CSharp.targets" />
+  <!-- To modify your build process, add your task inside one of the targets below and uncomment it. 
+       Other similar extension points exist, see Microsoft.Common.targets.
+  <Target Name="BeforeBuild">
+  </Target>
+  <Target Name="AfterBuild">
+  </Target>
+  -->
+  <ProjectExtensions>
+    <VisualStudio>
+      <FlavorProperties GUID="{A1591282-1198-4647-A2B1-27E5FF5F6F3B}">
+        <SilverlightProjectProperties />
+      </FlavorProperties>
+    </VisualStudio>
+  </ProjectExtensions>
+</Project>

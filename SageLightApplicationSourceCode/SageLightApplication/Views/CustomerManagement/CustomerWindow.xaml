@@ -1,0 +1,337 @@
+﻿<controls:ChildWindow x:Class="SageLightApplication.Views.CustomerManagement.CustomerWindow" 
+           xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" 
+           xmlns:my="clr-namespace:SageLightApplication.Controls"
+           xmlns:sdk="http://schemas.microsoft.com/winfx/2006/xaml/presentation/sdk" 
+           xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" 
+           xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+           xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+           xmlns:controls="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls" 
+           xmlns:dataform ="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Data.DataForm.Toolkit"
+           xmlns:controlsToolkit ="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Toolkit"
+           xmlns:navigation="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Navigation"
+           xmlns:Common ="clr-namespace:System.Windows;assembly=System.Windows.Controls" 
+           xmlns:layoutToolkit="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Layout.Toolkit"
+           xmlns:LibConvert="clr-namespace:SageLightApplication.Lib.Converters;assembly=SageLightApplication.Lib"
+           xmlns:CustomerConvert="clr-namespace:SageLightApplication.Views.CustomerManagement"
+           xmlns:ProjectConvert="clr-namespace:SageLightApplication.Views.ProjectManagement"
+           xmlns:project ="clr-namespace:SageLightApplication.Views.ProjectManagement"
+           Style="{StaticResource ChildWindowStyle}"
+           Title="PersonnelPage Page" Loaded="Page_Loaded">
+
+    <controls:ChildWindow.Resources>
+        <LibConvert:SexBooleanConverter x:Key="SexConverter"/>
+        <LibConvert:DateConverter x:Key="DateConverter"/>
+        <LibConvert:BooleanConverter x:Key="BooleanConverter"/>
+        <CustomerConvert:CustomerDataConverter x:Key="CustomerDataConverter"/>
+        <ProjectConvert:ProjectDataConverter x:Key="ProjectDataConverter"/>
+    </controls:ChildWindow.Resources>
+    <Grid x:Name="LayoutRoot">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="auto"/>
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition MinWidth="265" MaxWidth="365"/>
+                </Grid.ColumnDefinitions>
+                <my:Toolbar x:Name="myToolbar" Grid.Column="0" Grid.ColumnSpan="2" Grid.Row="0"/>
+
+                <my:FileBox x:Name="myFileBox" Grid.Row="1" Grid.Column="1" />
+
+                <sdk:TabControl Grid.Row="1" Grid.Column="0" Margin="5" x:Name="CustInfoTabControl" Padding="1" SelectionChanged="CustInfoTabControl_SelectionChanged">
+                    
+                    <sdk:TabItem Name="BaseInfoTabItem" Header="{Binding PageStrings.CustomerPage_BaseInfoTabItemName, Source={StaticResource ApplicationResources}}" >
+
+                        <dataform:DataForm x:Name="CustDataForm" HorizontalAlignment="Stretch" AutoGenerateFields="False" AutoCommit="False" AutoEdit="False" Padding="0"
+                        CommandButtonsVisibility="None" ContentLoaded="CustDataForm_ContentLoaded">
+                            <dataform:DataForm.EditTemplate>
+                                <DataTemplate>
+                                    <StackPanel>
+                                        <dataform:DataField Label="*名称">
+                                            <TextBox Text="{Binding Name, Mode=TwoWay}"/>
+                                        </dataform:DataField>
+                                        <dataform:DataField Label="*状态">
+                                            <ComboBox x:Name="statusComboBox" DisplayMemberPath="Name" SelectedValuePath="DictionaryID" />
+                                        </dataform:DataField>
+                                        <dataform:DataField Label="*服务类型">
+                                            <ComboBox x:Name="CustomerTypeComboBox" DisplayMemberPath="Name" SelectedValuePath="DictionaryID"/>
+                                        </dataform:DataField>
+                                        <dataform:DataField Label="*客户类别">
+                                            <ComboBox x:Name="CustomerCategoryComboBox" DisplayMemberPath="Name" SelectedValuePath="DictionaryID"/>
+                                        </dataform:DataField>
+                                        <dataform:DataField Label="*销售渠道">
+                                            <Grid>
+                                                <TextBox x:Name="ChannelTextBox" IsEnabled="False" Tag="{Binding Channel,Mode=TwoWay}"></TextBox>
+                                                <Button x:Name="ModifyChannelButton" Click="ModifyChannelButton_Click" Tag="1" Width="18" Height="18" Margin="0,0,2,0" HorizontalAlignment="Right" Style="{StaticResource TextButton}">
+                                                    <Path Data="M10,50 L90,50 M49.917,10 L49.667,90" Fill="White" Height="14" Margin="-1,-1,0,0" Stretch="Fill" Stroke="White" StrokeThickness="3.5" UseLayoutRounding="False" Width="14"/>
+                                                </Button>
+                                            </Grid>
+                                    <!--<ComboBox x:Name="ChannelComboBox" DisplayMemberPath="Name" SelectedValuePath="ChannelID" SelectedValue="{Binding Channel, Mode=TwoWay}"/>-->
+                                        </dataform:DataField>
+                                        <dataform:DataField Label="*业务人员">
+                                            <Grid>
+                                            <TextBox x:Name="SalesTextBox" IsEnabled="False"  Text="{Binding Sales, Converter={StaticResource CustomerDataConverter},ConverterParameter='AllUserIDs', Mode=OneWay}"></TextBox>
+                                                <Button x:Name="ModifySalesButton" Click="ModifySalesButton_Click" Tag="1" Width="18" Height="18" Margin="0,0,2,0" HorizontalAlignment="Right" Style="{StaticResource TextButton}">
+                                                    <Path Data="M10,50 L90,50 M49.917,10 L49.667,90" Fill="White" Height="14" Margin="-1,-1,0,0" Stretch="Fill" Stroke="White" StrokeThickness="3.5" UseLayoutRounding="False" Width="14"/>
+                                                </Button>
+                                            </Grid>
+                                        </dataform:DataField>
+                                        <dataform:DataField  Label="*负责部门" >
+                                            <Grid>
+                                                <TextBox IsEnabled="False"  Text="{Binding OrganizationID, Converter={StaticResource CustomerDataConverter},ConverterParameter='OrganizationIDs', Mode=OneWay}"></TextBox>
+                                                <Button x:Name="ModifyOrganizationButton" Click="ModifyOrganizationButton_Click" Tag="1" Width="18" Height="18" Margin="0,0,2,0" HorizontalAlignment="Right" Style="{StaticResource TextButton}">
+                                                    <Path Data="M10,50 L90,50 M49.917,10 L49.667,90" Fill="White" Height="14" Margin="-1,-1,0,0" Stretch="Fill" Stroke="White" StrokeThickness="3.5" UseLayoutRounding="False" Width="14"/>
+                                                </Button>
+                                            </Grid>
+                                        </dataform:DataField>
+                                        <dataform:DataField Label="组织形式">
+                                            <ComboBox x:Name="OrganizationTypeComboBox" DisplayMemberPath="Name" SelectedValuePath="DictionaryID"/>
+                                        </dataform:DataField>
+                                        <dataform:DataField Label="所属行业">
+                                            <ComboBox x:Name="TradeComboBox" DisplayMemberPath="Name" SelectedValuePath="DictionaryID"/>
+                                        </dataform:DataField>
+                                        <dataform:DataField Label="地址">
+                                            <TextBox Text="{Binding Address, Mode=TwoWay}"/>
+                                        </dataform:DataField>
+                                        <dataform:DataField Label="邮编">
+                                            <TextBox Text="{Binding Zipcode, Mode=TwoWay}"/>
+                                        </dataform:DataField>
+                                        <!--<dataform:DataField Label="成立日期">
+                                            <sdk:DatePicker  x:Name="EstablishTimePicker" SelectedDate="{Binding EstablishTime, Mode=TwoWay}" SelectedDateFormat="Short" DisplayDateEnd="1/1/2099" DisplayDateStart="1/1/1900"/>
+                                        </dataform:DataField>
+                                        <dataform:DataField Label="说明">
+                                            <TextBox Text="{Binding BusinessDescription, Mode=TwoWay}" TextWrapping="Wrap" Height="50"/>
+                                        </dataform:DataField>-->
+                                    </StackPanel>
+                                </DataTemplate>
+                            </dataform:DataForm.EditTemplate>
+                        </dataform:DataForm>
+                    </sdk:TabItem>
+                    <sdk:TabItem Name="CPTabItem" Header="{Binding PageStrings.CustomerPage_CPTabItemName, Source={StaticResource ApplicationResources}}">
+                        <Grid VerticalAlignment="Stretch" Margin="0">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="2*"/>
+                            </Grid.RowDefinitions>
+                            <sdk:DataGrid x:Name="CPGrid" Height="150" Grid.Row="0" AutoGenerateColumns="False" IsReadOnly="True"
+                                        RowDetailsVisibilityMode="VisibleWhenSelected" CanUserSortColumns="True" SelectionMode="Single" VerticalScrollBarVisibility="Visible" SelectionChanged="CPGrid_SelectionChanged">
+                                <sdk:DataGrid.RowGroupHeaderStyles>
+                                    <Style TargetType="sdk:DataGridRowGroupHeader">
+                                        <Setter Property="PropertyNameVisibility" Value="Collapsed" />
+
+                                        <Setter Property="Height" Value="25"/>
+                                    </Style>
+                                </sdk:DataGrid.RowGroupHeaderStyles>
+                                <sdk:DataGrid.Columns>
+                                    <sdk:DataGridTextColumn Header="姓名" Binding="{Binding Name}"/>
+                                    <sdk:DataGridTextColumn Header="性别" Binding="{Binding Sex}"/>
+                                    <sdk:DataGridTextColumn Header="办公电话" Binding="{Binding OfficePhone}"/>
+                                    <sdk:DataGridTextColumn Header="电子邮件" Binding="{Binding Email}"/>
+                                </sdk:DataGrid.Columns>
+                            </sdk:DataGrid>
+                    <ScrollViewer Grid.Row="1" MaxHeight="300">
+                        <dataform:DataForm x:Name="CPDataForm"  HorizontalAlignment="Stretch" AutoGenerateFields="False" AutoCommit="False" AutoEdit="False" Padding="0"
+                        CommandButtonsVisibility="None" ContentLoaded="CPDataForm_ContentLoaded">
+                            <dataform:DataForm.EditTemplate>
+                                <DataTemplate>
+                                    <layoutToolkit:Accordion x:Name="baseinfoAccordion" BorderThickness="0" SelectionMode="ZeroOrMore" HorizontalAlignment="Stretch">
+                                        <layoutToolkit:AccordionItem Height="Auto" HorizontalContentAlignment="Stretch" IsSelected="True" BorderThickness="0">
+                                            <layoutToolkit:AccordionItem.Header>
+                                                <Border BorderBrush="{StaticResource TextLightBlueBrush}" Background="{StaticResource SystemBack}" BorderThickness="0,0,0,1" Margin="-25,-6,-6,0" Padding="0,5,0,5">
+                                                    <TextBlock FontSize="18" Text="基本信息" Foreground="{StaticResource TextLightBlueBrush}"/>
+                                                </Border>
+                                            </layoutToolkit:AccordionItem.Header>
+                                            <layoutToolkit:AccordionItem.Content>
+                                                <Grid>
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="auto"/>
+                                                        <RowDefinition Height="auto"/>
+                                                        <RowDefinition Height="auto"/>
+                                                        <RowDefinition Height="auto"/>
+                                                        <RowDefinition Height="auto"/>
+                                                        <RowDefinition Height="auto"/>
+                                                        <RowDefinition Height="auto"/>
+                                                        <RowDefinition Height="auto"/>
+                                                        <RowDefinition Height="auto"/>
+                                                    </Grid.RowDefinitions>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="auto"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <dataform:DataField Grid.Row="0" Grid.Column="1" LabelVisibility="Collapsed" >
+                                                        <TextBox Text="{Binding Name,Mode=TwoWay}"></TextBox>
+                                                    </dataform:DataField>
+
+                                                    <dataform:DataField Grid.Row="1" Grid.Column="1" LabelVisibility="Collapsed" >
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <RadioButton x:Name="ganderMRadioButton" Content="男" GroupName="Gander" IsChecked="{Binding Sex, Converter={StaticResource SexConverter}, Mode=TwoWay}"></RadioButton>
+                                                            <RadioButton x:Name="ganderFRadioButton" Content="女" GroupName="Gander"></RadioButton>
+                                                        </StackPanel>
+                                                    </dataform:DataField>
+                                                    <dataform:DataField  Grid.Row="2" Grid.Column="1" LabelVisibility="Collapsed">
+
+                                                        <TextBox Text="{Binding OfficePhone,Mode=TwoWay}"/>
+
+                                                    </dataform:DataField>
+                                                    <dataform:DataField  Grid.Row="3" Grid.Column="1" LabelVisibility="Collapsed">
+
+                                                        <TextBox Text="{Binding Email,Mode=TwoWay}"/>
+
+                                                    </dataform:DataField>
+
+                                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="*姓名"  HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="*性别"  HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="*办公电话"  HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="电子邮件"  HorizontalAlignment="Right" VerticalAlignment="Center"/>
+
+                                                </Grid>
+                                            </layoutToolkit:AccordionItem.Content>
+                                        </layoutToolkit:AccordionItem>
+                                        <layoutToolkit:AccordionItem Height="Auto" BorderThickness="0" HorizontalContentAlignment="Stretch" IsSelected="False">
+                                            <layoutToolkit:AccordionItem.Header>
+                                                <Border BorderBrush="{StaticResource TextLightBlueBrush}" Background="{StaticResource SystemBack}" BorderThickness="0,0,0,1" Margin="-25,-6,-6,0" Padding="0,5,0,5">
+                                                    <TextBlock FontSize="18" Text="详细信息" Foreground="{StaticResource TextLightBlueBrush}"/>
+                                                </Border>
+                                            </layoutToolkit:AccordionItem.Header>
+                                            <layoutToolkit:AccordionItem.Content>
+                                                <Grid>
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="auto"/>
+                                                        <RowDefinition Height="auto"/>
+                                                        <RowDefinition Height="auto"/>
+                                                        <RowDefinition Height="auto"/>
+                                                        <RowDefinition Height="auto"/>
+                                                        <RowDefinition Height="auto"/>
+                                                        <RowDefinition Height="auto"/>
+                                                        <RowDefinition Height="auto"/>
+                                                        <RowDefinition Height="auto"/>
+                                                        <RowDefinition Height="auto"/>
+                                                        <RowDefinition Height="auto"/>
+                                                        <RowDefinition Height="auto"/>
+                                                        <RowDefinition Height="auto"/>
+                                                        <RowDefinition Height="auto"/>
+                                                    </Grid.RowDefinitions>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="auto"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <dataform:DataField Grid.Row="0" Grid.Column="1" LabelVisibility="Collapsed">
+
+                                                        <TextBox Text="{Binding EnglishName,Mode=TwoWay}"/>
+
+                                                    </dataform:DataField>
+                                                    <dataform:DataField Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" LabelVisibility="Collapsed" >
+                                                        <sdk:DatePicker  x:Name="birthdayPicker" SelectedDate="{Binding Birthday, Mode=TwoWay}" SelectedDateFormat="Short" DisplayDateEnd="1/1/2099" DisplayDateStart="1/1/1900"/>
+                                                    </dataform:DataField>
+                                                    <dataform:DataField  Grid.Row="2" Grid.Column="1" LabelVisibility="Collapsed">
+
+                                                        <TextBox Text="{Binding Department,Mode=TwoWay}"/>
+
+                                                    </dataform:DataField>
+                                                    <dataform:DataField  Grid.Row="3" Grid.Column="1" LabelVisibility="Collapsed">
+                                                        <StackPanel>
+                                                            <TextBox Text="{Binding Post,Mode=TwoWay}"/>
+                                                        </StackPanel>
+                                                    </dataform:DataField>
+                                                    <dataform:DataField  Grid.Row="4" Grid.Column="1" LabelVisibility="Collapsed">
+
+                                                        <TextBox Text="{Binding Cellphone,Mode=TwoWay}"/>
+
+                                                    </dataform:DataField>
+                                                    <dataform:DataField Grid.Row="5" Grid.Column="1" LabelVisibility="Collapsed">
+
+                                                        <TextBox Text="{Binding QQ,Mode=TwoWay}"/>
+
+                                                    </dataform:DataField>
+                                                    <dataform:DataField Grid.Row="6" Grid.Column="1" LabelVisibility="Collapsed">
+
+                                                        <TextBox Text="{Binding MSN,Mode=TwoWay}"/>
+
+                                                    </dataform:DataField>
+                                                    <dataform:DataField Grid.Row="7" Grid.Column="1" LabelVisibility="Collapsed">
+                                                        <TextBox Text="{Binding Address,Mode=TwoWay}"/>
+                                                    </dataform:DataField>
+                                                    <dataform:DataField Grid.Row="8" Grid.Column="1" LabelVisibility="Collapsed">
+                                                        <TextBox Text="{Binding Des,Mode=TwoWay}"/>
+                                                    </dataform:DataField>
+
+                                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="英文名" HorizontalAlignment="Right"  VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="出生日期" HorizontalAlignment="Right"  VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="*部门" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="*职务" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Row="4" Grid.Column="0" Text="手机" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Row="5" Grid.Column="0" Text="QQ" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Row="6" Grid.Column="0" Text="MSN" HorizontalAlignment="Right"  VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Row="7" Grid.Column="0" Text="地址" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Row="8" Grid.Column="0" Text="说明" HorizontalAlignment="Right" VerticalAlignment="Center" TextWrapping="Wrap" Height="50"/>
+
+                                                </Grid>
+                                            </layoutToolkit:AccordionItem.Content>
+                                        </layoutToolkit:AccordionItem>
+                                    </layoutToolkit:Accordion>
+                                </DataTemplate>
+                            </dataform:DataForm.EditTemplate>
+                        </dataform:DataForm>
+                    </ScrollViewer>
+                    <sdk:GridSplitter Grid.Row="1" HorizontalAlignment="Stretch" VerticalAlignment="Top" />
+                        </Grid>
+                    </sdk:TabItem>
+
+                    <sdk:TabItem Name="ContractTabItem" Header="{Binding PageStrings.CustomerPage_ContractTabItemName, Source={StaticResource ApplicationResources}}">
+                        <Grid VerticalAlignment="Stretch" Margin="0">
+                        <sdk:DataGrid x:Name="ContractGrid" AutoGenerateColumns="False" IsReadOnly="True" LoadingRow="ContractGrid_LoadingRow"
+                          RowDetailsVisibilityMode="VisibleWhenSelected" CanUserSortColumns="True" SelectionMode="Single" VerticalScrollBarVisibility="Visible" >
+                                <sdk:DataGrid.RowGroupHeaderStyles>
+                                    <Style TargetType="sdk:DataGridRowGroupHeader">
+                                        <Setter Property="PropertyNameVisibility" Value="Collapsed" />
+                                        <Setter Property="FontSize" Value="12"/>
+                                        <Setter Property="Height" Value="25"/>
+                                    </Style>
+                                </sdk:DataGrid.RowGroupHeaderStyles>
+                            <sdk:DataGrid.Columns>
+                            <sdk:DataGridTemplateColumn>
+                                    <sdk:DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Orientation="Horizontal">
+                                                <Image Name="ImgMenu" Source="/Assets/Resources/Icons/MenuIcon/menu.png" Width="16" Height="16" Cursor="Hand" MouseLeftButtonUp="ImgMenu_MouseLeftButtonUp"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </sdk:DataGridTemplateColumn.CellTemplate>
+                                </sdk:DataGridTemplateColumn>
+                                <sdk:DataGridTemplateColumn Header="合同编号">
+                                    <sdk:DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                        <HyperlinkButton x:Name="ContractHyperLink" Click="ContractHyperLink_Click" Tag="{Binding CustContractBaseInfo.ContractID}" Content="{Binding CustContractBaseInfo.NameWithNumber}" Foreground="{StaticResource LightBlueBrush}"/>
+                                        </DataTemplate>
+                                    </sdk:DataGridTemplateColumn.CellTemplate>
+                                </sdk:DataGridTemplateColumn>
+                            <sdk:DataGridTextColumn Header="机构" Binding="{Binding CustContractBaseInfo.InstitutionName, Mode=OneWay}"/>
+                            <sdk:DataGridTextColumn Header="客户" Binding="{Binding CustContractBaseInfo.CustName, Mode=OneWay}"/>
+                            <sdk:DataGridTextColumn Header="服务单位" Binding="{Binding CustContractBaseInfo.ServiceName, Mode=OneWay}"/>
+                            <sdk:DataGridTextColumn Header="销售渠道" Binding="{Binding CustContractBaseInfo.ChannelName, Mode=OneWay}"/>
+                            <sdk:DataGridTextColumn Header="业务人员" Binding="{Binding CustContractBaseInfo.SalesName}"/>
+                            <sdk:DataGridTextColumn Header="状态" Binding="{Binding CustContractBaseInfo.StatusName, Mode=OneWay}"/>
+                            <sdk:DataGridTextColumn Header="开始日期" Binding="{Binding CustContractBaseInfo.BeginDate, Converter={StaticResource DateConverter}, Mode=OneWay}"/>
+                            <sdk:DataGridTextColumn Header="结束日期" Binding="{Binding CustContractBaseInfo.EndDate, Converter={StaticResource DateConverter}, Mode=OneWay}"/>
+                            </sdk:DataGrid.Columns>
+                        </sdk:DataGrid>
+                        <StackPanel HorizontalAlignment="Center" Visibility="Collapsed">
+                            <ListBox Name="LstPopupMenu">
+                            </ListBox>
+                        </StackPanel>
+                        </Grid>
+                    </sdk:TabItem>
+
+                </sdk:TabControl>
+
+                <controlsToolkit:HeaderedContentControl Grid.Column="0" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <controlsToolkit:BusyIndicator x:Name="myBusyIndicator" DisplayAfter="0"
+                                        BusyContent="{Binding OtherString.BusyIndicator_SavingData,Source={StaticResource ApplicationResources}}">
+                    </controlsToolkit:BusyIndicator>
+                </controlsToolkit:HeaderedContentControl>
+                <sdk:GridSplitter Grid.Column="1" Grid.Row="1" HorizontalAlignment="Left" VerticalAlignment="Stretch" />
+
+            </Grid>
+</controls:ChildWindow>

@@ -1,0 +1,134 @@
+using DevExpress.Xpf.Core;
+using QQCPA.Data;
+using QQCPA.Helpers;
+using QQCPA.Models;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+
+namespace QQCPA.Views.SystemManagement;
+
+public partial class RoleEditWindow : DXWindow
+{
+    private readonly SageLightDbContext _db = new();
+    private readonly SysRole? _editRole;
+
+    public RoleEditWindow(SysRole? role = null)
+    {
+        InitializeComponent();
+        _editRole = role;
+
+        var categories = new[] { "系统", "业务", "财务", "人事", "管理" };
+        CmbCategory.ItemsSource = categories;
+
+        if (role != null)
+        {
+            TxtName.Text = role.Name;
+            CmbCategory.EditValue = role.Category;
+            TxtDescription.Text = role.Description;
+            SpnSort.Value = role.Sort ?? 0;
+        }
+
+        LoadModules(role);
+    }
+
+    private void LoadModules(SysRole? role)
+    {
+        var modules = _db.SysModules.OrderBy(m => m.ModuleName).ToList();
+        var existingPerms = role != null
+            ? _db.SysRoleModules.Where(rm => rm.RoleId == role.RoleId).ToList()
+            : new List<SysRoleModule>();
+
+        var displayList = modules.Select(m =>
+        {
+            var existing = existingPerms.FirstOrDefault(rm => rm.ModuleId == m.ModuleId);
+            return new ModulePermissionItem
+            {
+                ModuleId = m.ModuleId,
+                ModuleName = m.ModuleName,
+                CanLook = existing?.CanLook ?? false,
+                CanCreate = existing?.CanCreate ?? false,
+                CanModify = existing?.CanModify ?? false,
+                CanDelete = existing?.CanDelete ?? false,
+                CanManage = existing?.CanManage ?? false
+            };
+        }).ToList();
+
+        gridModules.ItemsSource = displayList;
+    }
+
+    private void BtnSave_Click(object sender, RoutedEventArgs e)
+    {
+        int roleId;
+        if (_editRole != null)
+        {
+            var role = _db.SysRoles.Find(_editRole.RoleId);
+            if (role == null) return;
+            role.Name = TxtName.Text;
+            role.Category = CmbCategory.EditValue?.ToString();
+            role.Description = TxtDescription.Text;
+            role.Sort = (short?)SpnSort.Value;
+            roleId = role.RoleId;
+
+            var oldPerms = _db.SysRoleModules.Where(rm => rm.RoleId == roleId).ToList();
+            _db.SysRoleModules.RemoveRange(oldPerms);
+        }
+        else
+        {
+            var role = new SysRole
+            {
+                Name = TxtName.Text,
+                Category = CmbCategory.EditValue?.ToString(),
+                Description = TxtDescription.Text,
+                Sort = (short?)SpnSort.Value,
+                CreateTime = DateTime.Now,
+                CreateUserId = Session.CurrentUser?.UserId
+            };
+            _db.SysRoles.Add(role);
+            _db.SaveChanges();
+            roleId = role.RoleId;
+        }
+        _db.SaveChanges();
+
+        var items = gridModules.ItemsSource as IEnumerable<ModulePermissionItem>;
+        if (items != null)
+        {
+            foreach (var item in items)
+            {
+                if (item.CanLook == true || item.CanCreate == true || item.CanModify == true ||
+                    item.CanDelete == true || item.CanManage == true)
+                {
+                    _db.SysRoleModules.Add(new SysRoleModule
+                    {
+                        RoleId = (short)roleId,
+                        ModuleId = item.ModuleId,
+                        CanLook = item.CanLook,
+                        CanCreate = item.CanCreate,
+                        CanModify = item.CanModify,
+                        CanDelete = item.CanDelete,
+                        CanManage = item.CanManage,
+                        CreateTime = DateTime.Now,
+                        CreateUserId = Session.CurrentUser?.UserId
+                    });
+                }
+            }
+        }
+        _db.SaveChanges();
+        DialogResult = true;
+        Close();
+    }
+
+    private void BtnCancel_Click(object sender, RoutedEventArgs e) => Close();
+}
+
+public class ModulePermissionItem
+{
+    public string ModuleId { get; set; } = "";
+    public string ModuleName { get; set; } = "";
+    public bool? CanLook { get; set; }
+    public bool? CanCreate { get; set; }
+    public bool? CanModify { get; set; }
+    public bool? CanDelete { get; set; }
+    public bool? CanManage { get; set; }
+}

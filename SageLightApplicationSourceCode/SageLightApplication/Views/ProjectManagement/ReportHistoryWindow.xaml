@@ -1,0 +1,14 @@
+﻿<controls:ChildWindow x:Class="SageLightApplication.Views.ProjectManagement.ReportHistoryWindow"
+           xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" 
+           xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" 
+           xmlns:controls="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls"
+           xmlns:project ="clr-namespace:SageLightApplication.Views.ProjectManagement"
+           xmlns:my="clr-namespace:SageLightApplication.Controls"
+           Style="{StaticResource ChildWindowStyle}">
+    <Grid x:Name="LayoutRoot" Margin="2">
+        <Grid.RowDefinitions>
+            <RowDefinition />
+        </Grid.RowDefinitions>
+        <project:ReportHistoryControl x:Name="ReportHistory"  Grid.Row ="1" Grid.Column="0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+    </Grid>
+</controls:ChildWindow>

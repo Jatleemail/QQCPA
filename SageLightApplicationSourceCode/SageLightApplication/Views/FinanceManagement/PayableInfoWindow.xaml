@@ -1,0 +1,149 @@
+﻿<controls:ChildWindow x:Class="SageLightApplication.Views.FinanceManagement.PayableInfoWindow"
+            xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+            xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+            xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+            xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+            xmlns:sdk="http://schemas.microsoft.com/winfx/2006/xaml/presentation/sdk"
+            xmlns:dataform ="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Data.DataForm.Toolkit"
+            xmlns:inputToolkit="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Input.Toolkit"
+            xmlns:controls="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls" 
+            xmlns:DateConvert="clr-namespace:SageLightApplication.Lib.Converters;assembly=SageLightApplication.Lib"
+            xmlns:my="clr-namespace:SageLightApplication.Controls"
+            xmlns:src="clr-namespace:SageLightApplication.Views.FinanceManagement"
+            xmlns:projectsrc="clr-namespace:SageLightApplication.Views.ProjectManagement"
+            mc:Ignorable="d"
+            xmlns:navigation="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Navigation"
+            Loaded="ChildWindow_Loaded"
+           Style="{StaticResource ChildWindowStyle}">
+    <controls:ChildWindow.Resources>
+        <src:FinanceDataConverter x:Key="FinanceDataConverter"/>
+        <projectsrc:ProjectDataConverter x:Key="ProjectDataConverter"/>
+    </controls:ChildWindow.Resources>
+    <Grid x:Name="ReportInfoGrid" Margin="2">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="3*"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="auto"/>
+            <RowDefinition Height="auto" />
+            <RowDefinition Height="auto" />
+        </Grid.RowDefinitions>
+        <my:Toolbar Grid.Row="0" x:Name="FinanceToolbar" ToolbarAction="FinanceToolbar_ToolbarAction" VerticalAlignment="Stretch" Margin="0 ,5 ,0,5" />
+        <dataform:DataForm x:Name="RealPayableDataForm" HorizontalAlignment="Stretch"  ContentLoaded="RealPayableDataForm_ContentLoaded" AutoGenerateFields="False" AutoEdit="False" AutoCommit="False"
+                                   CommandButtonsVisibility="None" Grid.Row="1" Grid.Column="0" Margin="0 ,5 ,0,15">
+            <dataform:DataForm.EditTemplate>
+                <DataTemplate>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition  Height="35"/>
+                            <RowDefinition Height="35"/>
+                            <RowDefinition Height="35"/>
+                            <RowDefinition Height="50"/>
+                        </Grid.RowDefinitions>
+
+                        <dataform:DataField Label="付款内容" Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="3"  Height="25" Margin="0 ,5 ,0,5">
+                            <TextBox x:Name="TBTitle"  Text="{Binding Title,Mode=TwoWay}" Height="25"  />
+                        </dataform:DataField>
+
+                        <dataform:DataField Label="金额"  Grid.Row="0" Grid.Column="3"  Height="25"  Margin="0 ,5 ,0,5">
+                            <TextBox x:Name="RealPayAmount"  Text="{Binding Amount,StringFormat=###\,\###\,\###\,\###\,\##0.00,Mode=TwoWay}" Height="25"  />
+                        </dataform:DataField>
+
+                        <dataform:DataField Label="付款日期" Grid.Row="1" Grid.ColumnSpan="2" Margin="0 ,5 ,0,5">
+                            <controls:DatePicker x:Name="PayableDatePicker" SelectedDateFormat="Short" SelectedDate="{Binding PayableTime,Mode=TwoWay}"  Grid.Row ="2" Grid.Column="1" Grid.ColumnSpan="2"   Height="25" Margin="0,2,43,2" />
+                        </dataform:DataField>
+
+                        <dataform:DataField Label="付款机构" Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="2"  Height="25"  Margin="0 ,5 ,0,5">
+                            <ComboBox x:Name="InstitutionComBox" DisplayMemberPath="Name" SelectedValuePath="InstitutionID" SelectedValue="{Binding InstitutionID, Mode=TwoWay}"  Height="25" />
+                        </dataform:DataField>
+
+                        <dataform:DataField Label="付款账户" Grid.Row="2" Grid.ColumnSpan="2"  Height="25"  Margin="0 ,5 ,0,5">
+                            <ComboBox x:Name="AccountComBox" DisplayMemberPath="AccountInfo" SelectedValuePath="AccountID" SelectedValue="{Binding AccountID, Mode=TwoWay}"  Height="25" />
+                        </dataform:DataField>
+                        <dataform:DataField Label="流 水 号" Grid.Row="2" Grid.Column="2" Grid.ColumnSpan="2"  Height="25"  Margin="0 ,5 ,0,5">
+                            <TextBox x:Name="SerialNumber"  Text="{Binding SerialNumber,Mode=TwoWay}" Height="25"  />
+                            </dataform:DataField>
+                        <dataform:DataField Label="说    明" Grid.Row="3" Grid.ColumnSpan="4" Height="40" Margin="0 ,5 ,0,5">
+                            <TextBox x:Name="DesTexBox" TextWrapping="Wrap" Text="{Binding Description,Mode=TwoWay}" Height="40"  />
+                        </dataform:DataField>
+
+                    </Grid>
+                </DataTemplate>
+            </dataform:DataForm.EditTemplate>
+        </dataform:DataForm>
+
+        <my:FileBox x:Name="myFileBox"  HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Grid.Row="1" Grid.Column="1" Grid.RowSpan="2" />
+        <Grid Grid.Row="2" Grid.Column="0">
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" >
+                <sdk:DataGrid Grid.Row="0" x:Name="HasPayableDataGrid" AutoGenerateColumns="False" HorizontalAlignment="Stretch"  VerticalAlignment="Stretch" Background="Blue" IsReadOnly="True" LoadingRow="HasPayableDataGrid_LoadingRow"
+                          RowDetailsVisibilityMode="VisibleWhenSelected" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled"   SelectionMode="Single" Margin="0 ,5 ,0,5">
+                    <sdk:DataGrid.Columns>
+                        <sdk:DataGridTemplateColumn Header="操作">
+                            <sdk:DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border BorderBrush="{StaticResource TextLightBlueBrush}" BorderThickness="1" Margin="5,5,5,5" Cursor="Hand" Background="{StaticResource ListItemSelectedBrush}">
+                                            <Image Source="/Assets/Resources/Icons/ActionIcon/delete.png" Width="16" Height="16" Margin="2" Cursor="Hand" MouseLeftButtonUp="Image_MouseLeftButtonUp"/>
+                                        </Border>
+                                        <Border BorderBrush="{StaticResource TextLightBlueBrush}" BorderThickness="1" Margin="0,5,5,5" Cursor="Hand" Background="{StaticResource ListItemSelectedBrush}">
+                                            <Image Source="/Assets/Resources/Icons/ActionIcon/edit.png" Width="16" Height="16" Margin="2" Cursor="Hand" MouseLeftButtonUp="EditImage_MouseLeftButtonUp"/>
+                                        </Border>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </sdk:DataGridTemplateColumn.CellTemplate>
+                        </sdk:DataGridTemplateColumn>
+                        <sdk:DataGridTextColumn Header="已付内容" Binding="{Binding Title,Mode=TwoWay}"/>
+                        <sdk:DataGridTextColumn Header="金额" Binding="{Binding Amount,StringFormat=###\,\###\,\###\,\###\,\##0.00,Mode=TwoWay}"/>
+                        <sdk:DataGridTemplateColumn Header="合同">
+                            <sdk:DataGridTemplateColumn.CellEditingTemplate>
+                                <DataTemplate>
+                                    <TextBlock Name="ContractNum" VerticalAlignment="Center"/>
+                                </DataTemplate>
+                            </sdk:DataGridTemplateColumn.CellEditingTemplate>
+                        </sdk:DataGridTemplateColumn>
+                        <sdk:DataGridTemplateColumn Header="项目">
+                            <sdk:DataGridTemplateColumn.CellEditingTemplate>
+                                <DataTemplate>
+                                    <TextBlock Name="ProjectNum" VerticalAlignment="Center"/>
+                                </DataTemplate>
+                            </sdk:DataGridTemplateColumn.CellEditingTemplate>
+                        </sdk:DataGridTemplateColumn>
+                        <sdk:DataGridTextColumn Header="付款类型" Binding="{Binding HasPayableType,Converter={StaticResource FinanceDataConverter},ConverterParameter=HasPayableType}"/>
+                        <!--<sdk:DataGridTextColumn Header="支付对象" Binding="{Binding HasPayableTargetName,Mode=OneWay}"/>-->
+                        <sdk:DataGridTextColumn Header="说明" Binding="{Binding Description,Mode=OneWay}"/>
+
+                    </sdk:DataGrid.Columns>
+                </sdk:DataGrid>
+            </ScrollViewer>
+            <dataform:DataForm x:Name="WarningDataform" HorizontalAlignment="Stretch"  VerticalAlignment="Bottom" Background="{x:Null}" Margin="5,0,20,20"
+                                    CommandButtonsVisibility="None" AutoGenerateFields="False" AutoCommit="False" AutoEdit="False" SizeChanged="ParentDataform_SizeChanged">
+
+                <dataform:DataForm.EditTemplate>
+                    <DataTemplate>
+                        <StackPanel >
+                            <dataform:DataField LabelVisibility="Collapsed">
+                                <TextBlock x:Name="tbWarning" Text="{Binding Error,Mode=TwoWay, NotifyOnValidationError=True, ValidatesOnExceptions=True}" SizeChanged="ParentDataform_SizeChanged" Visibility="Collapsed" />
+                            </dataform:DataField>
+                            <dataform:DataField LabelVisibility="Collapsed">
+                                <TextBlock x:Name="tbTotalWarning" Text="{Binding Error,Mode=TwoWay, NotifyOnValidationError=True, ValidatesOnExceptions=True}" Visibility="Collapsed" />
+                            </dataform:DataField>
+                            <dataform:DataField LabelVisibility="Collapsed">
+                                <TextBlock x:Name="tbCompleteWarning" Text="{Binding Error,Mode=TwoWay, NotifyOnValidationError=True, ValidatesOnExceptions=True}" Visibility="Collapsed" />
+                            </dataform:DataField>
+                        </StackPanel>
+                    </DataTemplate>
+                </dataform:DataForm.EditTemplate>
+            </dataform:DataForm>
+        </Grid>
+        <sdk:GridSplitter Grid.Row="2" Grid.Column="0" HorizontalAlignment="Stretch" VerticalAlignment="Top" />
+
+        <sdk:GridSplitter Grid.Row="1" Grid.Column="1" Grid.RowSpan="2"   HorizontalAlignment="Left" VerticalAlignment="Stretch" />
+    </Grid>
+</controls:ChildWindow>

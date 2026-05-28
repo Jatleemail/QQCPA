@@ -1,0 +1,105 @@
+﻿<UserControl x:Class="SageLightApplication.MainPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:toolkit="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Toolkit"
+    xmlns:navigation="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Navigation" 
+    xmlns:uriMapper="clr-namespace:System.Windows.Navigation;assembly=System.Windows.Controls.Navigation"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">
+    <Grid x:Name="LayoutRoot" Width="Auto" Height="Auto">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="85"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        
+        <navigation:Frame x:Name="ContentFrame" Width="auto" Grid.Row="1" Margin="0,-8,0,0" Height="auto" Source="/HomePage" Navigated="ContentFrame_Navigated" NavigationFailed="ContentFrame_NavigationFailed">
+            <navigation:Frame.Background>
+                <ImageBrush ImageSource="/Assets/Images/Internal/Background/content.jpg"/>
+            </navigation:Frame.Background>
+            <navigation:Frame.UriMapper>
+                <uriMapper:UriMapper>
+                    <uriMapper:UriMapping Uri="" MappedUri="/Views/EnterprisePage.xaml"/>
+                    <uriMapper:UriMapping Uri="/{pageName}" MappedUri="/Views/{pageName}.xaml"/>
+                </uriMapper:UriMapper>
+            </navigation:Frame.UriMapper>
+        </navigation:Frame>
+
+        <toolkit:DockPanel Width="auto" Grid.Row="0" LastChildFill="True">
+         
+            <Grid HorizontalAlignment="Stretch" Margin="0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="auto"/>
+                    <ColumnDefinition Width="auto"/>
+                    <ColumnDefinition Width ="*"/>
+                </Grid.ColumnDefinitions>
+
+                <Image Grid.Column="0" Grid.ColumnSpan="3" Source="/Assets/Images/Internal/Background/top.png" Stretch="Fill"></Image>
+
+                <ContentControl Grid.Column="0" Margin="25,12,25,12" VerticalAlignment="Stretch" HorizontalAlignment="Stretch" toolkit:DockPanel.Dock="Left">
+                    <Image Width="auto" Height="auto" Source="/Assets/Images/Internal/SageLightLogo.png" />
+                </ContentControl>
+                <ContentControl  Grid.Column="1" Margin="25,0,0,0" VerticalAlignment="Center" HorizontalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Margin="5" Foreground="{StaticResource LightBlueBrush}"  FontSize="28" Text="{Binding ApplicationStrings.Application_Name,Source={StaticResource ApplicationResources}}"></TextBlock>
+                        <TextBlock Margin="5" FontSize="18" VerticalAlignment="Bottom" HorizontalAlignment="Center" Text="{Binding ApplicationStrings.Application_Version,Source={StaticResource ApplicationResources}}" Width="120"></TextBlock>
+                    </StackPanel>
+                </ContentControl>
+                <Grid Grid.Column="0" Grid.ColumnSpan="3">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="918*"/>
+                        <ColumnDefinition Width ="52*"/>
+                        <ColumnDefinition Width ="30*"/>
+                    </Grid.ColumnDefinitions>
+                    
+                    <HyperlinkButton Grid.Column="1" Foreground="White" HorizontalAlignment="Center"  VerticalAlignment="Top" x:Name="SupportPageLink"  NavigateUri="/SupportPage" TargetName="ContentFrame" >
+                        <HyperlinkButton.Content>
+                                <TextBlock VerticalAlignment="Center" Style="{Binding ControlLabelStyle}" Text="{Binding Path=PageStrings.SupportPage_Title,Source={StaticResource ApplicationResources}}"/>
+                           
+                        </HyperlinkButton.Content>
+                    </HyperlinkButton>
+                    
+                </Grid>
+                
+                <Grid Grid.Column="0" Grid.ColumnSpan="3" Margin="0,0,0,15" x:Name="LinkPanel" HorizontalAlignment="Stretch" VerticalAlignment="Bottom">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1080*"/>
+                        <ColumnDefinition Width="90*"/>
+                        <ColumnDefinition Width ="110*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <HyperlinkButton Grid.Column="1"  Style="{StaticResource NotUnderlineHyperlinkButtonStyle}"
+                                     Foreground="{StaticResource BlackBrush}" Content="{Binding Path=PageStrings.EnterprisePage_Title,Source={StaticResource ApplicationResources}}" x:Name="EnterprisePageLink" NavigateUri="/EnterprisePage" TargetName="ContentFrame" HorizontalAlignment="Center" >
+                        <!--<HyperlinkButton.Content>
+                            <TextBlock VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="{StaticResource BlackBrush}" Style="{Binding ControlLabelStyle}" Text="{Binding Path=PageStrings.EnterprisePage_Title,Source={StaticResource ApplicationResources}}"/>
+                        </HyperlinkButton.Content>-->
+                    </HyperlinkButton>
+                    <HyperlinkButton  Grid.Column="2" Style="{StaticResource NotUnderlineHyperlinkButtonStyle}"
+                                      Foreground="{StaticResource BlackBrush}" Content="{Binding Path=PageStrings.HomePage_Title,Source={StaticResource ApplicationResources}}" x:Name="HomePageLink" NavigateUri="/HomePage" TargetName="ContentFrame" HorizontalAlignment="Center">
+                        <!--<HyperlinkButton.Content>
+                            <TextBlock VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="{StaticResource BlackBrush}"  Style="{Binding ControlLabelStyle}" Text="{Binding Path=PageStrings.HomePage_Title,Source={StaticResource ApplicationResources}}"/>
+                        </HyperlinkButton.Content>-->
+                    </HyperlinkButton>
+                    <!--<HyperlinkButton x:Name="HelpPageLink" NavigateUri="/HelpPage" TargetName="ContentFrame" Visibility="Collapsed" >
+                            <HyperlinkButton.Content>
+                                <StackPanel Orientation="Horizontal">
+                                    
+                                    <TextBlock VerticalAlignment="Center" Style="{Binding ControlLabelStyle}" Text="{Binding Path=PageStrings.HelpPage_Title,Source={StaticResource ApplicationResources}}"/>
+                                </StackPanel>
+                            </HyperlinkButton.Content>
+                        </HyperlinkButton>
+                        
+                        <HyperlinkButton x:Name="AboutPageLink" NavigateUri="/AboutPage" TargetName="ContentFrame" Visibility="Collapsed">
+                            <HyperlinkButton.Content>
+                                <StackPanel Orientation="Horizontal">
+                                    
+                                    <TextBlock VerticalAlignment="Center" Style="{Binding ControlLabelStyle}" Text="{Binding Path=PageStrings.AboutPage_Title,Source={StaticResource ApplicationResources}}"/>
+                                </StackPanel>
+                            </HyperlinkButton.Content>
+                        </HyperlinkButton>-->
+                </Grid>
+            </Grid>
+        </toolkit:DockPanel>
+
+       
+    </Grid>
+</UserControl>

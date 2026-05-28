@@ -1,0 +1,37 @@
+﻿<UserControl x:Class="SageLightApplication.Windows.SelectFlowControl"
+           xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" 
+           xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" 
+           xmlns:controls="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls"
+           Width="440" Height="350" Loaded="ChildWindow_Loaded">
+    <Grid x:Name="LayoutRoot" Margin="2">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="25"/>
+            <RowDefinition />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <StackPanel Orientation="Horizontal" Grid.Row="0">
+            <TextBlock Text="         流程名称" Width="130" />
+            <TextBlock Text="流程版本" Width="80" />
+            <TextBlock Text="创建时间" Width="90" />
+            <TextBlock Text="流程描述" Width="Auto" />
+        </StackPanel>
+        <ListBox x:Name="ContentListBox"  Grid.Row="1" SelectionChanged="ContentListBox_SelectionChanged">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <RadioButton x:Name="FlowRadioButton"  ClickMode="Press" IsChecked="{Binding IsSelected}" Click="FlowRadioButton_Click"  Tag="{Binding FlowID}">
+                        <RadioButton.Content>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding FlowName}" Width="140" />
+                                <TextBlock Text="{Binding Version}" Width="80" />
+                                <TextBlock Text="{Binding CreateTime}" Width="90" />
+                                <TextBlock Text="{Binding Description}" Width="Auto" />
+                            </StackPanel>
+                        </RadioButton.Content>
+                    </RadioButton>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+        <Button x:Name="CancelButton" Content="取消" Click="CancelButton_Click" Width="75" Height="23" HorizontalAlignment="Right" Margin="0,12,0,0" Grid.Row="2" />
+        <Button x:Name="OKButton" Content="确定" Click="OKButton_Click" Width="75" Height="23" HorizontalAlignment="Right" Margin="0,12,79,0" Grid.Row="2" />
+    </Grid>
+</UserControl>

@@ -1,0 +1,16 @@
+<dx:DXWindow x:Class="QQCPA.Views.ProjectManagement.ReportHistoryWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
+    xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
+    Title="报告修改历史" Height="500" Width="900" WindowStartupLocation="CenterScreen">
+    <Grid>
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+        <TextBlock Grid.Row="0" x:Name="TxtReportInfo" FontSize="13" Margin="10,5" Foreground="#333"/>
+        <dxg:GridControl Grid.Row="1" x:Name="gridControl">
+            <dxg:GridControl.View>
+                <dxg:TableView ShowAutoFilterRow="True" ShowSearchPanelMode="Always"/>
+            </dxg:GridControl.View>
+        </dxg:GridControl>
+    </Grid>
+</dx:DXWindow>

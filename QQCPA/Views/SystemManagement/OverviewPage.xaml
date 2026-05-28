@@ -1,0 +1,30 @@
+<UserControl x:Class="QQCPA.Views.SystemManagement.OverviewPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Background="White">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <WrapPanel Margin="20" ItemWidth="200" ItemHeight="120">
+                <Button x:Name="BtnUser" Content="用户管理" Width="180" Height="100" Margin="10"
+                        Click="BtnUser_Click" FontSize="14" FontWeight="Bold"/>
+                <Button x:Name="BtnRole" Content="角色管理" Width="180" Height="100" Margin="10"
+                        Click="BtnRole_Click" FontSize="14" FontWeight="Bold"/>
+                <Button x:Name="BtnAuthority" Content="权限查看" Width="180" Height="100" Margin="10"
+                        Click="BtnAuthority_Click" FontSize="14" FontWeight="Bold"/>
+                <Button x:Name="BtnOrg" Content="组织架构" Width="180" Height="100" Margin="10"
+                        Click="BtnOrg_Click" FontSize="14" FontWeight="Bold"/>
+                <Button x:Name="BtnInstitution" Content="机构管理" Width="180" Height="100" Margin="10"
+                        Click="BtnInstitution_Click" FontSize="14" FontWeight="Bold"/>
+                <Button x:Name="BtnDict" Content="字典管理" Width="180" Height="100" Margin="10"
+                        Click="BtnDict_Click" FontSize="14" FontWeight="Bold"/>
+                <Button x:Name="BtnWorkflow" Content="流程设置" Width="180" Height="100" Margin="10"
+                        Click="BtnWorkflow_Click" FontSize="14" FontWeight="Bold"/>
+                <Button x:Name="BtnLog" Content="系统日志" Width="180" Height="100" Margin="10"
+                        Click="BtnLog_Click" FontSize="14" FontWeight="Bold"/>
+                <Button x:Name="BtnProjNum" Content="项目编号规则" Width="180" Height="100" Margin="10"
+                        Click="BtnProjNum_Click" FontSize="14" FontWeight="Bold"/>
+                <Button x:Name="BtnOther" Content="其他设置" Width="180" Height="100" Margin="10"
+                        Click="BtnOther_Click" FontSize="14" FontWeight="Bold"/>
+            </WrapPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

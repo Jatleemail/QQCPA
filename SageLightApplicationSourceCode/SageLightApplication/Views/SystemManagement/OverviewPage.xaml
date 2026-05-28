@@ -1,0 +1,69 @@
+﻿<navigation:Page xmlns:my="clr-namespace:SageLightApplication.Controls"  x:Class="SageLightApplication.Views.SystemManagement.OverviewPage" 
+           xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" 
+           xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" 
+           xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+           xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+           mc:Ignorable="d"
+           xmlns:navigation="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Navigation"
+           d:DesignWidth="640" d:DesignHeight="480" xmlns:sdk="http://schemas.microsoft.com/winfx/2006/xaml/presentation/sdk"
+                 Loaded="Page_Loaded">
+    <Grid x:Name="LayoutRoot">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <sdk:TabControl Grid.Row="0" Grid.Column="0" Margin="30,30,15,15" Style="{StaticResource PageTabControlStyle}">
+            <sdk:TabItem Header="{Binding Path=Title, RelativeSource={RelativeSource FindAncestor, AncestorType=sdk:Page, AncestorLevel=1}}" Style="{StaticResource PageTabItemStyle}">
+
+            </sdk:TabItem>
+
+        </sdk:TabControl>
+        <HyperlinkButton Grid.Row="0" Grid.Column="0" Margin="30,30,15,15" Style="{StaticResource NotUnderlineHyperlinkButtonStyle}"
+              Foreground="White" Background="Gray" Content="{Binding Path=PageStrings.OverviewPage_WordMore,Source={StaticResource ApplicationResources}}" NavigateUri="/HomePage" TargetName="ContentFrame" HorizontalAlignment="Right" VerticalAlignment="Top"/>
+
+        <sdk:TabControl Grid.Row="0" Grid.Column="1" Margin="15,30,15,15" Style="{StaticResource PageTabControlStyle}">
+            <sdk:TabItem Header="{Binding Path=Title, RelativeSource={RelativeSource FindAncestor, AncestorType=sdk:Page, AncestorLevel=1}}" Style="{StaticResource PageTabItemStyle}">
+
+            </sdk:TabItem>
+        </sdk:TabControl>
+        <HyperlinkButton  Grid.Row="0" Grid.Column="1" Margin="15,30,15,15"  Style="{StaticResource NotUnderlineHyperlinkButtonStyle}"
+              Foreground="White" Background="Gray" Content="{Binding Path=PageStrings.OverviewPage_WordMore,Source={StaticResource ApplicationResources}}" NavigateUri="/HomePage" TargetName="ContentFrame" HorizontalAlignment="Right" VerticalAlignment="Top"/>
+
+        <sdk:TabControl Grid.Row="0" Grid.Column="2" Margin="15,30,30,15" Style="{StaticResource PageTabControlStyle}">
+            <sdk:TabItem Header="{Binding Path=Title, RelativeSource={RelativeSource FindAncestor, AncestorType=sdk:Page, AncestorLevel=1}}" Style="{StaticResource PageTabItemStyle}">
+
+            </sdk:TabItem>
+        </sdk:TabControl>
+        <HyperlinkButton Grid.Row="0" Grid.Column="2" Margin="15,30,30,15" Style="{StaticResource NotUnderlineHyperlinkButtonStyle}"
+              Foreground="White" Background="Gray" Content="{Binding Path=PageStrings.OverviewPage_WordMore,Source={StaticResource ApplicationResources}}" NavigateUri="/HomePage" TargetName="ContentFrame" HorizontalAlignment="Right" VerticalAlignment="Top"/>
+
+        <sdk:TabControl Grid.Row="1" Grid.Column="0" Margin="30,15,15,30" Style="{StaticResource PageTabControlStyle}">
+            <sdk:TabItem Header="{Binding Path=Title, RelativeSource={RelativeSource FindAncestor, AncestorType=sdk:Page, AncestorLevel=1}}" Style="{StaticResource PageTabItemStyle}">
+
+            </sdk:TabItem>
+        </sdk:TabControl>
+        <HyperlinkButton Grid.Row="1" Grid.Column="0" Margin="30,15,15,30" Style="{StaticResource NotUnderlineHyperlinkButtonStyle}"
+              Foreground="White" Background="Gray" Content="{Binding Path=PageStrings.OverviewPage_WordMore,Source={StaticResource ApplicationResources}}" NavigateUri="/HomePage" TargetName="ContentFrame" HorizontalAlignment="Right" VerticalAlignment="Top"/>
+
+        <sdk:TabControl Grid.Row="1" Grid.Column="1" Margin="15,15,15,30" Style="{StaticResource PageTabControlStyle}">
+            <sdk:TabItem Header="{Binding Path=Title, RelativeSource={RelativeSource FindAncestor, AncestorType=sdk:Page, AncestorLevel=1}}" Style="{StaticResource PageTabItemStyle}">
+
+            </sdk:TabItem>
+        </sdk:TabControl>
+        <HyperlinkButton Grid.Row="1" Grid.Column="1" Margin="15,15,15,30" Style="{StaticResource NotUnderlineHyperlinkButtonStyle}"
+              Foreground="White" Background="Gray" Content="{Binding Path=PageStrings.OverviewPage_WordMore,Source={StaticResource ApplicationResources}}" NavigateUri="/HomePage" TargetName="ContentFrame" HorizontalAlignment="Right" VerticalAlignment="Top"/>
+
+        <sdk:TabControl Grid.Row="1" Grid.Column="2" Margin="15,15,30,30" Style="{StaticResource PageTabControlStyle}">
+            <sdk:TabItem Header="{Binding Path=Title, RelativeSource={RelativeSource FindAncestor, AncestorType=sdk:Page, AncestorLevel=1}}" Style="{StaticResource PageTabItemStyle}">
+
+            </sdk:TabItem>
+        </sdk:TabControl>
+        <HyperlinkButton  Grid.Row="1" Grid.Column="2" Margin="15,15,30,30" Style="{StaticResource NotUnderlineHyperlinkButtonStyle}"
+              Foreground="White" Background="Gray" Content="{Binding Path=PageStrings.OverviewPage_WordMore,Source={StaticResource ApplicationResources}}" NavigateUri="/HomePage" TargetName="ContentFrame" HorizontalAlignment="Right" VerticalAlignment="Top"/>
+    </Grid>
+</navigation:Page>

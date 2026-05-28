@@ -1,0 +1,67 @@
+<dx:DXWindow x:Class="QQCPA.Views.SystemManagement.UserEditWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
+    xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
+    Title="用户编辑" Height="600" Width="550" ResizeMode="NoResize"
+    WindowStartupLocation="CenterScreen">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <Grid Margin="20">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="100"/><ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="登录名:" VerticalAlignment="Center" Margin="0,5"/>
+            <dxe:TextEdit Grid.Row="0" Grid.Column="1" x:Name="TxtLoginName" Height="28" Margin="0,5"/>
+
+            <TextBlock Grid.Row="1" Grid.Column="0" Text="姓名:" VerticalAlignment="Center" Margin="0,5"/>
+            <dxe:TextEdit Grid.Row="1" Grid.Column="1" x:Name="TxtName" Height="28" Margin="0,5"/>
+
+            <TextBlock Grid.Row="2" Grid.Column="0" Text="密码:" VerticalAlignment="Center" Margin="0,5"/>
+            <dxe:PasswordBoxEdit Grid.Row="2" Grid.Column="1" x:Name="TxtPassword" Height="28" Margin="0,5"/>
+
+            <TextBlock Grid.Row="3" Grid.Column="0" Text="邮箱:" VerticalAlignment="Center" Margin="0,5"/>
+            <dxe:TextEdit Grid.Row="3" Grid.Column="1" x:Name="TxtEmail" Height="28" Margin="0,5"/>
+
+            <TextBlock Grid.Row="4" Grid.Column="0" Text="电话:" VerticalAlignment="Center" Margin="0,5"/>
+            <dxe:TextEdit Grid.Row="4" Grid.Column="1" x:Name="TxtPhone" Height="28" Margin="0,5"/>
+
+            <TextBlock Grid.Row="5" Grid.Column="0" Text="职位:" VerticalAlignment="Center" Margin="0,5"/>
+            <dxe:ComboBoxEdit Grid.Row="5" Grid.Column="1" x:Name="CmbPosition" Height="28" Margin="0,5"/>
+
+            <TextBlock Grid.Row="6" Grid.Column="0" Text="部门:" VerticalAlignment="Center" Margin="0,5"/>
+            <dxe:ComboBoxEdit Grid.Row="6" Grid.Column="1" x:Name="CmbOrganization" Height="28" Margin="0,5"/>
+
+            <TextBlock Grid.Row="7" Grid.Column="0" Text="机构:" VerticalAlignment="Center" Margin="0,5"/>
+            <dxe:ComboBoxEdit Grid.Row="7" Grid.Column="1" x:Name="CmbInstitution" Height="28" Margin="0,5"/>
+
+            <TextBlock Grid.Row="8" Grid.Column="0" Text="性别:" VerticalAlignment="Center" Margin="0,5"/>
+            <dxe:ComboBoxEdit Grid.Row="8" Grid.Column="1" x:Name="CmbSex" Height="28" Margin="0,5"/>
+
+            <TextBlock Grid.Row="9" Grid.Column="0" Text="状态:" VerticalAlignment="Center" Margin="0,5"/>
+            <StackPanel Grid.Row="9" Grid.Column="1" Orientation="Horizontal" Margin="0,5">
+                <dxe:CheckEdit x:Name="ChkActive" Content="启用" Margin="0,0,10,0"/>
+            </StackPanel>
+
+            <TextBlock Grid.Row="10" Grid.Column="0" Text="角色:" VerticalAlignment="Center" Margin="0,5"/>
+            <dxe:ComboBoxEdit Grid.Row="10" Grid.Column="1" x:Name="CmbRoles" Height="28" Margin="0,5"/>
+
+            <StackPanel Grid.Row="11" Grid.ColumnSpan="2" HorizontalAlignment="Right"
+                        VerticalAlignment="Bottom" Orientation="Horizontal" Margin="0,15">
+                <dx:SimpleButton x:Name="BtnSave" Content="保存" Width="80" Click="BtnSave_Click"/>
+                <dx:SimpleButton x:Name="BtnCancel" Content="取消" Width="80" Margin="10,0,0,0" Click="BtnCancel_Click"/>
+            </StackPanel>
+        </Grid>
+    </ScrollViewer>
+</dx:DXWindow>

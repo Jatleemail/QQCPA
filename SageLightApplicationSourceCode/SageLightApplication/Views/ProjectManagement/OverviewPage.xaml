@@ -1,0 +1,54 @@
+﻿<navigation:Page x:Class="SageLightApplication.Views.ProjectManagement.OverviewPage" 
+           xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" 
+           xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" 
+           xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+           xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+           mc:Ignorable="d"
+           xmlns:controlsToolkit ="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Toolkit"
+           xmlns:sdk="http://schemas.microsoft.com/winfx/2006/xaml/presentation/sdk" 
+           xmlns:navigation="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Navigation" 
+           xmlns:my="clr-namespace:SageLightApplication.Views.ProjectManagement"
+           xmlns:project ="clr-namespace:SageLightApplication.Controls"     >
+    
+    <Grid x:Name="LayoutRoot">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="0"/>
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+      
+       <sdk:TabControl Grid.Row="0" Grid.Column="0" Margin="30,30,15,15" Style="{StaticResource PageTabControlStyle}">
+            <sdk:TabItem Header="待办项目" Style="{StaticResource PageTabItemStyle}">
+            <project:ServiceControl x:Name="ServerInfoControl"  Grid.Row="0" Grid.Column="0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+            </sdk:TabItem>
+
+        </sdk:TabControl>
+        <HyperlinkButton Grid.Row="0" Grid.Column="0" Margin="30,30,15,15" Style="{StaticResource NotUnderlineHyperlinkButtonStyle}"
+              Foreground="White" Background="Gray" Content="{Binding Path=PageStrings.OverviewPage_WordMore,Source={StaticResource ApplicationResources}}" NavigateUri="/HomePage" TargetName="ContentFrame" HorizontalAlignment="Right" VerticalAlignment="Top" x:Name="MoreProject" Click="MoreProject_Click"/>
+      
+        <sdk:TabControl Grid.Row="0" Grid.Column="1" Margin="15,30,15,15" Style="{StaticResource PageTabControlStyle}">
+            <sdk:TabItem Header="完成项目" Style="{StaticResource PageTabItemStyle}">
+                <project:ServiceControl x:Name="CompleteProjectInfoControl"  Grid.Row="0" Grid.Column="0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+            </sdk:TabItem>
+        </sdk:TabControl>
+        <HyperlinkButton  Grid.Row="0" Grid.Column="1" Margin="15,30,15,15"  Style="{StaticResource NotUnderlineHyperlinkButtonStyle}"
+              Foreground="White" Background="Gray" Content="{Binding Path=PageStrings.OverviewPage_WordMore,Source={StaticResource ApplicationResources}}" NavigateUri="/HomePage" TargetName="ContentFrame" HorizontalAlignment="Right" VerticalAlignment="Top" x:Name="MoreCompleteProject" Click="MoreCompleteProject_Click"/>
+
+        <sdk:TabControl Grid.Row="0" Grid.Column="2" Margin="15,30,30,15" Style="{StaticResource PageTabControlStyle}">
+            <sdk:TabItem Header="参与项目" Style="{StaticResource PageTabItemStyle}">
+                <project:ServiceControl x:Name="JoingProjectInfoControl"  Grid.Row="0" Grid.Column="0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+            </sdk:TabItem>
+        </sdk:TabControl>
+        <HyperlinkButton Grid.Row="0" Grid.Column="2" Margin="15,30,30,15" Style="{StaticResource NotUnderlineHyperlinkButtonStyle}"
+              Foreground="White" Background="Gray" Content="{Binding Path=PageStrings.OverviewPage_WordMore,Source={StaticResource ApplicationResources}}" NavigateUri="/HomePage" TargetName="ContentFrame" HorizontalAlignment="Right" VerticalAlignment="Top" x:Name="MoreJoingProject" Click="MoreMoreJoingProject_Click"/>
+        <controlsToolkit:HeaderedContentControl  HorizontalAlignment="Center" VerticalAlignment="Center">
+            <controlsToolkit:BusyIndicator x:Name="myBusyIndicator" DisplayAfter="0"
+                                        BusyContent="{Binding OtherString.BusyIndicator_SavingData,Source={StaticResource ApplicationResources}}">
+            </controlsToolkit:BusyIndicator>
+        </controlsToolkit:HeaderedContentControl>
+    </Grid>
+</navigation:Page>

@@ -1,0 +1,107 @@
+﻿<navigation:Page 
+           xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" 
+           xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" 
+           xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+           xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+           xmlns:navigation="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Navigation" 
+           xmlns:Data="clr-namespace:SageLightApplication.Controls.Data;assembly=SageLightApplication.Controls.Data" 
+           x:Class="SageLightApplication.Views.IntroductionPage"
+           mc:Ignorable="d"
+           >
+    <Grid x:Name="LayoutRoot" Background="White">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <Grid Grid.Row="0" Grid.Column="0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Image Width="80" Grid.Column="0" Grid.Row="0" Grid.RowSpan="2" Margin="30,0,15,0" Source="/Assets/Resources/Icons/MainPageIcon/glossary.png" Stretch="Uniform"/>
+            <TextBlock VerticalAlignment="Bottom" Margin="0,0,0,15" Grid.Column="1" Grid.Row="0" Text="客户管理" FontSize="20"/>
+            <TextBlock Margin="0,0,30,0" VerticalAlignment="Top" HorizontalAlignment="Stretch" TextWrapping="Wrap" Grid.Column="1" Grid.Row="1" FontSize="16" Text="建立客户、合同、渠道及联系人的信息档案，通过直接之间的关联关系轻松找到对应的客户和合同"/>
+        </Grid>
+
+        <Grid Grid.Row="0" Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Image Width="80" Grid.Column="0" Grid.Row="0" Grid.RowSpan="2" Margin="30,0,15,0" Source="/Assets/Resources/Icons/MainPageIcon/file-explorer.png" Stretch="Uniform"/>
+            <TextBlock VerticalAlignment="Bottom" Margin="0,0,0,15" Grid.Column="1" Grid.Row="0" Text="知识管理" FontSize="20"/>
+            <TextBlock Margin="0,0,30,0" VerticalAlignment="Top" HorizontalAlignment="Stretch" TextWrapping="Wrap" Grid.Column="1" Grid.Row="1" FontSize="16" Text="建立统一的文档管理体系，能够实现文件的上传、下载、分类检索功能，再多的文件也可轻松找到"/>
+        </Grid>
+
+        <Grid Grid.Row="1" Grid.Column="0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Image Width="80" Grid.Column="0" Grid.Row="0" Grid.RowSpan="2" Margin="30,0,15,0" Source="/Assets/Resources/Icons/MainPageIcon/tests.png" Stretch="Uniform"/>
+            <TextBlock VerticalAlignment="Bottom" Margin="0,0,0,15" Grid.Column="1" Grid.Row="0" Text="项目管理" FontSize="20"/>
+            <TextBlock Margin="0,0,30,0" VerticalAlignment="Top" HorizontalAlignment="Stretch" TextWrapping="Wrap" Grid.Column="1" Grid.Row="1" FontSize="16" Text="建立多种类型的项目并按照流程有序处理，项目信息与文件信息同步存储，最终结果形成项目档案，让项目的管理简单轻松"/>
+        </Grid>
+
+        <Grid Grid.Row="1" Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Image Width="80" Grid.Column="0" Grid.Row="0" Grid.RowSpan="2" Margin="30,0,15,0" Source="/Assets/Resources/Icons/MainPageIcon/account.png" Stretch="Uniform"/>
+            <TextBlock VerticalAlignment="Bottom" Margin="0,0,0,15" Grid.Column="1" Grid.Row="0" Text="财务管理" FontSize="20"/>
+            <TextBlock Margin="0,0,30,0" VerticalAlignment="Top" HorizontalAlignment="Stretch" TextWrapping="Wrap" Grid.Column="1" Grid.Row="1" FontSize="16" Text="建立合同的收款信息、付款、发票信息，随时查阅每个项目的回款情况，严格的权限管理保证财务信息的安全"/>
+        </Grid>
+
+        <Grid Grid.Row="2" Grid.Column="0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Image Width="80" Grid.Column="0" Grid.Row="0" Grid.RowSpan="2" Margin="30,0,15,0" Source="/Assets/Resources/Icons/MainPageIcon/Users.png" Stretch="Uniform"/>
+            <TextBlock VerticalAlignment="Bottom" Margin="0,0,0,15" Grid.Column="1" Grid.Row="0" Text="人事管理" FontSize="20"/>
+            <TextBlock Margin="0,0,30,0" VerticalAlignment="Top" HorizontalAlignment="Stretch" TextWrapping="Wrap" Grid.Column="1" Grid.Row="1" FontSize="16" Text="建立员工的档案信息、职位变动信息及文件档案，随时了解员工的动态"/>
+        </Grid>
+
+        <Grid Grid.Row="2" Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Image Width="80" Grid.Column="0" Grid.Row="0" Grid.RowSpan="2" Margin="30,0,15,0" Source="/Assets/Resources/Icons/MainPageIcon/man.png" Stretch="Uniform"/>
+            <TextBlock VerticalAlignment="Bottom" Margin="0,0,0,15" Grid.Column="1" Grid.Row="0" Text="个人管理" FontSize="20"/>
+            <TextBlock Margin="0,0,30,0" VerticalAlignment="Top" HorizontalAlignment="Stretch" TextWrapping="Wrap" Grid.Column="1" Grid.Row="1" FontSize="16" Text="建立以个人账户为中心的管理模块，随时修改个人资料"/>
+        </Grid>
+    </Grid>
+</navigation:Page>

@@ -1,0 +1,25 @@
+﻿<navigation:Page 
+           xmlns:my="clr-namespace:SageLightApplication.Controls"
+           xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" 
+           xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" 
+           xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+           xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+           xmlns:sdk="http://schemas.microsoft.com/winfx/2006/xaml/presentation/sdk"  
+           xmlns:navigation="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Navigation"           
+           xmlns:toolkit="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Toolkit"
+           xmlns:controls="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls"
+           xmlns:layoutToolkit="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Layout.Toolkit"
+           xmlns:src="clr-namespace:SageLightApplication.Views.FinanceManagement"
+           xmlns:Data="clr-namespace:SageLightApplication.Controls.Data;assembly=SageLightApplication.Controls.Data" 
+            x:Class="SageLightApplication.Views.FinanceManagement.FinanceSummaryPage"
+           mc:Ignorable="d"
+           Title="财务管理" Loaded="Page_Loaded">
+    <controls:TabControl Style="{StaticResource PageTabControlStyle}">
+        <controls:TabItem Header="合同财务总表" x:Name="contractItem" Style="{StaticResource PageTabItemStyle}">
+            <src:ContractFinanceDataSummaryPage x:Name="contractSumCtl" HorizontalAlignment="Left" VerticalAlignment="Top"/>
+        </controls:TabItem>
+        <controls:TabItem Header="项目财务总表" x:Name="projectItem" Style="{StaticResource PageTabItemStyle}" Margin="-18,0,10,0"> 
+            <src:ProFinanceDataSummaryPage x:Name="projectSumCtl" HorizontalAlignment="Left" VerticalAlignment="Top"/>
+        </controls:TabItem>
+    </controls:TabControl>
+</navigation:Page>

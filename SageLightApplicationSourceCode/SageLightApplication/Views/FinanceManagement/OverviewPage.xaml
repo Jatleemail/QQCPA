@@ -1,0 +1,116 @@
+﻿<navigation:Page x:Class="SageLightApplication.Views.FinanceManagement.OverviewPage" 
+           xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" 
+           xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" 
+           xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+           xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+           xmlns:controlsToolkit ="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Toolkit"
+           mc:Ignorable="d"
+           xmlns:sdk="http://schemas.microsoft.com/winfx/2006/xaml/presentation/sdk" 
+           xmlns:navigation="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Navigation"
+           xmlns:convert="clr-namespace:SageLightApplication.Views.FinanceManagement"
+           d:DesignWidth="640" d:DesignHeight="480"
+           Title="OverviewPage Page" Loaded="Page_Loaded">
+    <UserControl.Resources>
+        <convert:FinanceDataConverter x:Key="InvoiceConvert"/>
+    </UserControl.Resources>
+    <Grid x:Name="LayoutRoot">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <sdk:TabControl Grid.Row="0" Grid.RowSpan="2" Grid.Column="0" Margin="30,30,15,15" Style="{StaticResource PageTabControlStyle}">
+                <sdk:TabItem Name="InvoiceTabItem" Header="{Binding Path=Title, RelativeSource={RelativeSource FindAncestor, AncestorType=sdk:Page, AncestorLevel=1}}" Style="{StaticResource PageTabItemStyle}">
+                    <ListBox x:Name="InvoiceList" SelectionChanged="InvoiceList_SelectionChanged"  Grid.Column="0" BorderThickness="0"  Background="{StaticResource SystemBack}"  SelectionMode="Single" VerticalAlignment="Stretch" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                        Padding="5"  ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="auto"/>
+                                        <ColumnDefinition Width="auto"/>
+                                        <ColumnDefinition Width="100"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="·"  Margin="0,0,10,0" Foreground="#FF969696"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding CreateTime,StringFormat=yyyy-MM-dd}" Margin="0,0,10,0" Foreground="#FF969696"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding Title}" Foreground="#FF383838" />
+                                    <TextBlock Grid.Column="4" Text="{Binding Status,Converter={StaticResource InvoiceConvert},ConverterParameter='InvoiceStatus'}" Foreground="#FF383838" />
+                                    <TextBlock Grid.Column="3" Text="{Binding Amount,StringFormat=###\,\###\,\###\,\##0.00}" Foreground="#FF383838" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </sdk:TabItem>
+
+            </sdk:TabControl>
+            <HyperlinkButton Name="InvoiceHyperlink" Click="InvoiceHyperlink_Click" Grid.Row="0" Grid.Column="0" Margin="30,30,15,15" Style="{StaticResource NotUnderlineHyperlinkButtonStyle}"
+              Foreground="White" Background="Gray" Content="{Binding Path=PageStrings.OverviewPage_WordMore,Source={StaticResource ApplicationResources}}" NavigateUri="/HomePage" TargetName="ContentFrame" HorizontalAlignment="Right" VerticalAlignment="Top"/>
+
+            <sdk:TabControl Grid.Row="0" Grid.RowSpan="2" Grid.Column="1" Margin="15,30,15,15" Style="{StaticResource PageTabControlStyle}">
+                <sdk:TabItem Name="ReceiveableTabItem" Header="{Binding Path=Title, RelativeSource={RelativeSource FindAncestor, AncestorType=sdk:Page, AncestorLevel=1}}" Style="{StaticResource PageTabItemStyle}">
+                    <ListBox x:Name="ReceiveableList" SelectionChanged="ReceiveableList_SelectionChanged" Grid.Column="0" BorderThickness="0"  Background="{StaticResource SystemBack}"  SelectionMode="Single" VerticalAlignment="Stretch" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                        Padding="5" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="auto"/>
+                                        <ColumnDefinition Width="150"/>
+                                        <ColumnDefinition Width="auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="·"  Margin="0,0,10,0" Foreground="#FF969696"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Title}" Margin="0,0,10,0" Foreground="#FF969696"/>
+                                    <TextBlock Grid.Column="2" Text="金额:"/>
+                                    <TextBlock Grid.Column="3" Text="{Binding Amount,StringFormat=###\,\###\,\###\,\##0.00}" Foreground="#FF1285C3" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </sdk:TabItem>
+            </sdk:TabControl>
+            <HyperlinkButton Name="ReceiveableHyperlink" Click="InvoiceHyperlink_Click" Grid.Row="0" Grid.Column="1" Margin="15,30,15,15"  Style="{StaticResource NotUnderlineHyperlinkButtonStyle}" 
+              Foreground="White" Background="Gray" Content="{Binding Path=PageStrings.OverviewPage_WordMore,Source={StaticResource ApplicationResources}}" NavigateUri="/HomePage" TargetName="ContentFrame" HorizontalAlignment="Right" VerticalAlignment="Top"/>
+
+            <sdk:TabControl Grid.Row="0" Grid.Column="2" Grid.RowSpan="2" Margin="15,30,30,15" Style="{StaticResource PageTabControlStyle}">
+                <sdk:TabItem Name="PayableTabItem" Header="{Binding Path=Title, RelativeSource={RelativeSource FindAncestor, AncestorType=sdk:Page, AncestorLevel=1}}" Style="{StaticResource PageTabItemStyle}">
+                    <ListBox x:Name="PayableList" SelectionChanged="PayableList_SelectionChanged" Grid.Column="0" BorderThickness="0"  Background="{StaticResource SystemBack}"  SelectionMode="Single" VerticalAlignment="Stretch" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                        Padding="5" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="auto"/>
+                                        <ColumnDefinition Width="150"/>
+                                        <ColumnDefinition Width="auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="·"  Margin="0,0,10,0" Foreground="#FF969696"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Title}" Margin="0,0,10,0" Foreground="#FF969696"/>
+                                    <TextBlock Grid.Column="2" Text="金额:"/>
+                                    <TextBlock Grid.Column="3" Text="{Binding Amount,StringFormat=###\,\###\,\###\,\##0.00}" Foreground="#FF1285C3" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </sdk:TabItem>
+            </sdk:TabControl>
+            <HyperlinkButton Name="PayableHyperlink" Click="InvoiceHyperlink_Click" Grid.Row="0" Grid.Column="2" Margin="15,30,30,15" Style="{StaticResource NotUnderlineHyperlinkButtonStyle}"
+              Foreground="White" Background="Gray" Content="{Binding Path=PageStrings.OverviewPage_WordMore,Source={StaticResource ApplicationResources}}" NavigateUri="/HomePage" TargetName="ContentFrame" HorizontalAlignment="Right" VerticalAlignment="Top"/>
+
+
+        </Grid>
+        <controlsToolkit:HeaderedContentControl  HorizontalAlignment="Center" VerticalAlignment="Center">
+            <controlsToolkit:BusyIndicator x:Name="myBusyIndicator" DisplayAfter="0"
+                                        BusyContent="{Binding OtherString.BusyIndicator_SavingData,Source={StaticResource ApplicationResources}}">
+            </controlsToolkit:BusyIndicator>
+        </controlsToolkit:HeaderedContentControl>
+    </Grid>
+</navigation:Page>

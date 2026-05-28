@@ -1,0 +1,81 @@
+﻿<navigation:Page x:Class="SageLightApplication.Views.PersonalManagement.MessageInfoPage" 
+           xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" 
+           xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" 
+           xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+           xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+           xmlns:dataform ="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Data.DataForm.Toolkit"
+           xmlns:my="clr-namespace:SageLightApplication.Controls"
+           xmlns:sdk="http://schemas.microsoft.com/winfx/2006/xaml/presentation/sdk" 
+           mc:Ignorable="d"
+           xmlns:CustomerConvert="clr-namespace:SageLightApplication.Views.CustomerManagement"
+           xmlns:controlsToolkit="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Toolkit"
+           xmlns:navigation="clr-namespace:System.Windows.Controls;assembly=System.Windows.Controls.Navigation"
+           xmlns:scr="clr-namespace:SageLightApplication.Views.SystemManagement"
+           xmlns:LibConvert="clr-namespace:SageLightApplication.Lib.Converters;assembly=SageLightApplication.Lib"
+           Title="我的消息" Loaded="Page_Loaded" >
+    <UserControl.Resources>
+        <scr:SystemDataConverter x:Key="ConverterData"/>
+        <LibConvert:BooleanConverter x:Key="BoolConverter"/>
+        <CustomerConvert:CustomerDataConverter x:Key="CustomerDataConverter"/>
+    </UserControl.Resources>
+    <sdk:TabControl Style="{StaticResource PageTabControlStyle}">
+        <sdk:TabItem Header="{Binding Path=Title, RelativeSource={RelativeSource FindAncestor, AncestorType=sdk:Page, AncestorLevel=1}}" Style="{StaticResource PageTabItemStyle}">
+            <Grid x:Name="LayoutRoot">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="30"/>
+                    <RowDefinition/>
+                </Grid.RowDefinitions>
+                <my:Toolbar x:Name="InformationToolbar" ToolbarAction="InformationToolbar_ToolbarAction" Grid.Row="0" Height="30" HorizontalAlignment="Left"  VerticalAlignment="Top"/>
+
+                <dataform:DataForm Grid.Row="1" ContentLoaded="InfomationDataForm_ContentLoaded" x:Name="InfomationDataForm" HorizontalAlignment="Stretch" AutoGenerateFields="False" AutoEdit="False" AutoCommit="False" VerticalAlignment="Stretch"
+                                 CommandButtonsVisibility="None">
+                    <dataform:DataForm.EditTemplate>
+                        <DataTemplate>
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="30"/>
+                                        <RowDefinition Height="30"/>
+                                        <RowDefinition Height="30"/>
+                                        <RowDefinition Height="30"/>
+                                        <RowDefinition Height="150"/>
+                                    </Grid.RowDefinitions>
+                                    <dataform:DataField  Grid.Row="0"   Label="标题" >
+                                        <TextBox x:Name="Title" Text="{Binding Title, Mode=TwoWay}" />
+                                    </dataform:DataField>
+                                    <dataform:DataField  Grid.Row="1"  Label="时间" IsEnabled="False">
+                                        <TextBox x:Name="Types" Text="{Binding CreateTime, Mode=TwoWay}" />
+                                    </dataform:DataField>
+                                    <dataform:DataField  Grid.Row="2"   Label="发布机构">
+                                        <ComboBox x:Name="InstitutionComBox" DisplayMemberPath="Name" SelectedValuePath="InstitutionID" SelectedValue="{Binding InstitutionID, Mode=TwoWay}"  Height="25" />
+                                    </dataform:DataField>
+                                    <dataform:DataField Label="可见人员" Grid.Row="3" x:Name="PersonVisibal" Visibility="Collapsed">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"></ColumnDefinition>
+                                                <ColumnDefinition Width="auto"></ColumnDefinition>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox Grid.Column="0" IsEnabled="False" x:Name="txtUsers" Text="{Binding ToUser, Converter={StaticResource CustomerDataConverter},ConverterParameter='AllUserIDs', Mode=OneWay}"></TextBox>
+                                            <Button Grid.Column="1" Content="{Binding PageStrings.WorkFlowNodePage_WordModify,Source={StaticResource ApplicationResources}}" x:Name="ModifyPersonButton"/>
+                                        </Grid>
+                                    </dataform:DataField>
+                                    <dataform:DataField   Grid.Row="4" Label="详细内容">
+                                        <TextBox x:Name="Information" VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" AcceptsReturn="True" Text="{Binding Information,Mode=TwoWay}" Height="150"/>
+                                    </dataform:DataField>
+                                </Grid>
+                            </StackPanel>
+                        </DataTemplate>
+                    </dataform:DataForm.EditTemplate>
+                </dataform:DataForm>
+                <controlsToolkit:HeaderedContentControl Grid.Row="5" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <controlsToolkit:BusyIndicator x:Name="InformationBusyIndicator" DisplayAfter="0"
+                                           BusyContent="{Binding OtherString.BusyIndicator_SavingData,Source={StaticResource ApplicationResources}}">
+                    </controlsToolkit:BusyIndicator>
+                </controlsToolkit:HeaderedContentControl>
+            </Grid>
+        </sdk:TabItem>
+    </sdk:TabControl>
+</navigation:Page>

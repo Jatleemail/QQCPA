@@ -1,0 +1,24 @@
+﻿<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" 
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <SolidColorBrush x:Key="ContentHeaderForeground" Color="White" />
+    <SolidColorBrush x:Key="ContentHeaderBackground" Color="LightGray" />
+    <SolidColorBrush x:Key="ContentHeaderBorderBrush" Color="DarkGray" />
+    <SolidColorBrush x:Key="ContentBackground" Color="#E6EDF7" />
+    <SolidColorBrush x:Key="ContentBorderBrush" Color="#B0B6BE" />
+    <SolidColorBrush x:Key="CurrentDateHeaderForeground" Color="Black" />
+    <SolidColorBrush x:Key="CurrentDateHeaderBackground" Color="#F1A42D" />
+    <SolidColorBrush x:Key="CurrentDateHeaderBorderBrush" Color="#B0B6BE" />
+    <SolidColorBrush x:Key="CurrentDateBackground" Color="#F1A42D" />
+    <SolidColorBrush x:Key="CurrentDateBorderBrush" Color="#EE9311" />
+    <SolidColorBrush x:Key="LegendForeground" Color="White" />
+    <SolidColorBrush x:Key="LegendBackground" Color="LightGray" />
+    <SolidColorBrush x:Key="LegendBorderBrush" Color="Gray" />
+
+    <Thickness x:Key="ContentHeaderBorderThickness">1,1,1,2</Thickness>
+    <Thickness x:Key="ContentBorderThickness">1</Thickness>
+    <Thickness x:Key="CurrentDateHeaderBorderThickness">1</Thickness>
+    <Thickness x:Key="CurrentDateBorderThickness">1</Thickness>
+    <Thickness x:Key="LegendBorderThickness">1.5</Thickness>
+</ResourceDictionary>

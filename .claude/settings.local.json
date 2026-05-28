@@ -1,0 +1,22 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(dotnet build:*)",
+      "Bash(dotnet new:*)",
+      "Bash(dotnet add:*)",
+      "Bash(mkdir:*)",
+      "Bash(ls -d 'C:/Work/Project/QQCPA/QQCPA/Assets/Icons/'*/)",
+      "Bash(xargs -I{} basename {})",
+      "Bash(dotnet restore *)",
+      "Bash(sqlcmd -S localhost -U sa -P '1qaz!QAZ' -d sagelightdb -Q \"SELECT ModuleID, ModuleName, ParentModuleID, NavigateUri, isListMenu, Sort FROM Sys_Module ORDER BY Sort\" -W)",
+      "Bash(sqlcmd *)",
+      "Bash(dotnet tool *)",
+      "Bash(ilspycmd -t DevExpress.Xpf.Grid.HeaderControl DevExpress.Xpf.Grid.v25.2.Core.dll)",
+      "Bash(ilspycmd -l DevExpress.Xpf.Grid.v25.2.Core.dll)",
+      "Bash(ilspycmd --help)",
+      "Bash(ilspycmd -l type DevExpress.Xpf.Grid.v25.2.Core.dll)",
+      "Bash(ilspycmd -l type DevExpress.Xpf.Grid.v25.2.dll)",
+      "Bash(unzip -l \"C:\\\\Work\\\\Project\\\\QQCPA\\\\SageLightApplicationSourceCode\\\\SageLightApplication\\\\Bin\\\\Debug\\\\SageLightApplication.xap\")"
+    ]
+  }
+}
