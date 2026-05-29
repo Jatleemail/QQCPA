@@ -130,6 +130,8 @@ public partial class SageLightDbContext : DbContext
 
     public virtual DbSet<TempPay> TempPays { get; set; }
 
+    public virtual DbSet<CustomerListRow> CustomerListRows { get; set; }
+
     public virtual DbSet<ViewProjectInfo> ViewProjectInfos { get; set; }
 
     public virtual DbSet<ViewProjectSettleAmount> ViewProjectSettleAmounts { get; set; }

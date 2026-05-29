@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using DevExpress.Xpf.Bars;
 using QQCPA.Data;
+using QQCPA.Helpers;
 using QQCPA.Models;
 
 namespace QQCPA.Views.CustomerManagement;
@@ -21,7 +22,7 @@ public partial class ServiceUnitListPage : UserControl
     private void LoadData()
     {
         var customerTypeDict = _db.SysDictionaries
-            .Where(d => d.Type != null && d.Type.Contains("客户类型"))
+            .Where(d => d.Type == DictType.CustomerType)
             .ToDictionary(d => d.DictionaryId, d => d.Name);
 
         var data = _db.CustOrganizations

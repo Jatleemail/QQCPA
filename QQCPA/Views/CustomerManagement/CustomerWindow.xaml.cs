@@ -1,5 +1,6 @@
 using DevExpress.Xpf.Core;
 using QQCPA.Data;
+using QQCPA.Helpers;
 using QQCPA.Models;
 using System;
 using System.Collections.Generic;
@@ -47,11 +48,11 @@ public partial class CustomerWindow : DXWindow
 
     private void LoadComboBoxData()
     {
-        _categories = _db.SysDictionaries.Where(d => d.Type != null && d.Type.Contains("客户类别")).OrderBy(d => d.Sort).ToList();
-        _statuses = _db.SysDictionaries.Where(d => d.Type != null && d.Type.Contains("状态")).OrderBy(d => d.Sort).ToList();
-        _orgTypes = _db.SysDictionaries.Where(d => d.Type != null && d.Type.Contains("组织形式")).OrderBy(d => d.Sort).ToList();
-        _trades = _db.SysDictionaries.Where(d => d.Type != null && d.Type.Contains("所属行业")).OrderBy(d => d.Sort).ToList();
-        _customerTypes = _db.SysDictionaries.Where(d => d.Type != null && d.Type.Contains("客户类型")).OrderBy(d => d.Sort).ToList();
+        _categories = _db.SysDictionaries.Where(d => d.Type == DictType.CustomerCategory).OrderBy(d => d.Sort).ToList();
+        _statuses = _db.SysDictionaries.Where(d => d.Type == DictType.Status).OrderBy(d => d.Sort).ToList();
+        _orgTypes = _db.SysDictionaries.Where(d => d.Type == DictType.OrganizationalType).OrderBy(d => d.Sort).ToList();
+        _trades = _db.SysDictionaries.Where(d => d.Type == DictType.Industry).OrderBy(d => d.Sort).ToList();
+        _customerTypes = _db.SysDictionaries.Where(d => d.Type == DictType.CustomerType).OrderBy(d => d.Sort).ToList();
         _channels = _db.CustChannels.OrderBy(c => c.Name).ToList();
 
         CmbCategory.ItemsSource = _categories;

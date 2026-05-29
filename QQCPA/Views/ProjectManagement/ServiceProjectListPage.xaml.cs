@@ -1,5 +1,6 @@
 using DevExpress.Xpf.Bars;
 using QQCPA.Data;
+using QQCPA.Helpers;
 using System.Linq;
 using System.Windows.Controls;
 
@@ -12,8 +13,8 @@ public partial class ServiceProjectListPage : UserControl
 
     private void LoadData()
     {
-        var serviceTypeInfo = _db.SysDictionaries
-            .Where(d => d.Type != null && d.Type.Contains("服务类型"))
+        var serviceTypeInfo = _db.SysFileDictionaries
+            .Where(d => d.FileType == "ServiceSystem")
             .ToList();
 
         gridControl.ItemsSource = _db.ProjBaseInfos
@@ -26,7 +27,7 @@ public partial class ServiceProjectListPage : UserControl
                 p.ProjectNumber,
                 p.Annual,
                 服务类型 = serviceTypeInfo
-                    .Where(d => d.DictionaryId == p.ServiceTypeId)
+                    .Where(d => d.FileDictionaryId == p.ServiceTypeId)
                     .Select(d => d.Name)
                     .FirstOrDefault() ?? "未知",
                 p.ServiceTypeId,

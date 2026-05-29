@@ -1,5 +1,6 @@
 using DevExpress.Xpf.Core;
 using QQCPA.Data;
+using QQCPA.Helpers;
 using QQCPA.Models;
 using System;
 using System.Collections.Generic;
@@ -41,8 +42,8 @@ public partial class HasPayableWindow : DXWindow
 
     private void LoadComboBoxData()
     {
-        _payTypes = _db.SysDictionaries.Where(d => d.Type != null && d.Type.Contains("付款类型")).OrderBy(d => d.Sort).ToList();
-        _targetTypes = _db.SysDictionaries.Where(d => d.Type != null && d.Type.Contains("对象类型")).OrderBy(d => d.Sort).ToList();
+        _payTypes = _db.SysDictionaries.Where(d => d.Type == DictType.HasPayableType).OrderBy(d => d.Sort).ToList();
+        _targetTypes = _db.SysDictionaries.Where(d => d.Type == DictType.HasPayableTargetType).OrderBy(d => d.Sort).ToList();
         _realPayables = _db.FinaRealPayables.OrderByDescending(r => r.CreateTime).ToList();
         _contracts = _db.ContractBaseInfos.OrderByDescending(c => c.SignDate).ToList();
         _projects = _db.ProjBaseInfos.OrderBy(p => p.Name).ToList();

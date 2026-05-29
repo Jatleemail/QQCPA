@@ -1,5 +1,6 @@
 using DevExpress.Xpf.Core;
 using QQCPA.Data;
+using QQCPA.Helpers;
 using QQCPA.Models;
 using System;
 using System.Collections.Generic;
@@ -45,7 +46,7 @@ public partial class ContractWindow : DXWindow
 
     private void LoadComboBoxData()
     {
-        _statuses = _db.SysDictionaries.Where(d => d.Type != null && d.Type.Contains("状态")).OrderBy(d => d.Sort).ToList();
+        _statuses = _db.SysDictionaries.Where(d => d.Type == DictType.Status).OrderBy(d => d.Sort).ToList();
         _channels = _db.CustChannels.OrderBy(c => c.Name).ToList();
 
         CmbStatus.ItemsSource = _statuses;

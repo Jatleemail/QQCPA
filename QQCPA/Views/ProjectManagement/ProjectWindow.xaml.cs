@@ -1,5 +1,6 @@
 using DevExpress.Xpf.Core;
 using QQCPA.Data;
+using QQCPA.Helpers;
 using QQCPA.Models;
 using System;
 using System.Collections.Generic;
@@ -14,9 +15,9 @@ public partial class ProjectWindow : DXWindow
     private readonly ProjBaseInfo? _editItem;
     private List<ContractBaseInfo> _contracts = new();
     private List<SysDictionary> _references = new();
-    private List<SysDictionary> _serviceTypes = new();
-    private List<SysDictionary> _statuses = new();
-    private List<SysDictionary> _workMethods = new();
+    private List<SysFileDictionary> _serviceTypes = new();
+    private List<SysProjectDictionary> _statuses = new();
+    private List<SysProjectDictionary> _workMethods = new();
     private List<CustChannel> _channels = new();
     private List<SysUser> _users = new();
 
@@ -44,9 +45,9 @@ public partial class ProjectWindow : DXWindow
             ChkPerformance.IsChecked = item.IsPerformance ?? false;
             CmbContract.SelectedItem = _contracts.FirstOrDefault(c => c.ContractId == item.ContractId);
             CmbReference.SelectedItem = _references.FirstOrDefault(d => d.DictionaryId == item.ReferenceId);
-            CmbServiceType.SelectedItem = _serviceTypes.FirstOrDefault(d => d.DictionaryId == item.ServiceTypeId);
-            CmbStatus.SelectedItem = _statuses.FirstOrDefault(d => d.DictionaryId == item.Status);
-            CmbWorkMethod.SelectedItem = _workMethods.FirstOrDefault(d => d.DictionaryId == item.WorkMethod);
+            CmbServiceType.SelectedItem = _serviceTypes.FirstOrDefault(d => d.FileDictionaryId == item.ServiceTypeId);
+            CmbStatus.SelectedItem = _statuses.FirstOrDefault(d => d.ProjectDictionaryId == item.Status);
+            CmbWorkMethod.SelectedItem = _workMethods.FirstOrDefault(d => d.ProjectDictionaryId == item.WorkMethod);
             CmbChannel.SelectedItem = _channels.FirstOrDefault(c => c.ChannelId == item.ChannelId);
             CmbSalesUser.SelectedItem = _users.FirstOrDefault(u => u.UserId == item.SalesUserId);
             CmbPmUser.SelectedItem = _users.FirstOrDefault(u => u.UserId == item.PmuserId);
@@ -56,10 +57,10 @@ public partial class ProjectWindow : DXWindow
     private void LoadComboBoxData()
     {
         _contracts = _db.ContractBaseInfos.OrderByDescending(c => c.SignDate).ToList();
-        _references = _db.SysDictionaries.Where(d => d.Type != null && d.Type.Contains("地域")).OrderBy(d => d.Sort).ToList();
-        _serviceTypes = _db.SysDictionaries.Where(d => d.Type != null && d.Type.Contains("服务类型")).OrderBy(d => d.Sort).ToList();
-        _statuses = _db.SysDictionaries.Where(d => d.Type != null && d.Type.Contains("状态")).OrderBy(d => d.Sort).ToList();
-        _workMethods = _db.SysDictionaries.Where(d => d.Type != null && d.Type.Contains("工作方式")).OrderBy(d => d.Sort).ToList();
+        _references = _db.SysDictionaries.Where(d => d.Type == DictType.Region).OrderBy(d => d.Sort).ToList();
+        _serviceTypes = _db.SysFileDictionaries.Where(d => d.FileType == "ServiceSystem").OrderBy(d => d.Sort).ToList();
+        _statuses = _db.SysProjectDictionaries.Where(d => d.ProjectDictionary == "Status").OrderBy(d => d.Sort).ToList();
+        _workMethods = _db.SysProjectDictionaries.Where(d => d.ProjectDictionary == "WorkingMode").OrderBy(d => d.Sort).ToList();
         _channels = _db.CustChannels.OrderBy(c => c.Name).ToList();
         _users = _db.SysUsers.OrderBy(u => u.Name).ToList();
 
@@ -111,9 +112,9 @@ public partial class ProjectWindow : DXWindow
                 p.IsPerformance = ChkPerformance.IsChecked;
                 p.ContractId = (CmbContract.SelectedItem as ContractBaseInfo)?.ContractId ?? 0;
                 p.ReferenceId = (short)((CmbReference.SelectedItem as SysDictionary)?.DictionaryId ?? 0);
-                p.ServiceTypeId = (CmbServiceType.SelectedItem as SysDictionary)?.DictionaryId ?? 0;
-                p.Status = (short)((CmbStatus.SelectedItem as SysDictionary)?.DictionaryId ?? 0);
-                p.WorkMethod = (short?)(CmbWorkMethod.SelectedItem as SysDictionary)?.DictionaryId;
+                p.ServiceTypeId = (CmbServiceType.SelectedItem as SysFileDictionary)?.FileDictionaryId ?? 0;
+                p.Status = (short)((CmbStatus.SelectedItem as SysProjectDictionary)?.ProjectDictionaryId ?? 0);
+                p.WorkMethod = (short?)(CmbWorkMethod.SelectedItem as SysProjectDictionary)?.ProjectDictionaryId;
                 p.ChannelId = (CmbChannel.SelectedItem as CustChannel)?.ChannelId;
                 p.SalesUserId = (CmbSalesUser.SelectedItem as SysUser)?.UserId;
                 p.PmuserId = (CmbPmUser.SelectedItem as SysUser)?.UserId;
@@ -141,9 +142,9 @@ public partial class ProjectWindow : DXWindow
                 IsPerformance = ChkPerformance.IsChecked,
                 ContractId = (CmbContract.SelectedItem as ContractBaseInfo)?.ContractId ?? 0,
                 ReferenceId = (short)((CmbReference.SelectedItem as SysDictionary)?.DictionaryId ?? 0),
-                ServiceTypeId = (CmbServiceType.SelectedItem as SysDictionary)?.DictionaryId ?? 0,
-                Status = (short)((CmbStatus.SelectedItem as SysDictionary)?.DictionaryId ?? 0),
-                WorkMethod = (short?)(CmbWorkMethod.SelectedItem as SysDictionary)?.DictionaryId,
+                ServiceTypeId = (CmbServiceType.SelectedItem as SysFileDictionary)?.FileDictionaryId ?? 0,
+                Status = (short)((CmbStatus.SelectedItem as SysProjectDictionary)?.ProjectDictionaryId ?? 0),
+                WorkMethod = (short?)(CmbWorkMethod.SelectedItem as SysProjectDictionary)?.ProjectDictionaryId,
                 ChannelId = (CmbChannel.SelectedItem as CustChannel)?.ChannelId,
                 SalesUserId = (CmbSalesUser.SelectedItem as SysUser)?.UserId,
                 PmuserId = (CmbPmUser.SelectedItem as SysUser)?.UserId,

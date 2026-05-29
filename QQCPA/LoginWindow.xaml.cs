@@ -1,6 +1,7 @@
 using DevExpress.Xpf.Editors;
 using Microsoft.Data.SqlClient;
 using QQCPA.Data;
+using QQCPA.Helpers;
 using QQCPA.Services;
 using System;
 using System.Windows;
@@ -27,6 +28,8 @@ public partial class LoginWindow : Window
             var user = auth.Login(TxtLoginName.Text, TxtPassword.Text);
             if (user != null)
             {
+                DictCache.Init();
+
                 var main = new MainWindow();
                 main.Show();
                 Close();

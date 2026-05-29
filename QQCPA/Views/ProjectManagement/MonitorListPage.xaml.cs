@@ -24,8 +24,8 @@ public partial class MonitorListPage : UserControl
                 p.ProjectNumber,
                 p.Annual,
                 p.Status,
-                项目状态 = _db.SysDictionaries
-                    .Where(d => d.DictionaryId == p.Status)
+                项目状态 = _db.SysProjectDictionaries
+                    .Where(d => d.ProjectDictionaryId == p.Status)
                     .Select(d => d.Name)
                     .FirstOrDefault() ?? p.Status.ToString(),
                 p.BeginTime,

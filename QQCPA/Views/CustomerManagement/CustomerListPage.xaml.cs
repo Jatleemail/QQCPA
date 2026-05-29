@@ -1,155 +1,183 @@
-using System.Collections.Generic;
-using System.Linq;
+using DevExpress.Data.Linq;
+using DevExpress.Xpf.Grid;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using QQCPA.Data;
+using QQCPA.Models;
 using System.Windows;
 using System.Windows.Controls;
-using DevExpress.Xpf.Bars;
-using DevExpress.Xpf.Grid;
-using QQCPA.Data;
-using QQCPA.Helpers;
-using QQCPA.Models;
 
 namespace QQCPA.Views.CustomerManagement;
 
 public partial class CustomerListPage : UserControl
 {
-    private readonly SageLightDbContext _db = new();
-    private List<CustomerListItem> _items = new();
-    private string? _moduleId;
+    private EntityServerModeSource _serverSource;
+    private SageLightDbContext _queryDbContext;
+    private bool _initialized;
+
+    /// <summary>
+    /// 内联 SQL 查询：通过 LEFT JOIN Sys_Dictionary 翻译字典字段，
+    /// 通过 STRING_AGG 聚合联系人。无需创建 SQL VIEW 数据库对象。
+    /// 使用参数化查询防止 SQL 注入。
+    /// </summary>
+    private const string CustomerListSql = @"
+SELECT
+    c.CustID,
+    c.Name,
+    ISNULL(d1.Name, '') AS CustomerTypeName,
+    ISNULL(ch.Name, '') AS ChannelName,
+    ISNULL(c.SalesName, '') AS SalesName,
+    ISNULL(cp.ContactNames, '') AS ConnectionPersonNames,
+    ISNULL(d2.Name, '') AS OrganizationTypeName,
+    ISNULL(d3.Name, '') AS TradeName,
+    ISNULL(d4.Name, '') AS StatusName,
+    c.CreateTime
+FROM Cust_Organization c
+LEFT JOIN Sys_Dictionary d1
+    ON d1.Type = @p0 AND d1.DictionaryID = c.CustomerType
+LEFT JOIN Cust_Channel ch
+    ON ch.ChannelID = c.Channel
+LEFT JOIN Sys_Dictionary d2
+    ON d2.Type = @p1 AND d2.DictionaryID = c.OrganizationType
+LEFT JOIN Sys_Dictionary d3
+    ON d3.Type = @p2 AND d3.DictionaryID = c.Trade
+LEFT JOIN Sys_Dictionary d4
+    ON d4.Type = @p3 AND d4.DictionaryID = c.Status
+LEFT JOIN (
+    SELECT CustID, STRING_AGG(Name, ', ') AS ContactNames
+    FROM Cust_ConnectionPerson
+    GROUP BY CustID
+) cp ON cp.CustID = c.CustID";
 
     public CustomerListPage()
     {
         InitializeComponent();
-        LoadData();
-    }
-
-    private void LoadData()
-    {
-        // Pre-filter dictionary subsets for LEFT JOINs
-        var customerTypes = _db.SysDictionaries
-            .Where(d => d.Type != null && d.Type.Contains("客户类型"));
-        var orgTypes = _db.SysDictionaries
-            .Where(d => d.Type != null && d.Type.Contains("组织形式"));
-        var trades = _db.SysDictionaries
-            .Where(d => d.Type != null && d.Type.Contains("所属行业"));
-        var statuses = _db.SysDictionaries
-            .Where(d => d.Type != null && d.Type.Contains("状态"));
-
-        var query = from c in _db.CustOrganizations
-                    join ch in _db.CustChannels
-                        on c.Channel equals ch.ChannelId into chG
-                    from ch in chG.DefaultIfEmpty()
-                    join dct in customerTypes
-                        on c.CustomerType equals dct.DictionaryId into dctG
-                    from dct in dctG.DefaultIfEmpty()
-                    join dot in orgTypes
-                        on c.OrganizationType equals dot.DictionaryId into dotG
-                    from dot in dotG.DefaultIfEmpty()
-                    join dtr in trades
-                        on c.Trade equals dtr.DictionaryId into dtrG
-                    from dtr in dtrG.DefaultIfEmpty()
-                    join dst in statuses
-                        on c.Status equals dst.DictionaryId into dstG
-                    from dst in dstG.DefaultIfEmpty()
-                    orderby c.Name
-                    select new CustomerListItem
-                    {
-                        CustId = c.CustId,
-                        Name = c.Name,
-                        CustomerTypeName = dct != null ? dct.Name : "",
-                        ChannelName = ch != null ? ch.Name : "",
-                        SalesName = c.SalesName ?? "",
-                        OrganizationTypeName = dot != null ? dot.Name : "",
-                        TradeName = dtr != null ? dtr.Name : "",
-                        StatusName = dst != null ? dst.Name : "",
-                        CreateTime = c.CreateTime
-                    };
-
-        _items = query.ToList();
-
-        // Load connection person names and attach to each item
-        var allCustIds = _items.Select(i => i.CustId).ToHashSet();
-        var cpLookup = _db.CustConnectionPeople
-            .Where(cp => allCustIds.Contains(cp.CustId))
-            .GroupBy(cp => cp.CustId)
-            .ToDictionary(
-                g => g.Key,
-                g => string.Join("，", g.Select(cp => cp.Name)));
-
-        foreach (var item in _items)
+        Loaded += (s, e) =>
         {
-            cpLookup.TryGetValue(item.CustId, out var names);
-            item.ConnectionPersonNames = names ?? "";
-        }
-
-        gridControl.ItemsSource = _items;
-    }
-
-    /// <summary>
-    /// 获取当前页面对应的模块 ID（优先使用 Session 中的当前模块，否则从数据库查找）
-    /// </summary>
-    private string GetModuleId()
-    {
-        if (!string.IsNullOrEmpty(_moduleId))
-            return _moduleId;
-
-        _moduleId = !string.IsNullOrEmpty(Session.CurrentModuleId)
-            ? Session.CurrentModuleId
-            : _db.SysModules
-                .Where(m => m.NavigateUri != null && m.NavigateUri.Contains("CustomerListPage"))
-                .Select(m => m.ModuleId)
-                .FirstOrDefault() ?? "";
-
-        return _moduleId;
-    }
-
-    private bool HasEditPermission() => Session.CanModify(GetModuleId());
-
-    private void BtnAdd_Click(object s, ItemClickEventArgs e)
-    {
-        var w = new CustomerWindow();
-        if (w.ShowDialog() == true) LoadData();
-    }
-
-    private void BtnEdit_Click(object s, ItemClickEventArgs e) => EditSelectedCustomer();
-
-    private void BtnDelete_Click(object s, ItemClickEventArgs e)
-    {
-        var sel = gridControl.GetFocusedRow() as CustomerListItem;
-        if (sel == null) return;
-        if (MessageBox.Show($"确认删除 {sel.Name}?", "确认", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
-        {
-            var c = _db.CustOrganizations.Find(sel.CustId);
-            if (c != null)
+            if (!_initialized)
             {
-                _db.CustOrganizations.Remove(c);
-                _db.SaveChanges();
-                LoadData();
+                _initialized = true;
+                InitializeServerMode();
             }
-        }
+        };
+        Unloaded += (s, e) => DisposeServerMode();
     }
 
-    private void BtnRefresh_Click(object s, ItemClickEventArgs e) => LoadData();
+    #region EntityServerModeSource 生命周期
 
     /// <summary>
-    /// 双击列表行时，若有编辑权限则打开编辑对话框（等同于点击"编辑"按钮）
+    /// 初始化 EntityServerModeSource，通过 FromSqlRaw 执行内联 SQL 查询。
+    /// 字典翻译和联系人聚合在 SQL 层完成，所有列为普通绑定列。
+    /// 支持服务端排序、筛选（DevExpress 自动将 OrderBy/Where 下推到 SQL）。
     /// </summary>
+    private void InitializeServerMode()
+    {
+        _serverSource?.Dispose();
+        _queryDbContext?.Dispose();
+
+        _queryDbContext = new SageLightDbContext();
+
+        var queryable = _queryDbContext.CustomerListRows
+            .FromSqlRaw(CustomerListSql,
+                "CustomerType",
+                "OrganizationalType",
+                "Industry",
+                "Status");
+
+        _serverSource = new EntityServerModeSource
+        {
+            ElementType = typeof(CustomerListRow),
+            KeyExpression = nameof(CustomerListRow.CustId),
+            DefaultSorting = nameof(CustomerListRow.Name),
+            QueryableSource = queryable
+        };
+
+        gridControl.ItemsSource = _serverSource;
+    }
+
+    /// <summary>
+    /// 页面卸载时释放 DbContext 和数据源。
+    /// </summary>
+    private void DisposeServerMode()
+    {
+        _serverSource?.Dispose();
+        _queryDbContext?.Dispose();
+        _serverSource = null;
+        _queryDbContext = null;
+    }
+
+    #endregion
+
+    #region 事件处理器
+
     private void GridView_RowDoubleClick(object sender, RowDoubleClickEventArgs e)
     {
-        if (!HasEditPermission()) return;
-        EditSelectedCustomer();
+        if (gridControl.GetFocusedRow() is not CustomerListRow row)
+            return;
+
+        // TODO: 待 CustomerDetailPage 创建后取消注释
+        // var detailPage = new CustomerDetailPage(row.CustId);
+        // detailPage.Show();
     }
 
-    private void EditSelectedCustomer()
+    private void BtnAdd_Click(object sender, DevExpress.Xpf.Bars.ItemClickEventArgs e)
     {
-        var sel = gridControl.GetFocusedRow() as CustomerListItem;
-        if (sel != null)
+        var window = new CustomerWindow();
+        if (window.ShowDialog() == true)
+            RefreshData();
+    }
+
+    private void BtnEdit_Click(object sender, DevExpress.Xpf.Bars.ItemClickEventArgs e)
+    {
+        if (gridControl.GetFocusedRow() is not CustomerListRow row)
+            return;
+
+        using var db = new SageLightDbContext();
+        var entity = db.CustOrganizations.Find(row.CustId);
+        if (entity == null)
+            return;
+
+        var window = new CustomerWindow(entity);
+        if (window.ShowDialog() == true)
+            RefreshData();
+    }
+
+    private void BtnDelete_Click(object sender, DevExpress.Xpf.Bars.ItemClickEventArgs e)
+    {
+        if (gridControl.GetFocusedRow() is not CustomerListRow row)
+            return;
+
+        var result = MessageBox.Show(
+            $"确定要删除客户「{row.Name}」吗？",
+            "确认删除",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+
+        if (result != MessageBoxResult.Yes)
+            return;
+
+        using var db = new SageLightDbContext();
+        var entity = db.CustOrganizations.Find(row.CustId);
+        if (entity != null)
         {
-            var entity = _db.CustOrganizations.Find(sel.CustId);
-            if (entity != null)
-            {
-                var w = new CustomerWindow(entity);
-                if (w.ShowDialog() == true) LoadData();
-            }
+            db.CustOrganizations.Remove(entity);
+            db.SaveChanges();
+            RefreshData();
         }
     }
+
+    private void BtnRefresh_Click(object sender, DevExpress.Xpf.Bars.ItemClickEventArgs e)
+    {
+        RefreshData();
+    }
+
+    /// <summary>
+    /// 刷新数据：调用 Reload() 重新执行 SQL 查询，保留排序/筛选状态。
+    /// </summary>
+    private void RefreshData()
+    {
+        _serverSource?.Reload();
+    }
+
+    #endregion
 }

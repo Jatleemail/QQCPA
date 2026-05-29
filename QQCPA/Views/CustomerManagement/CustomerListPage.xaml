@@ -3,7 +3,8 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
     xmlns:dxb="http://schemas.devexpress.com/winfx/2008/xaml/bars"
-    xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors">
+    xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
+    xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core">
     <UserControl.Resources>
         <SolidColorBrush x:Key="LightBlueBrush" Color="#FF1285C3"/>
     </UserControl.Resources>
@@ -55,7 +56,11 @@
             <Grid/>
         </dxb:BarManager>
 
-        <!-- 数据网格：顶部2px蓝色边框 -->
+        <!--
+            数据网格 (Server Mode: EntityServerModeSource + FromSqlRaw)
+            所有列均为普通绑定列，字典翻译和联系人聚合在 SQL 层完成。
+            支持服务端排序、筛选和搜索。
+        -->
         <Border Grid.Row="1" BorderThickness="0,2,0,0" BorderBrush="{StaticResource LightBlueBrush}">
             <dxg:GridControl x:Name="gridControl"
                              FontFamily="Microsoft YaHei, SimSun"
@@ -86,6 +91,8 @@
                             </DataTemplate>
                         </dxg:GridColumn.CellTemplate>
                     </dxg:GridColumn>
+
+                    <!-- 以下为普通绑定列，字段名对应 CustomerListRow 属性（SQL 已翻译为中文） -->
                     <dxg:GridColumn FieldName="CustomerTypeName" Header="服务类型" Width="100"/>
                     <dxg:GridColumn FieldName="ChannelName" Header="销售渠道" Width="120"/>
                     <dxg:GridColumn FieldName="SalesName" Header="业务人员" Width="120"/>
@@ -93,6 +100,8 @@
                     <dxg:GridColumn FieldName="OrganizationTypeName" Header="组织形式" Width="100"/>
                     <dxg:GridColumn FieldName="TradeName" Header="所属行业" Width="100"/>
                     <dxg:GridColumn FieldName="StatusName" Header="状态" Width="80"/>
+
+                    <!-- 创建日期 -->
                     <dxg:GridColumn FieldName="CreateTime" Header="创建日期" Width="100">
                         <dxg:GridColumn.EditSettings>
                             <dxe:DateEditSettings DisplayFormat="yyyy-MM-dd"/>

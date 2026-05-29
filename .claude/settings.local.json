@@ -16,7 +16,11 @@
       "Bash(ilspycmd --help)",
       "Bash(ilspycmd -l type DevExpress.Xpf.Grid.v25.2.Core.dll)",
       "Bash(ilspycmd -l type DevExpress.Xpf.Grid.v25.2.dll)",
-      "Bash(unzip -l \"C:\\\\Work\\\\Project\\\\QQCPA\\\\SageLightApplicationSourceCode\\\\SageLightApplication\\\\Bin\\\\Debug\\\\SageLightApplication.xap\")"
+      "Bash(unzip -l \"C:\\\\Work\\\\Project\\\\QQCPA\\\\SageLightApplicationSourceCode\\\\SageLightApplication\\\\Bin\\\\Debug\\\\SageLightApplication.xap\")",
+      "Bash(dotnet-dump)",
+      "Bash(powershell -Command ' *)",
+      "Bash(Select-String -Pattern \"\\(error |Build succeeded|Build FAILED|Warning\\\\\\(s\\\\\\)|Error\\\\\\(s\\\\\\)\\)\")",
+      "WebSearch"
     ]
   }
 }

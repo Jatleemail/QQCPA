@@ -1,5 +1,6 @@
 using DevExpress.Xpf.Core;
 using QQCPA.Data;
+using QQCPA.Helpers;
 using QQCPA.Models;
 using System;
 using System.Collections.Generic;
@@ -38,10 +39,10 @@ public partial class SalesChannelWindow : DXWindow
 
     private void LoadComboBoxData()
     {
-        _orgTypes = _db.SysDictionaries.Where(d => d.Type != null && d.Type.Contains("组织形式")).OrderBy(d => d.Sort).ToList();
-        _sources = _db.SysDictionaries.Where(d => d.Type != null && d.Type.Contains("来源")).OrderBy(d => d.Sort).ToList();
-        _statuses = _db.SysDictionaries.Where(d => d.Type != null && d.Type.Contains("状态")).OrderBy(d => d.Sort).ToList();
-        _roles = _db.SysDictionaries.Where(d => d.Type != null && d.Type.Contains("角色")).OrderBy(d => d.Sort).ToList();
+        _orgTypes = _db.SysDictionaries.Where(d => d.Type == DictType.OrganizationalType).OrderBy(d => d.Sort).ToList();
+        _sources = _db.SysDictionaries.Where(d => d.Type == DictType.CustomerSource).OrderBy(d => d.Sort).ToList();
+        _statuses = _db.SysDictionaries.Where(d => d.Type == DictType.Status).OrderBy(d => d.Sort).ToList();
+        _roles = _db.SysDictionaries.Where(d => d.Type == DictType.Category).OrderBy(d => d.Sort).ToList();
 
         CmbOrgType.ItemsSource = _orgTypes;
         CmbOrgType.DisplayMember = "Name";

@@ -14,10 +14,10 @@ public partial class ReportEditWindow : DXWindow
     private readonly SageLightDbContext _db = new();
     private readonly ProjReportInfo? _editItem;
     private readonly int _projectId;
-    private List<SysDictionary> _services = new();
-    private List<SysDictionary> _reportTypes = new();
-    private List<SysDictionary> _statuses = new();
-    private List<SysDictionary> _takenTypes = new();
+    private List<SysFileDictionary> _services = new();
+    private List<SysProjectDictionary> _reportTypes = new();
+    private List<SysProjectDictionary> _statuses = new();
+    private List<SysProjectDictionary> _takenTypes = new();
 
     public ReportEditWindow(int projectId, ProjReportInfo? item = null)
     {
@@ -36,19 +36,19 @@ public partial class ReportEditWindow : DXWindow
             DatBegin.DateTime = item.BeginTime ?? DateTime.Now;
             DatEnd.DateTime = item.EndTime ?? DateTime.Now;
             DatReportTime.DateTime = item.ReportTime ?? DateTime.Now;
-            CmbService.SelectedItem = _services.FirstOrDefault(d => d.DictionaryId == item.Service);
-            CmbReportType.SelectedItem = _reportTypes.FirstOrDefault(d => d.DictionaryId == item.ReportType);
-            CmbStatus.SelectedItem = _statuses.FirstOrDefault(d => d.DictionaryId == item.Status);
-            CmbTakenType.SelectedItem = _takenTypes.FirstOrDefault(d => d.DictionaryId == item.TakenType);
+            CmbService.SelectedItem = _services.FirstOrDefault(d => d.FileDictionaryId == item.Service);
+            CmbReportType.SelectedItem = _reportTypes.FirstOrDefault(d => d.ProjectDictionaryId == item.ReportType);
+            CmbStatus.SelectedItem = _statuses.FirstOrDefault(d => d.ProjectDictionaryId == item.Status);
+            CmbTakenType.SelectedItem = _takenTypes.FirstOrDefault(d => d.ProjectDictionaryId == item.TakenType);
         }
     }
 
     private void LoadComboBoxData()
     {
-        _services = _db.SysDictionaries.Where(d => d.Type != null && d.Type.Contains("服务")).OrderBy(d => d.Sort).ToList();
-        _reportTypes = _db.SysDictionaries.Where(d => d.Type != null && d.Type.Contains("报告类型")).OrderBy(d => d.Sort).ToList();
-        _statuses = _db.SysDictionaries.Where(d => d.Type != null && d.Type.Contains("状态")).OrderBy(d => d.Sort).ToList();
-        _takenTypes = _db.SysDictionaries.Where(d => d.Type != null && d.Type.Contains("领取")).OrderBy(d => d.Sort).ToList();
+        _services = _db.SysFileDictionaries.Where(d => d.FileType == "ServiceSystem" && d.Level == 2).OrderBy(d => d.Sort).ToList();
+        _reportTypes = _db.SysProjectDictionaries.Where(d => d.ProjectDictionary == "ReportType").OrderBy(d => d.Sort).ToList();
+        _statuses = _db.SysProjectDictionaries.Where(d => d.ProjectDictionary == "Status").OrderBy(d => d.Sort).ToList();
+        _takenTypes = _db.SysProjectDictionaries.Where(d => d.ProjectDictionary == "TakenType").OrderBy(d => d.Sort).ToList();
 
         CmbService.ItemsSource = _services;
         CmbService.DisplayMember = "Name";
@@ -82,10 +82,10 @@ public partial class ReportEditWindow : DXWindow
                 r.BeginTime = DatBegin.DateTime;
                 r.EndTime = DatEnd.DateTime;
                 r.ReportTime = DatReportTime.DateTime;
-                r.Service = (short?)(CmbService.SelectedItem as SysDictionary)?.DictionaryId;
-                r.ReportType = (short?)(CmbReportType.SelectedItem as SysDictionary)?.DictionaryId;
-                r.Status = (short?)(CmbStatus.SelectedItem as SysDictionary)?.DictionaryId;
-                r.TakenType = (short?)(CmbTakenType.SelectedItem as SysDictionary)?.DictionaryId;
+                r.Service = (short?)(CmbService.SelectedItem as SysFileDictionary)?.FileDictionaryId;
+                r.ReportType = (short?)(CmbReportType.SelectedItem as SysProjectDictionary)?.ProjectDictionaryId;
+                r.Status = (short?)(CmbStatus.SelectedItem as SysProjectDictionary)?.ProjectDictionaryId;
+                r.TakenType = (short?)(CmbTakenType.SelectedItem as SysProjectDictionary)?.ProjectDictionaryId;
                 _db.SaveChanges();
             }
         }
@@ -103,10 +103,10 @@ public partial class ReportEditWindow : DXWindow
                 BeginTime = DatBegin.DateTime,
                 EndTime = DatEnd.DateTime,
                 ReportTime = DatReportTime.DateTime,
-                Service = (short?)(CmbService.SelectedItem as SysDictionary)?.DictionaryId,
-                ReportType = (short?)(CmbReportType.SelectedItem as SysDictionary)?.DictionaryId,
-                Status = (short?)(CmbStatus.SelectedItem as SysDictionary)?.DictionaryId,
-                TakenType = (short?)(CmbTakenType.SelectedItem as SysDictionary)?.DictionaryId,
+                Service = (short?)(CmbService.SelectedItem as SysFileDictionary)?.FileDictionaryId,
+                ReportType = (short?)(CmbReportType.SelectedItem as SysProjectDictionary)?.ProjectDictionaryId,
+                Status = (short?)(CmbStatus.SelectedItem as SysProjectDictionary)?.ProjectDictionaryId,
+                TakenType = (short?)(CmbTakenType.SelectedItem as SysProjectDictionary)?.ProjectDictionaryId,
                 CreateTime = DateTime.Now,
                 CreateUserId = Session.CurrentUser?.UserId
             });

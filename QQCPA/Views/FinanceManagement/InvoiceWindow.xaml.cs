@@ -1,5 +1,6 @@
 using DevExpress.Xpf.Core;
 using QQCPA.Data;
+using QQCPA.Helpers;
 using QQCPA.Models;
 using System;
 using System.Collections.Generic;
@@ -49,8 +50,8 @@ public partial class InvoiceWindow : DXWindow
 
     private void LoadComboBoxData()
     {
-        _types = _db.SysDictionaries.Where(d => d.Type != null && d.Type.Contains("发票类型")).OrderBy(d => d.Sort).ToList();
-        _statuses = _db.SysDictionaries.Where(d => d.Type != null && d.Type.Contains("状态")).OrderBy(d => d.Sort).ToList();
+        _types = _db.SysDictionaries.Where(d => d.Type == DictType.InvoiceType).OrderBy(d => d.Sort).ToList();
+        _statuses = _db.SysDictionaries.Where(d => d.Type == DictType.FinaInvoice).OrderBy(d => d.Sort).ToList();
         _customers = _db.CustOrganizations.OrderBy(c => c.Name).ToList();
         _contracts = _db.ContractBaseInfos.OrderByDescending(c => c.SignDate).ToList();
         _users = _db.SysUsers.OrderBy(u => u.Name).ToList();

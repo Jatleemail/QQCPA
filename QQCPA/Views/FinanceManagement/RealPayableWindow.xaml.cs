@@ -1,5 +1,6 @@
 using DevExpress.Xpf.Core;
 using QQCPA.Data;
+using QQCPA.Helpers;
 using QQCPA.Models;
 using System;
 using System.Collections.Generic;
@@ -35,7 +36,7 @@ public partial class RealPayableWindow : DXWindow
 
     private void LoadComboBoxData()
     {
-        _payWays = _db.SysDictionaries.Where(d => d.Type != null && d.Type.Contains("付款方式")).OrderBy(d => d.Sort).ToList();
+        _payWays = _db.SysDictionaries.Where(d => d.Type == DictType.RealCollectionType).OrderBy(d => d.Sort).ToList();
         CmbPayWay.ItemsSource = _payWays;
         CmbPayWay.DisplayMember = "Name";
     }
