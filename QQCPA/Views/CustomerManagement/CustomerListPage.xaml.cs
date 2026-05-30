@@ -1,8 +1,8 @@
 using DevExpress.Data.Linq;
 using DevExpress.Xpf.Grid;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using QQCPA.Data;
+using QQCPA.Helpers;
 using QQCPA.Models;
 using System.Windows;
 using System.Windows.Controls;
@@ -115,14 +115,54 @@ LEFT JOIN (
         if (gridControl.GetFocusedRow() is not CustomerListRow row)
             return;
 
-        // TODO: 待 CustomerDetailPage 创建后取消注释
-        // var detailPage = new CustomerDetailPage(row.CustId);
-        // detailPage.Show();
+        OpenCustomerEdit(row.CustId);
+    }
+
+    private void NameColumn_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (gridControl.GetFocusedRow() is not CustomerListRow row)
+            return;
+
+        OpenCustomerEdit(row.CustId);
+    }
+
+    /// <summary>
+    /// 打开客户编辑窗口（带权限检查）。
+    /// 检查当前模块的修改权限，有权限则打开编辑窗口，无权限则提示。
+    /// </summary>
+    private void OpenCustomerEdit(int custId)
+    {
+        if (!Session.CanModify(Session.CurrentModuleId))
+        {
+            MessageBox.Show("您没有修改客户信息的权限", "提示",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        using var db = new SageLightDbContext();
+        var entity = db.CustOrganizations.Find(custId);
+        if (entity == null)
+        {
+            MessageBox.Show("未找到该客户记录", "提示",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var window = new CustomerWindow(entity, Session.CurrentModuleId);
+        if (window.ShowDialog() == true)
+            RefreshData();
     }
 
     private void BtnAdd_Click(object sender, DevExpress.Xpf.Bars.ItemClickEventArgs e)
     {
-        var window = new CustomerWindow();
+        if (!Session.CanCreate(Session.CurrentModuleId))
+        {
+            MessageBox.Show("您没有新增客户的权限", "提示",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var window = new CustomerWindow(moduleCode: Session.CurrentModuleId);
         if (window.ShowDialog() == true)
             RefreshData();
     }
@@ -132,14 +172,7 @@ LEFT JOIN (
         if (gridControl.GetFocusedRow() is not CustomerListRow row)
             return;
 
-        using var db = new SageLightDbContext();
-        var entity = db.CustOrganizations.Find(row.CustId);
-        if (entity == null)
-            return;
-
-        var window = new CustomerWindow(entity);
-        if (window.ShowDialog() == true)
-            RefreshData();
+        OpenCustomerEdit(row.CustId);
     }
 
     private void BtnDelete_Click(object sender, DevExpress.Xpf.Bars.ItemClickEventArgs e)

@@ -79,7 +79,7 @@
                 </dxg:GridControl.View>
 
                 <dxg:GridControl.Columns>
-                    <!-- 名称列：蓝色超链接风格 -->
+                    <!-- 名称列：蓝色超链接风格，点击打开编辑 -->
                     <dxg:GridColumn FieldName="Name" Header="名称" Width="200">
                         <dxg:GridColumn.CellTemplate>
                             <DataTemplate>
@@ -87,7 +87,8 @@
                                            Foreground="#FF1285C3"
                                            VerticalAlignment="Center"
                                            Margin="5,0"
-                                           Cursor="Hand"/>
+                                           Cursor="Hand"
+                                           MouseLeftButtonUp="NameColumn_Click"/>
                             </DataTemplate>
                         </dxg:GridColumn.CellTemplate>
                     </dxg:GridColumn>

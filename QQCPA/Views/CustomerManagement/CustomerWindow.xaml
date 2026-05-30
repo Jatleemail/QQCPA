@@ -3,68 +3,271 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
     xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
-    Title="客户组织编辑" Height="620" Width="550" ResizeMode="NoResize" WindowStartupLocation="CenterScreen">
-    <Grid Margin="20">
+    xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
+    Title="客户信息编辑" Height="700" Width="800"
+    FontSize="13" FontFamily="Microsoft YaHei, SimSun"
+    WindowStartupLocation="CenterScreen">
+    <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
-        <Grid.ColumnDefinitions><ColumnDefinition Width="80"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
 
-        <TextBlock Grid.Row="0" Grid.Column="0" Text="名称:" VerticalAlignment="Center" Margin="0,3"/>
-        <dxe:TextEdit Grid.Row="0" Grid.Column="1" x:Name="TxtName" Height="28" Margin="0,3"/>
+        <!-- ==================== 全局工具栏 (匹配老系统 myToolbar) ==================== -->
+        <Border Grid.Row="0" Background="#FFF0F0F0" BorderBrush="#FFD0D0D0" BorderThickness="0,0,0,1" Padding="4,3">
+            <StackPanel Orientation="Horizontal">
+                <dx:SimpleButton x:Name="BtnToolbarCreate" Content="新增" Width="58" Height="26" Margin="2,0" Click="ToolbarCreate_Click"/>
+                <dx:SimpleButton x:Name="BtnToolbarModify" Content="修改" Width="58" Height="26" Margin="2,0" Click="ToolbarModify_Click"/>
+                <dx:SimpleButton x:Name="BtnToolbarDelete" Content="删除" Width="58" Height="26" Margin="2,0" Click="ToolbarDelete_Click"/>
+                <Separator Margin="6,2" Width="1" Background="#FFD0D0D0"/>
+                <dx:SimpleButton x:Name="BtnToolbarSave" Content="保存" Width="58" Height="26" Margin="2,0" IsEnabled="False" Click="ToolbarSave_Click"/>
+                <dx:SimpleButton x:Name="BtnToolbarCancel" Content="取消" Width="58" Height="26" Margin="2,0" IsEnabled="False" Click="ToolbarCancel_Click"/>
+            </StackPanel>
+        </Border>
 
-        <TextBlock Grid.Row="1" Grid.Column="0" Text="编码:" VerticalAlignment="Center" Margin="0,3"/>
-        <dxe:TextEdit Grid.Row="1" Grid.Column="1" x:Name="TxtOrgId" Height="28" Margin="0,3"/>
+        <!-- ==================== TabControl ==================== -->
+        <TabControl x:Name="tabControl" Grid.Row="1" Margin="5" Padding="5"
+                    SelectionChanged="TabControl_SelectionChanged">
 
-        <TextBlock Grid.Row="2" Grid.Column="0" Text="客户类别:" VerticalAlignment="Center" Margin="0,3"/>
-        <dxe:ComboBoxEdit Grid.Row="2" Grid.Column="1" x:Name="CmbCategory" Height="28" Margin="0,3" IsTextEditable="False"/>
+            <!-- ==================== Tab 1: 基本信息 (11个字段，匹配老系统) ==================== -->
+            <TabItem x:Name="tabBaseInfo" Header="基本信息">
+                <Grid Margin="10">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="80"/><ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
 
-        <TextBlock Grid.Row="3" Grid.Column="0" Text="销售渠道:" VerticalAlignment="Center" Margin="0,3"/>
-        <dxe:ComboBoxEdit Grid.Row="3" Grid.Column="1" x:Name="CmbChannel" Height="28" Margin="0,3" IsTextEditable="False"/>
+                    <!-- 1. *名称 -->
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="*名称" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                    <dxe:TextEdit Grid.Row="0" Grid.Column="1" x:Name="TxtName" Height="26" Margin="4,4" IsEnabled="False"/>
 
-        <TextBlock Grid.Row="4" Grid.Column="0" Text="开发人员:" VerticalAlignment="Center" Margin="0,3"/>
-        <dxe:TextEdit Grid.Row="4" Grid.Column="1" x:Name="TxtSales" Height="28" Margin="0,3"/>
+                    <!-- 2. *状态 -->
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="*状态" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                    <dxe:ComboBoxEdit Grid.Row="1" Grid.Column="1" x:Name="CmbStatus" Height="26" Margin="4,4" IsTextEditable="False" IsEnabled="False"/>
 
-        <TextBlock Grid.Row="5" Grid.Column="0" Text="开发人员名:" VerticalAlignment="Center" Margin="0,3"/>
-        <dxe:TextEdit Grid.Row="5" Grid.Column="1" x:Name="TxtSalesName" Height="28" Margin="0,3"/>
+                    <!-- 3. *服务类型 -->
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="*服务类型" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                    <dxe:ComboBoxEdit Grid.Row="2" Grid.Column="1" x:Name="CmbCustomerType" Height="26" Margin="4,4" IsTextEditable="False" IsEnabled="False"/>
 
-        <TextBlock Grid.Row="6" Grid.Column="0" Text="状态:" VerticalAlignment="Center" Margin="0,3"/>
-        <dxe:ComboBoxEdit Grid.Row="6" Grid.Column="1" x:Name="CmbStatus" Height="28" Margin="0,3" IsTextEditable="False"/>
+                    <!-- 4. *客户类别 -->
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="*客户类别" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                    <dxe:ComboBoxEdit Grid.Row="3" Grid.Column="1" x:Name="CmbCategory" Height="26" Margin="4,4" IsTextEditable="False" IsEnabled="False"/>
 
-        <TextBlock Grid.Row="7" Grid.Column="0" Text="组织形式:" VerticalAlignment="Center" Margin="0,3"/>
-        <dxe:ComboBoxEdit Grid.Row="7" Grid.Column="1" x:Name="CmbOrgType" Height="28" Margin="0,3" IsTextEditable="False"/>
+                    <!-- 5. *销售渠道 (禁用TextBox + [+]按钮弹窗选择，匹配老系统) -->
+                    <TextBlock Grid.Row="4" Grid.Column="0" Text="*销售渠道" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                    <Grid Grid.Row="4" Grid.Column="1" Margin="4,4">
+                        <dxe:TextEdit x:Name="TxtChannelName" Height="26" IsEnabled="False"/>
+                        <dx:SimpleButton x:Name="BtnSelectChannel" Width="22" Height="22" HorizontalAlignment="Right"
+                                         Content="+" FontWeight="Bold" FontSize="14" Click="BtnSelectChannel_Click"/>
+                    </Grid>
 
-        <TextBlock Grid.Row="8" Grid.Column="0" Text="所属行业:" VerticalAlignment="Center" Margin="0,3"/>
-        <dxe:ComboBoxEdit Grid.Row="8" Grid.Column="1" x:Name="CmbTrade" Height="28" Margin="0,3" IsTextEditable="False"/>
+                    <!-- 6. *业务人员 (禁用TextBox + [+]按钮弹窗选择，匹配老系统) -->
+                    <TextBlock Grid.Row="5" Grid.Column="0" Text="*业务人员" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                    <Grid Grid.Row="5" Grid.Column="1" Margin="4,4">
+                        <dxe:TextEdit x:Name="TxtSalesName" Height="26" IsEnabled="False"/>
+                        <dx:SimpleButton x:Name="BtnSelectSales" Width="22" Height="22" HorizontalAlignment="Right"
+                                         Content="+" FontWeight="Bold" FontSize="14" Click="BtnSelectSales_Click"/>
+                    </Grid>
 
-        <TextBlock Grid.Row="9" Grid.Column="0" Text="地址:" VerticalAlignment="Center" Margin="0,3"/>
-        <dxe:TextEdit Grid.Row="9" Grid.Column="1" x:Name="TxtAddress" Height="28" Margin="0,3"/>
+                    <!-- 7. *负责部门 (禁用TextBox + [+]按钮弹窗选择，匹配老系统) -->
+                    <TextBlock Grid.Row="6" Grid.Column="0" Text="*负责部门" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                    <Grid Grid.Row="6" Grid.Column="1" Margin="4,4">
+                        <dxe:TextEdit x:Name="TxtOrgName" Height="26" IsEnabled="False"/>
+                        <dx:SimpleButton x:Name="BtnSelectOrg" Width="22" Height="22" HorizontalAlignment="Right"
+                                         Content="+" FontWeight="Bold" FontSize="14" Click="BtnSelectOrg_Click"/>
+                    </Grid>
 
-        <TextBlock Grid.Row="10" Grid.Column="0" Text="邮编:" VerticalAlignment="Center" Margin="0,3"/>
-        <dxe:TextEdit Grid.Row="10" Grid.Column="1" x:Name="TxtZipcode" Height="28" Margin="0,3"/>
+                    <!-- 8. 组织形式 -->
+                    <TextBlock Grid.Row="7" Grid.Column="0" Text="组织形式" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                    <dxe:ComboBoxEdit Grid.Row="7" Grid.Column="1" x:Name="CmbOrgType" Height="26" Margin="4,4" IsTextEditable="False" IsEnabled="False"/>
 
-        <TextBlock Grid.Row="11" Grid.Column="0" Text="经营内容:" VerticalAlignment="Center" Margin="0,3"/>
-        <dxe:TextEdit Grid.Row="11" Grid.Column="1" x:Name="TxtBusiness" Height="28" Margin="0,3"/>
+                    <!-- 9. 所属行业 -->
+                    <TextBlock Grid.Row="8" Grid.Column="0" Text="所属行业" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                    <dxe:ComboBoxEdit Grid.Row="8" Grid.Column="1" x:Name="CmbTrade" Height="26" Margin="4,4" IsTextEditable="False" IsEnabled="False"/>
 
-        <TextBlock Grid.Row="12" Grid.Column="0" Text="成立时间:" VerticalAlignment="Center" Margin="0,3"/>
-        <dxe:DateEdit Grid.Row="12" Grid.Column="1" x:Name="DatEstablish" Height="28" Margin="0,3"/>
+                    <!-- 10. 地址 -->
+                    <TextBlock Grid.Row="9" Grid.Column="0" Text="地址" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                    <dxe:TextEdit Grid.Row="9" Grid.Column="1" x:Name="TxtAddress" Height="26" Margin="4,4" IsEnabled="False"/>
 
-        <TextBlock Grid.Row="13" Grid.Column="0" Text="客户/服务:" VerticalAlignment="Center" Margin="0,3"/>
-        <dxe:ComboBoxEdit Grid.Row="13" Grid.Column="1" x:Name="CmbCustomerType" Height="28" Margin="0,3" IsTextEditable="False"/>
+                    <!-- 11. 邮编 -->
+                    <TextBlock Grid.Row="10" Grid.Column="0" Text="邮编" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                    <dxe:TextEdit Grid.Row="10" Grid.Column="1" x:Name="TxtZipcode" Height="26" Margin="4,4" IsEnabled="False"/>
+                </Grid>
+            </TabItem>
 
-        <TextBlock Grid.Row="14" Grid.Column="0" Text="描述:" VerticalAlignment="Center" Margin="0,3"/>
-        <dxe:TextEdit Grid.Row="14" Grid.Column="1" x:Name="TxtDesc" Height="28" Margin="0,3"/>
+            <!-- ==================== Tab 2: 联系人 (Grid + Accordion表单，匹配老系统) ==================== -->
+            <TabItem x:Name="tabContacts" Header="联系人" IsEnabled="False">
+                <Grid Margin="5">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="180"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
 
-        <StackPanel Grid.Row="15" Grid.ColumnSpan="2" HorizontalAlignment="Right" VerticalAlignment="Bottom" Orientation="Horizontal">
-            <dx:SimpleButton x:Name="BtnSave" Content="保存" Width="80" Click="BtnSave_Click"/>
-            <dx:SimpleButton x:Name="BtnCancel" Content="取消" Width="80" Margin="10,0,0,0" Click="BtnCancel_Click"/>
-        </StackPanel>
+                    <!-- 联系人列表 (匹配老系统 CPGrid) -->
+                    <dxg:GridControl x:Name="gridContacts" Grid.Row="0">
+                        <dxg:GridControl.View>
+                            <dxg:TableView ShowGroupPanel="False" AllowEditing="False"
+                                           NavigationStyle="Row" ShowIndicator="False"
+                                           FocusedRowChanged="GridContacts_FocusedRowChanged"/>
+                        </dxg:GridControl.View>
+                        <dxg:GridControl.Columns>
+                            <dxg:GridColumn FieldName="Name" Header="姓名" Width="100"/>
+                            <dxg:GridColumn FieldName="Sex" Header="性别" Width="60"/>
+                            <dxg:GridColumn FieldName="OfficePhone" Header="办公电话" Width="120"/>
+                            <dxg:GridColumn FieldName="Email" Header="电子邮件" Width="180"/>
+                        </dxg:GridControl.Columns>
+                    </dxg:GridControl>
+
+                    <!-- 联系人编辑表单 (Accordion折叠面板，匹配老系统) -->
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,5,0,0">
+                        <StackPanel>
+                            <!-- Accordion 1: 基本信息 -->
+                            <Expander IsExpanded="True" Margin="0,0,0,5">
+                                <Expander.Header>
+                                    <Border BorderBrush="#FF1285C3" BorderThickness="0,0,0,1" Padding="0,4" Margin="0">
+                                        <TextBlock Text="基本信息" FontSize="18" Foreground="#FF1285C3" FontWeight="Bold"/>
+                                    </Border>
+                                </Expander.Header>
+                                <Grid Margin="10,5">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="80"/><ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="20"/><ColumnDefinition Width="80"/><ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="*姓名" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    <dxe:TextEdit Grid.Row="0" Grid.Column="1" x:Name="TxtCpName" Height="26" Margin="4,3" IsEnabled="False"/>
+
+                                    <TextBlock Grid.Row="0" Grid.Column="3" Text="*性别" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    <StackPanel Grid.Row="0" Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center" Margin="4,3">
+                                        <RadioButton x:Name="RbCpMale" Content="男" GroupName="CpSex" IsEnabled="False" Margin="0,0,10,0"/>
+                                        <RadioButton x:Name="RbCpFemale" Content="女" GroupName="CpSex" IsEnabled="False"/>
+                                    </StackPanel>
+
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="*办公电话" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    <dxe:TextEdit Grid.Row="1" Grid.Column="1" x:Name="TxtCpOfficePhone" Height="26" Margin="4,3" IsEnabled="False"/>
+
+                                    <TextBlock Grid.Row="1" Grid.Column="3" Text="电子邮件" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    <dxe:TextEdit Grid.Row="1" Grid.Column="4" x:Name="TxtCpEmail" Height="26" Margin="4,3" IsEnabled="False"/>
+                                </Grid>
+                            </Expander>
+
+                            <!-- Accordion 2: 详细信息 -->
+                            <Expander IsExpanded="True" Margin="0,0,0,5">
+                                <Expander.Header>
+                                    <Border BorderBrush="#FF1285C3" BorderThickness="0,0,0,1" Padding="0,4" Margin="0">
+                                        <TextBlock Text="详细信息" FontSize="18" Foreground="#FF1285C3" FontWeight="Bold"/>
+                                    </Border>
+                                </Expander.Header>
+                                <Grid Margin="10,5">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="80"/><ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="20"/><ColumnDefinition Width="80"/><ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="英文名" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    <dxe:TextEdit Grid.Row="0" Grid.Column="1" x:Name="TxtCpEnglishName" Height="26" Margin="4,3" IsEnabled="False"/>
+
+                                    <TextBlock Grid.Row="0" Grid.Column="3" Text="出生日期" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    <dxe:DateEdit Grid.Row="0" Grid.Column="4" x:Name="DatCpBirthday" Height="26" Margin="4,3" IsEnabled="False"/>
+
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="*部门" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    <dxe:TextEdit Grid.Row="1" Grid.Column="1" x:Name="TxtCpDepartment" Height="26" Margin="4,3" IsEnabled="False"/>
+
+                                    <TextBlock Grid.Row="1" Grid.Column="3" Text="*职务" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    <dxe:TextEdit Grid.Row="1" Grid.Column="4" x:Name="TxtCpPost" Height="26" Margin="4,3" IsEnabled="False"/>
+
+                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="手机" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    <dxe:TextEdit Grid.Row="2" Grid.Column="1" x:Name="TxtCpCellphone" Height="26" Margin="4,3" IsEnabled="False"/>
+
+                                    <TextBlock Grid.Row="2" Grid.Column="3" Text="QQ" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    <dxe:TextEdit Grid.Row="2" Grid.Column="4" x:Name="TxtCpQq" Height="26" Margin="4,3" IsEnabled="False"/>
+
+                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="MSN" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    <dxe:TextEdit Grid.Row="3" Grid.Column="1" x:Name="TxtCpMsn" Height="26" Margin="4,3" IsEnabled="False"/>
+
+                                    <TextBlock Grid.Row="4" Grid.Column="0" Text="地址" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    <dxe:TextEdit Grid.Row="4" Grid.Column="1" x:Name="TxtCpAddress" Height="26" Margin="4,3" Grid.ColumnSpan="4" IsEnabled="False"/>
+
+                                    <TextBlock Grid.Row="5" Grid.Column="0" Text="说明" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    <dxe:TextEdit Grid.Row="5" Grid.Column="1" x:Name="TxtCpDes" Height="26" Margin="4,3" Grid.ColumnSpan="4" IsEnabled="False"/>
+                                </Grid>
+                            </Expander>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </TabItem>
+
+            <!-- ==================== Tab 3: 合同 (Grid + 右键菜单，匹配老系统) ==================== -->
+            <TabItem x:Name="tabContracts" Header="合同" IsEnabled="False">
+                <Grid Margin="5">
+                    <dxg:GridControl x:Name="gridContracts">
+                        <dxg:GridControl.View>
+                            <dxg:TableView ShowGroupPanel="False" AllowEditing="False"
+                                           NavigationStyle="Row" ShowIndicator="False">
+                                <dxg:TableView.RowStyle>
+                                    <Style TargetType="dxg:RowControl">
+                                        <Setter Property="ContextMenu">
+                                            <Setter.Value>
+                                                <ContextMenu>
+                                                    <MenuItem Header="修改" Click="MenuContractModify_Click"/>
+                                                    <MenuItem Header="删除" Click="MenuContractDelete_Click"/>
+                                                </ContextMenu>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </dxg:TableView.RowStyle>
+                            </dxg:TableView>
+                        </dxg:GridControl.View>
+                        <dxg:GridControl.Columns>
+                            <dxg:GridColumn FieldName="ContractNumber" Header="合同编号" Width="120">
+                                <dxg:GridColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock>
+                                            <Hyperlink Click="ContractHyperLink_Click"
+                                                       Tag="{Binding RowData.Row.ContractId}">
+                                                <Run Text="{Binding RowData.Row.ContractNumber, Mode=OneWay}"/>
+                                            </Hyperlink>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </dxg:GridColumn.CellTemplate>
+                            </dxg:GridColumn>
+                            <dxg:GridColumn FieldName="InstitutionName" Header="机构" Width="120"/>
+                            <dxg:GridColumn FieldName="Customers" Header="客户" Width="120"/>
+                            <dxg:GridColumn FieldName="ServiceOrganization" Header="服务单位" Width="120"/>
+                            <dxg:GridColumn FieldName="ChannelName" Header="销售渠道" Width="100"/>
+                            <dxg:GridColumn FieldName="SalesName" Header="业务人员" Width="100"/>
+                            <dxg:GridColumn FieldName="Status" Header="状态" Width="60"/>
+                            <dxg:GridColumn FieldName="BeginDate" Header="开始日期" Width="100">
+                                <dxg:GridColumn.EditSettings>
+                                    <dxe:DateEditSettings DisplayFormat="yyyy-MM-dd"/>
+                                </dxg:GridColumn.EditSettings>
+                            </dxg:GridColumn>
+                            <dxg:GridColumn FieldName="EndDate" Header="结束日期" Width="100">
+                                <dxg:GridColumn.EditSettings>
+                                    <dxe:DateEditSettings DisplayFormat="yyyy-MM-dd"/>
+                                </dxg:GridColumn.EditSettings>
+                            </dxg:GridColumn>
+                        </dxg:GridControl.Columns>
+                    </dxg:GridControl>
+                </Grid>
+            </TabItem>
+
+        </TabControl>
     </Grid>
 </dx:DXWindow>

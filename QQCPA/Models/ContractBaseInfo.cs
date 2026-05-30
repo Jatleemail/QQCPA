@@ -130,6 +130,12 @@ public partial class ContractBaseInfo
     [StringLength(200)]
     public string SalesName { get; set; }
 
+    /// <summary>
+    /// 销售渠道名称（非数据库字段，运行时关联填充）
+    /// </summary>
+    [NotMapped]
+    public string ChannelName { get; set; }
+
     [InverseProperty("Contract")]
     public virtual ICollection<ContractPayable> ContractPayables { get; set; } = new List<ContractPayable>();
 

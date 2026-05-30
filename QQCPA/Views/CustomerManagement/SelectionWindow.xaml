@@ -1,0 +1,26 @@
+<dx:DXWindow x:Class="QQCPA.Views.CustomerManagement.SelectionWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
+    xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
+    Title="选择" Height="400" Width="350"
+    ResizeMode="NoResize" WindowStartupLocation="CenterScreen">
+    <Grid Margin="15">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <dxe:TextEdit Grid.Row="0" x:Name="TxtSearch" Height="28" Margin="0,0,0,8"/>
+
+        <ListBox Grid.Row="1" x:Name="LstItems" DisplayMemberPath="Name"
+                 BorderBrush="#FFABADB3" BorderThickness="1"
+                 FontSize="13" Padding="2"/>
+
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+            <dx:SimpleButton x:Name="BtnOk" Content="确定" Width="80" Click="BtnOk_Click"/>
+            <dx:SimpleButton x:Name="BtnCancel" Content="取消" Width="80" Margin="10,0,0,0" Click="BtnCancel_Click"/>
+        </StackPanel>
+    </Grid>
+</dx:DXWindow>
