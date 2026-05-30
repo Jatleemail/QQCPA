@@ -20,7 +20,12 @@
       "Bash(dotnet-dump)",
       "Bash(powershell -Command ' *)",
       "Bash(Select-String -Pattern \"\\(error |Build succeeded|Build FAILED|Warning\\\\\\(s\\\\\\)|Error\\\\\\(s\\\\\\)\\)\")",
-      "WebSearch"
+      "WebSearch",
+      "mcp__codegraph__codegraph_files",
+      "mcp__codegraph__codegraph_search",
+      "mcp__codegraph__codegraph_explore",
+      "mcp__codegraph__codegraph_node",
+      "mcp__codegraph__codegraph_context"
     ]
   }
 }

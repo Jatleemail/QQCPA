@@ -7,6 +7,25 @@
     Title="客户信息编辑" Height="700" Width="800"
     FontSize="13" FontFamily="Microsoft YaHei, SimSun"
     WindowStartupLocation="CenterScreen">
+    <dx:DXWindow.CommandBindings>
+        <CommandBinding Command="{x:Static ApplicationCommands.Properties}" Executed="ModifyContractCommand_Executed"/>
+        <CommandBinding Command="{x:Static ApplicationCommands.Delete}" Executed="DeleteContractCommand_Executed"/>
+        <CommandBinding Command="{x:Static ApplicationCommands.Open}" Executed="OpenContractCommand_Executed"/>
+    </dx:DXWindow.CommandBindings>
+
+    <dx:DXWindow.Resources>
+        <Style x:Key="ContractsRowStyle" TargetType="dxg:RowControl">
+            <Setter Property="ContextMenu">
+                <Setter.Value>
+                    <ContextMenu>
+                        <MenuItem Header="修改" Command="{x:Static ApplicationCommands.Properties}"/>
+                        <MenuItem Header="删除" Command="{x:Static ApplicationCommands.Delete}"/>
+                    </ContextMenu>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </dx:DXWindow.Resources>
+
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -68,13 +87,27 @@
                                          Content="+" FontWeight="Bold" FontSize="14" Click="BtnSelectChannel_Click"/>
                     </Grid>
 
-                    <!-- 6. *业务人员 (禁用TextBox + [+]按钮弹窗选择，匹配老系统) -->
+                    <!-- 6. *业务人员 (下拉框选择) -->
                     <TextBlock Grid.Row="5" Grid.Column="0" Text="*业务人员" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                    <Grid Grid.Row="5" Grid.Column="1" Margin="4,4">
-                        <dxe:TextEdit x:Name="TxtSalesName" Height="26" IsEnabled="False"/>
-                        <dx:SimpleButton x:Name="BtnSelectSales" Width="22" Height="22" HorizontalAlignment="Right"
-                                         Content="+" FontWeight="Bold" FontSize="14" Click="BtnSelectSales_Click"/>
-                    </Grid>
+                    <dxg:LookUpEdit Grid.Row="5" Grid.Column="1" x:Name="CmbSales" Height="26" Margin="4,4"
+                                    DisplayMember="Name" ValueMember="UserId"
+                                    AutoPopulateColumns="False" IsEnabled="False"
+                                    ShowSizeGrip="False">
+                        <dxg:LookUpEdit.PopupContentTemplate>
+                            <ControlTemplate>
+                                <dxg:GridControl Name="PART_GridControl">
+                                    <dxg:GridControl.Columns>
+                                        <dxg:GridColumn FieldName="UserId" Header="ID" Width="60"/>
+                                        <dxg:GridColumn FieldName="Name" Header="姓名" Width="120"/>
+                                    </dxg:GridControl.Columns>
+                                    <dxg:GridControl.View>
+                                        <dxg:TableView AllowEditing="False" ShowGroupPanel="False"
+                                                       AutoWidth="True" ShowIndicator="False"/>
+                                    </dxg:GridControl.View>
+                                </dxg:GridControl>
+                            </ControlTemplate>
+                        </dxg:LookUpEdit.PopupContentTemplate>
+                    </dxg:LookUpEdit>
 
                     <!-- 7. *负责部门 (禁用TextBox + [+]按钮弹窗选择，匹配老系统) -->
                     <TextBlock Grid.Row="6" Grid.Column="0" Text="*负责部门" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
@@ -219,28 +252,16 @@
                     <dxg:GridControl x:Name="gridContracts">
                         <dxg:GridControl.View>
                             <dxg:TableView ShowGroupPanel="False" AllowEditing="False"
-                                           NavigationStyle="Row" ShowIndicator="False">
-                                <dxg:TableView.RowStyle>
-                                    <Style TargetType="dxg:RowControl">
-                                        <Setter Property="ContextMenu">
-                                            <Setter.Value>
-                                                <ContextMenu>
-                                                    <MenuItem Header="修改" Click="MenuContractModify_Click"/>
-                                                    <MenuItem Header="删除" Click="MenuContractDelete_Click"/>
-                                                </ContextMenu>
-                                            </Setter.Value>
-                                        </Setter>
-                                    </Style>
-                                </dxg:TableView.RowStyle>
-                            </dxg:TableView>
+                                           NavigationStyle="Row" ShowIndicator="False"
+                                           RowStyle="{StaticResource ContractsRowStyle}"/>
                         </dxg:GridControl.View>
                         <dxg:GridControl.Columns>
                             <dxg:GridColumn FieldName="ContractNumber" Header="合同编号" Width="120">
                                 <dxg:GridColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBlock>
-                                            <Hyperlink Click="ContractHyperLink_Click"
-                                                       Tag="{Binding RowData.Row.ContractId}">
+                                            <Hyperlink Command="{x:Static ApplicationCommands.Open}"
+                                                       CommandParameter="{Binding RowData.Row.ContractId}">
                                                 <Run Text="{Binding RowData.Row.ContractNumber, Mode=OneWay}"/>
                                             </Hyperlink>
                                         </TextBlock>

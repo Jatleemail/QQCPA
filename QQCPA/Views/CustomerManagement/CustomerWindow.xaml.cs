@@ -8,6 +8,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 
 namespace QQCPA.Views.CustomerManagement;
 
@@ -27,7 +28,6 @@ public partial class CustomerWindow : DXWindow
 
     // 按钮选择值 (匹配老系统 Tag 绑定)
     private string _selectedChannelId = "";
-    private string _selectedSalesId = "";
     private string _selectedOrgId = "";
 
     // ComboBox 数据源
@@ -37,6 +37,7 @@ public partial class CustomerWindow : DXWindow
     private List<SysDictionary> _trades = new();
     private List<SysDictionary> _customerTypes = new();
     private List<CustChannel> _channels = new();
+    private List<SysUser> _salesUsers = new();
 
     // 联系人编辑
     private CustConnectionPerson? _editingContact;
@@ -245,6 +246,10 @@ public partial class CustomerWindow : DXWindow
         _channels = _db.CustChannels.OrderBy(c => c.Name).ToList();
         _orgTypes = _db.SysDictionaries.Where(d => d.Type == DictType.OrganizationalType).OrderBy(d => d.Sort).ToList();
         _trades = _db.SysDictionaries.Where(d => d.Type == DictType.Industry).OrderBy(d => d.Sort).ToList();
+        _salesUsers = _db.SysUsers
+            .OrderBy(u => u.Name)
+            .Select(u => new SysUser { UserId = u.UserId, Name = u.Name })
+            .ToList();
 
         CmbStatus.ItemsSource = _statuses;
         CmbStatus.DisplayMember = "Name";
@@ -256,6 +261,7 @@ public partial class CustomerWindow : DXWindow
         CmbOrgType.DisplayMember = "Name";
         CmbTrade.ItemsSource = _trades;
         CmbTrade.DisplayMember = "Name";
+        CmbSales.ItemsSource = _salesUsers;
     }
 
     private void FillBaseInfoFields(CustOrganization item)
@@ -268,13 +274,18 @@ public partial class CustomerWindow : DXWindow
         _selectedChannelId = item.Channel?.ToString() ?? "";
         TxtChannelName.Text = _channels.FirstOrDefault(c => c.ChannelId == item.Channel)?.Name ?? "";
 
-        // 业务人员（匹配老系统：禁用TextBox显示名称，存储ID）
-        _selectedSalesId = item.Sales ?? "";
-        TxtSalesName.Text = item.SalesName ?? "";
+        // 业务人员（下拉框选择，EditValue 绑定 UserId）
+        if (!string.IsNullOrEmpty(item.Sales) && int.TryParse(item.Sales, out int salesUserId))
+            CmbSales.EditValue = salesUserId;
+        else
+            CmbSales.EditValue = null;
 
         // 负责部门（匹配老系统：禁用TextBox显示名称，存储ID）
         _selectedOrgId = item.OrganizationId ?? "";
-        TxtOrgName.Text = item.OrganizationId ?? "";
+        var orgName = _db.SysOrganizations
+            .Where(o => o.OrganizationId == item.OrganizationId)
+            .Select(o => o.Name).FirstOrDefault();
+        TxtOrgName.Text = orgName ?? item.OrganizationId ?? "";
 
         CmbStatus.SelectedItem = _statuses.FirstOrDefault(d => d.DictionaryId == item.Status);
         CmbCustomerType.SelectedItem = _customerTypes.FirstOrDefault(d => d.DictionaryId == item.CustomerType);
@@ -422,24 +433,32 @@ public partial class CustomerWindow : DXWindow
             return;
         }
 
-        if (_editItem != null)
+        try
         {
-            var c = _db.CustOrganizations.Find(_editItem.CustId);
-            if (c != null)
+            if (_editItem != null)
             {
-                ApplyBaseInfoToEntity(c);
+                var c = _db.CustOrganizations.Find(_editItem.CustId);
+                if (c != null)
+                {
+                    ApplyBaseInfoToEntity(c);
+                    _db.SaveChanges();
+                }
+            }
+            else
+            {
+                var newCust = new CustOrganization();
+                ApplyBaseInfoToEntity(newCust);
+                newCust.CreateTime = DateTime.Now;
+                newCust.CreateUserId = Session.CurrentUser?.UserId;
+                _db.CustOrganizations.Add(newCust);
                 _db.SaveChanges();
+                _custId = newCust.CustId;
             }
         }
-        else
+        catch (Exception ex)
         {
-            var newCust = new CustOrganization();
-            ApplyBaseInfoToEntity(newCust);
-            newCust.CreateTime = DateTime.Now;
-            newCust.CreateUserId = Session.CurrentUser?.UserId;
-            _db.CustOrganizations.Add(newCust);
-            _db.SaveChanges();
-            _custId = newCust.CustId;
+            MessageBox.Show($"保存失败：{ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
         }
 
         _isEditingBaseInfo = false;
@@ -491,11 +510,19 @@ public partial class CustomerWindow : DXWindow
         c.OrganizationType = (short?)(CmbOrgType.SelectedItem as SysDictionary)?.DictionaryId;
         c.Trade = (short?)(CmbTrade.SelectedItem as SysDictionary)?.DictionaryId;
 
-        // 匹配老系统：渠道/业务人员/负责部门通过按钮选择
+        // 匹配老系统：渠道/负责部门通过按钮选择；业务人员通过下拉框选择
         if (int.TryParse(_selectedChannelId, out int channelId))
             c.Channel = channelId;
-        c.Sales = _selectedSalesId;
-        c.SalesName = TxtSalesName.Text;
+        if (CmbSales.EditValue is int salesId)
+        {
+            c.Sales = salesId.ToString();
+            c.SalesName = _salesUsers.FirstOrDefault(u => u.UserId == salesId)?.Name ?? "";
+        }
+        else
+        {
+            c.Sales = "";
+            c.SalesName = "";
+        }
         c.OrganizationId = _selectedOrgId;
     }
 
@@ -510,7 +537,7 @@ public partial class CustomerWindow : DXWindow
         TxtAddress.IsEnabled = enabled;
         TxtZipcode.IsEnabled = enabled;
         BtnSelectChannel.IsEnabled = enabled;
-        BtnSelectSales.IsEnabled = enabled;
+        CmbSales.IsEnabled = enabled;
         BtnSelectOrg.IsEnabled = enabled;
     }
 
@@ -520,10 +547,9 @@ public partial class CustomerWindow : DXWindow
         TxtAddress.Text = "";
         TxtZipcode.Text = "";
         TxtChannelName.Text = "";
-        TxtSalesName.Text = "";
+        CmbSales.EditValue = null;
         TxtOrgName.Text = "";
         _selectedChannelId = "";
-        _selectedSalesId = "";
         _selectedOrgId = "";
         CmbStatus.SelectedItem = _statuses.FirstOrDefault();
         CmbCustomerType.SelectedItem = _customerTypes.FirstOrDefault();
@@ -544,18 +570,6 @@ public partial class CustomerWindow : DXWindow
         {
             _selectedChannelId = win.SelectedItem.Id;
             TxtChannelName.Text = win.SelectedItem.Name;
-        }
-    }
-
-    private void BtnSelectSales_Click(object sender, RoutedEventArgs e)
-    {
-        var users = _db.SysUsers.Where(u => u.Status == 1).OrderBy(u => u.Name).ToList();
-        var items = users.Select(u => new SelectionItem(u.UserId.ToString(), u.Name)).ToList();
-        var win = new SelectionWindow("选择业务人员", items, _selectedSalesId);
-        if (win.ShowDialog() == true && win.SelectedItem != null)
-        {
-            _selectedSalesId = win.SelectedItem.Id;
-            TxtSalesName.Text = win.SelectedItem.Name;
         }
     }
 
@@ -838,6 +852,30 @@ public partial class CustomerWindow : DXWindow
         DeleteContract();
     }
 
+    private void ModifyContractCommand_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        ModifyContract();
+    }
+
+    private void DeleteContractCommand_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        DeleteContract();
+    }
+
+    private void OpenContractCommand_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        if (e.Parameter is int contractId)
+        {
+            OpenContract(contractId);
+            return;
+        }
+
+        if (e.Parameter != null && int.TryParse(e.Parameter.ToString(), out contractId))
+        {
+            OpenContract(contractId);
+        }
+    }
+
     /// <summary>
     /// 合同编号超链接点击（匹配老系统 ContractHyperLink_Click）
     /// 打开合同编辑窗口
@@ -850,6 +888,11 @@ public partial class CustomerWindow : DXWindow
         if (hyperlink.Tag is not int contractId)
             return;
 
+        OpenContract(contractId);
+    }
+
+    private void OpenContract(int contractId)
+    {
         using var db = new SageLightDbContext();
         var entity = db.ContractBaseInfos.Find(contractId);
         if (entity == null) return;
