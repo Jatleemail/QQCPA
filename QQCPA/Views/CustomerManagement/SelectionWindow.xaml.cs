@@ -44,7 +44,8 @@ public partial class SelectionWindow : DXWindow
         else
         {
             LstItems.ItemsSource = _allItems
-                .Where(i => i.Name.Contains(keyword, StringComparison.OrdinalIgnoreCase))
+                .Where(i => !string.IsNullOrEmpty(i.Name)
+                    && i.Name.Contains(keyword, StringComparison.OrdinalIgnoreCase))
                 .ToList();
         }
     }
@@ -71,4 +72,4 @@ public partial class SelectionWindow : DXWindow
 /// <summary>
 /// 选择项（通用）
 /// </summary>
-public sealed record SelectionItem(string Id, string Name);
+public sealed record SelectionItem(string Id, string? Name);

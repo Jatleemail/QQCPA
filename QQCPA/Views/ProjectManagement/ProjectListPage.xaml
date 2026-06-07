@@ -2,29 +2,253 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
-    xmlns:dxb="http://schemas.devexpress.com/winfx/2008/xaml/bars">
+    xmlns:dxb="http://schemas.devexpress.com/winfx/2008/xaml/bars"
+    xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
+    xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
+    Loaded="Page_Loaded">
+    <UserControl.Resources>
+        <Style x:Key="SearchLabelStyle" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Margin" Value="5,0"/>
+        </Style>
+        <Style x:Key="SectionHeaderStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Foreground" Value="#FF0072C6"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="5,2"/>
+        </Style>
+        <Style x:Key="SearchComboStyle" TargetType="dxe:ComboBoxEdit">
+            <Setter Property="Height" Value="24"/>
+            <Setter Property="Margin" Value="2"/>
+            <Setter Property="IsTextEditable" Value="False"/>
+            <Setter Property="AutoComplete" Value="True"/>
+        </Style>
+    </UserControl.Resources>
     <Grid>
-        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-        <dxb:ToolBarControl Grid.Row="0">
-            <dxb:BarButtonItem Content="新增" ItemClick="BtnAdd_Click"/>
-            <dxb:BarButtonItem Content="编辑" ItemClick="BtnEdit_Click"/>
-            <dxb:BarButtonItem Content="删除" ItemClick="BtnDelete_Click"/>
-            <dxb:BarButtonItem Content="刷新" ItemClick="BtnRefresh_Click"/>
-        </dxb:ToolBarControl>
-        <dxg:GridControl Grid.Row="1" x:Name="gridControl">
-            <dxg:GridControl.Columns>
-                <dxg:GridColumn FieldName="ProjectNumber" Header="项目编号" Width="120"/>
-                <dxg:GridColumn FieldName="Name" Header="名称" Width="200"/>
-                <dxg:GridColumn FieldName="Annual" Header="年度" Width="80"/>
-                <dxg:GridColumn FieldName="Status" Header="状态" Width="80"/>
-                <dxg:GridColumn FieldName="BeginTime" Header="开始时间" Width="100"/>
-                <dxg:GridColumn FieldName="CompleteTime" Header="完成时间" Width="100"/>
-                <dxg:GridColumn FieldName="FinishTime" Header="结束时间" Width="100"/>
-                <dxg:GridColumn FieldName="Description" Header="描述" Width="200"/>
-            </dxg:GridControl.Columns>
-            <dxg:GridControl.View>
-                <dxg:TableView x:Name="gridView"/>
-            </dxg:GridControl.View>
-        </dxg:GridControl>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- Left search panel -->
+        <ScrollViewer Grid.Column="0" x:Name="SearchPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="50"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- Search toolbar -->
+                <Grid Grid.Row="0" Margin="5">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <dxe:TextEdit x:Name="SearchTextBox" Grid.Column="0" Height="26" Margin="0,0,5,0"
+                                  NullText="输入关键字搜索"/>
+                    <dx:SimpleButton x:Name="SearchButton" Grid.Column="1" Content="搜 索" Width="65" Height="26"
+                                     Click="SearchButton_Click"/>
+                </Grid>
+
+                <!-- Basic options section -->
+                <Border Grid.Row="1" BorderBrush="#FF0072C6" BorderThickness="0,0,0,2" Margin="5,2">
+                    <TextBlock Text="基本选项" Style="{StaticResource SectionHeaderStyle}"/>
+                </Border>
+
+                <Grid Grid.Row="2" Margin="5">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="30"/>
+                        <RowDefinition Height="30"/>
+                        <RowDefinition Height="30"/>
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="70"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="机    构" Style="{StaticResource SearchLabelStyle}"/>
+                    <dxe:ComboBoxEdit Grid.Row="0" Grid.Column="1" x:Name="InstitutionComboBox"
+                                      DisplayMember="Name" ValueMember="InstitutionId"
+                                      Style="{StaticResource SearchComboStyle}"/>
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="服务类型" Style="{StaticResource SearchLabelStyle}"/>
+                    <Grid Grid.Row="1" Grid.Column="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <dxe:ComboBoxEdit Grid.Column="0" x:Name="ServiceComboBox"
+                                          DisplayMember="Name" ValueMember="FileDictionaryId"
+                                          Style="{StaticResource SearchComboStyle}"
+                                          EditValueChanged="ServiceComboBox_EditValueChanged"/>
+                        <dxe:ComboBoxEdit Grid.Column="1" x:Name="SubServiceComboBox"
+                                          DisplayMember="Name" ValueMember="FileDictionaryId"
+                                          Style="{StaticResource SearchComboStyle}"/>
+                    </Grid>
+
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="年    度" Style="{StaticResource SearchLabelStyle}"/>
+                    <dxe:ComboBoxEdit Grid.Row="2" Grid.Column="1" x:Name="YearComboBox"
+                                      Style="{StaticResource SearchComboStyle}"/>
+                </Grid>
+
+                <!-- Advanced options section -->
+                <Border Grid.Row="3" BorderBrush="#FF0072C6" BorderThickness="0,0,0,2" Margin="5,5,5,2">
+                    <TextBlock Text="高级选项" Style="{StaticResource SectionHeaderStyle}"/>
+                </Border>
+
+                <Grid Grid.Row="4" Margin="5">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="30"/>
+                        <RowDefinition Height="30"/>
+                        <RowDefinition Height="30"/>
+                        <RowDefinition Height="30"/>
+                        <RowDefinition Height="60"/>
+                        <RowDefinition Height="30"/>
+                        <RowDefinition Height="30"/>
+                        <RowDefinition Height="30"/>
+                        <RowDefinition Height="30"/>
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="70"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="项目状态" Style="{StaticResource SearchLabelStyle}"/>
+                    <dxe:ComboBoxEdit Grid.Row="0" Grid.Column="1" x:Name="StatusComboBox"
+                                      Style="{StaticResource SearchComboStyle}"/>
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="项目编号" Style="{StaticResource SearchLabelStyle}"/>
+                    <dxe:TextEdit Grid.Row="1" Grid.Column="1" x:Name="ProjectNumberTextBox" Height="24" Margin="2"/>
+
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="项目名称" Style="{StaticResource SearchLabelStyle}"/>
+                    <dxe:TextEdit Grid.Row="2" Grid.Column="1" x:Name="ProjectNameTextBox" Height="24" Margin="2"/>
+
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="开始时间" Style="{StaticResource SearchLabelStyle}"/>
+                    <Grid Grid.Row="3" Grid.Column="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <dxe:DateEdit Grid.Column="0" x:Name="BeginDatePicker" Height="24" Margin="2"/>
+                        <TextBlock Grid.Column="1" Text=" 至 " VerticalAlignment="Center"/>
+                        <dxe:DateEdit Grid.Column="2" x:Name="EndDatePicker" Height="24" Margin="2"/>
+                    </Grid>
+
+                    <TextBlock Grid.Row="4" Grid.Column="0" Text="项目经理" Style="{StaticResource SearchLabelStyle}"/>
+                    <dxe:ComboBoxEdit Grid.Row="4" Grid.Column="1" x:Name="PMComboBox"
+                                      DisplayMember="Name" ValueMember="UserId"
+                                      Style="{StaticResource SearchComboStyle}"/>
+
+                    <TextBlock Grid.Row="5" Grid.Column="0" Text="项目助理" Style="{StaticResource SearchLabelStyle}"/>
+                    <dxe:ComboBoxEdit Grid.Row="5" Grid.Column="1" x:Name="AssistantComboBox"
+                                      DisplayMember="Name" ValueMember="UserId"
+                                      Style="{StaticResource SearchComboStyle}"/>
+
+                    <TextBlock Grid.Row="6" Grid.Column="0" Text="业务/开发" Style="{StaticResource SearchLabelStyle}"/>
+                    <dxe:ComboBoxEdit Grid.Row="6" Grid.Column="1" x:Name="SalesComboBox"
+                                      DisplayMember="Name" ValueMember="UserId"
+                                      Style="{StaticResource SearchComboStyle}"/>
+
+                    <TextBlock Grid.Row="7" Grid.Column="0" Text="工作方式" Style="{StaticResource SearchLabelStyle}"/>
+                    <dxe:ComboBoxEdit Grid.Row="7" Grid.Column="1" x:Name="WorkMethodComboBox"
+                                      DisplayMember="Name" ValueMember="ProjectDictionaryId"
+                                      Style="{StaticResource SearchComboStyle}"/>
+                </Grid>
+
+                <!-- Button area -->
+                <Grid Grid.Row="5" Margin="5,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <dx:SimpleButton Grid.Column="0" x:Name="ResetButton" Content="重置" Height="28"
+                                     Margin="5,0" Click="ResetButton_Click"/>
+                </Grid>
+            </Grid>
+        </ScrollViewer>
+
+        <!-- Grid splitter -->
+        <GridSplitter Grid.Column="1" x:Name="SearchSplitter" Width="3" Visibility="Collapsed" VerticalAlignment="Stretch" Background="#FFD0D0D0"/>
+
+        <!-- Right data panel -->
+        <Grid Grid.Column="2">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- Toolbar -->
+            <dxb:ToolBarControl Grid.Row="0" x:Name="MainToolbar">
+                <dxb:BarButtonItem x:Name="CreateButton" Content="新增"
+                                   ItemClick="CreateButton_Click"/>
+                <dxb:BarButtonItem x:Name="ModifyButton" Content="修改"
+                                   ItemClick="ModifyButton_Click"/>
+                <dxb:BarButtonItem x:Name="DeleteButton" Content="删除"
+                                   ItemClick="DeleteButton_Click"/>
+                <dxb:BarButtonItem x:Name="SearchToggleBtn" Content="搜索面板" ItemClick="SearchToggleBtn_Click"/>
+                <dxb:BarButtonItem x:Name="ExportButton" Content="导出"
+                                   ItemClick="ExportButton_Click"/>
+                <dxb:BarButtonItem x:Name="RefreshButton" Content="刷新"
+                                   ItemClick="RefreshButton_Click"/>
+            </dxb:ToolBarControl>
+
+            <!-- Data grid -->
+            <dxg:GridControl Grid.Row="1" x:Name="ProjectGrid"
+                             MouseDoubleClick="ProjectGrid_MouseDoubleClick">
+                <dxg:GridControl.Columns>
+                    <dxg:GridColumn FieldName="ProjectNumber" Header="项目编号" Width="130"/>
+                    <dxg:GridColumn FieldName="Name" Header="项目名称" Width="200"/>
+                    <dxg:GridColumn FieldName="StatusText" Header="状态" Width="80"/>
+                    <dxg:GridColumn FieldName="ServiceTargetText" Header="服务对象" Width="120"/>
+                    <dxg:GridColumn FieldName="SalesUserName" Header="业务人员" Width="90"/>
+                    <dxg:GridColumn FieldName="ServiceTypeName" Header="服务类型" Width="100"/>
+                    <dxg:GridColumn FieldName="BeginTime" Header="开始日期" Width="100">
+                        <dxg:GridColumn.EditSettings>
+                            <dxe:DateEditSettings DisplayFormat="d"/>
+                        </dxg:GridColumn.EditSettings>
+                    </dxg:GridColumn>
+                    <dxg:GridColumn FieldName="PmUserName" Header="项目经理" Width="90"/>
+                    <dxg:GridColumn FieldName="AssistantUserName" Header="项目助理" Width="100"/>
+                </dxg:GridControl.Columns>
+                <dxg:GridControl.View>
+                    <dxg:TableView x:Name="ProjectGridView"
+                                   AutoWidth="False"
+                                   ShowGroupPanel="False"
+                                   ShowSearchPanelMode="Always"
+                                   AllowEditing="False"
+                                   NavigationStyle="Row"
+                                   ShowVerticalLines="True"
+                                   ShowHorizontalLines="True"
+                                   RowMinHeight="26"/>
+                </dxg:GridControl.View>
+            </dxg:GridControl>
+        </Grid>
+
+        <!-- Busy indicator overlay with toggle -->
+        <StackPanel Grid.Column="0" Grid.ColumnSpan="3"
+                    VerticalAlignment="Bottom" HorizontalAlignment="Right"
+                    Margin="0,0,10,6" Panel.ZIndex="100">
+            <dx:SimpleButton x:Name="ToggleIndicatorBtn" Content="加载状态 ▼"
+                             Width="100" Height="24" Click="ToggleIndicatorBtn_Click"
+                             FontSize="11"/>
+            <Border x:Name="IndicatorPanel" Background="#CCFFFFFF" CornerRadius="3"
+                    Padding="8,4" Margin="0,2,0,0" Visibility="Collapsed">
+                <dx:WaitIndicator x:Name="BusyIndicator" DeferedVisibility="False"
+                                  Width="120" Height="30"/>
+            </Border>
+        </StackPanel>
     </Grid>
 </UserControl>
+
+
+
+
+

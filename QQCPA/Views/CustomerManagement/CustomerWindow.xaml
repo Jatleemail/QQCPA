@@ -102,7 +102,8 @@
                                     </dxg:GridControl.Columns>
                                     <dxg:GridControl.View>
                                         <dxg:TableView AllowEditing="False" ShowGroupPanel="False"
-                                                       AutoWidth="True" ShowIndicator="False"/>
+                                                       AutoWidth="True" ShowIndicator="False"
+                                                       ShowSearchPanelMode="Always"/>
                                     </dxg:GridControl.View>
                                 </dxg:GridControl>
                             </ControlTemplate>
