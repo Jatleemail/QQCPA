@@ -4,40 +4,176 @@
     xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
     xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
     xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
-    xmlns:dxb="http://schemas.devexpress.com/winfx/2008/xaml/bars"
     Title="项目信息" Height="750" Width="1000"
     WindowStartupLocation="CenterScreen"
     Loaded="Window_Loaded">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <!-- Toolbar -->
-        <dxb:ToolBarControl Grid.Row="0" x:Name="ProjectToolbar" Margin="5,5,0,0">
-            <dxb:BarButtonItem Content="新增"
-                               x:Name="CreateButton"
-                               ItemClick="BtnCreate_Click"/>
-            <dxb:BarButtonItem Content="修改"
-                               x:Name="ModifyButton"
-                               ItemClick="BtnModify_Click"/>
-            <dxb:BarButtonItem Content="保存"
-                               x:Name="SaveButton"
-                               ItemClick="BtnSave_Click"/>
-            <dxb:BarButtonItem Content="删除"
-                               x:Name="DeleteButton"
-                               ItemClick="BtnDelete_Click"/>
-            <dxb:BarButtonItem Content="刷新"
-                               x:Name="RefreshButton"
-                               ItemClick="BtnRefresh_Click"/>
-            <dxb:BarButtonItem Content="取消"
-                               x:Name="CancelButton"
-                               ItemClick="BtnCancel_Click"/>
-        </dxb:ToolBarControl>
+        <!-- Toolbar (matches old system Toolbar control) -->
+        <Border Grid.Row="0" Background="White" BorderBrush="#FFE0E0E0"
+                BorderThickness="0,0,0,1" Padding="2,0">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Stretch" HorizontalAlignment="Left">
+                <Button x:Name="CreateButton" Click="BtnCreate_Click"
+                        Margin="5,0,5,0" Padding="15,3,15,3" Height="30">
+                    <Button.Content>
+                        <StackPanel Orientation="Horizontal">
+                            <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/add.png" Width="20" Height="20"/>
+                            <TextBlock VerticalAlignment="Center" Text="新增"/>
+                        </StackPanel>
+                    </Button.Content>
+                </Button>
+                <Button x:Name="ModifyButton" Click="BtnModify_Click"
+                        Margin="5,0,5,0" Padding="15,3,15,3" Height="30">
+                    <Button.Content>
+                        <StackPanel Orientation="Horizontal">
+                            <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/edit.png" Width="20" Height="20"/>
+                            <TextBlock VerticalAlignment="Center" Text="修改"/>
+                        </StackPanel>
+                    </Button.Content>
+                </Button>
+                <Button x:Name="SaveButton" Click="BtnSave_Click"
+                        Margin="5,0,5,0" Padding="15,3,15,3" Height="30">
+                    <Button.Content>
+                        <StackPanel Orientation="Horizontal">
+                            <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/save.png" Width="20" Height="20"/>
+                            <TextBlock VerticalAlignment="Center" Text="保存"/>
+                        </StackPanel>
+                    </Button.Content>
+                </Button>
+                <Button x:Name="DeleteButton" Click="BtnDelete_Click"
+                        Margin="5,0,5,0" Padding="15,3,15,3" Height="30">
+                    <Button.Content>
+                        <StackPanel Orientation="Horizontal">
+                            <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/delete.png" Width="20" Height="20"/>
+                            <TextBlock VerticalAlignment="Center" Text="删除"/>
+                        </StackPanel>
+                    </Button.Content>
+                </Button>
+                <Button x:Name="RefreshButton" Click="BtnRefresh_Click"
+                        Margin="5,0,5,0" Padding="15,3,15,3" Height="30">
+                    <Button.Content>
+                        <StackPanel Orientation="Horizontal">
+                            <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/refresh.png" Width="20" Height="20"/>
+                            <TextBlock VerticalAlignment="Center" Text="刷新"/>
+                        </StackPanel>
+                    </Button.Content>
+                </Button>
+                <Button x:Name="CancelButton" Click="BtnCancel_Click"
+                        Margin="5,0,5,0" Padding="15,3,15,3" Height="30">
+                    <Button.Content>
+                        <StackPanel Orientation="Horizontal">
+                            <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/cancel.png" Width="20" Height="20"/>
+                            <TextBlock VerticalAlignment="Center" Text="取消"/>
+                        </StackPanel>
+                    </Button.Content>
+                </Button>
+                <!-- 分隔符 -->
+                <Separator Style="{x:Null}" Width="10" Visibility="Collapsed"
+                           x:Name="ToolbarSeparator1"/>
+                <!-- 启动按钮（匹配老系统 StartButton） -->
+                <Button x:Name="StartButton" Click="StartButton_Click"
+                        Margin="5,0,5,0" Padding="15,3,15,3" Height="30"
+                        Visibility="Collapsed">
+                    <Button.Content>
+                        <StackPanel Orientation="Horizontal">
+                            <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/start.png" Width="20" Height="20"/>
+                            <TextBlock VerticalAlignment="Center" Text="启动"/>
+                        </StackPanel>
+                    </Button.Content>
+                </Button>
+                <!-- 流转按钮（匹配老系统 GotoButton） -->
+                <Button x:Name="GotoButton" Click="GotoButton_Click"
+                        Margin="5,0,5,0" Padding="15,3,15,3" Height="30"
+                        Visibility="Collapsed">
+                    <Button.Content>
+                        <StackPanel Orientation="Horizontal">
+                            <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/rightarrow.png" Width="20" Height="20"/>
+                            <TextBlock VerticalAlignment="Center" Text="流转"/>
+                        </StackPanel>
+                    </Button.Content>
+                </Button>
+            </StackPanel>
+        </Border>
+
+        <!-- 项目信息摘要栏（匹配老系统 Row 1 的项目编号/名称/状态显示） -->
+        <Border Grid.Row="1" Background="#FFF0F5FF" BorderBrush="#FFC0D0E0" BorderThickness="0,0,0,1"
+                x:Name="ProjectInfoBar" Visibility="Collapsed" Padding="10,4" Margin="5,2,5,0">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="项目编号：" FontSize="13" Foreground="#555" VerticalAlignment="Center"/>
+                <TextBlock x:Name="ProjectNumberText" FontSize="13" FontWeight="SemiBold"
+                           Foreground="#FF0072C6" Margin="0,0,15,0" VerticalAlignment="Center"/>
+                <TextBlock Text="项目名称：" FontSize="13" Foreground="#555" VerticalAlignment="Center"/>
+                <TextBlock x:Name="ProjectNameText" FontSize="13" FontWeight="SemiBold"
+                           Margin="0,0,15,0" VerticalAlignment="Center"/>
+                <TextBlock Text="项目状态：" FontSize="13" Foreground="#555" VerticalAlignment="Center"/>
+                <TextBlock x:Name="ProjectStatusText" FontSize="13" FontWeight="SemiBold"
+                           Foreground="#FF0072C6" VerticalAlignment="Center"/>
+            </StackPanel>
+        </Border>
+
+        <!-- 流程进度控件（匹配老系统 Row 2 的 ProjectFlowControl） -->
+        <Border Grid.Row="2" x:Name="FlowProgressBorder" Visibility="Collapsed"
+                Background="White" BorderBrush="#FFE0E0E0" BorderThickness="0,0,0,1"
+                Padding="8,6" Margin="5,2,5,0" MinHeight="42">
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                <ItemsControl x:Name="FlowProgressItems">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <!-- 箭头（第一个节点前不显示） -->
+                                <TextBlock Text="→" FontSize="16" Foreground="#CCC"
+                                           VerticalAlignment="Center" Margin="3,0"
+                                           x:Name="ArrowText"/>
+                                <!-- 流程节点 -->
+                                <Border CornerRadius="6" Padding="10,4" MinWidth="80"
+                                        x:Name="NodeBorder" Cursor="Hand"
+                                        ToolTip="{Binding ToolTipText}">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding NodeName}" FontSize="12"
+                                                   FontWeight="SemiBold" Foreground="White"
+                                                   HorizontalAlignment="Center"/>
+                                        <TextBlock Text="{Binding CompleteTimeText}" FontSize="10"
+                                                   Foreground="#E0E0E0" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                            <DataTemplate.Triggers>
+                                <!-- 第一个节点隐藏箭头 -->
+                                <DataTrigger Binding="{Binding IsFirst}" Value="True">
+                                    <Setter TargetName="ArrowText" Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                                <!-- 当前节点高亮 -->
+                                <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                    <Setter TargetName="NodeBorder" Property="Background" Value="#FF0072C6"/>
+                                </DataTrigger>
+                                <!-- 已完成节点 -->
+                                <DataTrigger Binding="{Binding IsCompleted}" Value="True">
+                                    <Setter TargetName="NodeBorder" Property="Background" Value="#FF4CAF50"/>
+                                </DataTrigger>
+                                <!-- 未开始节点 -->
+                                <DataTrigger Binding="{Binding IsPending}" Value="True">
+                                    <Setter TargetName="NodeBorder" Property="Background" Value="#FFBDBDBD"/>
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </Border>
 
         <!-- Tab control matching old system tabs -->
-        <dx:DXTabControl Grid.Row="1" x:Name="ProjectTabControl" Margin="5"
+        <dx:DXTabControl Grid.Row="3" x:Name="ProjectTabControl" Margin="5"
                          SelectionChanged="ProjectTabControl_SelectionChanged">
             <!-- ==================== 基本信息 Tab ==================== -->
             <dx:DXTabItem Header="基本信息">
@@ -78,20 +214,23 @@
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
 
-                                <TextBlock Grid.Row="0" Grid.Column="0" Text="状    态" VerticalAlignment="Center" FontSize="13"/>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="状    态" VerticalAlignment="Center" FontSize="13"
+                                           Foreground="#888888"/>
                                 <dxe:ComboBoxEdit Grid.Row="0" Grid.Column="1" x:Name="StatusComboBox"
                                                   DisplayMember="Name" ValueMember="ProjectDictionaryId"
-                                                  Height="26" IsTextEditable="False" IsReadOnly="True"/>
+                                                  Height="26" IsTextEditable="False" IsEnabled="False"/>
 
                                 <TextBlock Grid.Row="1" Grid.Column="0" Text="文    号" VerticalAlignment="Center" FontSize="13"/>
                                 <dxe:ComboBoxEdit Grid.Row="1" Grid.Column="1" x:Name="ReferenceComboBox"
                                                   DisplayMember="Name" ValueMember="ReferenceId"
-                                                  Height="26" IsTextEditable="False"/>
+                                                  Height="26" IsTextEditable="True" ImmediatePopup="True"
+                                                  EditValueChanging="FilterCombo_EditValueChanging" Tag="Reference"/>
 
                                 <TextBlock Grid.Row="2" Grid.Column="0" Text="机    构" VerticalAlignment="Center" FontSize="13"/>
                                 <dxe:ComboBoxEdit Grid.Row="2" Grid.Column="1" x:Name="InstitutionComboBox"
                                                   DisplayMember="ShortName" ValueMember="InstitutionId"
-                                                  Height="26" IsTextEditable="False"
+                                                  Height="26" IsTextEditable="True" ImmediatePopup="True"
+                                                  EditValueChanging="FilterCombo_EditValueChanging" Tag="Institution"
                                                   EditValueChanged="InstitutionComboBox_EditValueChanged"/>
 
                                 <TextBlock Grid.Row="3" Grid.Column="0" Text="年    度" VerticalAlignment="Center" FontSize="13"/>
@@ -101,7 +240,8 @@
                                 <TextBlock Grid.Row="4" Grid.Column="0" Text="服务类型" VerticalAlignment="Center" FontSize="13"/>
                                 <dxe:ComboBoxEdit Grid.Row="4" Grid.Column="1" x:Name="ServiceTypeComboBox"
                                                   DisplayMember="Name" ValueMember="FileDictionaryId"
-                                                  Height="26" IsTextEditable="False"/>
+                                                  Height="26" IsTextEditable="True" ImmediatePopup="True"
+                                                  EditValueChanging="FilterCombo_EditValueChanging" Tag="ServiceType"/>
 
                                 <TextBlock Grid.Row="5" Grid.Column="0" Text="业务人员" VerticalAlignment="Center" FontSize="13"/>
                                 <dxe:TextEdit Grid.Row="5" Grid.Column="1" x:Name="SalesTextBox"
@@ -180,14 +320,14 @@
                                 <TextBlock Grid.Row="0" Grid.Column="0" Text="部    门" VerticalAlignment="Center" FontSize="13"/>
                                 <dxe:ComboBoxEdit Grid.Row="0" Grid.Column="1" x:Name="OrganizationComboBox"
                                                   DisplayMember="Name" ValueMember="OrganizationId"
-                                                  Height="26" IsTextEditable="False"/>
+                                                  Height="26" IsTextEditable="True" ImmediatePopup="True"
+                                                  EditValueChanging="FilterCombo_EditValueChanging" Tag="Organization"/>
 
                                 <TextBlock Grid.Row="1" Grid.Column="0" Text="项目经理" VerticalAlignment="Center" FontSize="13"/>
                                 <dxe:ComboBoxEdit Grid.Row="1" Grid.Column="1" x:Name="PMComboBox"
                                                   DisplayMember="Name" ValueMember="UserId"
-                                                  Height="26" IsTextEditable="True"
-                                                  EditValueChanging="PMComboBox_EditValueChanging"
-                                                  AutoComplete="True" ImmediatePopup="True"/>
+                                                  Height="26" IsTextEditable="True" ImmediatePopup="True"
+                                                  EditValueChanging="FilterCombo_EditValueChanging" Tag="PM"/>
 
                                 <TextBlock Grid.Row="2" Grid.Column="0" Text="项目助理" VerticalAlignment="Center" FontSize="13"/>
                                 <Grid Grid.Row="2" Grid.Column="1">
@@ -206,7 +346,8 @@
                                 <TextBlock Grid.Row="3" Grid.Column="0" Text="工作方式" VerticalAlignment="Center" FontSize="13"/>
                                 <dxe:ComboBoxEdit Grid.Row="3" Grid.Column="1" x:Name="WorkMethodComboBox"
                                                   DisplayMember="Name" ValueMember="ProjectDictionaryId"
-                                                  Height="26" IsTextEditable="False"/>
+                                                  Height="26" IsTextEditable="True" ImmediatePopup="True"
+                                                  EditValueChanging="FilterCombo_EditValueChanging" Tag="WorkMethod"/>
 
                                 <TextBlock Grid.Row="4" Grid.Column="0" Text="外勤开始日期" VerticalAlignment="Center" FontSize="12"/>
                                 <dxe:DateEdit Grid.Row="4" Grid.Column="1" x:Name="OutBeginDatePicker" Height="26"/>
@@ -284,12 +425,17 @@
                                          Margin="5,0" Click="AddReportBtn_Click"/>
                         <dx:SimpleButton x:Name="DeleteReportBtn" Content="删除报告" Width="80" Height="26"
                                          Margin="5,0" Click="DeleteReportBtn_Click"/>
+                        <dx:SimpleButton x:Name="SaveReportBtn" Content="保存报告" Width="80" Height="26"
+                                         Margin="5,0" Click="SaveReportBtn_Click"/>
                     </StackPanel>
 
                     <!-- Report grid (top half) -->
                     <dxg:GridControl Grid.Row="1" Grid.Column="0" x:Name="ReportGrid" Margin="0,5"
-                                     SelectionChanged="ReportGrid_SelectionChanged">
+                                     SelectionChanged="ReportGrid_SelectionChanged"
+                                     MouseDoubleClick="ReportGrid_MouseDoubleClick">
                         <dxg:GridControl.Columns>
+                            <dxg:GridColumn FieldName="HistoryButtonText" Header="修改" Width="70"
+                                            AllowBestFit="False"/>
                             <dxg:GridColumn FieldName="SunReportNumber" Header="子编号" Width="100"/>
                             <dxg:GridColumn FieldName="ServiceCampanyName" Header="服务对象" Width="130"/>
                             <dxg:GridColumn FieldName="SunServiceTypeName" Header="服务子类" Width="100"/>
@@ -321,41 +467,53 @@
                     <Grid Grid.Row="1" Grid.Column="2" Margin="5,0,0,0">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
                         <TextBlock Grid.Row="0" Text="【报告信息】" FontWeight="SemiBold" Foreground="#FF0072C6"
                                    Margin="5,5,0,5" FontSize="13"/>
-                        <dxe:ListBoxEdit Grid.Row="1" x:Name="ReportFileListBox" Margin="5,0"
-                                         DisplayMember="Name" ValueMember="FileId"/>
+                        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="5,0,0,5">
+                            <dx:SimpleButton x:Name="UploadReportFileBtn" Content="上传" Width="50" Height="22"
+                                             Click="UploadReportFileBtn_Click"/>
+                            <dx:SimpleButton x:Name="DownloadReportFileBtn" Content="下载" Width="50" Height="22"
+                                             Margin="3,0,0,0" Click="DownloadReportFileBtn_Click"/>
+                            <dx:SimpleButton x:Name="DeleteReportFileBtn" Content="删除" Width="50" Height="22"
+                                             Margin="3,0,0,0" Click="DeleteReportFileBtn_Click"/>
+                        </StackPanel>
+                        <dxe:ListBoxEdit Grid.Row="2" x:Name="ReportFileListBox" Margin="5,0"
+                                         DisplayMember="Name" ValueMember="FileId"
+                                         MouseDoubleClick="ReportFileListBox_MouseDoubleClick"/>
                     </Grid>
 
                     <!-- Grid splitter for report -->
                     <GridSplitter Grid.Row="1" Grid.Column="1" HorizontalAlignment="Left" Width="3"
                                   VerticalAlignment="Stretch" Background="#FFD0D0D0"/>
 
-                    <!-- Report edit form (bottom) -->
-                    <Grid Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="32"/>
-                            <RowDefinition Height="32"/>
-                            <RowDefinition Height="32"/>
-                            <RowDefinition Height="32"/>
-                            <RowDefinition Height="32"/>
-                            <RowDefinition Height="32"/>
-                            <RowDefinition Height="32"/>
-                        </Grid.RowDefinitions>
-
-                        <!-- Left column -->
-                        <Grid Grid.Column="0" Margin="0,0,5,0">
+                    <!-- Report edit form (bottom) — matches old system ReportInfoControl DataForm layout -->
+                    <Border Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,8"
+                            Background="White" BorderBrush="#FFD0D0D0" BorderThickness="1" CornerRadius="2">
+                        <Grid Margin="10,8">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="80"/>
+                                <!-- Left label+field pair -->
+                                <ColumnDefinition Width="75"/>
+                                <ColumnDefinition Width="*"/>
+                                <!-- Gap between left and right halves -->
+                                <ColumnDefinition Width="20"/>
+                                <!-- Right label+field pair -->
+                                <ColumnDefinition Width="75"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="32"/>
+                                <RowDefinition Height="32"/>
+                                <RowDefinition Height="32"/>
+                                <RowDefinition Height="32"/>
+                                <RowDefinition Height="32"/>
+                                <RowDefinition Height="32"/>
+                                <RowDefinition Height="32"/>
+                            </Grid.RowDefinitions>
 
+                            <!-- ===== Row 0: 服务单位 | 子编号 ===== -->
                             <TextBlock Grid.Row="0" Grid.Column="0" Text="服务单位" VerticalAlignment="Center" FontSize="13"/>
                             <Grid Grid.Row="0" Grid.Column="1">
                                 <Grid.ColumnDefinitions>
@@ -367,16 +525,28 @@
                                                  Margin="2,0,0,0" Click="SelectReportServiceBtn_Click" ToolTip="选择服务单位"/>
                             </Grid>
 
+                            <TextBlock Grid.Row="0" Grid.Column="3" Text="子编号" VerticalAlignment="Center" FontSize="13"/>
+                            <dxe:TextEdit Grid.Row="0" Grid.Column="4" x:Name="ReportSubNumberTextBox" Height="26"/>
+
+                            <!-- ===== Row 1: 服务子类 | *报告份数 ===== -->
                             <TextBlock Grid.Row="1" Grid.Column="0" Text="服务子类" VerticalAlignment="Center" FontSize="13"/>
                             <dxe:ComboBoxEdit Grid.Row="1" Grid.Column="1" x:Name="ReportSubServiceComboBox"
                                               DisplayMember="Name" ValueMember="FileDictionaryId"
                                               Height="26" IsTextEditable="False"/>
 
+                            <TextBlock Grid.Row="1" Grid.Column="3" Text="*报告份数" VerticalAlignment="Center" FontSize="13"/>
+                            <dxe:TextEdit Grid.Row="1" Grid.Column="4" x:Name="ReportNumTextBox" Height="26"/>
+
+                            <!-- ===== Row 2: 报告形式 | 防伪编号 ===== -->
                             <TextBlock Grid.Row="2" Grid.Column="0" Text="报告形式" VerticalAlignment="Center" FontSize="13"/>
                             <dxe:ComboBoxEdit Grid.Row="2" Grid.Column="1" x:Name="ReportTypeComboBox"
                                               DisplayMember="Name" ValueMember="ProjectDictionaryId"
                                               Height="26" IsTextEditable="False"/>
 
+                            <TextBlock Grid.Row="2" Grid.Column="3" Text="防伪编号" VerticalAlignment="Center" FontSize="13"/>
+                            <dxe:TextEdit Grid.Row="2" Grid.Column="4" x:Name="ReportPreventMarkTextBox" Height="26"/>
+
+                            <!-- ===== Row 3: 签字人 | 领取人 ===== -->
                             <TextBlock Grid.Row="3" Grid.Column="0" Text="签字人" VerticalAlignment="Center" FontSize="13"/>
                             <Grid Grid.Row="3" Grid.Column="1">
                                 <Grid.ColumnDefinitions>
@@ -388,48 +558,50 @@
                                                  Margin="2,0,0,0" Click="SelectReportSignBtn_Click" ToolTip="选择签字人"/>
                             </Grid>
 
+                            <TextBlock Grid.Row="3" Grid.Column="3" Text="领取人" VerticalAlignment="Center" FontSize="13"/>
+                            <dxe:TextEdit Grid.Row="3" Grid.Column="4" x:Name="ReportTakenPersonTextBox" Height="26"/>
+
+                            <!-- ===== Row 4: 领取方式 | 结束日期 ===== -->
                             <TextBlock Grid.Row="4" Grid.Column="0" Text="领取方式" VerticalAlignment="Center" FontSize="13"/>
                             <dxe:ComboBoxEdit Grid.Row="4" Grid.Column="1" x:Name="ReportPickupTypeComboBox"
                                               DisplayMember="Name" ValueMember="ProjectDictionaryId"
                                               Height="26" IsTextEditable="False"/>
 
+                            <TextBlock Grid.Row="4" Grid.Column="3" Text="结束日期" VerticalAlignment="Center" FontSize="13"/>
+                            <dxe:DateEdit Grid.Row="4" Grid.Column="4" x:Name="ReportEndTimePicker" Height="26"/>
+
+                            <!-- ===== Row 5: 报告日期 | 开始日期 ===== -->
                             <TextBlock Grid.Row="5" Grid.Column="0" Text="报告日期" VerticalAlignment="Center" FontSize="13"/>
                             <dxe:DateEdit Grid.Row="5" Grid.Column="1" x:Name="ReportTimePicker" Height="26"/>
 
-                            <TextBlock Grid.Row="6" Grid.Column="0" Text="开始日期" VerticalAlignment="Center" FontSize="13"/>
-                            <dxe:DateEdit Grid.Row="6" Grid.Column="1" x:Name="ReportBeginTimePicker" Height="26"/>
+                            <TextBlock Grid.Row="5" Grid.Column="3" Text="开始日期" VerticalAlignment="Center" FontSize="13"/>
+                            <dxe:DateEdit Grid.Row="5" Grid.Column="4" x:Name="ReportBeginTimePicker" Height="26"/>
+
+                            <!-- Row 6: reserved for future fields, matches old system 7-row layout -->
                         </Grid>
-
-                        <!-- Right column -->
-                        <Grid Grid.Column="1" Margin="5,0,0,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="80"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="子编号" VerticalAlignment="Center" FontSize="13"/>
-                            <dxe:TextEdit Grid.Row="0" Grid.Column="1" x:Name="ReportSubNumberTextBox" Height="26"/>
-
-                            <TextBlock Grid.Row="1" Grid.Column="0" Text="*报告份数" VerticalAlignment="Center" FontSize="13"/>
-                            <dxe:TextEdit Grid.Row="1" Grid.Column="1" x:Name="ReportNumTextBox" Height="26"/>
-
-                            <TextBlock Grid.Row="2" Grid.Column="0" Text="防伪编号" VerticalAlignment="Center" FontSize="13"/>
-                            <dxe:TextEdit Grid.Row="2" Grid.Column="1" x:Name="ReportPreventMarkTextBox" Height="26"/>
-
-                            <TextBlock Grid.Row="3" Grid.Column="0" Text="领取人" VerticalAlignment="Center" FontSize="13"/>
-                            <dxe:TextEdit Grid.Row="3" Grid.Column="1" x:Name="ReportTakenPersonTextBox" Height="26"/>
-                        </Grid>
-                    </Grid>
+                    </Border>
                 </Grid>
             </dx:DXTabItem>
 
             <!-- ==================== 关联项目 Tab ==================== -->
             <dx:DXTabItem Header="关联项目">
                 <Grid Margin="10" Background="White">
-                    <dxg:GridControl x:Name="RelatedProjectGrid">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <dxg:GridControl x:Name="RelatedProjectGrid"
+                                     MouseDoubleClick="RelatedProjectGrid_MouseDoubleClick">
                         <dxg:GridControl.Columns>
                             <dxg:GridColumn FieldName="StatusText" Header="状态" Width="80"/>
-                            <dxg:GridColumn FieldName="ProjectNumber" Header="项目编号" Width="130"/>
+                            <dxg:GridColumn FieldName="ProjectNumber" Header="项目编号" Width="130">
+                                <dxg:GridColumn.DisplayTemplate>
+                                    <ControlTemplate>
+                                        <TextBlock Text="{Binding Value}" Foreground="#FF0072C6"
+                                                   TextDecorations="Underline" Cursor="Hand"
+                                                   VerticalAlignment="Center"/>
+                                    </ControlTemplate>
+                                </dxg:GridColumn.DisplayTemplate>
+                            </dxg:GridColumn>
                             <dxg:GridColumn FieldName="Name" Header="项目名称" Width="200"/>
                             <dxg:GridColumn FieldName="SalesUserName" Header="业务人员" Width="80"/>
                             <dxg:GridColumn FieldName="ServiceTypeName" Header="服务类型" Width="100"/>
@@ -442,8 +614,12 @@
                             <dxg:GridColumn FieldName="AssistantUserName" Header="项目助理" Width="100"/>
                         </dxg:GridControl.Columns>
                         <dxg:GridControl.View>
-                            <dxg:TableView AutoWidth="False" ShowGroupPanel="False" AllowEditing="False"
-                                           NavigationStyle="Row"/>
+                            <dxg:TableView x:Name="RelatedProjectView"
+                                           AutoWidth="False" ShowGroupPanel="False"
+                                           AllowEditing="False" NavigationStyle="Row"
+                                           AllowPerPixelScrolling="True"
+                                           ShowSearchPanelMode="Never"
+                                           RowDoubleClick="RelatedProjectView_RowDoubleClick"/>
                         </dxg:GridControl.View>
                     </dxg:GridControl>
                 </Grid>
@@ -452,8 +628,52 @@
             <!-- ==================== 流程明细 Tab ==================== -->
             <dx:DXTabItem Header="流程明细" x:Name="FlowTabItem">
                 <Grid Margin="10" Background="White">
-                    <TextBlock Text="流程明细（后续对接工作流系统）" Foreground="Gray"
-                               HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="14"/>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Current flow status bar (matches old system FlowDetailInfoControl) -->
+                    <Border Grid.Row="0" Background="#FFF0F5FF" BorderBrush="#FFC0D0E0"
+                            BorderThickness="1" Padding="10,8" Margin="0,5">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="当前流程：" FontSize="13" Foreground="#555" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="FlowNameText" FontSize="13" FontWeight="SemiBold"
+                                       Foreground="#FF0072C6" Margin="0,0,20,0" VerticalAlignment="Center"
+                                       MinWidth="150"/>
+                            <TextBlock Text="当前节点：" FontSize="13" Foreground="#555" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="FlowNodeNameText" FontSize="13" FontWeight="SemiBold"
+                                       Foreground="#FF0072C6" Margin="0,0,20,0" VerticalAlignment="Center"
+                                       MinWidth="120"/>
+                            <TextBlock Text="当前处理人：" FontSize="13" Foreground="#555" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="FlowDealUserText" FontSize="13" FontWeight="SemiBold"
+                                       Foreground="#FF0072C6" VerticalAlignment="Center" MinWidth="150"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Section header -->
+                    <TextBlock Grid.Row="1" Text="审批流程历史" FontSize="13" FontWeight="SemiBold"
+                               Foreground="#FF0072C6" Margin="5,10,0,5"/>
+
+                    <!-- Flow detail grid (matches old system FlowDetailGrid) -->
+                    <dxg:GridControl Grid.Row="2" x:Name="FlowDetailGrid" Margin="0,5">
+                        <dxg:GridControl.Columns>
+                            <dxg:GridColumn FieldName="NodeName" Header="操作历史" Width="180"/>
+                            <dxg:GridColumn FieldName="DealUser" Header="处理人" Width="120"/>
+                            <dxg:GridColumn FieldName="CompleteTime" Header="处理时间" Width="160">
+                                <dxg:GridColumn.EditSettings>
+                                    <dxe:TextEditSettings DisplayFormat="yyyy-MM-dd HH:mm:ss"/>
+                                </dxg:GridColumn.EditSettings>
+                            </dxg:GridColumn>
+                            <dxg:GridColumn FieldName="Opinion" Header="处理意见" Width="*"/>
+                        </dxg:GridControl.Columns>
+                        <dxg:GridControl.View>
+                            <dxg:TableView AutoWidth="False" ShowGroupPanel="False"
+                                           AllowEditing="False" NavigationStyle="Row"
+                                           AllowPerPixelScrolling="True"/>
+                        </dxg:GridControl.View>
+                    </dxg:GridControl>
                 </Grid>
             </dx:DXTabItem>
         </dx:DXTabControl>

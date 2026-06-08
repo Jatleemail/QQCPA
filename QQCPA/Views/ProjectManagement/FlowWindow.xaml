@@ -1,0 +1,131 @@
+<dx:DXWindow x:Class="QQCPA.Views.ProjectManagement.FlowWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
+    xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
+    xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
+    Title="流程控制" Height="500" Width="620"
+    WindowStartupLocation="CenterScreen"
+    Loaded="Window_Loaded">
+    <Grid Margin="15">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- 标题 -->
+        <TextBlock Grid.Row="0" x:Name="TitleText" FontSize="16" FontWeight="Bold"
+                   Foreground="#FF0072C6" Margin="0,0,0,10"/>
+
+        <!-- 流程选择（启动时） -->
+        <Border Grid.Row="1" x:Name="FlowSelectPanel" BorderBrush="#FFE0E0E0"
+                BorderThickness="1" Padding="10" Margin="0,0,0,10" Background="#FFF8F8F8">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="80"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="选择流程:" VerticalAlignment="Center" FontSize="13"/>
+                <dxe:ComboBoxEdit Grid.Row="0" Grid.Column="1" x:Name="FlowComboBox"
+                                  DisplayMember="FlowName" ValueMember="FlowId"
+                                  Height="28" IsTextEditable="False" Margin="0,2"/>
+
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="起始节点:" VerticalAlignment="Center" FontSize="13" Margin="0,5,0,0"/>
+                <dxe:TextEdit Grid.Row="1" Grid.Column="1" x:Name="StartNodeText"
+                              Height="28" IsReadOnly="True" Margin="0,5,0,0"
+                              Text="（将自动选择起始节点）"/>
+            </Grid>
+        </Border>
+
+        <!-- 当前处理信息（流转时） -->
+        <Border Grid.Row="1" x:Name="GotoInfoPanel" BorderBrush="#FFE0E0E0"
+                BorderThickness="1" Padding="10" Margin="0,0,0,10" Background="#FFF8F8F8"
+                Visibility="Collapsed">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="80"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="当前流程:" VerticalAlignment="Center" FontSize="13"/>
+                <dxe:TextEdit Grid.Row="0" Grid.Column="1" x:Name="CurrentFlowText"
+                              Height="28" IsReadOnly="True" Margin="0,2"/>
+
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="当前节点:" VerticalAlignment="Center" FontSize="13" Margin="0,2,0,0"/>
+                <dxe:TextEdit Grid.Row="1" Grid.Column="1" x:Name="CurrentNodeText"
+                              Height="28" IsReadOnly="True" Margin="0,2,0,0"/>
+
+                <TextBlock Grid.Row="2" Grid.Column="0" Text="下一节点:" VerticalAlignment="Center" FontSize="13" Margin="0,5,0,0"/>
+                <dxe:ComboBoxEdit Grid.Row="2" Grid.Column="1" x:Name="NextNodeComboBox"
+                                  DisplayMember="NodeName" ValueMember="NodeId"
+                                  Height="28" IsTextEditable="False" Margin="0,5,0,0"/>
+
+                <TextBlock Grid.Row="3" Grid.Column="0" Text="处理人:" VerticalAlignment="Center" FontSize="13" Margin="0,5,0,0"/>
+                <dxe:TextEdit Grid.Row="3" Grid.Column="1" x:Name="DealUserText"
+                              Height="28" IsReadOnly="True" Margin="0,5,0,0"/>
+            </Grid>
+        </Border>
+
+        <!-- 处理意见 -->
+        <Border Grid.Row="2" BorderBrush="#FFE0E0E0" BorderThickness="1"
+                Padding="10" Margin="0,0,0,10" Background="#FFF8F8F8">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="80"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="处理意见:" VerticalAlignment="Center" FontSize="13"/>
+                <dxe:TextEdit Grid.Row="0" Grid.Column="1" x:Name="OpinionText"
+                              Height="28" Margin="0,2"/>
+
+                <TextBlock Grid.Row="1" Grid.Column="0" Text=" " VerticalAlignment="Center" FontSize="13"/>
+                <TextBlock Grid.Row="1" Grid.Column="1" Text="（可选，流转到下一节点时可填写审批意见）"
+                           FontSize="11" Foreground="#888" Margin="0,2,0,0"/>
+            </Grid>
+        </Border>
+
+        <!-- 流程历史 -->
+        <TextBlock Grid.Row="3" Text="流程处理历史:" FontSize="13" FontWeight="SemiBold"
+                   Foreground="#FF0072C6" Margin="0,0,0,5"/>
+        <dxg:GridControl Grid.Row="3" x:Name="FlowHistoryGrid" Margin="0,5,0,10">
+            <dxg:GridControl.Columns>
+                <dxg:GridColumn FieldName="NodeName" Header="节点" Width="120"/>
+                <dxg:GridColumn FieldName="DealUser" Header="处理人" Width="100"/>
+                <dxg:GridColumn FieldName="CompleteTimeText" Header="完成时间" Width="140"/>
+                <dxg:GridColumn FieldName="Opinion" Header="处理意见" Width="*"/>
+            </dxg:GridControl.Columns>
+            <dxg:GridControl.View>
+                <dxg:TableView AutoWidth="False" ShowGroupPanel="False"
+                               AllowEditing="False" NavigationStyle="Row"/>
+            </dxg:GridControl.View>
+        </dxg:GridControl>
+
+        <!-- 按钮 -->
+        <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right">
+            <dx:SimpleButton x:Name="ConfirmButton" Content="确认流转" Width="90" Height="30"
+                             Margin="0,0,10,0" Click="ConfirmButton_Click"/>
+            <dx:SimpleButton x:Name="CancelBtn" Content="取消" Width="70" Height="30"
+                             Click="CancelBtn_Click"/>
+        </StackPanel>
+    </Grid>
+</dx:DXWindow>

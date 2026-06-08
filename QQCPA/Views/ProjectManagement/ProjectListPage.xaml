@@ -2,7 +2,6 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
-    xmlns:dxb="http://schemas.devexpress.com/winfx/2008/xaml/bars"
     xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
     xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
     Loaded="Page_Loaded">
@@ -45,16 +44,24 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <!-- Search toolbar -->
-                <Grid Grid.Row="0" Margin="5">
+                <!-- Search toolbar (matches old system SearchToolbar control) -->
+                <Grid Grid.Row="0" Margin="5" Height="30">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <dxe:TextEdit x:Name="SearchTextBox" Grid.Column="0" Height="26" Margin="0,0,5,0"
-                                  NullText="输入关键字搜索"/>
-                    <dx:SimpleButton x:Name="SearchButton" Grid.Column="1" Content="搜 索" Width="65" Height="26"
-                                     Click="SearchButton_Click"/>
+                    <TextBox Grid.Column="0" x:Name="SearchTextBox" HorizontalAlignment="Stretch"
+                             Margin="0,0,15,0" Height="28" VerticalAlignment="Center"
+                             KeyDown="SearchTextBox_KeyDown"/>
+                    <Button Grid.Column="1" x:Name="SearchButton" Click="SearchButton_Click"
+                            Margin="0,0,15,0" Padding="15,3,15,3" Height="30">
+                        <Button.Content>
+                            <StackPanel Orientation="Horizontal">
+                                <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/search.png" Width="20" Height="20"/>
+                                <TextBlock VerticalAlignment="Center" Text="搜索"/>
+                            </StackPanel>
+                        </Button.Content>
+                    </Button>
                 </Grid>
 
                 <!-- Basic options section -->
@@ -185,37 +192,207 @@
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <!-- Toolbar -->
-            <dxb:ToolBarControl Grid.Row="0" x:Name="MainToolbar">
-                <dxb:BarButtonItem x:Name="CreateButton" Content="新增"
-                                   ItemClick="CreateButton_Click"/>
-                <dxb:BarButtonItem x:Name="ModifyButton" Content="修改"
-                                   ItemClick="ModifyButton_Click"/>
-                <dxb:BarButtonItem x:Name="DeleteButton" Content="删除"
-                                   ItemClick="DeleteButton_Click"/>
-                <dxb:BarButtonItem x:Name="SearchToggleBtn" Content="搜索面板" ItemClick="SearchToggleBtn_Click"/>
-                <dxb:BarButtonItem x:Name="ExportButton" Content="导出"
-                                   ItemClick="ExportButton_Click"/>
-                <dxb:BarButtonItem x:Name="RefreshButton" Content="刷新"
-                                   ItemClick="RefreshButton_Click"/>
-            </dxb:ToolBarControl>
+            <!-- Toolbar (matches old system Toolbar control) -->
+            <Border Grid.Row="0" Background="White" BorderBrush="#FFE0E0E0"
+                    BorderThickness="0,0,0,1" Padding="2,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
 
-            <!-- Data grid -->
+                    <!-- Action buttons (left) - matches old system Toolbar.xaml -->
+                    <StackPanel Grid.Column="0" Orientation="Horizontal"
+                                VerticalAlignment="Stretch" HorizontalAlignment="Left">
+                        <Button x:Name="CreateButton" Click="CreateButton_Click"
+                                Margin="5,0,5,0" Padding="15,3,15,3" Height="30">
+                            <Button.Content>
+                                <StackPanel Orientation="Horizontal">
+                                    <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/add.png" Width="20" Height="20"/>
+                                    <TextBlock VerticalAlignment="Center" Text="新增"/>
+                                </StackPanel>
+                            </Button.Content>
+                        </Button>
+                        <Button x:Name="ModifyButton" Click="ModifyButton_Click"
+                                Margin="5,0,5,0" Padding="15,3,15,3" Height="30">
+                            <Button.Content>
+                                <StackPanel Orientation="Horizontal">
+                                    <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/edit.png" Width="20" Height="20"/>
+                                    <TextBlock VerticalAlignment="Center" Text="修改"/>
+                                </StackPanel>
+                            </Button.Content>
+                        </Button>
+                        <Button x:Name="SaveButton" Click="SaveButton_Click"
+                                Margin="5,0,5,0" Padding="15,3,15,3" Height="30"
+                                IsEnabled="False">
+                            <Button.Content>
+                                <StackPanel Orientation="Horizontal">
+                                    <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/save.png" Width="20" Height="20"/>
+                                    <TextBlock VerticalAlignment="Center" Text="保存"/>
+                                </StackPanel>
+                            </Button.Content>
+                        </Button>
+                        <Button x:Name="StartButton" Click="StartButton_Click"
+                                Margin="5,0,5,0" Padding="15,3,15,3" Height="30"
+                                Visibility="Collapsed">
+                            <Button.Content>
+                                <StackPanel Orientation="Horizontal">
+                                    <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/start.png" Width="20" Height="20"/>
+                                    <TextBlock VerticalAlignment="Center" Text="启动"/>
+                                </StackPanel>
+                            </Button.Content>
+                        </Button>
+                        <Button x:Name="GotoButton" Click="GotoButton_Click"
+                                Margin="5,0,5,0" Padding="15,3,15,3" Height="30"
+                                Visibility="Collapsed">
+                            <Button.Content>
+                                <StackPanel Orientation="Horizontal">
+                                    <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/rightarrow.png" Width="20" Height="20"/>
+                                    <TextBlock VerticalAlignment="Center" Text="流转"/>
+                                </StackPanel>
+                            </Button.Content>
+                        </Button>
+                        <Button x:Name="CancelButton" Click="CancelButton_Click"
+                                Margin="5,0,5,0" Padding="15,3,15,3" Height="30"
+                                IsEnabled="False">
+                            <Button.Content>
+                                <StackPanel Orientation="Horizontal">
+                                    <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/cancel.png" Width="20" Height="20"/>
+                                    <TextBlock VerticalAlignment="Center" Text="取消"/>
+                                </StackPanel>
+                            </Button.Content>
+                        </Button>
+                        <Button x:Name="DeleteButton" Click="DeleteButton_Click"
+                                Margin="5,0,5,0" Padding="15,3,15,3" Height="30">
+                            <Button.Content>
+                                <StackPanel Orientation="Horizontal">
+                                    <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/delete.png" Width="20" Height="20"/>
+                                    <TextBlock VerticalAlignment="Center" Text="删除"/>
+                                </StackPanel>
+                            </Button.Content>
+                        </Button>
+                        <Button x:Name="RefreshButton" Click="RefreshButton_Click"
+                                Margin="5,0,5,0" Padding="15,3,15,3" Height="30">
+                            <Button.Content>
+                                <StackPanel Orientation="Horizontal">
+                                    <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/refresh.png" Width="20" Height="20"/>
+                                    <TextBlock VerticalAlignment="Center" Text="刷新"/>
+                                </StackPanel>
+                            </Button.Content>
+                        </Button>
+                        <Button x:Name="PrintButton" Click="PrintButton_Click"
+                                Margin="5,0,5,0" Padding="15,3,15,3" Height="30">
+                            <Button.Content>
+                                <StackPanel Orientation="Horizontal">
+                                    <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/printer.png" Width="24" Height="24"/>
+                                    <TextBlock VerticalAlignment="Center" Text="打印"/>
+                                </StackPanel>
+                            </Button.Content>
+                        </Button>
+                        <Button x:Name="ExportButton" Click="ExportButton_Click"
+                                Margin="5,0,5,0" Padding="15,3,15,3" Height="30">
+                            <Button.Content>
+                                <StackPanel Orientation="Horizontal">
+                                    <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/export.png" Width="24" Height="24"/>
+                                    <TextBlock VerticalAlignment="Center" Text="导出"/>
+                                </StackPanel>
+                            </Button.Content>
+                        </Button>
+                        <Button x:Name="BackButton" Click="BackButton_Click"
+                                Margin="5,0,5,0" Padding="15,3,15,3" Height="30">
+                            <Button.Content>
+                                <StackPanel Orientation="Horizontal">
+                                    <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/back.png" Width="20" Height="20"/>
+                                    <TextBlock VerticalAlignment="Center" Text="返回"/>
+                                </StackPanel>
+                            </Button.Content>
+                        </Button>
+                        <Button x:Name="BBSButton" Click="BBSButton_Click"
+                                Margin="5,0,5,0" Padding="15,3,15,3" Height="30">
+                            <Button.Content>
+                                <StackPanel Orientation="Horizontal">
+                                    <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/forum.png" Width="20" Height="20"/>
+                                    <TextBlock VerticalAlignment="Center" Text="论坛"/>
+                                </StackPanel>
+                            </Button.Content>
+                        </Button>
+                    </StackPanel>
+
+                    <!-- Right side: search toggle + data info (matches old system) -->
+                    <StackPanel Grid.Column="1" Orientation="Horizontal"
+                                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0">
+                        <Button x:Name="SearchToggleBtn" Click="SearchToggleBtn_Click"
+                                Margin="5,0,5,0" Padding="10,3,10,3" Height="28">
+                            <Button.Content>
+                                <StackPanel Orientation="Horizontal">
+                                    <Image Margin="0,0,3,0" Source="/Assets/Icons/ActionIcon/configure.png" Width="16" Height="16"/>
+                                    <TextBlock VerticalAlignment="Center" Text="搜索面板" FontSize="12"/>
+                                </StackPanel>
+                            </Button.Content>
+                        </Button>
+                        <TextBlock x:Name="DataCountText" VerticalAlignment="Center"
+                                   FontSize="12" Foreground="#555" Margin="10,0,0,0"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Data grid (matches old system ProjectGrid columns exactly) -->
             <dxg:GridControl Grid.Row="1" x:Name="ProjectGrid"
                              MouseDoubleClick="ProjectGrid_MouseDoubleClick">
                 <dxg:GridControl.Columns>
-                    <dxg:GridColumn FieldName="ProjectNumber" Header="项目编号" Width="130"/>
-                    <dxg:GridColumn FieldName="Name" Header="项目名称" Width="200"/>
+                    <!-- 1. 全选复选框（匹配老系统 CheckBox column） -->
+                    <dxg:GridColumn FieldName="IsSelected" Header="" Width="40"
+                                    AllowBestFit="False" FixedWidth="True"
+                                    UnboundType="Boolean" ReadOnly="False">
+                        <dxg:GridColumn.EditSettings>
+                            <dxe:CheckEditSettings/>
+                        </dxg:GridColumn.EditSettings>
+                    </dxg:GridColumn>
+
+                    <!-- 2. 状态（匹配老系统 Status -> ProjectStatus converter） -->
                     <dxg:GridColumn FieldName="StatusText" Header="状态" Width="80"/>
-                    <dxg:GridColumn FieldName="ServiceTargetText" Header="服务对象" Width="120"/>
+
+                    <!-- 3. 节点（匹配老系统 NodeName） -->
+                    <dxg:GridColumn FieldName="NodeName" Header="节点" Width="100"/>
+
+                    <!-- 4. 项目编号（匹配老系统 Number） -->
+                    <dxg:GridColumn FieldName="ProjectNumber" Header="项目编号" Width="130"/>
+
+                    <!-- 5. 项目名称 - 超链接样式（匹配老系统 HyperlinkButton） -->
+                    <dxg:GridColumn FieldName="Name" Header="项目名称" Width="200"
+                                    SortFieldName="ProjectNumber">
+                        <dxg:GridColumn.DisplayTemplate>
+                            <ControlTemplate>
+                                <TextBlock Text="{Binding Value}"
+                                           Foreground="#FF0072C6"
+                                           TextDecorations="Underline"
+                                           Cursor="Hand"
+                                           VerticalAlignment="Center"
+                                           Margin="0"/>
+                            </ControlTemplate>
+                        </dxg:GridColumn.DisplayTemplate>
+                    </dxg:GridColumn>
+
+                    <!-- 6. 报告修改（匹配老系统 ReportChange） -->
+                    <dxg:GridColumn FieldName="ReportChangeText" Header="报告修改" Width="80"/>
+
+                    <!-- 7. 业务人员（匹配老系统 SalesUserID -> converter） -->
                     <dxg:GridColumn FieldName="SalesUserName" Header="业务人员" Width="90"/>
+
+                    <!-- 8. 服务类型（匹配老系统 ServiceTypeID -> converter） -->
                     <dxg:GridColumn FieldName="ServiceTypeName" Header="服务类型" Width="100"/>
+
+                    <!-- 9. 开始日期（匹配老系统 BeginTime -> DateConverter） -->
                     <dxg:GridColumn FieldName="BeginTime" Header="开始日期" Width="100">
                         <dxg:GridColumn.EditSettings>
                             <dxe:DateEditSettings DisplayFormat="d"/>
                         </dxg:GridColumn.EditSettings>
                     </dxg:GridColumn>
-                    <dxg:GridColumn FieldName="PmUserName" Header="项目经理" Width="90"/>
+
+                    <!-- 10. 项目经理（匹配老系统 PMUserID -> converter） -->
+                    <dxg:GridColumn FieldName="PmUserName" Header="项目经理" Width="80"/>
+
+                    <!-- 11. 项目助理（匹配老系统 AssistantUserIDs -> converter） -->
                     <dxg:GridColumn FieldName="AssistantUserName" Header="项目助理" Width="100"/>
                 </dxg:GridControl.Columns>
                 <dxg:GridControl.View>
@@ -227,7 +404,9 @@
                                    NavigationStyle="Row"
                                    ShowVerticalLines="True"
                                    ShowHorizontalLines="True"
-                                   RowMinHeight="26"/>
+                                   RowMinHeight="26"
+                                   AllowPerPixelScrolling="True">
+                    </dxg:TableView>
                 </dxg:GridControl.View>
             </dxg:GridControl>
         </Grid>

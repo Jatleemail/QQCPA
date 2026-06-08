@@ -1,0 +1,134 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <!--与权限相关的数据配置信息，请根据-->
+  <RightsConfig>
+    <!--系统角色信息-->
+    <Roles>
+      <Role name="admin" value="3"/>
+      <Role name="PM" value="44"/>
+      <Role name="Sales" value="45"/>
+      <Role name="Assistant" value="46"/>
+      <!--会计-->
+      <Role name="Accounting" value="34"/>
+      <!--出纳-->
+      <Role name="Cashier" value="35"/>
+
+    </Roles>
+    <!--超级角色编号-->
+    <SuperRoles>
+      <Role name="admin" value="4"/>
+      <Role name="ProjectChangeRoles" value="5"/>
+    </SuperRoles>
+    <!--结算角色编号-->
+    <BalanceRoles>
+      <Role name="admin" value="4"/>
+    </BalanceRoles>
+    <!--项目修改角色编号-->
+    <ProjectChangeRoles>
+      <Role name="ProjectChangeRoles" value="5"/>
+      <Role name="MarketingRoles" value="7"/>
+      <Role name="ServiceRoles" value="10"/>
+    </ProjectChangeRoles>
+	<ContractAdminRoles>
+      <Role name="ContractAdmin" value="49"/>
+    </ContractAdminRoles>
+  </RightsConfig>
+  
+  <!--与字典相关的数据配置信息，请根据数据字典表内容修改此部分数据-->
+  <DictionaryConfig>
+      <!--流程流转选择方式-->
+      <FlowNodeCirculationMethod>
+        <FlowNodeCirculationMethod name="Default" value="215"/>
+      </FlowNodeCirculationMethod>
+    
+      <ContractStatus>
+        <ContractStatus name="Latent" value="206"/>
+        <ContractStatus name="Activity" value="208"/>
+        <ContractStatus name="AfterSales" value="210"/>
+      </ContractStatus>
+
+    <!-- 客户类型信息-->
+    <CustomerType>
+      <CustomerType name="Customer" value="264" />
+      <CustomerType name="Service" value="265" />
+      <CustomerType name="CustomerAndService" value="224" />
+    </CustomerType>
+
+    <!--客户状态值-->
+      <CustomerStatus>
+      <CustomerStatus name="Latent" value="43"/>
+      <CustomerStatus name="Activity" value="44"/>
+      <CustomerStatus name="Abort" value="46"/>
+      </CustomerStatus>
+    
+      <!--财务类型信息-->
+      <InvoiceType>
+      <InvoiceType name="Invoice" value="253"/>
+      <InvoiceType name="Payable" value="254"/>
+      <InvoiceType name="Receiveable" value="255"/>
+      <InvoiceType name="PayableNotBalance" value="256"/>
+      <InvoiceType name="ReceiveableNotBalance" value="257"/>
+      <!--发票类型，增值税专用发票等-->
+      <InvoiceType name="SpecInvoiceType" value="275"/>
+      </InvoiceType>
+    
+      <!--用户资质信息-->
+      <Qualifications>
+      <Qualification name="CPA" value="118"/>
+      <Qualification name="CTA" value="119"/>
+      <Qualification name="CPV" value="120"/>
+      </Qualifications>
+    
+      <!--用户状态值-->
+      <UserStatus>
+      <UserStatus name="Latent" value="27"/>
+      <UserStatus name="Activity" value="28"/>
+      <UserStatus name="Abort" value="29"/>
+      </UserStatus>
+    
+      <!--发票状态值-->
+    <InvoiceFlowStatus>
+      <InvoiceStatus name="InvoiceApply" value="249" Modify="True"/>
+      <InvoiceStatus name="InvoiceExamination" value="250" Modify="True"/>
+      <InvoiceStatus name="InvoiceComplete" value="251" Modify="True"/>
+      <InvoiceStatus name="InvoiceTermination" value="252" Modify="True"/>
+      <InvoiceStatus name="InvoiceAbolish " value="263" Modify="True"/>
+      </InvoiceFlowStatus>
+    
+      <!--项目状态值-->
+      <FlowStatus>
+      <ProjectStatus name="NotStart" value="90" Modify="True"/>
+      <ProjectStatus name="Process" value="92" Modify="True"/>
+      <ProjectStatus name="Verify" value="93" Modify="True"/>
+      <ProjectStatus name="Complete" value="94" Modify="False"/>
+      <ProjectStatus name="Finish" value="95" Modify="False"/>
+      <ProjectStatus name="Abort" value="96" Modify="False"/>
+      </FlowStatus>
+    
+      <!--合同状态值-->
+      <PayableTarget>
+      <PayableTargetType name="TargetUser" value="240"/>
+      <PayableTargetType name="TargetChannel" value="243"/>
+      <PayableTargetType name="TargetCustomer" value="244"/>
+      <PayableTargetType name="TargetAnother" value="246"/>
+      </PayableTarget>    
+  </DictionaryConfig>
+  
+  <!--与模块相关的数据配置信息，请勿修改此部分数据-->
+  <PageConfig>
+    <PageModuleID name="CustomerPage" value="002001"/>
+    <PageModuleID name="ContractPage" value="002002"/>
+    <PageModuleID name="SalesChannelPage" value="002004"/>
+    <PageModuleID name="InvoicePage" value="004003"/>
+    <PageModuleID name="PayablePage" value="004004"/>
+    <PageModuleID name="ReceiveablePage" value="004002"/>
+    <PageModuleID name="PersonnelPage" value="005004"/>
+    <PageModuleID name="ProjectInfoPage" value="003002"/>
+    <PageModuleID name="SunPayablePage" value="004004001"/>
+    <PageModuleID name="SunInvoicePage" value="004003001"/>
+    <PageModuleID name="SunProjectPage" value="003002001"/>
+    <PageModuleID name="PersonUserEditPage" value="007006"/>
+    <PageModuleID name="MessagePage" value="007005"/>
+  </PageConfig>
+</configuration>
+

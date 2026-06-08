@@ -1,5 +1,5 @@
-using DevExpress.Xpf.Bars;
 using QQCPA.Data;
+using QQCPA.Helpers;
 using QQCPA.Models;
 using System;
 using System.Collections.Generic;
@@ -21,6 +21,7 @@ public partial class ProjectListPage : UserControl
     private List<SysFileDictionary> _serviceTypes = new();
     private List<SysFileDictionary> _subServiceTypes = new();
     private List<SysUser> _users = new();
+    private List<CustOrganization> _customers = new();
     private List<SysProjectDictionary> _workMethods = new();
     private List<SysOrganization> _organizations = new();
     private List<SysProjectDictionary> _projectDicts = new();
@@ -34,9 +35,58 @@ public partial class ProjectListPage : UserControl
 
     private void Page_Loaded(object sender, RoutedEventArgs e)
     {
-        // Data is loaded in constructor to match project convention.
-        // Page_Loaded kept as hook for any future visual-tree-dependent init.
+        SetToolbar();
     }
+
+    #region 工具栏权限控制
+
+    /// <summary>
+    /// 按模块权限控制工具栏按钮可见性（匹配老系统 ProjectInformationPage.SetToolbar）
+    /// </summary>
+    private void SetToolbar()
+    {
+        // 未登录 → 全部显示（调试/离线模式）
+        if (!Session.IsLoggedIn) return;
+
+        var moduleCode = Session.CurrentModuleId;
+        if (string.IsNullOrEmpty(moduleCode)) return;
+
+        // 列表页默认设置（匹配老系统 Toolbar.xaml 默认行为）：
+        // - 保存按钮默认禁用
+        // - 取消按钮默认禁用
+        // - 启动按钮和流转按钮在特定条件下可见
+        SaveButton.IsEnabled = false;
+        CancelButton.IsEnabled = false;
+        StartButton.Visibility = Visibility.Collapsed;
+        GotoButton.Visibility = Visibility.Collapsed;
+
+        // 按模块权限控制按钮（匹配老系统 _userPermissions 逻辑）
+        if (Session.RolePermissions.TryGetValue(moduleCode, out var access))
+        {
+            // _userPermissions[1] → 新增权限
+            CreateButton.IsEnabled = access.CanCreate;
+
+            // _userPermissions[2] → 修改权限
+            ModifyButton.IsEnabled = access.CanModify;
+
+            // _userPermissions[3] → 删除权限
+            DeleteButton.IsEnabled = access.CanDelete;
+        }
+
+        // 以下按钮始终可见（匹配老系统）
+        // Export、Refresh、SearchToggle、Print、Back、BBS: 始终可见
+    }
+
+    /// <summary>
+    /// 更新数据计数显示（匹配老系统 DataAccountText）
+    /// </summary>
+    private void UpdateDataCountText()
+    {
+        var count = ProjectGrid.VisibleRowCount;
+        DataCountText.Text = $"共 {count} 条记录";
+    }
+
+    #endregion
 
     #region 初始化搜索控件
     private void InitializeSearchControls()
@@ -86,6 +136,7 @@ public partial class ProjectListPage : UserControl
             WorkMethodComboBox.ValueMember = "ProjectDictionaryId";
 
             _organizations = _db.SysOrganizations.OrderBy(o => o.Name).ToList();
+            _customers = _db.CustOrganizations.OrderBy(c => c.Name).ToList();
         }
         catch (Exception ex)
         {
@@ -201,6 +252,43 @@ public partial class ProjectListPage : UserControl
 
             var projects = query.OrderByDescending(p => p.CreateTime).ToList();
 
+            // 批量获取当前流程节点名称（匹配老系统 spGetProjectListByCondition 返回的 NodeName）
+            var projectGuids = projects
+                .Where(p => !string.IsNullOrEmpty(p.TransationGuid))
+                .Select(p => p.TransationGuid)
+                .ToList();
+            var currentNodeNames = new Dictionary<string, string>();
+            if (projectGuids.Count > 0)
+            {
+                var currentNodes = _db.FlowDealTransations
+                    .Where(t => projectGuids.Contains(t.TransationGuid) && t.IsCurrentDeal == true)
+                    .ToList();
+                foreach (var node in currentNodes)
+                {
+                    if (!string.IsNullOrEmpty(node.TransationGuid))
+                    {
+                        var name = node.Node?.NodeName
+                            ?? _db.FlowNodes.Where(n => n.NodeId == node.NodeId)
+                                .Select(n => n.NodeName).FirstOrDefault()
+                            ?? "";
+                        currentNodeNames[node.TransationGuid] = name;
+                    }
+                }
+            }
+
+            // 批量获取是否有未完成的报告修改（匹配老系统 ReportChange）
+            var projectIds = projects.Select(p => p.ProjectId).ToList();
+            var pendingReportProjectIds = new HashSet<int>();
+            if (projectIds.Count > 0)
+            {
+                // 查询状态不是"完成"的ProjSignReport关联的项目
+                pendingReportProjectIds = _db.ProjSignReports
+                    .Where(s => s.Status != 2 && s.Report != null && projectIds.Contains(s.Report.ProjectId))
+                    .Select(s => s.Report.ProjectId)
+                    .Distinct()
+                    .ToHashSet();
+            }
+
             var displayList = projects.Select(p => new ProjectListRow
             {
                 ProjectId = p.ProjectId,
@@ -208,12 +296,15 @@ public partial class ProjectListPage : UserControl
                 Name = p.Name ?? "",
                 Status = p.Status,
                 StatusText = GetStatusText(p.Status),
+                NodeName = p.TransationGuid != null && currentNodeNames.TryGetValue(p.TransationGuid, out var nodeName)
+                    ? nodeName : "",
                 ServiceTargetText = ResolveNames(p.ServiceTargetIds),
                 SalesUserName = ResolveUserName(p.SalesUserId),
                 ServiceTypeName = ResolveServiceType(p.ServiceTypeId),
                 BeginTime = p.BeginTime,
                 PmUserName = ResolveUserName(p.PmuserId),
                 AssistantUserName = p.AssistantUserName ?? ResolveNames(p.AssistantUserIds),
+                ReportChangeText = pendingReportProjectIds.Contains(p.ProjectId) ? "有修改" : "",
                 ServiceTargetIds = p.ServiceTargetIds,
                 CustomerIds = p.CustomerIds,
                 ContractId = p.ContractId,
@@ -221,10 +312,13 @@ public partial class ProjectListPage : UserControl
                 PmuserId = p.PmuserId,
                 AssistantUserIds = p.AssistantUserIds,
                 SalesUserId = p.SalesUserId,
+                TransationGuid = p.TransationGuid,
+                BbsFormId = null,
                 Model = p
             }).ToList();
 
             ProjectGrid.ItemsSource = displayList;
+            UpdateDataCountText();
         }
         catch (Exception ex)
         {
@@ -279,9 +373,18 @@ public partial class ProjectListPage : UserControl
     #region 工具栏按钮事件
     private void SearchButton_Click(object sender, RoutedEventArgs e) => LoadData();
 
+    /// <summary>
+    /// 搜索框回车键搜索（匹配老系统 SearchToolbar UserControl_KeyDown）
+    /// </summary>
+    private void SearchTextBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+            LoadData();
+    }
+
     private void ResetButton_Click(object sender, RoutedEventArgs e)
     {
-        SearchTextBox.EditValue = null;
+        SearchTextBox.Text = "";
         InstitutionComboBox.EditValue = null;
         ServiceComboBox.EditValue = null;
         SubServiceComboBox.EditValue = null;
@@ -298,7 +401,7 @@ public partial class ProjectListPage : UserControl
         LoadData();
     }
 
-    private void CreateButton_Click(object sender, ItemClickEventArgs e)
+    private void CreateButton_Click(object sender, RoutedEventArgs e)
     {
         var window = new ProjectWindow();
         window.Owner = Window.GetWindow(this);
@@ -306,12 +409,55 @@ public partial class ProjectListPage : UserControl
             LoadData();
     }
 
-    private void ModifyButton_Click(object sender, ItemClickEventArgs e)
+    private void ModifyButton_Click(object sender, RoutedEventArgs e)
     {
         OpenEditWindow();
     }
 
-    private void DeleteButton_Click(object sender, ItemClickEventArgs e)
+    private void SaveButton_Click(object sender, RoutedEventArgs e)
+    {
+        // 保存按钮在ProjectWindow中使用，列表页默认禁用
+        // 匹配老系统逻辑：列表页的保存按钮始终禁用
+    }
+
+    private void StartButton_Click(object sender, RoutedEventArgs e)
+    {
+        // 启动项目流程（匹配老系统 StartButton_Click）
+        var row = ProjectGrid.GetFocusedRow() as ProjectListRow;
+        if (row == null)
+        {
+            MessageBox.Show("请选择要启动的项目。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        // 打开项目窗口进行流程启动操作
+        var window = new ProjectWindow(row.Model);
+        window.Owner = Window.GetWindow(this);
+        window.ShowDialog();
+        LoadData();
+    }
+
+    private void GotoButton_Click(object sender, RoutedEventArgs e)
+    {
+        // 流转项目（匹配老系统 GotoButton_Click）
+        var row = ProjectGrid.GetFocusedRow() as ProjectListRow;
+        if (row == null)
+        {
+            MessageBox.Show("请选择要流转的项目。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var window = new ProjectWindow(row.Model);
+        window.Owner = Window.GetWindow(this);
+        window.ShowDialog();
+        LoadData();
+    }
+
+    private void CancelButton_Click(object sender, RoutedEventArgs e)
+    {
+        // 取消按钮在列表页默认禁用，在ProjectWindow中使用
+        // 匹配老系统逻辑
+    }
+
+    private void DeleteButton_Click(object sender, RoutedEventArgs e)
     {
         var row = ProjectGrid.GetFocusedRow() as ProjectListRow;
         if (row == null)
@@ -340,13 +486,39 @@ public partial class ProjectListPage : UserControl
         }
     }
 
-    private void ExportButton_Click(object sender, ItemClickEventArgs e)
+    private void ExportButton_Click(object sender, RoutedEventArgs e)
     {
-        // TODO: 导出功能待实现
+        // TODO: 导出功能待从老系统移植
         MessageBox.Show("导出功能开发中。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
-    private void RefreshButton_Click(object sender, ItemClickEventArgs e) => LoadData();
+    private void PrintButton_Click(object sender, RoutedEventArgs e)
+    {
+        // 打印功能（匹配老系统 PrintButton_Click）
+        MessageBox.Show("打印功能开发中。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    private void BackButton_Click(object sender, RoutedEventArgs e)
+    {
+        // 返回上一页（匹配老系统 BackButton_Click）
+        var parentWindow = Window.GetWindow(this);
+        parentWindow?.Close();
+    }
+
+    private void BBSButton_Click(object sender, RoutedEventArgs e)
+    {
+        // 打开项目论坛（匹配老系统 BBSButton_Click）
+        var row = ProjectGrid.GetFocusedRow() as ProjectListRow;
+        if (row == null)
+        {
+            MessageBox.Show("请先选择一个项目。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        // TODO: 打开论坛窗口
+        MessageBox.Show("论坛功能开发中。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    private void RefreshButton_Click(object sender, RoutedEventArgs e) => LoadData();
 
     private void ProjectGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
@@ -367,8 +539,9 @@ public partial class ProjectListPage : UserControl
         if (window.ShowDialog() == true)
             LoadData();
     }
-    
-    private void SearchToggleBtn_Click(object sender, ItemClickEventArgs e)
+
+
+    private void SearchToggleBtn_Click(object sender, RoutedEventArgs e)
     {
         if (SearchPanel.Visibility == Visibility.Visible)
         {
@@ -400,7 +573,7 @@ public partial class ProjectListPage : UserControl
 }
 
 /// <summary>
-/// 项目列表显示行模型
+/// 项目列表显示行模型（匹配老系统 spGetProjectListByCondition_Result）
 /// </summary>
 public class ProjectListRow
 {
@@ -409,12 +582,16 @@ public class ProjectListRow
     public string Name { get; set; } = "";
     public short Status { get; set; }
     public string StatusText { get; set; } = "";
+    /// <summary>当前流程节点名称（匹配老系统 NodeName）</summary>
+    public string NodeName { get; set; } = "";
     public string ServiceTargetText { get; set; } = "";
     public string SalesUserName { get; set; } = "";
     public string ServiceTypeName { get; set; } = "";
     public DateTime? BeginTime { get; set; }
     public string PmUserName { get; set; } = "";
     public string AssistantUserName { get; set; } = "";
+    /// <summary>报告修改状态文本（匹配老系统 ReportChange）</summary>
+    public string ReportChangeText { get; set; } = "";
 
     public string? ServiceTargetIds { get; set; }
     public string? CustomerIds { get; set; }
@@ -423,6 +600,10 @@ public class ProjectListRow
     public int? PmuserId { get; set; }
     public string? AssistantUserIds { get; set; }
     public int? SalesUserId { get; set; }
+    /// <summary>流程GUID，用于加载流程进度</summary>
+    public string? TransationGuid { get; set; }
+    /// <summary>论坛ID（匹配老系统 BBSFormID）</summary>
+    public int? BbsFormId { get; set; }
     public ProjBaseInfo Model { get; set; } = null!;
 }
 

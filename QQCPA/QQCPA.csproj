@@ -27,4 +27,13 @@
     <Resource Include="Assets\Images\*.png" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Content Include="DataConfig.xml">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="AppConfig.xml">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
 </Project>
