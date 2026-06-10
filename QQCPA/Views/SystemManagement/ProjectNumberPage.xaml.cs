@@ -1,71 +1,141 @@
-using DevExpress.Xpf.Bars;
+using Microsoft.EntityFrameworkCore;
 using QQCPA.Data;
 using QQCPA.Models;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 
 namespace QQCPA.Views.SystemManagement;
 
 public partial class ProjectNumberPage : UserControl
 {
     private readonly SageLightDbContext _db = new();
+    private List<NumberRuleViewModel> _all = new();
+    private Dictionary<byte, string> _instMap = new();
+    private Dictionary<short, string> _refMap = new();
+    private Dictionary<int, string> _svcMap = new();
 
     public ProjectNumberPage()
     {
         InitializeComponent();
+    }
+
+    private void Page_Loaded(object sender, RoutedEventArgs e)
+    {
+        LoadDropdowns();
         LoadData();
+    }
+
+    private void LoadDropdowns()
+    {
+        var insts = _db.SysInstitutions.AsNoTracking().OrderBy(i => i.Sort).ThenBy(i => i.Name).ToList();
+        _instMap = insts.ToDictionary(i => i.InstitutionId, i => i.Name);
+
+        _refMap = _db.SysReferenceNumbers.AsNoTracking()
+            .ToDictionary(r => r.ReferenceId, r => r.Name);
+
+        _svcMap = _db.SysFileDictionaries.AsNoTracking()
+            .ToDictionary(d => d.FileDictionaryId, d => d.Name);
+
+        var instList = new List<SysInstitution> { new SysInstitution { InstitutionId = 0, Name = "<全部>" } };
+        instList.AddRange(insts);
+        CmbInstFilter.ItemsSource = instList;
+        CmbInstFilter.EditValue = (byte)0;
     }
 
     private void LoadData()
     {
-        gridControl.ItemsSource = _db.ProjNumberRules
-            .OrderBy(r => r.Annual)
-            .ThenBy(r => r.Sort)
-            .ToList();
-    }
-
-    private void BtnAdd_ItemClick(object sender, ItemClickEventArgs e)
-    {
-        var rule = new ProjNumberRule
+        var rules = _db.ProjNumberRules.AsNoTracking()
+            .OrderBy(r => r.Annual).ThenBy(r => r.Sort).ToList();
+        _all = rules.Select(r => new NumberRuleViewModel
         {
-            Annual = "2026",
-            DigitCapacity = 4,
-            InitialNumber = 1,
-            SequenceNumber = 1,
-            Sort = 1,
-            CreateTime = System.DateTime.Now
-        };
-        _db.ProjNumberRules.Add(rule);
-        _db.SaveChanges();
-        LoadData();
+            NumberRoleId = r.NumberRoleId,
+            Annual = r.Annual,
+            InstitutionId = r.InstitutionId,
+            InstitutionName = _instMap.TryGetValue(r.InstitutionId, out var i) ? i : r.InstitutionId.ToString(),
+            ReferenceId = r.ReferenceId,
+            ReferenceName = _refMap.TryGetValue(r.ReferenceId, out var rn) ? rn : "",
+            ServiceTypeId = r.ServiceTypeId,
+            ServiceTypeName = _svcMap.TryGetValue(r.ServiceTypeId, out var sn) ? sn : "",
+            MarkName = r.MarkName,
+            DigitCapacity = r.DigitCapacity,
+            InitialNumber = r.InitialNumber,
+            SequenceNumber = r.SequenceNumber,
+            Expression = r.Expression,
+            Sort = r.Sort
+        }).ToList();
+
+        var annuals = new List<object> { "<全部>" };
+        annuals.AddRange(_all.Select(x => x.Annual).Distinct().OrderByDescending(s => s));
+        CmbAnnualFilter.ItemsSource = annuals;
+        if (CmbAnnualFilter.EditValue == null) CmbAnnualFilter.EditValue = "<全部>";
+
+        ApplyFilters();
     }
 
-    private void BtnEdit_ItemClick(object sender, ItemClickEventArgs e)
+    private void ApplyFilters()
     {
-        var sel = gridControl.GetFocusedRow() as ProjNumberRule;
-        if (sel == null) return;
+        IEnumerable<NumberRuleViewModel> q = _all;
+        var ann = CmbAnnualFilter.EditValue?.ToString();
+        if (!string.IsNullOrEmpty(ann) && ann != "<全部>")
+            q = q.Where(x => x.Annual == ann);
+        if (CmbInstFilter.EditValue is byte b && b != 0)
+            q = q.Where(x => x.InstitutionId == b);
+        var list = q.ToList();
+        gridControl.ItemsSource = list;
+        DataCountText.Text = $"共 {list.Count} 条规则";
+    }
 
-        var win = new ProjectNumberEditWindow(sel);
+    private void Filter_Changed(object sender, DevExpress.Xpf.Editors.EditValueChangedEventArgs e) => ApplyFilters();
+
+    private void CreateButton_Click(object sender, RoutedEventArgs e)
+    {
+        var win = new ProjectNumberEditWindow();
         if (win.ShowDialog() == true) LoadData();
     }
 
-    private void BtnDelete_ItemClick(object sender, ItemClickEventArgs e)
+    private void ModifyButton_Click(object sender, RoutedEventArgs e)
     {
-        var sel = gridControl.GetFocusedRow() as ProjNumberRule;
-        if (sel == null) return;
-
-        if (MessageBox.Show($"确认删除编号规则?", "确认", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
-        {
-            var r = _db.ProjNumberRules.Find(sel.NumberRoleId);
-            if (r != null) { _db.ProjNumberRules.Remove(r); _db.SaveChanges(); LoadData(); }
-        }
+        var sel = gridControl.GetFocusedRow() as NumberRuleViewModel;
+        if (sel == null) { MessageBox.Show("请先选择一条记录", "提示"); return; }
+        var rule = _db.ProjNumberRules.AsNoTracking().FirstOrDefault(r => r.NumberRoleId == sel.NumberRoleId);
+        if (rule == null) return;
+        var win = new ProjectNumberEditWindow(rule);
+        if (win.ShowDialog() == true) LoadData();
     }
 
-    private void BtnRefresh_ItemClick(object sender, ItemClickEventArgs e) => LoadData();
-
-    private void TableView_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    private void DeleteButton_Click(object sender, RoutedEventArgs e)
     {
-        BtnEdit_ItemClick(sender, null!);
+        var sel = gridControl.GetFocusedRow() as NumberRuleViewModel;
+        if (sel == null) { MessageBox.Show("请先选择一条记录", "提示"); return; }
+        if (MessageBox.Show($"确认删除编号规则【{sel.Annual} {sel.MarkName}】?", "确认删除",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            return;
+        var r = _db.ProjNumberRules.Find(sel.NumberRoleId);
+        if (r != null) { _db.ProjNumberRules.Remove(r); _db.SaveChanges(); LoadData(); }
+    }
+
+    private void RefreshButton_Click(object sender, RoutedEventArgs e) => LoadData();
+
+    private void gridControl_MouseDoubleClick(object sender, MouseButtonEventArgs e) => ModifyButton_Click(sender, e);
+
+    public sealed class NumberRuleViewModel
+    {
+        public int NumberRoleId { get; set; }
+        public string Annual { get; set; }
+        public byte InstitutionId { get; set; }
+        public string InstitutionName { get; set; }
+        public short ReferenceId { get; set; }
+        public string ReferenceName { get; set; }
+        public int ServiceTypeId { get; set; }
+        public string ServiceTypeName { get; set; }
+        public string MarkName { get; set; }
+        public byte DigitCapacity { get; set; }
+        public int InitialNumber { get; set; }
+        public int? SequenceNumber { get; set; }
+        public string Expression { get; set; }
+        public int? Sort { get; set; }
     }
 }

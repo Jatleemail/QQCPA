@@ -3,51 +3,74 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
     xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
-    Title="部门编辑" Height="450" Width="500" ResizeMode="NoResize"
+    Title="部门编辑" Height="540" Width="540" ResizeMode="NoResize"
     WindowStartupLocation="CenterScreen">
     <Grid Margin="20">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="80"/><ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="80"/>
+            <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
-        <TextBlock Grid.Row="0" Grid.Column="0" Text="名称:" VerticalAlignment="Center" Margin="0,5"/>
-        <dxe:TextEdit Grid.Row="0" Grid.Column="1" x:Name="TxtName" Height="28" Margin="0,5"/>
+        <TextBlock Grid.Row="0" Grid.Column="0" Text="上级部门:" VerticalAlignment="Center" Margin="0,5"/>
+        <dxe:ComboBoxEdit Grid.Row="0" Grid.Column="1" x:Name="CmbParent" Height="28" Margin="0,5"
+                          DisplayMember="Name" ValueMember="OrganizationId" IsTextEditable="False"/>
 
-        <TextBlock Grid.Row="1" Grid.Column="0" Text="简称:" VerticalAlignment="Center" Margin="0,5"/>
-        <dxe:TextEdit Grid.Row="1" Grid.Column="1" x:Name="TxtShortName" Height="28" Margin="0,5"/>
+        <TextBlock Grid.Row="1" Grid.Column="0" Text="所属机构:" VerticalAlignment="Center" Margin="0,5"/>
+        <dxe:ComboBoxEdit Grid.Row="1" Grid.Column="1" x:Name="CmbInstitution" Height="28" Margin="0,5"
+                          DisplayMember="Name" ValueMember="InstitutionId" IsTextEditable="False"/>
 
-        <TextBlock Grid.Row="2" Grid.Column="0" Text="类型:" VerticalAlignment="Center" Margin="0,5"/>
-        <dxe:ComboBoxEdit Grid.Row="2" Grid.Column="1" x:Name="CmbType" Height="28" Margin="0,5"/>
+        <TextBlock Grid.Row="2" Grid.Column="0" Text="名称:" VerticalAlignment="Center" Margin="0,5"/>
+        <dxe:TextEdit Grid.Row="2" Grid.Column="1" x:Name="TxtName" Height="28" Margin="0,5"/>
 
-        <TextBlock Grid.Row="3" Grid.Column="0" Text="负责人:" VerticalAlignment="Center" Margin="0,5"/>
-        <dxe:TextEdit Grid.Row="3" Grid.Column="1" x:Name="TxtLeader" Height="28" Margin="0,5"/>
+        <TextBlock Grid.Row="3" Grid.Column="0" Text="简称:" VerticalAlignment="Center" Margin="0,5"/>
+        <dxe:TextEdit Grid.Row="3" Grid.Column="1" x:Name="TxtShortName" Height="28" Margin="0,5"/>
 
-        <TextBlock Grid.Row="4" Grid.Column="0" Text="联系人:" VerticalAlignment="Center" Margin="0,5"/>
-        <dxe:TextEdit Grid.Row="4" Grid.Column="1" x:Name="TxtContact" Height="28" Margin="0,5"/>
+        <TextBlock Grid.Row="4" Grid.Column="0" Text="类型:" VerticalAlignment="Center" Margin="0,5"/>
+        <dxe:ComboBoxEdit Grid.Row="4" Grid.Column="1" x:Name="CmbType" Height="28" Margin="0,5"/>
 
-        <TextBlock Grid.Row="5" Grid.Column="0" Text="电话:" VerticalAlignment="Center" Margin="0,5"/>
-        <dxe:TextEdit Grid.Row="5" Grid.Column="1" x:Name="TxtPhone" Height="28" Margin="0,5"/>
+        <TextBlock Grid.Row="5" Grid.Column="0" Text="负责人:" VerticalAlignment="Center" Margin="0,5"/>
+        <dxe:TextEdit Grid.Row="5" Grid.Column="1" x:Name="TxtLeader" Height="28" Margin="0,5"/>
 
-        <TextBlock Grid.Row="6" Grid.Column="0" Text="地址:" VerticalAlignment="Center" Margin="0,5"/>
-        <dxe:TextEdit Grid.Row="6" Grid.Column="1" x:Name="TxtAddress" Height="28" Margin="0,5"/>
+        <TextBlock Grid.Row="6" Grid.Column="0" Text="联系人:" VerticalAlignment="Center" Margin="0,5"/>
+        <dxe:TextEdit Grid.Row="6" Grid.Column="1" x:Name="TxtContact" Height="28" Margin="0,5"/>
 
-        <TextBlock Grid.Row="7" Grid.Column="0" Text="排序:" VerticalAlignment="Center" Margin="0,5"/>
-        <dxe:SpinEdit Grid.Row="7" Grid.Column="1" x:Name="SpnSort" Height="28" Margin="0,5"/>
+        <TextBlock Grid.Row="7" Grid.Column="0" Text="电话:" VerticalAlignment="Center" Margin="0,5"/>
+        <dxe:TextEdit Grid.Row="7" Grid.Column="1" x:Name="TxtPhone" Height="28" Margin="0,5"/>
 
-        <TextBlock Grid.Row="8" Grid.Column="0" Text="说明:" VerticalAlignment="Center" Margin="0,5"/>
-        <dxe:TextEdit Grid.Row="8" Grid.Column="1" x:Name="TxtDescription" Height="60" Margin="0,5" VerticalContentAlignment="Top"/>
+        <TextBlock Grid.Row="8" Grid.Column="0" Text="排序:" VerticalAlignment="Center" Margin="0,5"/>
+        <dxe:SpinEdit Grid.Row="8" Grid.Column="1" x:Name="SpnSort" Height="28" Margin="0,5" MinValue="0" MaxValue="9999"/>
 
-        <StackPanel Grid.Row="9" Grid.ColumnSpan="2" HorizontalAlignment="Right"
-                    VerticalAlignment="Bottom" Orientation="Horizontal" Margin="0,10">
-            <dx:SimpleButton x:Name="BtnSave" Content="保存" Width="80" Click="BtnSave_Click"/>
-            <dx:SimpleButton x:Name="BtnCancel" Content="取消" Width="80" Margin="10,0,0,0" Click="BtnCancel_Click"/>
+        <TextBlock Grid.Row="9" Grid.Column="0" Text="说明:" VerticalAlignment="Top" Margin="0,5"/>
+        <dxe:TextEdit Grid.Row="9" Grid.Column="1" x:Name="TxtDescription" Height="60" Margin="0,5"
+                      VerticalContentAlignment="Top" AcceptsReturn="True"/>
+
+        <StackPanel Grid.Row="10" Grid.ColumnSpan="2" HorizontalAlignment="Right"
+                    VerticalAlignment="Bottom" Orientation="Horizontal" Margin="0,15">
+            <Button x:Name="BtnSave" Click="BtnSave_Click" Padding="20,4" Height="30" Margin="0,0,8,0">
+                <StackPanel Orientation="Horizontal">
+                    <Image Source="/Assets/Icons/ActionIcon/save.png" Width="16" Height="16" Margin="0,0,4,0"/>
+                    <TextBlock Text="保存" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+            <Button x:Name="BtnCancel" Click="BtnCancel_Click" Padding="20,4" Height="30">
+                <StackPanel Orientation="Horizontal">
+                    <Image Source="/Assets/Icons/ActionIcon/cancel.png" Width="16" Height="16" Margin="0,0,4,0"/>
+                    <TextBlock Text="取消" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
         </StackPanel>
     </Grid>
 </dx:DXWindow>

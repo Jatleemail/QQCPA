@@ -46,7 +46,7 @@ public partial class DictionaryEditWindow : DXWindow
             {
                 dict.Type = CmbCategory.EditValue?.ToString() ?? "General";
                 dict.Name = TxtName.Text;
-                dict.DicValue = (int?)SpnSort.Value;
+                dict.DicValue = (int?)SpnValue.Value;
                 dict.Sort = (int?)SpnSort.Value;
                 dict.TableName = TxtTableName.Text;
                 dict.Des = TxtDes.Text;

@@ -14,38 +14,85 @@ public partial class RolePage : UserControl
     public RolePage()
     {
         InitializeComponent();
-        LoadData();
     }
 
-    private void LoadData()
+    private void Page_Loaded(object sender, RoutedEventArgs e)
     {
-        gridControl.ItemsSource = _db.SysRoles.OrderBy(r => r.Name).ToList();
+        LoadRoles();
     }
 
-    private void BtnAdd_Click(object sender, DevExpress.Xpf.Bars.ItemClickEventArgs e)
+    private void LoadRoles()
     {
-        var win = new RoleEditWindow();
-        if (win.ShowDialog() == true) LoadData();
-    }
-
-    private void BtnEdit_Click(object sender, DevExpress.Xpf.Bars.ItemClickEventArgs e)
-    {
-        var selected = gridControl.GetFocusedRow() as SysRole;
-        if (selected == null) return;
-        var win = new RoleEditWindow(selected);
-        if (win.ShowDialog() == true) LoadData();
-    }
-
-    private void BtnDelete_Click(object sender, DevExpress.Xpf.Bars.ItemClickEventArgs e)
-    {
-        var selected = gridControl.GetFocusedRow() as SysRole;
-        if (selected == null) return;
-        if (MessageBox.Show($"确认删除角色 {selected.Name}?", "确认", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+        var roles = _db.SysRoles.AsNoTracking().OrderBy(r => r.Sort).ThenBy(r => r.Name).ToList();
+        RoleListBox.ItemsSource = roles;
+        if (roles.Count > 0)
+            RoleListBox.SelectedIndex = 0;
+        else
         {
-            var role = _db.SysRoles.Find(selected.RoleId);
-            if (role != null) { _db.SysRoles.Remove(role); _db.SaveChanges(); LoadData(); }
+            PermissionGrid.ItemsSource = null;
+            DetailHeader.Text = "模块权限";
         }
     }
 
-    private void BtnRefresh_Click(object sender, DevExpress.Xpf.Bars.ItemClickEventArgs e) => LoadData();
+    private void RoleListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        var role = RoleListBox.SelectedItem as SysRole;
+        if (role == null)
+        {
+            PermissionGrid.ItemsSource = null;
+            DetailHeader.Text = "模块权限";
+            return;
+        }
+        DetailHeader.Text = $"模块权限 — {role.Name}";
+
+        var perms = (from rm in _db.SysRoleModules.AsNoTracking().Where(x => x.RoleId == role.RoleId)
+                     join m in _db.SysModules.AsNoTracking()
+                         on rm.ModuleId equals m.ModuleId
+                     orderby m.Sort, m.ModuleName
+                     select new
+                     {
+                         m.ModuleName,
+                         CanLook = (rm.CanLook ?? false) ? "✓" : "",
+                         CanCreate = (rm.CanCreate ?? false) ? "✓" : "",
+                         CanModify = (rm.CanModify ?? false) ? "✓" : "",
+                         CanDelete = (rm.CanDelete ?? false) ? "✓" : "",
+                         CanManage = (rm.CanManage ?? false) ? "✓" : ""
+                     }).ToList();
+        PermissionGrid.ItemsSource = perms;
+    }
+
+    private void CreateButton_Click(object sender, RoutedEventArgs e)
+    {
+        var win = new RoleEditWindow();
+        if (win.ShowDialog() == true) LoadRoles();
+    }
+
+    private void ModifyButton_Click(object sender, RoutedEventArgs e)
+    {
+        var role = RoleListBox.SelectedItem as SysRole;
+        if (role == null) { MessageBox.Show("请先选择一个角色", "提示"); return; }
+        var fresh = _db.SysRoles.AsNoTracking().FirstOrDefault(r => r.RoleId == role.RoleId);
+        if (fresh == null) return;
+        var win = new RoleEditWindow(fresh);
+        if (win.ShowDialog() == true) LoadRoles();
+    }
+
+    private void DeleteButton_Click(object sender, RoutedEventArgs e)
+    {
+        var role = RoleListBox.SelectedItem as SysRole;
+        if (role == null) { MessageBox.Show("请先选择一个角色", "提示"); return; }
+        if (MessageBox.Show($"确认删除角色【{role.Name}】?\n相关用户角色关联和权限将一并删除。", "确认删除",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            return;
+        var perms = _db.SysRoleModules.Where(rm => rm.RoleId == role.RoleId).ToList();
+        _db.SysRoleModules.RemoveRange(perms);
+        var assigns = _db.SysUserRoles.Where(ur => ur.RoleId == role.RoleId).ToList();
+        _db.SysUserRoles.RemoveRange(assigns);
+        var tgt = _db.SysRoles.Find(role.RoleId);
+        if (tgt != null) _db.SysRoles.Remove(tgt);
+        _db.SaveChanges();
+        LoadRoles();
+    }
+
+    private void RefreshButton_Click(object sender, RoutedEventArgs e) => LoadRoles();
 }

@@ -1,54 +1,202 @@
+using DevExpress.Xpf.Grid;
 using Microsoft.EntityFrameworkCore;
 using QQCPA.Data;
 using QQCPA.Models;
+using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 
 namespace QQCPA.Views.SystemManagement;
 
 public partial class UserPage : UserControl
 {
     private readonly SageLightDbContext _db = new();
+    private List<UserViewModel> _allUsers = new();
+    private Dictionary<string, string> _orgNameMap = new();
+    private Dictionary<short, string> _positionNameMap = new();
+    private Dictionary<short, string> _statusNameMap = new();
 
     public UserPage()
     {
         InitializeComponent();
+    }
+
+    private void Page_Loaded(object sender, RoutedEventArgs e)
+    {
+        LoadDropdowns();
         LoadData();
+    }
+
+    private void LoadDropdowns()
+    {
+        // Department combo (with "NoRestrictions" placeholder)
+        var orgs = _db.SysOrganizations.AsNoTracking().OrderBy(o => o.Name).ToList();
+        _orgNameMap = orgs.ToDictionary(o => o.OrganizationId, o => o.Name);
+        var orgList = new List<SysOrganization> { new SysOrganization { OrganizationId = "", Name = "<不限>" } };
+        orgList.AddRange(orgs);
+        CmbDepartment.ItemsSource = orgList;
+        CmbDepartment.EditValue = "";
+
+        // Position map
+        var positions = _db.SysPositions.AsNoTracking().ToList();
+        _positionNameMap = positions
+            .Where(p => p.Name != null)
+            .ToDictionary(p => p.PositionId, p => p.Name);
+
+        // Status combo: 0=离职, 1=正常, 2=暂停
+        var statuses = new[]
+        {
+            new { Name = "<不限>", Value = (short)-1 },
+            new { Name = "正常", Value = (short)1 },
+            new { Name = "暂停", Value = (short)2 },
+            new { Name = "离职", Value = (short)0 }
+        };
+        CmbStatus.ItemsSource = statuses;
+        CmbStatus.EditValue = (short)-1;
+        _statusNameMap = new Dictionary<short, string>
+        {
+            { 0, "离职" }, { 1, "正常" }, { 2, "暂停" }
+        };
     }
 
     private void LoadData()
     {
-        gridControl.ItemsSource = _db.SysUsers
-            .Include(u => u.SysUserRoles).ThenInclude(ur => ur.Role)
-            .OrderBy(u => u.LoginName)
-            .ToList();
+        var users = _db.SysUsers.AsNoTracking().OrderBy(u => u.LoginName).ToList();
+        _allUsers = users.Select(u => new UserViewModel
+        {
+            UserId = u.UserId,
+            LoginName = u.LoginName,
+            Name = u.Name,
+            Sex = u.Sex,
+            Birthday = u.Birthday,
+            OrganizationId = u.OrganizationId,
+            DepartmentName = ResolveOrgNames(u.OrganizationId),
+            Position = u.Position,
+            PositionName = ResolvePositionName(u.Position),
+            Phone = u.Phone,
+            Email = u.Email,
+            Status = u.Status,
+            StatusText = _statusNameMap.TryGetValue(u.Status, out var s) ? s : u.Status.ToString(),
+            CreateTime = u.CreateTime
+        }).ToList();
+        ApplyFilters();
     }
 
-    private void BtnAdd_Click(object sender, DevExpress.Xpf.Bars.ItemClickEventArgs e)
+    private string ResolveOrgNames(string organizationId)
+    {
+        if (string.IsNullOrWhiteSpace(organizationId)) return string.Empty;
+        var ids = organizationId.Split(',', StringSplitOptions.RemoveEmptyEntries);
+        return string.Join(",", ids.Select(id => _orgNameMap.TryGetValue(id, out var n) ? n : id));
+    }
+
+    private string ResolvePositionName(string position)
+    {
+        if (string.IsNullOrWhiteSpace(position)) return string.Empty;
+        if (short.TryParse(position, out var pid) && _positionNameMap.TryGetValue(pid, out var n))
+            return n;
+        return position;
+    }
+
+    private void ApplyFilters()
+    {
+        IEnumerable<UserViewModel> q = _allUsers;
+        var name = TxtSearchName.Text?.Trim();
+        if (!string.IsNullOrEmpty(name))
+            q = q.Where(u => (u.Name ?? "").Contains(name, StringComparison.OrdinalIgnoreCase) ||
+                              (u.LoginName ?? "").Contains(name, StringComparison.OrdinalIgnoreCase));
+
+        var orgId = CmbDepartment.EditValue as string;
+        if (!string.IsNullOrEmpty(orgId))
+            q = q.Where(u => (u.OrganizationId ?? "").Split(',').Any(id => id == orgId));
+
+        if (CmbStatus.EditValue is short st && st != -1)
+            q = q.Where(u => u.Status == st);
+
+        var list = q.ToList();
+        UserGrid.ItemsSource = list;
+        DataCountText.Text = $"共 {list.Count} 条记录";
+    }
+
+    private void SearchButton_Click(object sender, RoutedEventArgs e) => ApplyFilters();
+
+    private void ResetButton_Click(object sender, RoutedEventArgs e)
+    {
+        TxtSearchName.Text = string.Empty;
+        CmbDepartment.EditValue = "";
+        CmbStatus.EditValue = (short)-1;
+        ApplyFilters();
+    }
+
+    private void TxtSearchName_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) ApplyFilters();
+    }
+
+    private void CmbDepartment_EditValueChanged(object sender, DevExpress.Xpf.Editors.EditValueChangedEventArgs e) => ApplyFilters();
+    private void CmbStatus_EditValueChanged(object sender, DevExpress.Xpf.Editors.EditValueChangedEventArgs e) => ApplyFilters();
+
+    private void CreateButton_Click(object sender, RoutedEventArgs e)
     {
         var win = new UserEditWindow();
         if (win.ShowDialog() == true) LoadData();
     }
 
-    private void BtnEdit_Click(object sender, DevExpress.Xpf.Bars.ItemClickEventArgs e)
+    private void ModifyButton_Click(object sender, RoutedEventArgs e)
     {
-        var selected = gridControl.GetFocusedRow() as SysUser;
-        if (selected == null) return;
-        var win = new UserEditWindow(selected);
+        var vm = UserGrid.GetFocusedRow() as UserViewModel;
+        if (vm == null)
+        {
+            MessageBox.Show("请先选择一条记录", "提示");
+            return;
+        }
+        var user = _db.SysUsers.AsNoTracking().FirstOrDefault(u => u.UserId == vm.UserId);
+        if (user == null) return;
+        var win = new UserEditWindow(user);
         if (win.ShowDialog() == true) LoadData();
     }
 
-    private void BtnDelete_Click(object sender, DevExpress.Xpf.Bars.ItemClickEventArgs e)
+    private void DeleteButton_Click(object sender, RoutedEventArgs e)
     {
-        var selected = gridControl.GetFocusedRow() as SysUser;
-        if (selected == null) return;
-        if (MessageBox.Show($"确认删除用户 {selected.Name}?", "确认", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+        var vm = UserGrid.GetFocusedRow() as UserViewModel;
+        if (vm == null)
         {
-            var user = _db.SysUsers.Find(selected.UserId);
-            if (user != null) { _db.SysUsers.Remove(user); _db.SaveChanges(); LoadData(); }
+            MessageBox.Show("请先选择一条记录", "提示");
+            return;
+        }
+        if (MessageBox.Show($"确认删除用户【{vm.Name}】?", "确认删除", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            return;
+        var user = _db.SysUsers.Find(vm.UserId);
+        if (user != null)
+        {
+            // Soft-delete: mark as 离职 (0) per old system behavior
+            user.Status = 0;
+            _db.SaveChanges();
+            LoadData();
         }
     }
 
-    private void BtnRefresh_Click(object sender, DevExpress.Xpf.Bars.ItemClickEventArgs e) => LoadData();
+    private void RefreshButton_Click(object sender, RoutedEventArgs e) => LoadData();
+
+    private void UserGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e) => ModifyButton_Click(sender, e);
+
+    public sealed class UserViewModel
+    {
+        public int UserId { get; set; }
+        public string LoginName { get; set; }
+        public string Name { get; set; }
+        public string Sex { get; set; }
+        public DateTime? Birthday { get; set; }
+        public string OrganizationId { get; set; }
+        public string DepartmentName { get; set; }
+        public string Position { get; set; }
+        public string PositionName { get; set; }
+        public string Phone { get; set; }
+        public string Email { get; set; }
+        public short Status { get; set; }
+        public string StatusText { get; set; }
+        public DateTime? CreateTime { get; set; }
+    }
 }

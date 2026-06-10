@@ -1,9 +1,11 @@
-using DevExpress.Xpf.Bars;
+using Microsoft.EntityFrameworkCore;
 using QQCPA.Data;
 using QQCPA.Models;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 
 namespace QQCPA.Views.SystemManagement;
 
@@ -11,111 +13,109 @@ public partial class DictionaryPage : UserControl
 {
     private readonly SageLightDbContext _db = new();
     private string _selectedCategory = "";
+    private List<SysDictionary> _categoryItems = new();
 
     public DictionaryPage()
     {
         InitializeComponent();
+    }
+
+    private void Page_Loaded(object sender, RoutedEventArgs e)
+    {
         LoadCategories();
     }
 
     private void LoadCategories()
     {
-        listCategories.Items.Clear();
-        var categories = _db.SysDictionaries
-            .Select(d => d.Type)
-            .Distinct()
-            .OrderBy(t => t)
+        var groups = _db.SysDictionaries.AsNoTracking()
+            .GroupBy(d => d.Type)
+            .Select(g => new CategoryViewModel { Name = g.Key, Count = g.Count() })
+            .OrderBy(c => c.Name)
             .ToList();
 
-        foreach (var cat in categories)
-            listCategories.Items.Add(cat);
+        var keepSel = _selectedCategory;
+        listCategories.ItemsSource = groups;
 
-        if (listCategories.Items.Count > 0)
+        if (!string.IsNullOrEmpty(keepSel))
         {
-            listCategories.SelectedIndex = 0;
-            _selectedCategory = listCategories.Items[0]?.ToString() ?? "";
-            LoadData();
+            var match = groups.FirstOrDefault(g => g.Name == keepSel);
+            if (match != null) listCategories.SelectedItem = match;
         }
+        if (listCategories.SelectedItem == null && groups.Count > 0)
+            listCategories.SelectedIndex = 0;
     }
 
     private void LoadData()
     {
-        var query = _db.SysDictionaries.AsQueryable();
-        if (!string.IsNullOrEmpty(_selectedCategory))
-            query = query.Where(d => d.Type == _selectedCategory);
+        if (string.IsNullOrEmpty(_selectedCategory))
+        {
+            _categoryItems = new List<SysDictionary>();
+        }
+        else
+        {
+            _categoryItems = _db.SysDictionaries.AsNoTracking()
+                .Where(d => d.Type == _selectedCategory)
+                .OrderBy(d => d.Sort).ThenBy(d => d.Name)
+                .ToList();
+        }
+        ApplyFilters();
+    }
 
-        gridControl.ItemsSource = query
-            .OrderBy(d => d.Type)
-            .ThenBy(d => d.Sort)
-            .ThenBy(d => d.Name)
-            .ToList();
+    private void ApplyFilters()
+    {
+        IEnumerable<SysDictionary> q = _categoryItems;
+        var kw = TxtSearch.Text?.Trim();
+        if (!string.IsNullOrEmpty(kw))
+            q = q.Where(d => (d.Name ?? "").Contains(kw, System.StringComparison.OrdinalIgnoreCase) ||
+                              (d.Des ?? "").Contains(kw, System.StringComparison.OrdinalIgnoreCase));
+        var list = q.ToList();
+        gridControl.ItemsSource = list;
+        DataCountText.Text = $"共 {list.Count} 条字典项";
     }
 
     private void ListCategories_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (listCategories.SelectedItem is string cat)
+        if (listCategories.SelectedItem is CategoryViewModel cat)
         {
-            _selectedCategory = cat;
+            _selectedCategory = cat.Name;
             LoadData();
         }
     }
 
-    private void BtnAdd_ItemClick(object sender, ItemClickEventArgs e)
+    private void TxtSearch_EditValueChanged(object sender, DevExpress.Xpf.Editors.EditValueChangedEventArgs e) => ApplyFilters();
+
+    private void CreateButton_Click(object sender, RoutedEventArgs e)
     {
         var win = new DictionaryEditWindow(_selectedCategory);
-        if (win.ShowDialog() == true)
-        {
-            LoadData();
-            LoadCategories();
-        }
+        if (win.ShowDialog() == true) { LoadCategories(); LoadData(); }
     }
 
-    private void BtnEdit_ItemClick(object sender, ItemClickEventArgs e)
+    private void ModifyButton_Click(object sender, RoutedEventArgs e)
     {
         var sel = gridControl.GetFocusedRow() as SysDictionary;
-        if (sel == null) return;
-
+        if (sel == null) { MessageBox.Show("请先选择一条记录", "提示"); return; }
         var win = new DictionaryEditWindow(_selectedCategory, sel);
-        if (win.ShowDialog() == true)
-        {
-            LoadData();
-            LoadCategories();
-        }
+        if (win.ShowDialog() == true) { LoadCategories(); LoadData(); }
     }
 
-    private void BtnDelete_ItemClick(object sender, ItemClickEventArgs e)
+    private void DeleteButton_Click(object sender, RoutedEventArgs e)
     {
         var sel = gridControl.GetFocusedRow() as SysDictionary;
-        if (sel == null) return;
-
-        if (MessageBox.Show($"确认删除字典项 \"{sel.Name}\"?", "确认", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
-        {
-            var dict = _db.SysDictionaries.Find(sel.DictionaryId);
-            if (dict != null)
-            {
-                _db.SysDictionaries.Remove(dict);
-                _db.SaveChanges();
-                LoadData();
-            }
-        }
+        if (sel == null) { MessageBox.Show("请先选择一条记录", "提示"); return; }
+        if (MessageBox.Show($"确认删除字典项【{sel.Name}】?", "确认删除",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            return;
+        var dict = _db.SysDictionaries.Find(sel.DictionaryId);
+        if (dict != null) { _db.SysDictionaries.Remove(dict); _db.SaveChanges(); LoadCategories(); LoadData(); }
     }
 
-    private void BtnRefresh_ItemClick(object sender, ItemClickEventArgs e)
-    {
-        LoadCategories();
-        LoadData();
-    }
+    private void RefreshButton_Click(object sender, RoutedEventArgs e) { LoadCategories(); LoadData(); }
 
-    private void TableView_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
-    {
-        var sel = gridControl.GetFocusedRow() as SysDictionary;
-        if (sel == null) return;
+    private void gridControl_MouseDoubleClick(object sender, MouseButtonEventArgs e) => ModifyButton_Click(sender, e);
 
-        var win = new DictionaryEditWindow(_selectedCategory, sel);
-        if (win.ShowDialog() == true)
-        {
-            LoadData();
-            LoadCategories();
-        }
+    public sealed class CategoryViewModel
+    {
+        public string Name { get; set; }
+        public int Count { get; set; }
     }
 }
