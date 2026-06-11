@@ -4,6 +4,9 @@ using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
 using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Linq;
 using System.Windows;
 
@@ -16,23 +19,22 @@ public partial class WorkFlowNodeEditWindow : DXWindow
     private readonly int _flowId;
     private readonly int _newSort;
 
+    private ObservableCollection<CheckableItem<short>> _roleItems = new();
+    private ObservableCollection<CheckableUserItem> _userItems = new();
+    private ObservableCollection<CheckableNodeItem> _nodeItems = new();
+
     public WorkFlowNodeEditWindow(FlowNode node)
     {
         InitializeComponent();
         _editNode = node;
         _flowId = node.FlowId;
 
+        LoadCheckLists(node.NodeId, ParseShortIds(node.Roles), ParseIntIds(node.Users), ParseIntIds(node.NextNode));
         LoadDropdowns();
-        LoadNextNodeCombo(node.NodeId);
 
         TxtNodeName.Text = node.NodeName;
         SpnOrder.Value = node.Sort ?? 1;
         SpnTimeout.Value = 0;
-
-        if (short.TryParse(node.Roles?.Split(',').FirstOrDefault(), out short roleId))
-            CmbRole.EditValue = roleId;
-        if (int.TryParse(node.Users?.Split(',').FirstOrDefault(), out int userId))
-            CmbUser.EditValue = userId;
 
         CmbCirculation.EditValue = (int)(node.CirculationMethod ?? 0);
         CmbRule.EditValue = (int)(node.CirculationRule ?? 0);
@@ -43,9 +45,6 @@ public partial class WorkFlowNodeEditWindow : DXWindow
         ChkSendSms.IsChecked = node.SendSms;
         CmbStatus.EditValue = (int)(node.Status ?? 0);
         TxtDescription.Text = node.Description ?? string.Empty;
-
-        if (int.TryParse(node.NextNode?.Split(',').FirstOrDefault(), out int nextNodeId))
-            CmbNextNode.EditValue = nextNodeId;
     }
 
     public WorkFlowNodeEditWindow(int flowId, int newSort)
@@ -55,8 +54,8 @@ public partial class WorkFlowNodeEditWindow : DXWindow
         _flowId = flowId;
         _newSort = newSort;
 
+        LoadCheckLists(0, new HashSet<short>(), new HashSet<int>(), new HashSet<int>());
         LoadDropdowns();
-        LoadNextNodeCombo(0);
 
         SpnOrder.Value = newSort;
         CmbCirculation.EditValue = 0;
@@ -64,16 +63,29 @@ public partial class WorkFlowNodeEditWindow : DXWindow
         CmbStatus.EditValue = 0;
     }
 
+    private void LoadCheckLists(int excludeNodeId, HashSet<short> checkedRoles, HashSet<int> checkedUsers, HashSet<int> checkedNextNodes)
+    {
+        var roles = _db.SysRoles.AsNoTracking().OrderBy(r => r.Sort).ThenBy(r => r.Name).ToList();
+        _roleItems = new ObservableCollection<CheckableItem<short>>(
+            roles.Select(r => new CheckableItem<short> { Id = r.RoleId, Name = r.Name, IsChecked = checkedRoles.Contains(r.RoleId) }));
+        LstRoles.ItemsSource = _roleItems;
+
+        var users = _db.SysUsers.AsNoTracking().Where(u => u.Status != 0).OrderBy(u => u.Name).ToList();
+        _userItems = new ObservableCollection<CheckableUserItem>(
+            users.Select(u => new CheckableUserItem { UserId = u.UserId, Name = u.Name, LoginName = u.LoginName, IsChecked = checkedUsers.Contains(u.UserId) }));
+        LstUsers.ItemsSource = _userItems;
+
+        var peers = _db.FlowNodes.AsNoTracking()
+            .Where(n => n.FlowId == _flowId && n.NodeId != excludeNodeId)
+            .OrderBy(n => n.Sort)
+            .ToList();
+        _nodeItems = new ObservableCollection<CheckableNodeItem>(
+            peers.Select(n => new CheckableNodeItem { NodeId = n.NodeId, NodeName = n.NodeName, IsChecked = checkedNextNodes.Contains(n.NodeId) }));
+        LstNextNodes.ItemsSource = _nodeItems;
+    }
+
     private void LoadDropdowns()
     {
-        CmbRole.ItemsSource = _db.SysRoles.AsNoTracking().OrderBy(r => r.Name).ToList();
-        CmbRole.DisplayMember = "Name";
-        CmbRole.ValueMember = "RoleId";
-
-        CmbUser.ItemsSource = _db.SysUsers.AsNoTracking().OrderBy(u => u.Name).ToList();
-        CmbUser.DisplayMember = "Name";
-        CmbUser.ValueMember = "UserId";
-
         var circulationMethods = new[] { new { Name = "默认", Value = 0 }, new { Name = "选择", Value = 1 } };
         CmbCirculation.ItemsSource = circulationMethods;
         CmbCirculation.DisplayMember = "Name";
@@ -88,17 +100,6 @@ public partial class WorkFlowNodeEditWindow : DXWindow
         CmbStatus.ItemsSource = statuses;
         CmbStatus.DisplayMember = "Name";
         CmbStatus.ValueMember = "Value";
-    }
-
-    private void LoadNextNodeCombo(int excludeNodeId)
-    {
-        var others = _db.FlowNodes.AsNoTracking()
-            .Where(n => n.FlowId == _flowId && n.NodeId != excludeNodeId)
-            .OrderBy(n => n.Sort)
-            .ToList();
-        CmbNextNode.ItemsSource = others;
-        CmbNextNode.DisplayMember = "NodeName";
-        CmbNextNode.ValueMember = "NodeId";
     }
 
     private void BtnSave_Click(object sender, RoutedEventArgs e)
@@ -135,8 +136,9 @@ public partial class WorkFlowNodeEditWindow : DXWindow
     {
         node.NodeName = TxtNodeName.Text;
         node.Sort = (int?)SpnOrder.Value;
-        node.Roles = CmbRole.EditValue?.ToString();
-        node.Users = CmbUser.EditValue?.ToString();
+        node.Roles = string.Join(",", _roleItems.Where(r => r.IsChecked).Select(r => r.Id.ToString()));
+        node.Users = string.Join(",", _userItems.Where(u => u.IsChecked).Select(u => u.UserId.ToString()));
+        node.NextNode = string.Join(",", _nodeItems.Where(n => n.IsChecked).Select(n => n.NodeId.ToString()));
         node.CirculationMethod = (short?)(CmbCirculation.EditValue as int? ?? 0);
         node.CirculationRule = (short?)(CmbRule.EditValue as int? ?? 0);
         node.IsStartNode = ChkStart.IsChecked == true;
@@ -144,9 +146,66 @@ public partial class WorkFlowNodeEditWindow : DXWindow
         node.SendEmail = ChkSendEmail.IsChecked;
         node.SendSms = ChkSendSms.IsChecked;
         node.Status = (short?)(CmbStatus.EditValue as int? ?? 0);
-        node.NextNode = CmbNextNode.EditValue?.ToString();
         node.Description = TxtDescription.Text;
     }
 
     private void BtnCancel_Click(object sender, RoutedEventArgs e) => Close();
+
+    private static HashSet<short> ParseShortIds(string csv)
+    {
+        var set = new HashSet<short>();
+        if (string.IsNullOrWhiteSpace(csv)) return set;
+        foreach (var s in csv.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
+            if (short.TryParse(s.Trim(), out var v)) set.Add(v);
+        return set;
+    }
+
+    private static HashSet<int> ParseIntIds(string csv)
+    {
+        var set = new HashSet<int>();
+        if (string.IsNullOrWhiteSpace(csv)) return set;
+        foreach (var s in csv.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
+            if (int.TryParse(s.Trim(), out var v)) set.Add(v);
+        return set;
+    }
+
+    public sealed class CheckableItem<TKey> : INotifyPropertyChanged
+    {
+        public TKey Id { get; set; }
+        public string Name { get; set; }
+        private bool _isChecked;
+        public bool IsChecked
+        {
+            get => _isChecked;
+            set { _isChecked = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsChecked))); }
+        }
+        public event PropertyChangedEventHandler PropertyChanged;
+    }
+
+    public sealed class CheckableUserItem : INotifyPropertyChanged
+    {
+        public int UserId { get; set; }
+        public string Name { get; set; }
+        public string LoginName { get; set; }
+        private bool _isChecked;
+        public bool IsChecked
+        {
+            get => _isChecked;
+            set { _isChecked = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsChecked))); }
+        }
+        public event PropertyChangedEventHandler PropertyChanged;
+    }
+
+    public sealed class CheckableNodeItem : INotifyPropertyChanged
+    {
+        public int NodeId { get; set; }
+        public string NodeName { get; set; }
+        private bool _isChecked;
+        public bool IsChecked
+        {
+            get => _isChecked;
+            set { _isChecked = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsChecked))); }
+        }
+        public event PropertyChangedEventHandler PropertyChanged;
+    }
 }

@@ -3,10 +3,11 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
     xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
-    Title="项目编号规则编辑" Height="500" Width="500" ResizeMode="NoResize"
+    Title="项目编号规则编辑" Height="540" Width="500" ResizeMode="NoResize"
     WindowStartupLocation="CenterScreen">
     <Grid Margin="20">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -51,17 +52,21 @@
         <TextBlock Grid.Row="7" Grid.Column="0" Text="顺序号:" VerticalAlignment="Center" Margin="0,5"/>
         <dxe:SpinEdit Grid.Row="7" Grid.Column="1" x:Name="SpnSeq" Height="28" Margin="0,5" MinValue="0" MaxValue="999999"/>
 
-        <TextBlock Grid.Row="8" Grid.Column="0" Text="排序:" VerticalAlignment="Center" Margin="0,5"/>
-        <dxe:SpinEdit Grid.Row="8" Grid.Column="1" x:Name="SpnSort" Height="28" Margin="0,5" MinValue="0" MaxValue="9999"/>
+        <TextBlock Grid.Row="8" Grid.Column="0" Text="保留编号:" VerticalAlignment="Center" Margin="0,5"/>
+        <dxe:TextEdit Grid.Row="8" Grid.Column="1" x:Name="TxtReserveNumber" Height="28" Margin="0,5"
+                      NullText="多个保留编号用逗号分隔"/>
 
-        <TextBlock Grid.Row="9" Grid.Column="0" Text="表达式:" VerticalAlignment="Top" Margin="0,5"/>
-        <StackPanel Grid.Row="9" Grid.Column="1" Margin="0,5">
+        <TextBlock Grid.Row="9" Grid.Column="0" Text="排序:" VerticalAlignment="Center" Margin="0,5"/>
+        <dxe:SpinEdit Grid.Row="9" Grid.Column="1" x:Name="SpnSort" Height="28" Margin="0,5" MinValue="0" MaxValue="9999"/>
+
+        <TextBlock Grid.Row="10" Grid.Column="0" Text="表达式:" VerticalAlignment="Top" Margin="0,5"/>
+        <StackPanel Grid.Row="10" Grid.Column="1" Margin="0,5">
             <dxe:TextEdit x:Name="TxtExpression" Height="28"/>
             <TextBlock Text="例: {Annual}-{InstitutionShort}{MarkName}{Sequence}"
                        FontSize="11" Foreground="#999" Margin="0,4,0,0"/>
         </StackPanel>
 
-        <StackPanel Grid.Row="10" Grid.ColumnSpan="2" HorizontalAlignment="Right"
+        <StackPanel Grid.Row="11" Grid.ColumnSpan="2" HorizontalAlignment="Right"
                     VerticalAlignment="Bottom" Orientation="Horizontal" Margin="0,15">
             <Button x:Name="BtnSave" Click="BtnSave_Click" Padding="20,4" Height="30" Margin="0,0,8,0">
                 <StackPanel Orientation="Horizontal">

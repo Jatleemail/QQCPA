@@ -3,7 +3,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
     xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
-    Title="流程节点编辑" Height="550" Width="500" ResizeMode="NoResize"
+    Title="流程节点编辑" Height="640" Width="520" ResizeMode="NoResize"
     WindowStartupLocation="CenterScreen">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <Grid Margin="20">
@@ -26,11 +26,34 @@
             <TextBlock Grid.Row="1" Grid.Column="0" Text="序号:" VerticalAlignment="Center" Margin="0,5"/>
             <dxe:SpinEdit Grid.Row="1" Grid.Column="1" x:Name="SpnOrder" Height="28" Margin="0,5" MinValue="1" MaxValue="999"/>
 
-            <TextBlock Grid.Row="2" Grid.Column="0" Text="办理角色:" VerticalAlignment="Center" Margin="0,5"/>
-            <dxe:ComboBoxEdit Grid.Row="2" Grid.Column="1" x:Name="CmbRole" Height="28" Margin="0,5"/>
+            <TextBlock Grid.Row="2" Grid.Column="0" Text="办理角色:" VerticalAlignment="Top" Margin="0,8"/>
+            <Border Grid.Row="2" Grid.Column="1" Margin="0,5" BorderBrush="#CCC" BorderThickness="1" Background="White">
+                <ListBox x:Name="LstRoles" Height="80" BorderThickness="0">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <CheckBox Content="{Binding Name}" IsChecked="{Binding IsChecked, Mode=TwoWay}"/>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Border>
 
-            <TextBlock Grid.Row="3" Grid.Column="0" Text="办理人:" VerticalAlignment="Center" Margin="0,5"/>
-            <dxe:ComboBoxEdit Grid.Row="3" Grid.Column="1" x:Name="CmbUser" Height="28" Margin="0,5"/>
+            <TextBlock Grid.Row="3" Grid.Column="0" Text="办理人:" VerticalAlignment="Top" Margin="0,8"/>
+            <Border Grid.Row="3" Grid.Column="1" Margin="0,5" BorderBrush="#CCC" BorderThickness="1" Background="White">
+                <ListBox x:Name="LstUsers" Height="90" BorderThickness="0">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding Name}"/>
+                                    <TextBlock Text=" ("/>
+                                    <TextBlock Text="{Binding LoginName}" Foreground="#888"/>
+                                    <TextBlock Text=")"/>
+                                </StackPanel>
+                            </CheckBox>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Border>
 
             <TextBlock Grid.Row="4" Grid.Column="0" Text="流转方法:" VerticalAlignment="Center" Margin="0,5"/>
             <dxe:ComboBoxEdit Grid.Row="4" Grid.Column="1" x:Name="CmbCirculation" Height="28" Margin="0,5"/>
@@ -53,13 +76,21 @@
                 <dxe:CheckEdit x:Name="ChkSendSms" Content="发送短信"/>
             </StackPanel>
 
-            <TextBlock Grid.Row="9" Grid.Column="0" Text="下一节点:" VerticalAlignment="Center" Margin="0,5"/>
-            <dxe:ComboBoxEdit Grid.Row="9" Grid.Column="1" x:Name="CmbNextNode" Height="28" Margin="0,5"/>
+            <TextBlock Grid.Row="9" Grid.Column="0" Text="下一节点:" VerticalAlignment="Top" Margin="0,8"/>
+            <Border Grid.Row="9" Grid.Column="1" Margin="0,5" BorderBrush="#CCC" BorderThickness="1" Background="White">
+                <ListBox x:Name="LstNextNodes" Height="80" BorderThickness="0">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <CheckBox Content="{Binding NodeName}" IsChecked="{Binding IsChecked, Mode=TwoWay}"/>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Border>
 
             <TextBlock Grid.Row="10" Grid.Column="0" Text="状态:" VerticalAlignment="Center" Margin="0,5"/>
             <dxe:ComboBoxEdit Grid.Row="10" Grid.Column="1" x:Name="CmbStatus" Height="28" Margin="0,5"/>
 
-            <TextBlock Grid.Row="11" Grid.Column="0" Text="说明:" VerticalAlignment="Center" Margin="0,5"/>
+            <TextBlock Grid.Row="11" Grid.Column="0" Text="说明:" VerticalAlignment="Top" Margin="0,5"/>
             <dxe:TextEdit Grid.Row="11" Grid.Column="1" x:Name="TxtDescription" Height="60" Margin="0,5" VerticalContentAlignment="Top"/>
 
             <StackPanel Grid.Row="12" Grid.ColumnSpan="2" HorizontalAlignment="Right"

@@ -31,6 +31,7 @@ public partial class ProjectNumberEditWindow : DXWindow
             SpnDigit.Value = rule.DigitCapacity;
             SpnInitial.Value = rule.InitialNumber;
             SpnSeq.Value = rule.SequenceNumber ?? 1;
+            TxtReserveNumber.Text = rule.ReserveNumber;
             SpnSort.Value = rule.Sort ?? 1;
             TxtExpression.Text = rule.Expression;
         }
@@ -112,6 +113,7 @@ public partial class ProjectNumberEditWindow : DXWindow
         rule.DigitCapacity = (byte)SpnDigit.Value;
         rule.InitialNumber = (int)SpnInitial.Value;
         rule.SequenceNumber = (int?)SpnSeq.Value;
+        rule.ReserveNumber = TxtReserveNumber.Text;
         rule.Sort = (int?)SpnSort.Value;
         rule.Expression = TxtExpression.Text;
     }

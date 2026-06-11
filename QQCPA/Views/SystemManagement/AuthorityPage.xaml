@@ -7,7 +7,6 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
@@ -15,11 +14,11 @@
         <Border Grid.Row="0" Background="#FFF0F0F0" BorderBrush="#FFD0D0D0"
                 BorderThickness="0,0,0,1" Padding="2,0">
             <StackPanel Orientation="Horizontal">
-                <Button x:Name="SearchButton" Click="SearchButton_Click"
+                <Button x:Name="SaveButton" Click="SaveButton_Click"
                         Margin="5,3,5,3" Padding="15,3,15,3" Height="30">
                     <StackPanel Orientation="Horizontal">
-                        <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/search.png" Width="20" Height="20"/>
-                        <TextBlock VerticalAlignment="Center" Text="查询"/>
+                        <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/save.png" Width="20" Height="20"/>
+                        <TextBlock VerticalAlignment="Center" Text="保存"/>
                     </StackPanel>
                 </Button>
                 <Button x:Name="RefreshButton" Click="RefreshButton_Click"
@@ -39,42 +38,209 @@
             </StackPanel>
         </Border>
 
-        <!-- Filter Bar -->
-        <Border Grid.Row="1" Background="#FAFAFA" BorderBrush="#DDD" BorderThickness="0,0,0,1" Padding="10,6">
-            <StackPanel Orientation="Horizontal">
-                <TextBlock Text="角色:" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                <dxe:ComboBoxEdit x:Name="CmbRole" Width="200" Height="26" Margin="0,0,15,0"
-                                  DisplayMember="Name" ValueMember="RoleId"
-                                  IsTextEditable="False"
-                                  EditValueChanged="CmbRole_EditValueChanged"/>
-                <TextBlock Text="模块:" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                <dxe:TextEdit x:Name="TxtModuleSearch" Width="180" Height="26"
-                              NullText="输入模块名称过滤..."
-                              EditValueChanged="TxtModuleSearch_EditValueChanged"/>
-                <TextBlock x:Name="DataCountText" VerticalAlignment="Center" FontSize="12"
-                           Foreground="#555" Margin="20,0,0,0"/>
-            </StackPanel>
-        </Border>
+        <!-- Tab：角色→用户 / 角色→模块 -->
+        <TabControl Grid.Row="1" x:Name="MainTab">
+            <!-- Tab 1: 角色 -> 用户授权（左右列表 + 双向按钮） -->
+            <TabItem Header="角色 → 用户">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="220"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="100"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
 
-        <!-- Permission Matrix -->
-        <dxg:GridControl Grid.Row="2" x:Name="gridControl">
-            <dxg:GridControl.Columns>
-                <dxg:GridColumn FieldName="RoleName" Header="角色" Width="120"/>
-                <dxg:GridColumn FieldName="ModuleName" Header="模块" Width="220"/>
-                <dxg:GridColumn FieldName="CanLook" Header="查看" Width="60"/>
-                <dxg:GridColumn FieldName="CanCreate" Header="新增" Width="60"/>
-                <dxg:GridColumn FieldName="CanModify" Header="修改" Width="60"/>
-                <dxg:GridColumn FieldName="CanDelete" Header="删除" Width="60"/>
-                <dxg:GridColumn FieldName="CanManage" Header="管理" Width="60"/>
-            </dxg:GridControl.Columns>
-            <dxg:GridControl.View>
-                <dxg:TableView x:Name="gridView" ShowGroupPanel="True"
-                               ShowAutoFilterRow="True"
-                               ShowSearchPanelMode="Always"
-                               AllowEditing="False"
-                               NavigationStyle="Row"
-                               ShowHorizontalLines="True" ShowVerticalLines="True"/>
-            </dxg:GridControl.View>
-        </dxg:GridControl>
+                    <!-- 角色列表 -->
+                    <Border Grid.Column="0" BorderBrush="#DDD" BorderThickness="0,0,1,0">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <Border Grid.Row="0" Background="#F5F7FA" Padding="10,6" BorderBrush="#DDD" BorderThickness="0,0,0,1">
+                                <TextBlock Text="角色列表" FontWeight="SemiBold" Foreground="#0072C6"/>
+                            </Border>
+                            <ListBox Grid.Row="1" x:Name="LstRoles" BorderThickness="0"
+                                     DisplayMemberPath="Name"
+                                     SelectionChanged="LstRoles_SelectionChanged"/>
+                        </Grid>
+                    </Border>
+
+                    <!-- 待授权用户 -->
+                    <Border Grid.Column="1" BorderBrush="#DDD" BorderThickness="0,0,1,0">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <Border Grid.Row="0" Background="#F5F7FA" Padding="10,6" BorderBrush="#DDD" BorderThickness="0,0,0,1">
+                                <TextBlock Text="待授权用户" FontWeight="SemiBold" Foreground="#0072C6"/>
+                            </Border>
+                            <ListBox Grid.Row="1" x:Name="LstUnAssigned" BorderThickness="0"
+                                     SelectionMode="Extended"
+                                     MouseDoubleClick="LstUnAssigned_DoubleClick">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding Name}"/>
+                                            <TextBlock Text=" ["/>
+                                            <TextBlock Text="{Binding LoginName}" Foreground="#888"/>
+                                            <TextBlock Text="]"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Grid>
+                    </Border>
+
+                    <!-- 中间按钮 -->
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <Button x:Name="BtnAssign" Click="BtnAssign_Click" Margin="0,5"
+                                Padding="10,6" ToolTip="授权选中用户 →">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text=" → "/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="BtnUnassign" Click="BtnUnassign_Click" Margin="0,5"
+                                Padding="10,6" ToolTip="← 移除授权">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text=" ← "/>
+                            </StackPanel>
+                        </Button>
+                        <Border Height="1" Background="#DDD" Margin="0,10"/>
+                        <Button x:Name="BtnAssignAll" Click="BtnAssignAll_Click" Margin="0,5"
+                                Padding="10,6" ToolTip="授权所有用户">
+                            <TextBlock Text=" ⇒⇒ "/>
+                        </Button>
+                        <Button x:Name="BtnUnassignAll" Click="BtnUnassignAll_Click" Margin="0,5"
+                                Padding="10,6" ToolTip="移除所有授权">
+                            <TextBlock Text=" ⇐⇐ "/>
+                        </Button>
+                    </StackPanel>
+
+                    <!-- 已授权用户 -->
+                    <Border Grid.Column="3">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <Border Grid.Row="0" Background="#F5F7FA" Padding="10,6" BorderBrush="#DDD" BorderThickness="0,0,0,1">
+                                <TextBlock Text="已授权用户" FontWeight="SemiBold" Foreground="#0072C6"/>
+                            </Border>
+                            <ListBox Grid.Row="1" x:Name="LstAssigned" BorderThickness="0"
+                                     SelectionMode="Extended"
+                                     MouseDoubleClick="LstAssigned_DoubleClick">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding Name}"/>
+                                            <TextBlock Text=" ["/>
+                                            <TextBlock Text="{Binding LoginName}" Foreground="#888"/>
+                                            <TextBlock Text="]"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- Tab 2: 角色 -> 模块 权限矩阵（可编辑） -->
+            <TabItem Header="角色 → 模块">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="220"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" BorderBrush="#DDD" BorderThickness="0,0,1,0">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <Border Grid.Row="0" Background="#F5F7FA" Padding="10,6" BorderBrush="#DDD" BorderThickness="0,0,0,1">
+                                <TextBlock Text="角色列表" FontWeight="SemiBold" Foreground="#0072C6"/>
+                            </Border>
+                            <ListBox Grid.Row="1" x:Name="LstRolesModule" BorderThickness="0"
+                                     DisplayMemberPath="Name"
+                                     SelectionChanged="LstRolesModule_SelectionChanged"/>
+                        </Grid>
+                    </Border>
+
+                    <Grid Grid.Column="1">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <Border Grid.Row="0" Background="#F5F7FA" Padding="10,6" BorderBrush="#DDD" BorderThickness="0,0,0,1">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="模块权限矩阵" FontWeight="SemiBold" Foreground="#0072C6"/>
+                                <TextBlock x:Name="TxtCurrentRole" Margin="15,0,0,0" Foreground="#555"/>
+                                <TextBlock x:Name="TxtMatrixCount" Margin="20,0,0,0" Foreground="#888" FontSize="12"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Row="1" Background="#FAFAFA" Padding="10,4" BorderBrush="#DDD" BorderThickness="0,0,0,1">
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="BtnSelectAll" Click="BtnSelectAll_Click" Padding="10,3" Margin="0,0,8,0">
+                                    <TextBlock Text="全选"/>
+                                </Button>
+                                <Button x:Name="BtnUnselectAll" Click="BtnUnselectAll_Click" Padding="10,3" Margin="0,0,15,0">
+                                    <TextBlock Text="全不选"/>
+                                </Button>
+                                <TextBlock Text="过滤:" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                                <dxe:TextEdit x:Name="TxtModuleSearch" Width="200" Height="26"
+                                              NullText="输入模块名称过滤..."
+                                              EditValueChanged="TxtModuleSearch_EditValueChanged"/>
+                            </StackPanel>
+                        </Border>
+
+                        <dxg:GridControl Grid.Row="2" x:Name="gridControl">
+                            <dxg:GridControl.Columns>
+                                <dxg:GridColumn FieldName="ModuleName" Header="模块" Width="260" ReadOnly="True"/>
+                                <dxg:GridColumn FieldName="CanLook" Header="查看" Width="70">
+                                    <dxg:GridColumn.EditSettings>
+                                        <dxe:CheckEditSettings/>
+                                    </dxg:GridColumn.EditSettings>
+                                </dxg:GridColumn>
+                                <dxg:GridColumn FieldName="CanCreate" Header="新增" Width="70">
+                                    <dxg:GridColumn.EditSettings>
+                                        <dxe:CheckEditSettings/>
+                                    </dxg:GridColumn.EditSettings>
+                                </dxg:GridColumn>
+                                <dxg:GridColumn FieldName="CanModify" Header="修改" Width="70">
+                                    <dxg:GridColumn.EditSettings>
+                                        <dxe:CheckEditSettings/>
+                                    </dxg:GridColumn.EditSettings>
+                                </dxg:GridColumn>
+                                <dxg:GridColumn FieldName="CanDelete" Header="删除" Width="70">
+                                    <dxg:GridColumn.EditSettings>
+                                        <dxe:CheckEditSettings/>
+                                    </dxg:GridColumn.EditSettings>
+                                </dxg:GridColumn>
+                                <dxg:GridColumn FieldName="CanManage" Header="管理" Width="70">
+                                    <dxg:GridColumn.EditSettings>
+                                        <dxe:CheckEditSettings/>
+                                    </dxg:GridColumn.EditSettings>
+                                </dxg:GridColumn>
+                            </dxg:GridControl.Columns>
+                            <dxg:GridControl.View>
+                                <dxg:TableView x:Name="gridView" ShowGroupPanel="False"
+                                               ShowAutoFilterRow="False"
+                                               ShowSearchPanelMode="Never"
+                                               AllowEditing="True"
+                                               NavigationStyle="Cell"
+                                               ShowHorizontalLines="True" ShowVerticalLines="True"/>
+                            </dxg:GridControl.View>
+                        </dxg:GridControl>
+                    </Grid>
+                </Grid>
+            </TabItem>
+        </TabControl>
     </Grid>
 </UserControl>
