@@ -132,6 +132,18 @@ public partial class SageLightDbContext : DbContext
 
     public virtual DbSet<CustomerListRow> CustomerListRows { get; set; }
 
+    public virtual DbSet<SalesChannelListRow> SalesChannelListRows { get; set; }
+
+    public virtual DbSet<ContractListRow> ContractListRows { get; set; }
+
+    public virtual DbSet<ContractFinanceListRow> ContractFinanceListRows { get; set; }
+
+    public virtual DbSet<InvoiceListRow> InvoiceListRows { get; set; }
+
+    public virtual DbSet<RealCollectionListRow> RealCollectionListRows { get; set; }
+
+    public virtual DbSet<RealPayableListRow> RealPayableListRows { get; set; }
+
     public virtual DbSet<ViewProjectInfo> ViewProjectInfos { get; set; }
 
     public virtual DbSet<ViewProjectSettleAmount> ViewProjectSettleAmounts { get; set; }
@@ -151,7 +163,7 @@ public partial class SageLightDbContext : DbContext
                     "未找到数据库连接字符串 'SageLightDb'。请在 App.config 的 connectionStrings 节点中配置可用的 SQL Server 连接。");
             }
 
-            optionsBuilder.UseSqlServer(connStr);
+            optionsBuilder.UseSqlServer(connStr, opts => opts.CommandTimeout(120));
         }
     }
 

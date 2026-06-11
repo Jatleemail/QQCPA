@@ -3,48 +3,74 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
     xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
-    Title="销售渠道编辑" Height="460" Width="500" ResizeMode="NoResize" WindowStartupLocation="CenterScreen">
-    <Grid Margin="20">
+    Title="销售渠道编辑" Height="550" Width="600"
+    FontSize="13" FontFamily="Microsoft YaHei, SimSun"
+    ResizeMode="NoResize" WindowStartupLocation="CenterScreen">
+    <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
-        <Grid.ColumnDefinitions><ColumnDefinition Width="80"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
 
-        <TextBlock Grid.Row="0" Grid.Column="0" Text="名称:" VerticalAlignment="Center" Margin="0,3"/>
-        <dxe:TextEdit Grid.Row="0" Grid.Column="1" x:Name="TxtName" Height="28" Margin="0,3"/>
+        <!-- ==================== 工具栏 (匹配老系统 myToolbar) ==================== -->
+        <Border Grid.Row="0" Background="#FFF0F0F0" BorderBrush="#FFD0D0D0" BorderThickness="0,0,0,1" Padding="4,3">
+            <StackPanel Orientation="Horizontal">
+                <dx:SimpleButton x:Name="BtnToolbarCreate" Content="新增" Width="58" Height="26" Margin="2,0" Click="ToolbarCreate_Click"/>
+                <dx:SimpleButton x:Name="BtnToolbarModify" Content="修改" Width="58" Height="26" Margin="2,0" Click="ToolbarModify_Click"/>
+                <dx:SimpleButton x:Name="BtnToolbarDelete" Content="删除" Width="58" Height="26" Margin="2,0" Click="ToolbarDelete_Click"/>
+                <Separator Margin="6,2" Width="1" Background="#FFD0D0D0"/>
+                <dx:SimpleButton x:Name="BtnToolbarSave" Content="保存" Width="58" Height="26" Margin="2,0" IsEnabled="False" Click="ToolbarSave_Click"/>
+                <dx:SimpleButton x:Name="BtnToolbarCancel" Content="取消" Width="58" Height="26" Margin="2,0" IsEnabled="False" Click="ToolbarCancel_Click"/>
+            </StackPanel>
+        </Border>
 
-        <TextBlock Grid.Row="1" Grid.Column="0" Text="组织形式:" VerticalAlignment="Center" Margin="0,3"/>
-        <dxe:ComboBoxEdit Grid.Row="1" Grid.Column="1" x:Name="CmbOrgType" Height="28" Margin="0,3" IsTextEditable="False"/>
+        <!-- ==================== 表单区域 (7字段，精确匹配老系统 DataForm) ==================== -->
+        <Grid Grid.Row="1" Margin="20">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="80"/><ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
 
-        <TextBlock Grid.Row="2" Grid.Column="0" Text="来源:" VerticalAlignment="Center" Margin="0,3"/>
-        <dxe:ComboBoxEdit Grid.Row="2" Grid.Column="1" x:Name="CmbSource" Height="28" Margin="0,3" IsTextEditable="False"/>
+            <!-- 1. 名称 (匹配老系统: 无*前缀) -->
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="名称" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+            <dxe:TextEdit Grid.Row="0" Grid.Column="1" x:Name="TxtName" Height="26" Margin="4,4" IsEnabled="False"/>
 
-        <TextBlock Grid.Row="3" Grid.Column="0" Text="状态:" VerticalAlignment="Center" Margin="0,3"/>
-        <dxe:ComboBoxEdit Grid.Row="3" Grid.Column="1" x:Name="CmbStatus" Height="28" Margin="0,3" IsTextEditable="False"/>
+            <!-- 2. 业务人员 (禁用TextBox + 按钮弹窗多选，匹配老系统 ModifyUserButton: Content="修改") -->
+            <TextBlock Grid.Row="1" Grid.Column="0" Text="业务人员" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+            <Grid Grid.Row="1" Grid.Column="1" Margin="4,4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <dxe:TextEdit Grid.Column="0" x:Name="TxtSales" Height="26" IsEnabled="False"/>
+                <dx:SimpleButton Grid.Column="1" x:Name="BtnSelectSales" Content="修改" Width="48" Height="22"
+                                 Margin="4,0,0,0" Click="BtnSelectSales_Click"/>
+            </Grid>
 
-        <TextBlock Grid.Row="4" Grid.Column="0" Text="角色:" VerticalAlignment="Center" Margin="0,3"/>
-        <dxe:ComboBoxEdit Grid.Row="4" Grid.Column="1" x:Name="CmbRole" Height="28" Margin="0,3" IsTextEditable="False"/>
+            <!-- 3. 状态 (匹配老系统: 无*前缀) -->
+            <TextBlock Grid.Row="2" Grid.Column="0" Text="状态" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+            <dxe:ComboBoxEdit Grid.Row="2" Grid.Column="1" x:Name="CmbStatus" Height="26" Margin="4,4" IsTextEditable="False" IsEnabled="False"/>
 
-        <TextBlock Grid.Row="5" Grid.Column="0" Text="销售ID:" VerticalAlignment="Center" Margin="0,3"/>
-        <dxe:TextEdit Grid.Row="5" Grid.Column="1" x:Name="TxtSaleId" Height="28" Margin="0,3"/>
+            <!-- 4. 组织形式 -->
+            <TextBlock Grid.Row="3" Grid.Column="0" Text="组织形式" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+            <dxe:ComboBoxEdit Grid.Row="3" Grid.Column="1" x:Name="CmbOrgType" Height="26" Margin="4,4" IsTextEditable="False" IsEnabled="False"/>
 
-        <TextBlock Grid.Row="6" Grid.Column="0" Text="销售名:" VerticalAlignment="Center" Margin="0,3"/>
-        <dxe:TextEdit Grid.Row="6" Grid.Column="1" x:Name="TxtSales" Height="28" Margin="0,3"/>
+            <!-- 5. 来源 -->
+            <TextBlock Grid.Row="4" Grid.Column="0" Text="来源" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+            <dxe:ComboBoxEdit Grid.Row="4" Grid.Column="1" x:Name="CmbSource" Height="26" Margin="4,4" IsTextEditable="False" IsEnabled="False"/>
 
-        <TextBlock Grid.Row="7" Grid.Column="0" Text="成立时间:" VerticalAlignment="Center" Margin="0,3"/>
-        <dxe:DateEdit Grid.Row="7" Grid.Column="1" x:Name="DatFound" Height="28" Margin="0,3"/>
+            <!-- 6. 说明 -->
+            <TextBlock Grid.Row="5" Grid.Column="0" Text="说明" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+            <dxe:TextEdit Grid.Row="5" Grid.Column="1" x:Name="TxtDes" Height="26" Margin="4,4" IsEnabled="False"/>
 
-        <TextBlock Grid.Row="8" Grid.Column="0" Text="描述:" VerticalAlignment="Center" Margin="0,3"/>
-        <dxe:TextEdit Grid.Row="8" Grid.Column="1" x:Name="TxtDes" Height="28" Margin="0,3"/>
-
-        <StackPanel Grid.Row="9" Grid.ColumnSpan="2" HorizontalAlignment="Right" VerticalAlignment="Bottom" Orientation="Horizontal">
-            <dx:SimpleButton x:Name="BtnSave" Content="保存" Width="80" Click="BtnSave_Click"/>
-            <dx:SimpleButton x:Name="BtnCancel" Content="取消" Width="80" Margin="10,0,0,0" Click="BtnCancel_Click"/>
-        </StackPanel>
+            <!-- 7. 创建时间 -->
+            <TextBlock Grid.Row="6" Grid.Column="0" Text="创建时间" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+            <dxe:DateEdit Grid.Row="6" Grid.Column="1" x:Name="DatFoundTime" Height="26" Margin="4,4" IsEnabled="False"/>
+        </Grid>
     </Grid>
 </dx:DXWindow>

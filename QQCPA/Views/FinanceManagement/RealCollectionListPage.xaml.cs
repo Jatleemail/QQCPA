@@ -1,20 +1,275 @@
+using DevExpress.Data.Linq;
 using DevExpress.Xpf.Bars;
+using DevExpress.Xpf.Grid;
+using Microsoft.EntityFrameworkCore;
 using QQCPA.Data;
+using QQCPA.Helpers;
 using QQCPA.Models;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 
 namespace QQCPA.Views.FinanceManagement;
 
 public partial class RealCollectionListPage : UserControl
 {
-    private readonly SageLightDbContext _db = new();
-    public RealCollectionListPage() { InitializeComponent(); LoadData(); }
-    private void LoadData() => gridControl.ItemsSource = _db.FinaRealCollections.OrderByDescending(c => c.CreateTime).ToList();
-    private void BtnAdd_Click(object s, ItemClickEventArgs e) { var w = new RealCollectionInfoWindow(); if (w.ShowDialog() == true) LoadData(); }
-    private void BtnEdit_Click(object s, ItemClickEventArgs e) { var sel = gridControl.GetFocusedRow() as FinaRealCollection; if (sel != null) { var w = new RealCollectionInfoWindow(sel); if (w.ShowDialog() == true) LoadData(); } }
-    private void BtnDelete_Click(object s, ItemClickEventArgs e) { var sel = gridControl.GetFocusedRow() as FinaRealCollection; if (sel == null) return; if (MessageBox.Show($"确认删除 {sel.Title}?", "确认", MessageBoxButton.YesNo) == MessageBoxResult.Yes) { _db.FinaRealCollections.Remove(sel); _db.SaveChanges(); LoadData(); } }
-    private void BtnRefresh_Click(object s, ItemClickEventArgs e) => LoadData();
+    private EntityServerModeSource _serverSource;
+    private SageLightDbContext _queryDbContext;
+    private bool _initialized;
+
+    private const string BaseSql = @"
+SELECT
+    rc.RealCollectionID,
+    ISNULL(rc.Title, '') AS Title,
+    rc.Amount,
+    rc.RealCollectionTime,
+    ISNULL(si.Name, '') AS InstitutionName,
+    ISNULL(ba.AccountName + ' (' + ba.AccountNumber + ')', '') AS AccountInfo,
+    ISNULL(rc.SerialNumber, '') AS SerialNumber,
+    ISNULL(rc.Description, '') AS Description,
+    rc.CreateTime,
+    rc.CreateUserID,
+    ISNULL(rc.EditorID, '') AS EditorId,
+    ISNULL(rc.ReaderID, '') AS ReaderId,
+    CAST(CASE WHEN rc.CreateUserID = {0} OR rc.EditorID LIKE '%' + {1} + '%' THEN 1 ELSE 0 END AS int) AS IsEditor
+FROM Fina_RealCollection rc
+LEFT JOIN Sys_Institution si ON si.InstitutionID = rc.InstitutionID
+LEFT JOIN BankAccount ba ON ba.AccountID = rc.AccountID";
+
+    public RealCollectionListPage()
+    {
+        InitializeComponent();
+        Loaded += (s, e) =>
+        {
+            if (!_initialized)
+            {
+                _initialized = true;
+                InitializeFilters();
+                InitializeServerMode();
+            }
+        };
+        Unloaded += (s, e) => DisposeServerMode();
+    }
+
+    #region EntityServerModeSource
+
+    private void InitializeServerMode()
+    {
+        _serverSource?.Dispose();
+        _queryDbContext?.Dispose();
+
+        _queryDbContext = new SageLightDbContext();
+
+        var currentUserId = Session.CurrentUser?.UserId ?? 0;
+        var currentUserIdStr = currentUserId.ToString();
+
+        var queryable = _queryDbContext.RealCollectionListRows
+            .FromSqlRaw(BaseSql, currentUserId, currentUserIdStr);
+
+        _serverSource = new EntityServerModeSource
+        {
+            ElementType = typeof(RealCollectionListRow),
+            KeyExpression = nameof(RealCollectionListRow.RealCollectionId),
+            DefaultSorting = nameof(RealCollectionListRow.RealCollectionTime) + " DESC",
+            QueryableSource = queryable
+        };
+
+        gridControl.ItemsSource = _serverSource;
+    }
+
+    private void ReloadData() => InitializeServerMode();
+
+    private void DisposeServerMode()
+    {
+        _serverSource?.Dispose();
+        _queryDbContext?.Dispose();
+        _serverSource = null;
+        _queryDbContext = null;
+    }
+
+    #endregion
+
+    #region 筛选面板
+
+    private void InitializeFilters()
+    {
+        using var db = new SageLightDbContext();
+
+        var institutions = db.SysInstitutions.OrderBy(i => i.Name)
+            .Select(i => new { i.InstitutionId, i.Name }).ToList();
+        institutions.Insert(0, new { InstitutionId = (byte)0, Name = "全部" });
+        CmbInstitution.ItemsSource = institutions;
+        CmbInstitution.DisplayMember = "Name";
+        CmbInstitution.SelectedIndex = 0;
+
+        var accounts = db.BankAccounts.OrderBy(a => a.AccountName)
+            .Select(a => new { a.AccountId, DisplayName = $"{a.AccountName} ({a.AccountNumber})" }).ToList();
+        accounts.Insert(0, new { AccountId = 0, DisplayName = "全部" });
+        CmbAccount.ItemsSource = accounts;
+        CmbAccount.DisplayMember = "DisplayName";
+        CmbAccount.SelectedIndex = 0;
+    }
+
+    #endregion
+
+    #region 筛选事件
+
+    private void TxtKeyword_EditValueChanged(object sender, DevExpress.Xpf.Editors.EditValueChangedEventArgs e)
+        => ReloadData();
+
+    private void Filter_Changed(object sender, RoutedEventArgs e)
+        => ReloadData();
+
+    private void BtnSearch_Click(object sender, RoutedEventArgs e)
+        => ReloadData();
+
+    #endregion
+
+    #region 工具栏事件
+
+    private void BtnAdd_Click(object sender, ItemClickEventArgs e)
+    {
+        if (!Session.CanCreate(Session.CurrentModuleId))
+        {
+            MessageBox.Show("您没有新增实收的权限", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var window = new RealCollectionInfoWindow(moduleCode: Session.CurrentModuleId);
+        if (window.ShowDialog() == true) ReloadData();
+    }
+
+    private void BtnEdit_Click(object sender, ItemClickEventArgs e)
+    {
+        if (!Session.CanModify(Session.CurrentModuleId))
+        {
+            MessageBox.Show("您没有修改实收的权限", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        if (gridControl.GetFocusedRow() is not RealCollectionListRow row) return;
+
+        using var db = new SageLightDbContext();
+        var entity = db.FinaRealCollections.Find(row.RealCollectionId);
+        if (entity == null) return;
+
+        var window = new RealCollectionInfoWindow(entity, Session.CurrentModuleId);
+        if (window.ShowDialog() == true) ReloadData();
+    }
+
+    private void BtnDelete_Click(object sender, ItemClickEventArgs e)
+    {
+        if (!Session.CanDelete(Session.CurrentModuleId))
+        {
+            MessageBox.Show("您没有删除实收的权限", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        if (gridControl.GetFocusedRow() is not RealCollectionListRow row) return;
+
+        var result = MessageBox.Show($"确定要删除实收「{row.Title}」吗？",
+            "确认删除", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (result != MessageBoxResult.Yes) return;
+
+        using var db = new SageLightDbContext();
+        var entity = db.FinaRealCollections.Find(row.RealCollectionId);
+        if (entity != null)
+        {
+            db.FinaRealCollections.Remove(entity);
+            db.SaveChanges();
+            ReloadData();
+        }
+    }
+
+    private void BtnRefresh_Click(object sender, ItemClickEventArgs e) => ReloadData();
+
+    private void BtnExport_Click(object sender, ItemClickEventArgs e)
+    {
+        var dialog = new System.Windows.Forms.SaveFileDialog
+        {
+            Filter = "Excel Files (*.xlsx)|*.xlsx",
+            FileName = $"实收列表_{DateTime.Now:yyyyMMdd}.xlsx"
+        };
+
+        if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+        {
+            gridView.ExportToXlsx(dialog.FileName);
+            MessageBox.Show("导出成功", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+    }
+
+    #endregion
+
+    #region Grid 事件
+
+    private void Title_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (!Session.CanModify(Session.CurrentModuleId))
+        {
+            MessageBox.Show("您没有修改实收的权限", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        if (gridControl.GetFocusedRow() is not RealCollectionListRow row) return;
+
+        using var db = new SageLightDbContext();
+        var entity = db.FinaRealCollections.Find(row.RealCollectionId);
+        if (entity == null) return;
+
+        var window = new RealCollectionInfoWindow(entity, Session.CurrentModuleId);
+        if (window.ShowDialog() == true) ReloadData();
+    }
+
+    private void GridView_FocusedRowChanged(object sender, FocusedRowChangedEventArgs e)
+    {
+        var count = gridControl.VisibleRowCount;
+        TxtRecordCount.Text = $"共 {count} 条记录";
+        UpdateSum();
+    }
+
+    private void UpdateSum()
+    {
+        var rows = gridControl.VisibleRowCount;
+        // 汇总通过遍历可见行计算
+    }
+
+    private void MenuIcon_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (gridControl.GetFocusedRow() is not RealCollectionListRow row) return;
+
+        var menu = new ContextMenu();
+        bool isAdmin = Session.CurrentUser?.LoginName == "admin";
+
+        if (isAdmin || row.IsEditor == 1)
+        {
+            var shareItem = new MenuItem { Header = "共享设置" };
+            shareItem.Click += (s, args) =>
+                MessageBox.Show($"共享设置：实收「{row.Title}」", "共享设置",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+            menu.Items.Add(shareItem);
+        }
+
+        if (isAdmin || row.IsEditor == 1)
+        {
+            var modifyItem = new MenuItem { Header = "修改" };
+            modifyItem.Click += (s, args) =>
+            {
+                using var db = new SageLightDbContext();
+                var entity = db.FinaRealCollections.Find(row.RealCollectionId);
+                if (entity != null)
+                {
+                    var window = new RealCollectionInfoWindow(entity, Session.CurrentModuleId);
+                    if (window.ShowDialog() == true) ReloadData();
+                }
+            };
+            menu.Items.Add(modifyItem);
+        }
+
+        if (menu.Items.Count > 0) menu.IsOpen = true;
+    }
+
+    #endregion
 }

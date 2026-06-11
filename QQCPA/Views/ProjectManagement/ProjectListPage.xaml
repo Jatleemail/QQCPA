@@ -107,7 +107,7 @@
 
                 <!-- Advanced options section -->
                 <Border Grid.Row="3" BorderBrush="#FF0072C6" BorderThickness="0,0,0,2" Margin="5,5,5,2">
-                    <TextBlock Text="高级选项" Style="{StaticResource SectionHeaderStyle}"/>
+                    <TextBlock Text="附加选项" Style="{StaticResource SectionHeaderStyle}"/>
                 </Border>
 
                 <Grid Grid.Row="4" Margin="5">
@@ -193,7 +193,7 @@
             </Grid.RowDefinitions>
 
             <!-- Toolbar (matches old system Toolbar control) -->
-            <Border Grid.Row="0" Background="White" BorderBrush="#FFE0E0E0"
+            <Border Grid.Row="0" Background="#FFF0F0F0" BorderBrush="#FFD0D0D0"
                     BorderThickness="0,0,0,1" Padding="2,0">
                 <Grid>
                     <Grid.ColumnDefinitions>

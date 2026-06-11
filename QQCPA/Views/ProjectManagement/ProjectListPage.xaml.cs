@@ -1,9 +1,12 @@
+﻿using Microsoft.EntityFrameworkCore;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -17,6 +20,10 @@ public partial class ProjectListPage : UserControl
 {
     private readonly SageLightDbContext _db = new();
 
+    /// <summary>单页最大加载行数，避免大数据量时 SQL 超时</summary>
+    private const int PageSize = 500;
+
+    // 预计算查找字典（用于服务对象/客户ID→名称解析）
     private List<SysInstitution> _institutions = new();
     private List<SysFileDictionary> _serviceTypes = new();
     private List<SysFileDictionary> _subServiceTypes = new();
@@ -25,6 +32,12 @@ public partial class ProjectListPage : UserControl
     private List<SysProjectDictionary> _workMethods = new();
     private List<SysOrganization> _organizations = new();
     private List<SysProjectDictionary> _projectDicts = new();
+
+    // O(1) 查找字典：将 ID→名称 的解析从 O(n*m) 降为 O(1)
+    private Dictionary<int, string> _userNameLookup = new();          // UserId → Name
+    private Dictionary<int, string> _serviceTypeLookup = new();       // FileDictionaryId → Name
+    private Dictionary<int, string> _customerLookup = new();          // CustId → Name
+    private Dictionary<short, string> _statusLookup = new();          // ProjectDictionaryId → Name
 
     public ProjectListPage()
     {
@@ -83,7 +96,7 @@ public partial class ProjectListPage : UserControl
     private void UpdateDataCountText()
     {
         var count = ProjectGrid.VisibleRowCount;
-        DataCountText.Text = $"共 {count} 条记录";
+            DataCountText.Text = $"共 {count} 条记录（显示前 {PageSize} 条，请用搜索条件缩小范围）";
     }
 
     #endregion
@@ -94,6 +107,8 @@ public partial class ProjectListPage : UserControl
         try
         {
             _institutions = _db.SysInstitutions.OrderBy(i => i.Sort).ToList();
+            InstitutionComboBox.DisplayMember = "Name";
+            InstitutionComboBox.ValueMember = "InstitutionId";
             InstitutionComboBox.ItemsSource = _institutions;
 
             _serviceTypes = _db.SysFileDictionaries
@@ -101,6 +116,8 @@ public partial class ProjectListPage : UserControl
                 .OrderBy(d => d.Sort)
                 .ToList();
             ServiceComboBox.ItemsSource = _serviceTypes;
+            ServiceComboBox.DisplayMember = "Name";
+            ServiceComboBox.ValueMember = "FileDictionaryId";
 
             var years = Enumerable.Range(DateTime.Now.Year - 5, 15)
                 .Select(y => y.ToString())
@@ -124,8 +141,14 @@ public partial class ProjectListPage : UserControl
             _users = _db.SysUsers.OrderBy(u => u.Name).ToList();
             _projectDicts = _db.SysProjectDictionaries.ToList();
             PMComboBox.ItemsSource = _users;
+            PMComboBox.DisplayMember = "Name";
+            PMComboBox.ValueMember = "UserId";
             AssistantComboBox.ItemsSource = _users;
+            AssistantComboBox.DisplayMember = "Name";
+            AssistantComboBox.ValueMember = "UserId";
             SalesComboBox.ItemsSource = _users;
+            SalesComboBox.DisplayMember = "Name";
+            SalesComboBox.ValueMember = "UserId";
 
             _workMethods = _db.SysProjectDictionaries
                 .Where(d => d.Service != null)
@@ -137,13 +160,30 @@ public partial class ProjectListPage : UserControl
 
             _organizations = _db.SysOrganizations.OrderBy(o => o.Name).ToList();
             _customers = _db.CustOrganizations.OrderBy(c => c.Name).ToList();
+
+            // 预构建 O(1) 查找字典，避免逐行 O(n) 线性搜索（GroupBy 防重复键）
+            _userNameLookup = _users
+                .Where(u => !string.IsNullOrEmpty(u.Name))
+                .GroupBy(u => u.UserId).Select(g => g.First())
+                .ToDictionary(u => u.UserId, u => u.Name ?? "");
+            _serviceTypeLookup = _serviceTypes
+                .Where(s => !string.IsNullOrEmpty(s.Name))
+                .GroupBy(s => s.FileDictionaryId).Select(g => g.First())
+                .ToDictionary(s => s.FileDictionaryId, s => s.Name ?? "");
+            _customerLookup = _customers
+                .Where(c => !string.IsNullOrEmpty(c.Name))
+                .GroupBy(c => c.CustId).Select(g => g.First())
+                .ToDictionary(c => c.CustId, c => c.Name ?? "");
+            _statusLookup = _projectDicts
+                .Where(d => !string.IsNullOrEmpty(d.Name))
+                .GroupBy(d => d.ProjectDictionaryId).Select(g => g.First())
+                .ToDictionary(d => d.ProjectDictionaryId, d => d.Name ?? "");
         }
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"初始化搜索控件失败: {ex.Message}");
         }
     }
-
     private void ServiceComboBox_EditValueChanged(object sender, DevExpress.Xpf.Editors.EditValueChangedEventArgs e)
     {
         try
@@ -170,203 +210,291 @@ public partial class ProjectListPage : UserControl
     #endregion
 
     #region 数据加载
-    private void LoadData()
+
+    /// <summary>
+    /// 异步加载项目列表数据（深度优化版）：
+    /// - EF Core: AsNoTracking + Select 投影（只读所需列）
+    /// - 子查询并行：FlowNode名称 + ReportChange状态同时加载
+    /// - ID→名称解析：预计算字典 O(1) 查找，替代逐行 O(n) 线性搜索
+    /// - UI 线程不阻塞，加载期间界面保持响应
+    /// </summary>
+    private async void LoadData()
     {
         try
         {
-            var query = _db.ProjBaseInfos.AsQueryable();
+            BusyIndicator.Visibility = Visibility.Visible;
 
-            var searchText = SearchTextBox.Text?.Trim();
-            if (!string.IsNullOrEmpty(searchText))
+            var filtered = BuildFilterQuery(_db.ProjBaseInfos.AsNoTracking());
+
+            // Step 1: 快速获取过滤后的项目ID和GUID（轻量查询）
+            var projectKeys = await filtered
+                .OrderByDescending(p => p.CreateTime)
+                .Take(PageSize)
+                .Select(p => new { p.ProjectId, p.TransationGuid })
+                .ToListAsync();
+
+            if (projectKeys.Count == 0)
             {
-                query = query.Where(p =>
-                    (p.ProjectNumber != null && p.ProjectNumber.Contains(searchText)) ||
-                    (p.Name != null && p.Name.Contains(searchText)));
+                ProjectGrid.ItemsSource = null;
+                DataCountText.Text = "共 0 条记录";
+                BusyIndicator.Visibility = Visibility.Collapsed;
+                return;
             }
 
-            var institutionId = InstitutionComboBox.EditValue;
-            if (institutionId != null && institutionId is byte instId)
-            {
-                query = query.Where(p => p.InstitutionId == instId);
-            }
-
-            var serviceTypeId = ServiceComboBox.EditValue as int?;
-            if (serviceTypeId.HasValue)
-            {
-                query = query.Where(p => p.ServiceTypeId == serviceTypeId.Value);
-            }
-
-            var annual = YearComboBox.EditValue as string;
-            if (!string.IsNullOrEmpty(annual))
-            {
-                query = query.Where(p => p.Annual == annual);
-            }
-
-            var statusVal = StatusComboBox.EditValue as short?;
-            if (statusVal.HasValue)
-            {
-                query = query.Where(p => p.Status == statusVal.Value);
-            }
-
-            var projNum = ProjectNumberTextBox.Text?.Trim();
-            if (!string.IsNullOrEmpty(projNum))
-            {
-                query = query.Where(p => p.ProjectNumber != null && p.ProjectNumber.Contains(projNum));
-            }
-
-            var projName = ProjectNameTextBox.Text?.Trim();
-            if (!string.IsNullOrEmpty(projName))
-            {
-                query = query.Where(p => p.Name != null && p.Name.Contains(projName));
-            }
-
-            var beginDate = BeginDatePicker.EditValue as DateTime?;
-            if (beginDate.HasValue)
-            {
-                query = query.Where(p => p.BeginTime >= beginDate.Value);
-            }
-
-            var endDate = EndDatePicker.EditValue as DateTime?;
-            if (endDate.HasValue)
-            {
-                query = query.Where(p => p.BeginTime <= endDate.Value);
-            }
-
-            var pmUserId = PMComboBox.EditValue as int?;
-            if (pmUserId.HasValue)
-            {
-                query = query.Where(p => p.PmuserId == pmUserId.Value);
-            }
-
-            var salesUserId = SalesComboBox.EditValue as int?;
-            if (salesUserId.HasValue)
-            {
-                query = query.Where(p => p.SalesUserId == salesUserId.Value);
-            }
-
-            var workMethod = WorkMethodComboBox.EditValue as short?;
-            if (workMethod.HasValue)
-            {
-                query = query.Where(p => p.WorkMethod == workMethod.Value);
-            }
-
-            var projects = query.OrderByDescending(p => p.CreateTime).ToList();
-
-            // 批量获取当前流程节点名称（匹配老系统 spGetProjectListByCondition 返回的 NodeName）
-            var projectGuids = projects
-                .Where(p => !string.IsNullOrEmpty(p.TransationGuid))
-                .Select(p => p.TransationGuid)
+            // Step 2: 并行加载 FlowNode 名称 + Report 修改状态（与主投影查询无关）
+            // Step 2: 并行加载 FlowNode 名称 + Report 修改状态（独立 DbContext 安全并行）
+            var projectGuids = projectKeys
+                .Where(k => !string.IsNullOrEmpty(k.TransationGuid))
+                .Select(k => k.TransationGuid!)
                 .ToList();
-            var currentNodeNames = new Dictionary<string, string>();
-            if (projectGuids.Count > 0)
-            {
-                var currentNodes = _db.FlowDealTransations
-                    .Where(t => projectGuids.Contains(t.TransationGuid) && t.IsCurrentDeal == true)
-                    .ToList();
-                foreach (var node in currentNodes)
-                {
-                    if (!string.IsNullOrEmpty(node.TransationGuid))
-                    {
-                        var name = node.Node?.NodeName
-                            ?? _db.FlowNodes.Where(n => n.NodeId == node.NodeId)
-                                .Select(n => n.NodeName).FirstOrDefault()
-                            ?? "";
-                        currentNodeNames[node.TransationGuid] = name;
-                    }
-                }
-            }
+            var projectIds = projectKeys.Select(k => k.ProjectId).ToList();
 
-            // 批量获取是否有未完成的报告修改（匹配老系统 ReportChange）
-            var projectIds = projects.Select(p => p.ProjectId).ToList();
-            var pendingReportProjectIds = new HashSet<int>();
-            if (projectIds.Count > 0)
-            {
-                // 查询状态不是"完成"的ProjSignReport关联的项目
-                pendingReportProjectIds = _db.ProjSignReports
-                    .Where(s => s.Status != 2 && s.Report != null && projectIds.Contains(s.Report.ProjectId))
-                    .Select(s => s.Report.ProjectId)
-                    .Distinct()
-                    .ToHashSet();
-            }
+            var nodeNamesTask = Task.Run(() => LoadNodeNames(projectGuids));
+            var reportChangesTask = Task.Run(() => LoadReportChanges(projectIds));
+            await Task.WhenAll(nodeNamesTask, reportChangesTask);
 
-            var displayList = projects.Select(p => new ProjectListRow
-            {
-                ProjectId = p.ProjectId,
-                ProjectNumber = p.ProjectNumber ?? "",
-                Name = p.Name ?? "",
-                Status = p.Status,
-                StatusText = GetStatusText(p.Status),
-                NodeName = p.TransationGuid != null && currentNodeNames.TryGetValue(p.TransationGuid, out var nodeName)
-                    ? nodeName : "",
-                ServiceTargetText = ResolveNames(p.ServiceTargetIds),
-                SalesUserName = ResolveUserName(p.SalesUserId),
-                ServiceTypeName = ResolveServiceType(p.ServiceTypeId),
-                BeginTime = p.BeginTime,
-                PmUserName = ResolveUserName(p.PmuserId),
-                AssistantUserName = p.AssistantUserName ?? ResolveNames(p.AssistantUserIds),
-                ReportChangeText = pendingReportProjectIds.Contains(p.ProjectId) ? "有修改" : "",
-                ServiceTargetIds = p.ServiceTargetIds,
-                CustomerIds = p.CustomerIds,
-                ContractId = p.ContractId,
-                ServiceTypeId = p.ServiceTypeId,
-                PmuserId = p.PmuserId,
-                AssistantUserIds = p.AssistantUserIds,
-                SalesUserId = p.SalesUserId,
-                TransationGuid = p.TransationGuid,
-                BbsFormId = null,
-                Model = p
-            }).ToList();
+            // Step 3: 加载完整投影 → 内存映射为显示行
+            var displayList = await QueryProjectsAsync(filtered, nodeNamesTask.Result, reportChangesTask.Result);
 
             ProjectGrid.ItemsSource = displayList;
             UpdateDataCountText();
+            BusyIndicator.Visibility = Visibility.Collapsed;
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"加载项目列表失败: {ex.Message}`n`n{ex.InnerException?.Message}",
+            BusyIndicator.Visibility = Visibility.Collapsed;
+            MessageBox.Show($"加载项目列表失败: {ex.Message}\n{ex.InnerException?.Message}",
                 "数据加载错误", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
-    private string GetStatusText(short status)
+    /// <summary>
+    /// 构建带搜索条件的 IQueryable（Step 1 和 Step 3 公用，保证过滤一致性）
+    /// </summary>
+    private IQueryable<ProjBaseInfo> BuildFilterQuery(IQueryable<ProjBaseInfo> query)
     {
-        try
+        var searchText = SearchTextBox.Text?.Trim();
+        if (!string.IsNullOrEmpty(searchText))
         {
-            var dict = _projectDicts.FirstOrDefault(d => d.ProjectDictionaryId == status);
-            if (dict != null) return dict.Name;
-            dict = _db.SysProjectDictionaries.FirstOrDefault(d => d.ProjectDictionaryId == status);
-            if (dict != null) return dict.Name;
+            query = query.Where(p =>
+                (p.ProjectNumber != null && p.ProjectNumber.Contains(searchText)) ||
+                (p.Name != null && p.Name.Contains(searchText)));
         }
-        catch { }
-        return status.ToString();
+
+        var institutionId = InstitutionComboBox.EditValue;
+        if (institutionId != null && institutionId is byte instId)
+            query = query.Where(p => p.InstitutionId == instId);
+
+        var serviceTypeId = ServiceComboBox.EditValue as int?;
+        if (serviceTypeId.HasValue)
+            query = query.Where(p => p.ServiceTypeId == serviceTypeId.Value);
+
+        var annual = YearComboBox.EditValue as string;
+        if (!string.IsNullOrEmpty(annual))
+            query = query.Where(p => p.Annual == annual);
+
+        var statusVal = StatusComboBox.EditValue as short?;
+        if (statusVal.HasValue)
+            query = query.Where(p => p.Status == statusVal.Value);
+
+        var projNum = ProjectNumberTextBox.Text?.Trim();
+        if (!string.IsNullOrEmpty(projNum))
+            query = query.Where(p => p.ProjectNumber != null && p.ProjectNumber.Contains(projNum));
+
+        var projName = ProjectNameTextBox.Text?.Trim();
+        if (!string.IsNullOrEmpty(projName))
+            query = query.Where(p => p.Name != null && p.Name.Contains(projName));
+
+        var beginDate = BeginDatePicker.EditValue as DateTime?;
+        if (beginDate.HasValue)
+            query = query.Where(p => p.BeginTime >= beginDate.Value);
+
+        var endDate = EndDatePicker.EditValue as DateTime?;
+        if (endDate.HasValue)
+            query = query.Where(p => p.BeginTime <= endDate.Value);
+
+        var pmUserId = PMComboBox.EditValue as int?;
+        if (pmUserId.HasValue)
+            query = query.Where(p => p.PmuserId == pmUserId.Value);
+
+        var salesUserId = SalesComboBox.EditValue as int?;
+        if (salesUserId.HasValue)
+            query = query.Where(p => p.SalesUserId == salesUserId.Value);
+
+        var workMethod = WorkMethodComboBox.EditValue as short?;
+        if (workMethod.HasValue)
+            query = query.Where(p => p.WorkMethod == workMethod.Value);
+
+        return query;
     }
 
-    private string ResolveUserName(int? userId)
+    /// <summary>
+    /// 异步查询项目主数据（EF Core 优化：AsNoTracking + 匿名类型投影）
+    /// </summary>
+    private async Task<List<ProjectListRow>> QueryProjectsAsync(
+        IQueryable<ProjBaseInfo> query,
+        Dictionary<string, string> nodeNames,
+        HashSet<int> pendingReportIds)
     {
-        if (!userId.HasValue) return "";
-        var user = _users.FirstOrDefault(u => u.UserId == userId.Value);
-        return user?.Name ?? "";
+        // 匿名类型投影 → EF Core 可靠翻译为 SQL SELECT
+        var projections = await query
+            .OrderByDescending(p => p.CreateTime)
+                .Take(PageSize)
+            .Select(p => new
+            {
+                p.ProjectId,
+                p.ProjectNumber,
+                p.Name,
+                p.Status,
+                p.TransationGuid,
+                p.ServiceTypeId,
+                p.SalesUserId,
+                p.PmuserId,
+                p.AssistantUserIds,
+                p.AssistantUserName,
+                p.ServiceTargetIds,
+                p.CustomerIds,
+                p.ContractId,
+                p.BeginTime
+            })
+            .ToListAsync();
+
+        // 内存中映射到 ProjectListRow（ID→名称解析通过 O(1) 字典完成）
+        return projections.Select(p => new ProjectListRow
+        {
+            ProjectId = p.ProjectId,
+            ProjectNumber = p.ProjectNumber ?? "",
+            Name = p.Name ?? "",
+            Status = p.Status,
+            StatusText = LookupStatus(p.Status),
+            NodeName = p.TransationGuid != null && nodeNames.TryGetValue(p.TransationGuid, out var nn) ? nn : "",
+            ServiceTargetText = LookupNames(p.ServiceTargetIds),
+            SalesUserName = LookupUser(p.SalesUserId),
+            ServiceTypeName = LookupServiceType(p.ServiceTypeId),
+            BeginTime = p.BeginTime,
+            PmUserName = LookupUser(p.PmuserId),
+            AssistantUserName = p.AssistantUserName ?? LookupNames(p.AssistantUserIds),
+            ReportChangeText = pendingReportIds.Contains(p.ProjectId) ? "有修改" : "",
+            ServiceTargetIds = p.ServiceTargetIds,
+            CustomerIds = p.CustomerIds,
+            ContractId = p.ContractId,
+            ServiceTypeId = p.ServiceTypeId,
+            PmuserId = p.PmuserId,
+            AssistantUserIds = p.AssistantUserIds,
+            SalesUserId = p.SalesUserId,
+            TransationGuid = p.TransationGuid,
+            BbsFormId = null,
+            Model = null!
+        }).ToList();
     }
 
-    private string ResolveNames(string? ids)
+    /// <summary>
+    /// <summary>
+    /// 同步加载当前流程节点名称（独立 DbContext，可安全并行）
+    /// </summary>
+    private Dictionary<string, string> LoadNodeNames(List<string> projectGuids)
+    {
+        var result = new Dictionary<string, string>();
+        if (projectGuids.Count == 0) return result;
+
+        using var db = new SageLightDbContext();
+        var currentNodes = db.FlowDealTransations
+            .AsNoTracking()
+            .Where(t => projectGuids.Contains(t.TransationGuid) && t.IsCurrentDeal == true)
+            .Select(t => new { t.TransationGuid, NodeName = t.Node != null ? t.Node.NodeName : null, t.NodeId })
+            .ToList();
+
+        var missingNodeIds = currentNodes
+            .Where(n => string.IsNullOrEmpty(n.NodeName) && n.NodeId.HasValue)
+            .Select(n => n.NodeId!.Value)
+            .Distinct()
+            .ToList();
+        var nodeNameFallback = new Dictionary<int, string>();
+        if (missingNodeIds.Count > 0)
+        {
+            var nodes = db.FlowNodes
+                .AsNoTracking()
+                .Where(n => missingNodeIds.Contains(n.NodeId))
+                .Select(n => new { n.NodeId, n.NodeName })
+                .ToList();
+            foreach (var n in nodes)
+                nodeNameFallback[n.NodeId] = n.NodeName ?? "";
+        }
+
+        foreach (var node in currentNodes)
+        {
+            if (!string.IsNullOrEmpty(node.TransationGuid))
+            {
+                var name = node.NodeName
+                    ?? (node.NodeId.HasValue && nodeNameFallback.TryGetValue(node.NodeId.Value, out var fb) ? fb : "");
+                result[node.TransationGuid] = name;
+            }
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// <summary>
+    /// 同步加载报告修改状态（独立 DbContext，可安全并行）
+    /// </summary>
+    private HashSet<int> LoadReportChanges(List<int> projectIds)
+    {
+        if (projectIds.Count == 0) return new HashSet<int>();
+
+        using var db = new SageLightDbContext();
+        return db.ProjSignReports
+            .AsNoTracking()
+            .Where(s => s.Status != 2 && s.Report != null && projectIds.Contains(s.Report.ProjectId))
+            .Select(s => s.Report.ProjectId)
+            .Distinct()
+            .ToList()
+            .ToHashSet();
+    }
+
+    /// <summary>
+    /// 服务对象ID解析：逗号分隔ID → 逗号分隔名称（从预计算字典 O(1) 查找）
+    /// </summary>
+    private string LookupNames(string? ids)
     {
         if (string.IsNullOrEmpty(ids)) return "";
-        var parts = ids.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries);
-        var names = new List<string>();
-        foreach (var part in parts)
+        // 服务对象可能是客户也可能是用户，先查客户字典再查用户字典
+        var sb = new StringBuilder();
+        foreach (var part in ids.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries))
         {
             if (int.TryParse(part.Trim(), out var id))
             {
-                var user = _users.FirstOrDefault(u => u.UserId == id);
-                if (user != null) names.Add(user.Name);
+                if (_customerLookup.TryGetValue(id, out var name) ||
+                    _userNameLookup.TryGetValue(id, out name))
+                    sb.Append(name).Append(", ");
             }
         }
-        return string.Join(", ", names);
+        if (sb.Length > 0) sb.Length -= 2;
+        return sb.ToString();
     }
 
-    private string ResolveServiceType(int serviceTypeId)
+    /// <summary>
+    /// 用户ID → 用户名（从预计算字典 O(1) 查找）
+    /// </summary>
+    private string LookupUser(int? userId)
     {
-        var svc = _serviceTypes.FirstOrDefault(s => s.FileDictionaryId == serviceTypeId);
-        return svc?.Name ?? "";
+        if (!userId.HasValue) return "";
+        return _userNameLookup.TryGetValue(userId.Value, out var name) ? name : "";
+    }
+
+    /// <summary>
+    /// 服务类型ID → 服务类型名称（从预计算字典 O(1) 查找）
+    /// </summary>
+    private string LookupServiceType(int serviceTypeId)
+    {
+        return _serviceTypeLookup.TryGetValue(serviceTypeId, out var name) ? name : "";
+    }
+
+    /// <summary>
+    /// 项目状态 → 状态名称（从预计算字典 O(1) 查找）
+    /// </summary>
+    private string LookupStatus(short status)
+    {
+        return _statusLookup.TryGetValue(status, out var name) ? name : status.ToString();
     }
     #endregion
 
@@ -422,14 +550,8 @@ public partial class ProjectListPage : UserControl
 
     private void StartButton_Click(object sender, RoutedEventArgs e)
     {
-        // 启动项目流程（匹配老系统 StartButton_Click）
-        var row = ProjectGrid.GetFocusedRow() as ProjectListRow;
-        if (row == null)
-        {
-            MessageBox.Show("请选择要启动的项目。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-        // 打开项目窗口进行流程启动操作
+        var row = GetSelectedRow();
+        if (row == null) return;
         var window = new ProjectWindow(row.Model);
         window.Owner = Window.GetWindow(this);
         window.ShowDialog();
@@ -438,13 +560,8 @@ public partial class ProjectListPage : UserControl
 
     private void GotoButton_Click(object sender, RoutedEventArgs e)
     {
-        // 流转项目（匹配老系统 GotoButton_Click）
-        var row = ProjectGrid.GetFocusedRow() as ProjectListRow;
-        if (row == null)
-        {
-            MessageBox.Show("请选择要流转的项目。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
+        var row = GetSelectedRow();
+        if (row == null) return;
         var window = new ProjectWindow(row.Model);
         window.Owner = Window.GetWindow(this);
         window.ShowDialog();
@@ -507,13 +624,8 @@ public partial class ProjectListPage : UserControl
 
     private void BBSButton_Click(object sender, RoutedEventArgs e)
     {
-        // 打开项目论坛（匹配老系统 BBSButton_Click）
-        var row = ProjectGrid.GetFocusedRow() as ProjectListRow;
-        if (row == null)
-        {
-            MessageBox.Show("请先选择一个项目。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
+        var row = GetSelectedRow();
+        if (row == null) return;
         // TODO: 打开论坛窗口
         MessageBox.Show("论坛功能开发中。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
     }
@@ -534,10 +646,28 @@ public partial class ProjectListPage : UserControl
             return;
         }
 
+        // 懒加载：Model 在首次展示时为 null（优化了列表加载），需要时再查
+        row.Model ??= _db.ProjBaseInfos.AsNoTracking().First(p => p.ProjectId == row.ProjectId);
+
         var window = new ProjectWindow(row.Model);
         window.Owner = Window.GetWindow(this);
         if (window.ShowDialog() == true)
             LoadData();
+    }
+
+    /// <summary>
+    /// 懒加载选中行的完整 Model（供 Start/Goto 等操作使用）
+    /// </summary>
+    private ProjectListRow? GetSelectedRow()
+    {
+        var row = ProjectGrid.GetFocusedRow() as ProjectListRow;
+        if (row == null)
+        {
+            MessageBox.Show("请先选择一个项目。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+            return null;
+        }
+        row.Model ??= _db.ProjBaseInfos.AsNoTracking().First(p => p.ProjectId == row.ProjectId);
+        return row;
     }
 
 
@@ -606,7 +736,6 @@ public class ProjectListRow
     public int? BbsFormId { get; set; }
     public ProjBaseInfo Model { get; set; } = null!;
 }
-
 
 
 

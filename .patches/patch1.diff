@@ -1,0 +1,17 @@
+*** Begin Patch
+*** Update File: C:\Work\Project\QQCPA\QQCPA\Views\ProjectManagement\ProjectListPage.xaml.cs
+@@ -227,13 +227,16 @@
+             // Step 2: 并行加载 FlowNode 名称 + Report 修改状态（与主投影查询无关）
++            // 关键修复：每个并行任务使用独立的 DbContext，避免 EF Core 线程安全违规
+             var projectGuids = projectKeys
+                 .Where(k => !string.IsNullOrEmpty(k.TransationGuid))
+                 .Select(k => k.TransationGuid!)
+                 .ToList();
+             var projectIds = projectKeys.Select(k => k.ProjectId).ToList();
+ 
+-            var nodeNamesTask = LoadNodeNamesAsync(projectGuids);
+-            var reportChangesTask = LoadReportChangesAsync(projectIds);
++            var nodeNamesTask = Task.Run(() => LoadNodeNames(projectGuids));
++            var reportChangesTask = Task.Run(() => LoadReportChanges(projectIds));
+             await Task.WhenAll(nodeNamesTask, reportChangesTask);
+*** End Patch

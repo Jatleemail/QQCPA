@@ -15,89 +15,19 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <!-- Toolbar (matches old system Toolbar control) -->
-        <Border Grid.Row="0" Background="White" BorderBrush="#FFE0E0E0"
-                BorderThickness="0,0,0,1" Padding="2,0">
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Stretch" HorizontalAlignment="Left">
-                <Button x:Name="CreateButton" Click="BtnCreate_Click"
-                        Margin="5,0,5,0" Padding="15,3,15,3" Height="30">
-                    <Button.Content>
-                        <StackPanel Orientation="Horizontal">
-                            <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/add.png" Width="20" Height="20"/>
-                            <TextBlock VerticalAlignment="Center" Text="新增"/>
-                        </StackPanel>
-                    </Button.Content>
-                </Button>
-                <Button x:Name="ModifyButton" Click="BtnModify_Click"
-                        Margin="5,0,5,0" Padding="15,3,15,3" Height="30">
-                    <Button.Content>
-                        <StackPanel Orientation="Horizontal">
-                            <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/edit.png" Width="20" Height="20"/>
-                            <TextBlock VerticalAlignment="Center" Text="修改"/>
-                        </StackPanel>
-                    </Button.Content>
-                </Button>
-                <Button x:Name="SaveButton" Click="BtnSave_Click"
-                        Margin="5,0,5,0" Padding="15,3,15,3" Height="30">
-                    <Button.Content>
-                        <StackPanel Orientation="Horizontal">
-                            <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/save.png" Width="20" Height="20"/>
-                            <TextBlock VerticalAlignment="Center" Text="保存"/>
-                        </StackPanel>
-                    </Button.Content>
-                </Button>
-                <Button x:Name="DeleteButton" Click="BtnDelete_Click"
-                        Margin="5,0,5,0" Padding="15,3,15,3" Height="30">
-                    <Button.Content>
-                        <StackPanel Orientation="Horizontal">
-                            <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/delete.png" Width="20" Height="20"/>
-                            <TextBlock VerticalAlignment="Center" Text="删除"/>
-                        </StackPanel>
-                    </Button.Content>
-                </Button>
-                <Button x:Name="RefreshButton" Click="BtnRefresh_Click"
-                        Margin="5,0,5,0" Padding="15,3,15,3" Height="30">
-                    <Button.Content>
-                        <StackPanel Orientation="Horizontal">
-                            <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/refresh.png" Width="20" Height="20"/>
-                            <TextBlock VerticalAlignment="Center" Text="刷新"/>
-                        </StackPanel>
-                    </Button.Content>
-                </Button>
-                <Button x:Name="CancelButton" Click="BtnCancel_Click"
-                        Margin="5,0,5,0" Padding="15,3,15,3" Height="30">
-                    <Button.Content>
-                        <StackPanel Orientation="Horizontal">
-                            <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/cancel.png" Width="20" Height="20"/>
-                            <TextBlock VerticalAlignment="Center" Text="取消"/>
-                        </StackPanel>
-                    </Button.Content>
-                </Button>
-                <!-- 分隔符 -->
-                <Separator Style="{x:Null}" Width="10" Visibility="Collapsed"
-                           x:Name="ToolbarSeparator1"/>
-                <!-- 启动按钮（匹配老系统 StartButton） -->
-                <Button x:Name="StartButton" Click="StartButton_Click"
-                        Margin="5,0,5,0" Padding="15,3,15,3" Height="30"
-                        Visibility="Collapsed">
-                    <Button.Content>
-                        <StackPanel Orientation="Horizontal">
-                            <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/start.png" Width="20" Height="20"/>
-                            <TextBlock VerticalAlignment="Center" Text="启动"/>
-                        </StackPanel>
-                    </Button.Content>
-                </Button>
-                <!-- 流转按钮（匹配老系统 GotoButton） -->
-                <Button x:Name="GotoButton" Click="GotoButton_Click"
-                        Margin="5,0,5,0" Padding="15,3,15,3" Height="30"
-                        Visibility="Collapsed">
-                    <Button.Content>
-                        <StackPanel Orientation="Horizontal">
-                            <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/rightarrow.png" Width="20" Height="20"/>
-                            <TextBlock VerticalAlignment="Center" Text="流转"/>
-                        </StackPanel>
-                    </Button.Content>
-                </Button>
+        <!-- 工具栏 (匹配老系统 myToolbar + 其他模块一致样式) -->
+        <Border Grid.Row="0" Background="#FFF0F0F0" BorderBrush="#FFD0D0D0" BorderThickness="0,0,0,1" Padding="4,3">
+            <StackPanel Orientation="Horizontal">
+                <dx:SimpleButton x:Name="CreateButton" Content="新增" Width="58" Height="26" Margin="2,0" Click="BtnCreate_Click"/>
+                <dx:SimpleButton x:Name="ModifyButton" Content="修改" Width="58" Height="26" Margin="2,0" Click="BtnModify_Click"/>
+                <dx:SimpleButton x:Name="DeleteButton" Content="删除" Width="58" Height="26" Margin="2,0" Click="BtnDelete_Click"/>
+                <Separator Margin="6,2" Width="1" Background="#FFD0D0D0"/>
+                <dx:SimpleButton x:Name="SaveButton" Content="保存" Width="58" Height="26" Margin="2,0" IsEnabled="False" Click="BtnSave_Click"/>
+                <dx:SimpleButton x:Name="CancelButton" Content="取消" Width="58" Height="26" Margin="2,0" IsEnabled="False" Click="BtnCancel_Click"/>
+                <dx:SimpleButton x:Name="RefreshButton" Content="刷新" Width="58" Height="26" Margin="2,0" Click="BtnRefresh_Click"/>
+                <Separator Margin="6,2" Width="1" Background="#FFD0D0D0"/>
+                <dx:SimpleButton x:Name="StartButton" Content="启动" Width="58" Height="26" Margin="2,0" Visibility="Collapsed" Click="StartButton_Click"/>
+                <dx:SimpleButton x:Name="GotoButton" Content="流转" Width="58" Height="26" Margin="2,0" Visibility="Collapsed" Click="GotoButton_Click"/>
             </StackPanel>
         </Border>
 
