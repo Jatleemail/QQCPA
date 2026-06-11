@@ -1,4 +1,5 @@
 using DevExpress.Xpf.Core;
+using Microsoft.EntityFrameworkCore;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
@@ -69,6 +70,34 @@ public partial class UserEditWindow : DXWindow
 
     private void BtnSave_Click(object sender, RoutedEventArgs e)
     {
+        // --- 校验 ---
+        var loginName = (TxtLoginName.Text ?? string.Empty).Trim();
+        var name = (TxtName.Text ?? string.Empty).Trim();
+        if (loginName.Length == 0) { MessageBox.Show("请填写登录名", "提示"); return; }
+        if (name.Length == 0) { MessageBox.Show("请填写姓名", "提示"); return; }
+
+        // 登录名唯一性
+        var dupLogin = _db.SysUsers.AsNoTracking()
+            .Any(u => u.LoginName == loginName && (_editUser == null || u.UserId != _editUser.UserId));
+        if (dupLogin) { MessageBox.Show($"登录名【{loginName}】已存在，请更换", "登录名重复", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+
+        // 姓名唯一性（与老系统 HasSameNamesItem 一致）
+        var dupName = _db.SysUsers.AsNoTracking()
+            .Any(u => u.Name == name && (_editUser == null || u.UserId != _editUser.UserId));
+        if (dupName) { MessageBox.Show($"用户姓名【{name}】已存在，请更换", "姓名重复", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+
+        // 密码一致性
+        var pwd = TxtPassword.Text ?? string.Empty;
+        var pwdConfirm = TxtPasswordConfirm.Text ?? string.Empty;
+        if (_editUser == null || !string.IsNullOrEmpty(pwd))
+        {
+            if (pwd != pwdConfirm)
+            {
+                MessageBox.Show("两次输入的密码不一致", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+        }
+
         int userId;
         if (_editUser != null)
         {
@@ -76,8 +105,8 @@ public partial class UserEditWindow : DXWindow
             if (user == null) return;
             userId = user.UserId;
 
-            user.LoginName = TxtLoginName.Text;
-            user.Name = TxtName.Text;
+            user.LoginName = loginName;
+            user.Name = name;
             user.Email = TxtEmail.Text;
             user.Phone = TxtPhone.Text;
             user.Status = (short)(ChkActive.IsChecked == true ? 1 : 0);
@@ -85,8 +114,8 @@ public partial class UserEditWindow : DXWindow
             user.OrganizationId = CmbOrganization.EditValue?.ToString();
             user.Sex = CmbSex.EditValue?.ToString() ?? "男";
 
-            if (!string.IsNullOrEmpty(TxtPassword.Text))
-                user.EncryptPassword = MD5Helper.ComputeHash(TxtPassword.Text);
+            if (!string.IsNullOrEmpty(pwd))
+                user.EncryptPassword = MD5Helper.ComputeHash(pwd);
 
             _db.SaveChanges();
 
@@ -97,15 +126,15 @@ public partial class UserEditWindow : DXWindow
         {
             var user = new SysUser
             {
-                LoginName = TxtLoginName.Text,
-                Name = TxtName.Text,
+                LoginName = loginName,
+                Name = name,
                 Email = TxtEmail.Text,
                 Phone = TxtPhone.Text,
                 Status = (short)(ChkActive.IsChecked == true ? 1 : 0),
                 Position = CmbPosition.EditValue?.ToString(),
                 OrganizationId = CmbOrganization.EditValue?.ToString(),
                 Sex = CmbSex.EditValue?.ToString() ?? "男",
-                EncryptPassword = MD5Helper.ComputeHash(TxtPassword.Text ?? "123456"),
+                EncryptPassword = MD5Helper.ComputeHash(string.IsNullOrEmpty(pwd) ? "123456" : pwd),
                 CreateTime = DateTime.Now,
                 UserGuid = Guid.NewGuid().ToString()
             };

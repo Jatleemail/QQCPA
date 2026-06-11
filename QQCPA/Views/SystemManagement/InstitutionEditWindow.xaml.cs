@@ -1,8 +1,10 @@
 using DevExpress.Xpf.Core;
+using Microsoft.EntityFrameworkCore;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
 using System;
+using System.Linq;
 using System.Windows;
 
 namespace QQCPA.Views.SystemManagement;
@@ -33,12 +35,24 @@ public partial class InstitutionEditWindow : DXWindow
 
     private void BtnSave_Click(object sender, RoutedEventArgs e)
     {
+        var name = (TxtName.Text ?? string.Empty).Trim();
+        if (name.Length == 0) { MessageBox.Show("请填写机构名称", "提示"); return; }
+
+        // 机构名称唯一性
+        var dup = _db.SysInstitutions.AsNoTracking()
+            .Any(i => i.Name == name && (_editInst == null || i.InstitutionId != _editInst.InstitutionId));
+        if (dup)
+        {
+            MessageBox.Show($"机构名称【{name}】已存在，请更换", "名称重复", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
         if (_editInst != null)
         {
             var inst = _db.SysInstitutions.Find(_editInst.InstitutionId);
             if (inst != null)
             {
-                inst.Name = TxtName.Text;
+                inst.Name = name;
                 inst.ShortName = TxtShortName.Text;
                 inst.LegalPerson = TxtLegalPerson.Text;
                 inst.ConnetPerson = TxtContact.Text;
@@ -54,7 +68,7 @@ public partial class InstitutionEditWindow : DXWindow
         {
             _db.SysInstitutions.Add(new SysInstitution
             {
-                Name = TxtName.Text,
+                Name = name,
                 ShortName = TxtShortName.Text,
                 LegalPerson = TxtLegalPerson.Text,
                 ConnetPerson = TxtContact.Text,

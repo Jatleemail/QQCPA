@@ -1,4 +1,5 @@
 using DevExpress.Xpf.Core;
+using Microsoft.EntityFrameworkCore;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
@@ -60,12 +61,24 @@ public partial class RoleEditWindow : DXWindow
 
     private void BtnSave_Click(object sender, RoutedEventArgs e)
     {
+        var name = (TxtName.Text ?? string.Empty).Trim();
+        if (name.Length == 0) { MessageBox.Show("请填写角色名称", "提示"); return; }
+
+        // 角色名称唯一性校验（与老系统 HasSameNameItem 一致）
+        var dup = _db.SysRoles.AsNoTracking()
+            .Any(r => r.Name == name && (_editRole == null || r.RoleId != _editRole.RoleId));
+        if (dup)
+        {
+            MessageBox.Show($"角色名称【{name}】已存在，请更换", "名称重复", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
         int roleId;
         if (_editRole != null)
         {
             var role = _db.SysRoles.Find(_editRole.RoleId);
             if (role == null) return;
-            role.Name = TxtName.Text;
+            role.Name = name;
             role.Category = CmbCategory.EditValue?.ToString();
             role.Description = TxtDescription.Text;
             role.Sort = (short?)SpnSort.Value;
@@ -78,7 +91,7 @@ public partial class RoleEditWindow : DXWindow
         {
             var role = new SysRole
             {
-                Name = TxtName.Text,
+                Name = name,
                 Category = CmbCategory.EditValue?.ToString(),
                 Description = TxtDescription.Text,
                 Sort = (short?)SpnSort.Value,

@@ -13,9 +13,15 @@ public partial class ProjectNumberPage : UserControl
 {
     private readonly SageLightDbContext _db = new();
     private List<NumberRuleViewModel> _all = new();
+    private List<NumberRuleViewModel> _filtered = new();
     private Dictionary<byte, string> _instMap = new();
     private Dictionary<short, string> _refMap = new();
     private Dictionary<int, string> _svcMap = new();
+
+    // 分页
+    private int _pageIndex;       // 0-based
+    private int _pageSize = 20;
+    private int TotalPages => _pageSize <= 0 ? 1 : (int)System.Math.Ceiling(_filtered.Count / (double)_pageSize);
 
     public ProjectNumberPage()
     {
@@ -24,8 +30,15 @@ public partial class ProjectNumberPage : UserControl
 
     private void Page_Loaded(object sender, RoutedEventArgs e)
     {
+        InitPageSizeCombo();
         LoadDropdowns();
         LoadData();
+    }
+
+    private void InitPageSizeCombo()
+    {
+        CmbPageSize.ItemsSource = new[] { "20", "50", "100", "全部" };
+        CmbPageSize.EditValue = "20";
     }
 
     private void LoadDropdowns()
@@ -83,10 +96,54 @@ public partial class ProjectNumberPage : UserControl
             q = q.Where(x => x.Annual == ann);
         if (CmbInstFilter.EditValue is byte b && b != 0)
             q = q.Where(x => x.InstitutionId == b);
-        var list = q.ToList();
-        gridControl.ItemsSource = list;
-        DataCountText.Text = $"共 {list.Count} 条规则";
+        _filtered = q.ToList();
+        _pageIndex = 0;
+        RenderPage();
     }
+
+    private void RenderPage()
+    {
+        IEnumerable<NumberRuleViewModel> page = _filtered;
+        if (_pageSize > 0)
+            page = _filtered.Skip(_pageIndex * _pageSize).Take(_pageSize);
+        var list = page.ToList();
+        gridControl.ItemsSource = list;
+        DataCountText.Text = $"共 {_filtered.Count} 条规则";
+        if (TxtPageInfo != null)
+            TxtPageInfo.Text = _pageSize <= 0
+                ? "全部"
+                : $"第 {(_filtered.Count == 0 ? 0 : _pageIndex + 1)} / {System.Math.Max(TotalPages, 1)} 页";
+        UpdatePageButtonState();
+    }
+
+    private void UpdatePageButtonState()
+    {
+        var hasPrev = _pageSize > 0 && _pageIndex > 0;
+        var hasNext = _pageSize > 0 && _pageIndex < TotalPages - 1;
+        if (BtnFirstPage != null) BtnFirstPage.IsEnabled = hasPrev;
+        if (BtnPrevPage != null) BtnPrevPage.IsEnabled = hasPrev;
+        if (BtnNextPage != null) BtnNextPage.IsEnabled = hasNext;
+        if (BtnLastPage != null) BtnLastPage.IsEnabled = hasNext;
+    }
+
+    private void CmbPageSize_EditValueChanged(object sender, DevExpress.Xpf.Editors.EditValueChangedEventArgs e)
+    {
+        var val = CmbPageSize.EditValue?.ToString();
+        _pageSize = val switch
+        {
+            "全部" => 0,
+            "50" => 50,
+            "100" => 100,
+            _ => 20
+        };
+        _pageIndex = 0;
+        RenderPage();
+    }
+
+    private void BtnFirstPage_Click(object sender, RoutedEventArgs e) { _pageIndex = 0; RenderPage(); }
+    private void BtnPrevPage_Click(object sender, RoutedEventArgs e) { if (_pageIndex > 0) { _pageIndex--; RenderPage(); } }
+    private void BtnNextPage_Click(object sender, RoutedEventArgs e) { if (_pageIndex < TotalPages - 1) { _pageIndex++; RenderPage(); } }
+    private void BtnLastPage_Click(object sender, RoutedEventArgs e) { _pageIndex = System.Math.Max(0, TotalPages - 1); RenderPage(); }
 
     private void Filter_Changed(object sender, DevExpress.Xpf.Editors.EditValueChangedEventArgs e) => ApplyFilters();
 
