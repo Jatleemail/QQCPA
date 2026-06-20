@@ -60,6 +60,7 @@ public partial class SelectionWindow : DXWindow
             // 多选模式：CheckBox + SelectionMode="Multiple"
             LstItems.SelectionMode = SelectionMode.Multiple;
             LstItems.ItemTemplate = CreateCheckBoxTemplate();
+            LstItems.ItemsSource = _allItems;
 
             // 预选
             if (preselectedIds != null)
@@ -67,8 +68,7 @@ public partial class SelectionWindow : DXWindow
                 var idSet = new HashSet<string>(preselectedIds);
                 foreach (var item in _allItems)
                 {
-                    if (idSet.Contains(item.Id))
-                        LstItems.SelectedItems.Add(item);
+                    item.IsSelected = idSet.Contains(item.Id);
                 }
             }
         }
@@ -83,14 +83,16 @@ public partial class SelectionWindow : DXWindow
 
     private DataTemplate CreateCheckBoxTemplate()
     {
-        var template = new DataTemplate(typeof(SelectionItem));
+        var template = new DataTemplate();
         var factory = new FrameworkElementFactory(typeof(CheckBox));
+        factory.SetValue(CheckBox.MarginProperty, new Thickness(5, 3, 5, 3));
+        factory.SetValue(CheckBox.FontSizeProperty, 13.0);
         factory.SetBinding(CheckBox.ContentProperty, new System.Windows.Data.Binding("Name"));
-        factory.SetBinding(CheckBox.IsCheckedProperty, new System.Windows.Data.Binding("IsSelected"));
-        factory.SetValue(CheckBox.MarginProperty, new Thickness(2));
+        factory.SetBinding(CheckBox.IsCheckedProperty, new System.Windows.Data.Binding("IsSelected")
+        {
+            Mode = System.Windows.Data.BindingMode.TwoWay
+        });
         template.VisualTree = factory;
-
-        // Handle IsChecked sync with ListBox selection
         return template;
     }
 
@@ -113,7 +115,7 @@ public partial class SelectionWindow : DXWindow
     {
         if (_multiSelect)
         {
-            SelectedItems = LstItems.SelectedItems.Cast<SelectionItem>().ToList();
+            SelectedItems = _allItems.Where(i => i.IsSelected).ToList();
             if (SelectedItems.Count == 0)
             {
                 MessageBox.Show("请至少选择一个项目", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);

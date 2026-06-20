@@ -1,5 +1,6 @@
 using DevExpress.Xpf.Core;
 using QQCPA.Data;
+using QQCPA.Helpers;
 using QQCPA.Models;
 using QQCPA.Services;
 using System;
@@ -22,11 +23,13 @@ public partial class FileInformationWindow : DXWindow
         {
             TxtFileName.Text = _file.Name;
             TxtFileType.Text = _file.FileType;
-            TxtFileSize.Text = $"{_file.FileSize} bytes";
+            TxtFileSize.Text = FileListRow.FormatSize(_file.FileSize);
             TxtPath.Text = _file.Path ?? _file.FullPath ?? "";
             TxtDescription.Text = "文件说明";
             TxtKeyword.Text = _file.Keyword;
-            TxtUploader.Text = $"用户ID: {_file.CreateUserId}";
+
+            var uploader = _db.SysUsers.FirstOrDefault(u => u.UserId == _file.CreateUserId);
+            TxtUploader.Text = uploader?.Name ?? $"用户ID: {_file.CreateUserId}";
             TxtCreateTime.Text = _file.CreateTime.ToString("yyyy-MM-dd HH:mm:ss");
         }
     }
@@ -57,6 +60,12 @@ public partial class FileInformationWindow : DXWindow
 
     private void BtnSave_Click(object sender, RoutedEventArgs e)
     {
+        if (!string.IsNullOrEmpty(Session.CurrentModuleId) && !Session.CanModify(Session.CurrentModuleId))
+        {
+            MessageBox.Show("您没有修改的权限", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
         if (_file != null)
         {
             var file = _db.FileManagements.Find(_file.FileId);

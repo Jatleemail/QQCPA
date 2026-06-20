@@ -149,8 +149,9 @@ public partial class ProjectWindow : DXWindow
                 .Where(d => d.FileType == "Service")
                 .OrderBy(d => d.Sort)
                 .ToList();
-            _users = _db.SysUsers.Where(u => u.Status == 1).OrderBy(u => u.Name).ToList();
-            // Fallback: if Status==1 returns nothing, load all users
+            // 用户 = 非"终止"。库中 Status 为字典值(27/28/29)，旧的 Status==1 永远为空。
+            _users = _db.SysUsers.Where(u => u.Status != UserStatus.Abort).OrderBy(u => u.Name).ToList();
+            // 兜底：极端情况下仍为空则加载全部
             if (_users.Count == 0)
                 _users = _db.SysUsers.OrderBy(u => u.Name).ToList();
             _workMethods = _db.SysProjectDictionaries

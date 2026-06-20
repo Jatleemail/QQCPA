@@ -34,12 +34,12 @@ SELECT
     ISNULL((SELECT SUM(hr.Amount) FROM Fina_HasReceived hr WHERE hr.ContractID = c.ContractID), 0) AS HasAmount,
     ISNULL((SELECT SUM(cr.Amount) FROM Contract_Receiveable cr WHERE cr.ContractID = c.ContractID), 0) -
     ISNULL((SELECT SUM(hr.Amount) FROM Fina_HasReceived hr WHERE hr.ContractID = c.ContractID), 0) AS NotHasAmount,
-    0 AS RecivedBalanceAmount,
+    CAST(0 AS money) AS RecivedBalanceAmount,
     ISNULL((SELECT SUM(cp.Amount) FROM Contract_Payable cp WHERE cp.ContractID = c.ContractID), 0) AS Payable,
     ISNULL((SELECT SUM(hp.Amount) FROM Fina_HasPayable hp WHERE hp.ContractID = c.ContractID), 0) AS HasPayable,
     ISNULL((SELECT SUM(cp.Amount) FROM Contract_Payable cp WHERE cp.ContractID = c.ContractID), 0) -
     ISNULL((SELECT SUM(hp.Amount) FROM Fina_HasPayable hp WHERE hp.ContractID = c.ContractID), 0) AS NotPayable,
-    0 AS PayableBalanceAmount,
+    CAST(0 AS money) AS PayableBalanceAmount,
     ISNULL((SELECT SUM(cr.Amount) FROM Contract_Receiveable cr WHERE cr.ContractID = c.ContractID), 0) -
     ISNULL((SELECT SUM(cp.Amount) FROM Contract_Payable cp WHERE cp.ContractID = c.ContractID), 0) AS Profit,
     ISNULL((SELECT SUM(fi.Amount) FROM Fina_Invoice fi WHERE fi.ContractID = c.ContractID), 0) AS InvoiceAmount,
@@ -82,11 +82,9 @@ LEFT JOIN Cust_Channel ch ON ch.ChannelID = c.ChannelID";
         var sql = BuildFilteredSql();
         var parameters = new List<object> { currentUserId, currentUserIdStr };
 
-        var queryable = _queryDbContext.ContractFinanceListRows
-            .FromSqlRaw(sql, parameters.ToArray());
-
         _allRows = _queryDbContext.ContractFinanceListRows
             .FromSqlRaw(sql, parameters.ToArray())
+            .OrderBy(r => r.ContractNumber)
             .Select(r => (dynamic)new
             {
                 r.ContractId, r.Name, r.ContractNumber,
@@ -123,7 +121,6 @@ LEFT JOIN Cust_Channel ch ON ch.ChannelID = c.ChannelID";
         if (conditions.Count > 0)
             sql += " WHERE " + string.Join(" AND ", conditions);
 
-        sql += " ORDER BY c.ContractNumber";
         return sql;
     }
 

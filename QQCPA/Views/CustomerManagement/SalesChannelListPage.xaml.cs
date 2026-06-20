@@ -112,16 +112,19 @@ LEFT JOIN Sys_Dictionary d3 ON d3.TableName = @p4 AND d3.Type = @p5 AND d3.Dicti
         var sql = BaseSql;
         var conditions = new List<string>();
 
+        // 注意：基础 SQL 中 LEFT JOIN 已使用 @p0..@p5 共 6 个固定参数。
+        // 关键字筛选追加为第 7 个参数 @p6，使用命名占位符避免与 EF FromSqlRaw 的 {n}
+        // 位置占位符语义混淆（{0} 会被替换为 @p0，从而与字典 TableName 参数冲突）。
         if (!string.IsNullOrWhiteSpace(_keywordFilter))
         {
-            conditions.Add("ch.Name LIKE {0}");
+            conditions.Add("ch.Name LIKE @p6");
         }
 
         if (_selectedSalesIds.Count > 0)
         {
-            // SaleId 是逗号分隔的用户ID字符串
+            // SaleID 是逗号分隔的用户ID字符串：',' + SaleID + ',' LIKE '%,id,%'
             var salesConditions = _selectedSalesIds
-                .Select(id => $"',' + ch.SaleID + ',' LIKE '%,{id},%'");
+                .Select(id => $"',' + ISNULL(ch.SaleID, '') + ',' LIKE '%,{id},%'");
             conditions.Add($"({string.Join(" OR ", salesConditions)})");
         }
 
@@ -142,7 +145,10 @@ LEFT JOIN Sys_Dictionary d3 ON d3.TableName = @p4 AND d3.Type = @p5 AND d3.Dicti
             sql += "\nWHERE " + string.Join("\nAND ", conditions);
         }
 
-        sql += "\nORDER BY ch.Name";
+        // 不能在 raw SQL 末尾追加 ORDER BY：EntityServerModeSource 会通过
+        // DefaultSorting 在外层包一层 SELECT ... ORDER BY，SQL Server 不允许
+        // 子查询中含 ORDER BY（除非配合 TOP/OFFSET），会触发错误并导致 Grid 无数据。
+        // 排序由 DefaultSorting / 用户点击列头下推到外层 OrderBy 处理。
         return sql;
     }
 
@@ -178,34 +184,39 @@ LEFT JOIN Sys_Dictionary d3 ON d3.TableName = @p4 AND d3.Type = @p5 AND d3.Dicti
         if (isAdmin)
         {
             var users = db.SysUsers
-                .Where(u => u.Status == 1)
+                .Where(u => u.Status != UserStatus.Abort)
                 .OrderBy(u => u.Name)
-                .Select(u => new { u.UserId, u.Name })
+                .Select(u => new SalesFilterItem { UserId = u.UserId, Name = u.Name })
                 .ToList();
-            LstSalesFilter.DisplayMemberPath = "Name";
-            LstSalesFilter.SelectedValuePath = "UserId";
+            LstSalesFilter.DisplayMemberPath = nameof(SalesFilterItem.Name);
+            LstSalesFilter.SelectedValuePath = nameof(SalesFilterItem.UserId);
             LstSalesFilter.ItemsSource = users;
         }
 
         // 组织形式筛选 (匹配老系统: TableName="Cust_Channel" + Type="OrganizationalType")
         var orgTypes = db.SysDictionaries
-            .Where(d => d.TableName == "Cust_Channel" && d.Type == "OrganizationalType")
+            .Where(d => d.TableName == "Cust_Channel" && d.Type == DictType.OrganizationalType)
             .OrderBy(d => d.Sort)
-            .Select(d => new { d.DictionaryId, d.Name })
             .ToList();
-        LstOrgTypeFilter.DisplayMemberPath = "Name";
-        LstOrgTypeFilter.SelectedValuePath = "DictionaryId";
+        LstOrgTypeFilter.DisplayMemberPath = nameof(SysDictionary.Name);
+        LstOrgTypeFilter.SelectedValuePath = nameof(SysDictionary.DictionaryId);
         LstOrgTypeFilter.ItemsSource = orgTypes;
 
         // 来源筛选 (匹配老系统: TableName="Cust_Channel" + Type="CustomerSource")
         var sources = db.SysDictionaries
-            .Where(d => d.TableName == "Cust_Channel" && d.Type == "CustomerSource")
+            .Where(d => d.TableName == "Cust_Channel" && d.Type == DictType.CustomerSource)
             .OrderBy(d => d.Sort)
-            .Select(d => new { d.DictionaryId, d.Name })
             .ToList();
-        LstSourceFilter.DisplayMemberPath = "Name";
-        LstSourceFilter.SelectedValuePath = "DictionaryId";
+        LstSourceFilter.DisplayMemberPath = nameof(SysDictionary.Name);
+        LstSourceFilter.SelectedValuePath = nameof(SysDictionary.DictionaryId);
         LstSourceFilter.ItemsSource = sources;
+    }
+
+    /// <summary>业务人员筛选条目（强类型，避免 dynamic 反射）</summary>
+    private sealed class SalesFilterItem
+    {
+        public int UserId { get; set; }
+        public string Name { get; set; } = string.Empty;
     }
 
     #endregion
@@ -222,12 +233,21 @@ LEFT JOIN Sys_Dictionary d3 ON d3.TableName = @p4 AND d3.Type = @p5 AND d3.Dicti
     {
         if (_suppressFilterEvent) return;
 
-        _selectedSalesIds = LstSalesFilter.SelectedItems.Cast<dynamic>()
-            .Select(i => (int)i.UserId).ToList();
-        _selectedOrgTypeIds = LstOrgTypeFilter.SelectedItems.Cast<dynamic>()
-            .Select(i => (short)i.DictionaryId).Cast<int>().ToList();
-        _selectedSourceIds = LstSourceFilter.SelectedItems.Cast<dynamic>()
-            .Select(i => (short)i.DictionaryId).Cast<int>().ToList();
+        // 业务人员是 SalesFilterItem，其它两个是 SysDictionary —— 全部强类型，避免 dynamic。
+        _selectedSalesIds = LstSalesFilter.SelectedItems
+            .OfType<SalesFilterItem>()
+            .Select(i => i.UserId)
+            .ToList();
+
+        _selectedOrgTypeIds = LstOrgTypeFilter.SelectedItems
+            .OfType<SysDictionary>()
+            .Select(d => (int)d.DictionaryId)
+            .ToList();
+
+        _selectedSourceIds = LstSourceFilter.SelectedItems
+            .OfType<SysDictionary>()
+            .Select(d => (int)d.DictionaryId)
+            .ToList();
 
         ReloadData();
     }

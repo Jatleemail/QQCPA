@@ -48,3 +48,15 @@ public static class DictType
     // 项目
     public const string ProjectStatus = "ProjectStatus";           // 项目状态
 }
+
+/// <summary>
+/// Sys_User.Status 字典值（Sys_Dictionary 中 TableName="Sys_User" + Type="Status"）。
+/// 数据库实际值为字典自增 ID，并非 0/1。取业务人员/有效用户时应排除"终止"。
+/// 历史遗留：部分代码误用 Status==1，库中无此值，会过滤出空集。
+/// </summary>
+public static class UserStatus
+{
+    public const short Potential = 27;  // 潜在
+    public const short Normal = 28;     // 正常
+    public const short Abort = 29;      // 终止
+}

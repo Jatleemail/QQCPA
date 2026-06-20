@@ -27,7 +27,11 @@
       "mcp__codegraph__codegraph_node",
       "mcp__codegraph__codegraph_context",
       "mcp__codegraph__codegraph_status",
-      "Bash(git *)"
+      "Bash(git *)",
+      "Read(//c/Users/Administrator/.claude/skills/**)",
+      "Read(//c/Users/Administrator/.claude/plugins/**)",
+      "Bash(xargs grep -l \"File_Management\")",
+      "Bash(grep -rn \"Knowledge\\\\\\\\\\\\\\\\File\\\\|\\\\\\\\\\\\\\\\Knowledge\\\\|ServiceSystem\" SageLightApplicationSourceCode/SageLightApplication/Views/KnowledgeManagement/*.cs)"
     ]
   }
 }

@@ -15,11 +15,12 @@
         </Grid.RowDefinitions>
 
         <dxb:ToolBarControl Grid.Row="0" Grid.ColumnSpan="3">
-            <dxb:BarButtonItem Content="上传" ItemClick="BtnUpload_ItemClick"/>
-            <dxb:BarButtonItem Content="下载" ItemClick="BtnDownload_ItemClick"/>
-            <dxb:BarButtonItem Content="删除" ItemClick="BtnDelete_ItemClick"/>
-            <dxb:BarButtonItem Content="新建文件夹" ItemClick="BtnNewFolder_ItemClick"/>
-            <dxb:BarButtonItem Content="刷新" ItemClick="BtnRefresh_ItemClick"/>
+            <dxb:BarButtonItem x:Name="BtnUpload" Content="上传" ItemClick="BtnUpload_ItemClick"/>
+            <dxb:BarButtonItem x:Name="BtnDownload" Content="下载" ItemClick="BtnDownload_ItemClick"/>
+            <dxb:BarButtonItem x:Name="BtnDelete" Content="删除" ItemClick="BtnDelete_ItemClick"/>
+            <dxb:BarButtonItem x:Name="BtnNewFolder" Content="新建文件夹" ItemClick="BtnNewFolder_ItemClick"/>
+            <dxb:BarButtonItem x:Name="BtnModify" Content="修改" ItemClick="BtnModify_ItemClick"/>
+            <dxb:BarButtonItem x:Name="BtnRefresh" Content="刷新" ItemClick="BtnRefresh_ItemClick"/>
         </dxb:ToolBarControl>
 
         <TreeView Grid.Row="1" Grid.Column="0" x:Name="treeView"
@@ -29,10 +30,10 @@
 
         <dxg:GridControl Grid.Row="1" Grid.Column="2" x:Name="gridControl" Margin="5">
             <dxg:GridControl.Columns>
-                <dxg:GridColumn FieldName="FileName" Header="文件名" Width="250"/>
+                <dxg:GridColumn FieldName="Name" Header="文件名" Width="250"/>
                 <dxg:GridColumn FieldName="FileType" Header="类型" Width="80"/>
-                <dxg:GridColumn FieldName="FileSize" Header="大小" Width="80"/>
-                <dxg:GridColumn FieldName="UploadTime" Header="上传时间" Width="120"/>
+                <dxg:GridColumn FieldName="FileSizeText" Header="大小" Width="90"/>
+                <dxg:GridColumn FieldName="CreateTime" Header="上传时间" Width="140"/>
                 <dxg:GridColumn FieldName="UploaderName" Header="上传人" Width="100"/>
             </dxg:GridControl.Columns>
             <dxg:GridControl.View>

@@ -14,7 +14,7 @@
 
         <dxe:TextEdit Grid.Row="0" x:Name="TxtSearch" Height="28" Margin="0,0,0,8"/>
 
-        <ListBox Grid.Row="1" x:Name="LstItems" DisplayMemberPath="Name"
+        <ListBox Grid.Row="1" x:Name="LstItems"
                  BorderBrush="#FFABADB3" BorderThickness="1"
                  FontSize="13" Padding="2"/>
 

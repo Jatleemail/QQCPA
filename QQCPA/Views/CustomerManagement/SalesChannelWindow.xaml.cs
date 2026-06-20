@@ -282,8 +282,10 @@ public partial class SalesChannelWindow : DXWindow
 
     private void BtnSelectSales_Click(object sender, RoutedEventArgs e)
     {
+        // 业务人员 = 非"终止"的全部用户。库中 Status 为字典值(27/28/29)，
+        // 旧代码误用 Status==1 导致永远查不到人，选择窗口空白。
         var users = _db.SysUsers
-            .Where(u => u.Status == 1)
+            .Where(u => u.Status != UserStatus.Abort)
             .OrderBy(u => u.Name)
             .Select(u => new SelectionItem(u.UserId.ToString(), u.Name))
             .ToList();
