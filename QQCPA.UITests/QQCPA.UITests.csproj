@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="FlaUI.Core" Version="5.0.0" />
+    <PackageReference Include="FlaUI.UIA3" Version="5.0.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <!-- 引用主程序工程，便于后端服务直测（FileService / SageLightDbContext / Session） -->
+  <ItemGroup>
+    <ProjectReference Include="..\QQCPA\QQCPA.csproj" />
+  </ItemGroup>
+
+  <!-- 测试进程读取自身 App.config 的连接串与 FTP 配置（ConfigurationManager 读宿主进程配置） -->
+  <ItemGroup>
+    <None Include="App.config" />
+  </ItemGroup>
+
+</Project>

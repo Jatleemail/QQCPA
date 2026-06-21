@@ -154,13 +154,18 @@ public partial class SageLightDbContext : DbContext
     {
         if (!optionsBuilder.IsConfigured)
         {
+            // 优先 App.config；缺失时回退环境变量 SAGELIGHTDB_CONNECTION
+            // （便于测试宿主 / 容器等 ConfigurationManager 不可用的场景注入连接串）
             var connStr = System.Configuration.ConfigurationManager
                 .ConnectionStrings["SageLightDb"]?.ConnectionString;
 
             if (string.IsNullOrWhiteSpace(connStr))
+                connStr = Environment.GetEnvironmentVariable("SAGELIGHTDB_CONNECTION");
+
+            if (string.IsNullOrWhiteSpace(connStr))
             {
                 throw new InvalidOperationException(
-                    "未找到数据库连接字符串 'SageLightDb'。请在 App.config 的 connectionStrings 节点中配置可用的 SQL Server 连接。");
+                    "未找到数据库连接字符串 'SageLightDb'。请在 App.config 的 connectionStrings 节点中配置，或设置环境变量 SAGELIGHTDB_CONNECTION。");
             }
 
             optionsBuilder.UseSqlServer(connStr, opts => opts.CommandTimeout(120));

@@ -24,11 +24,13 @@
         </dxb:ToolBarControl>
 
         <TreeView Grid.Row="1" Grid.Column="0" x:Name="treeView"
+                  AutomationProperties.AutomationId="FileTreeView"
                   SelectedItemChanged="TreeView_SelectedItemChanged" Margin="5"/>
 
         <GridSplitter Grid.Row="1" Grid.Column="1" Width="5" HorizontalAlignment="Stretch" Background="#CCC"/>
 
-        <dxg:GridControl Grid.Row="1" Grid.Column="2" x:Name="gridControl" Margin="5">
+        <dxg:GridControl Grid.Row="1" Grid.Column="2" x:Name="gridControl"
+                         AutomationProperties.AutomationId="FileGridControl" Margin="5">
             <dxg:GridControl.Columns>
                 <dxg:GridColumn FieldName="Name" Header="文件名" Width="250"/>
                 <dxg:GridColumn FieldName="FileType" Header="类型" Width="80"/>

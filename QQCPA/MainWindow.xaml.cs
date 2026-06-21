@@ -172,6 +172,12 @@ public partial class MainWindow : ThemedWindow
             }
         };
 
+        // 可测性：UIA 自动化标识（菜单项 Header 为 StackPanel，默认 Name 为空，
+        // 显式设置 Name=模块名、AutomationId=模块编码，便于 FlaUI 定位）
+        System.Windows.Automation.AutomationProperties.SetName(item, header ?? string.Empty);
+        if (!string.IsNullOrEmpty(moduleCode))
+            System.Windows.Automation.AutomationProperties.SetAutomationId(item, "Module_" + moduleCode);
+
         return item;
     }
 
