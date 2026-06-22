@@ -65,6 +65,22 @@ public sealed class CustomerListQueryTests : IDisposable
         Assert.Contains(rows, r => r.CustId == _custId);
     }
 
+    [Fact(DisplayName = "TC-CUSTFLT-03 记录数 = 同条件 COUNT 且命中唯一")]
+    public void TC_CUSTFLT_03_RecordCount_MatchesCount()
+    {
+        var filter = new CustomerFilter { NameSearch = _name };
+        var where = CombinationFilter.BuildWhere(filter.BuildFilters());
+
+        using var db = new SageLightDbContext();
+        var expected = db.CustomerListRows
+            .FromSqlRaw(CustomerListPage.BuildListSql(where))
+            .Count();
+
+        var actual = CustomerListPage.CountRows(where);
+        Assert.Equal(expected, actual);
+        Assert.Equal(1, actual);
+    }
+
     public void Dispose()
     {
         using var db = new SageLightDbContext();

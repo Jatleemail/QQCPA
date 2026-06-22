@@ -5,6 +5,7 @@ using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 
@@ -176,12 +177,24 @@ LEFT JOIN (
     }
 
     /// <summary>
+    /// 返回给定 WHERE 条件下的总记录数（对应老 DataPagerBindView 的 GetPagerItemsCountByFilter）。
+    /// 静态：不依赖 UI 实例，公开供后端直测调用（无需 STA 线程）。
+    /// </summary>
+    public static int CountRows(string where)
+    {
+        using var db = new SageLightDbContext();
+        var sql = BuildListSql(where);
+        return db.CustomerListRows.FromSqlRaw(sql).Count();
+    }
+
+    /// <summary>
     /// 更新记录数显示（对齐老系统 DataAccountText "共 N 条"）。
-    /// Task 4 实现真实 COUNT；此处占位避免编译错误。
     /// </summary>
     private void UpdateRecordCount()
     {
-        // Task 4 实现
+        var count = CountRows(_currentWhere ?? string.Empty);
+        if (RecordCountText != null)
+            RecordCountText.Text = $"共 {count} 条";
     }
 
     #endregion

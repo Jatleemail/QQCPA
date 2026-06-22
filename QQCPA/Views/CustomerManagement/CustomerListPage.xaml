@@ -12,6 +12,7 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
@@ -61,7 +62,12 @@
             所有列均为普通绑定列，字典翻译和联系人聚合在 SQL 层完成。
             支持服务端排序、筛选和搜索。
         -->
-        <Border Grid.Row="1" BorderThickness="0,2,0,0" BorderBrush="{StaticResource LightBlueBrush}">
+        <!-- 记录数显示（对齐老系统 DataAccountText "共 N 条"）-->
+        <TextBlock x:Name="RecordCountText" Grid.Row="1"
+                   Text="共 0 条" HorizontalAlignment="Right"
+                   Margin="0,3,8,3" Foreground="#FF666666"/>
+
+        <Border Grid.Row="2" BorderThickness="0,2,0,0" BorderBrush="{StaticResource LightBlueBrush}">
             <dxg:GridControl x:Name="gridControl"
                              FontFamily="Microsoft YaHei, SimSun"
                              FontSize="14"
