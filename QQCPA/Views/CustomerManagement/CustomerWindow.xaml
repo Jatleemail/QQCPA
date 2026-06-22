@@ -4,7 +4,8 @@
     xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
     xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
     xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
-    Title="客户信息编辑" Height="700" Width="800"
+    xmlns:ctrls="clr-namespace:QQCPA.Controls"
+    Title="客户信息编辑" Height="700" Width="1000"
     FontSize="13" FontFamily="Microsoft YaHei, SimSun"
     WindowStartupLocation="CenterScreen">
     <dx:DXWindow.CommandBindings>
@@ -31,9 +32,14 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="5"/>
+            <ColumnDefinition Width="280"/>
+        </Grid.ColumnDefinitions>
 
         <!-- ==================== 全局工具栏 (匹配老系统 myToolbar) ==================== -->
-        <Border Grid.Row="0" Background="#FFF0F0F0" BorderBrush="#FFD0D0D0" BorderThickness="0,0,0,1" Padding="4,3">
+        <Border Grid.Row="0" Grid.ColumnSpan="3" Background="#FFF0F0F0" BorderBrush="#FFD0D0D0" BorderThickness="0,0,0,1" Padding="4,3">
             <StackPanel Orientation="Horizontal">
                 <dx:SimpleButton x:Name="BtnToolbarCreate" Content="新增" Width="58" Height="26" Margin="2,0" Click="ToolbarCreate_Click"/>
                 <dx:SimpleButton x:Name="BtnToolbarModify" Content="修改" Width="58" Height="26" Margin="2,0" Click="ToolbarModify_Click"/>
@@ -45,7 +51,7 @@
         </Border>
 
         <!-- ==================== TabControl ==================== -->
-        <TabControl x:Name="tabControl" Grid.Row="1" Margin="5" Padding="5"
+        <TabControl x:Name="tabControl" Grid.Row="1" Grid.Column="0" Margin="5" Padding="5"
                     SelectionChanged="TabControl_SelectionChanged">
 
             <!-- ==================== Tab 1: 基本信息 (11个字段，匹配老系统) ==================== -->
@@ -276,5 +282,10 @@
             </TabItem>
 
         </TabControl>
+
+        <!-- ===== 右侧附件面板（对齐老系统 my:FileBox）===== -->
+        <GridSplitter Grid.Row="1" Grid.Column="1" Width="5" HorizontalAlignment="Stretch"
+                      Background="#FFE0E0E0"/>
+        <ctrls:FilePanel x:Name="filePanel" Grid.Row="1" Grid.Column="2" Margin="5,0,0,0"/>
     </Grid>
 </dx:DXWindow>

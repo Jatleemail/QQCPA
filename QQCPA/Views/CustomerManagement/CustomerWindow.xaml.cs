@@ -62,6 +62,8 @@ public partial class CustomerWindow : DXWindow
         {
             Title = item.Name;
             FillBaseInfoFields(item);
+            // 已有客户：绑定附件面板（新客户在保存生成 CustId 后再绑定）
+            filePanel.Bind(item.CustId, "/Customer/Cust");
         }
 
         LoadContacts();
@@ -452,6 +454,8 @@ public partial class CustomerWindow : DXWindow
                 _db.CustOrganizations.Add(newCust);
                 _db.SaveChanges();
                 _custId = newCust.CustId;
+                // 新客户保存后才有 CustId，此时绑定附件面板
+                filePanel.Bind(newCust.CustId, "/Customer/Cust");
             }
         }
         catch (Exception ex)
