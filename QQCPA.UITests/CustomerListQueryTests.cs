@@ -1,6 +1,8 @@
 using System;
+using System.IO;
 using System.Linq;
 using Microsoft.EntityFrameworkCore;
+using OfficeOpenXml;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
@@ -79,6 +81,29 @@ public sealed class CustomerListQueryTests : IDisposable
         var actual = CustomerListPage.CountRows(where);
         Assert.Equal(expected, actual);
         Assert.Equal(1, actual);
+    }
+
+    [Fact(DisplayName = "TC-CUSTEXP-01 导出 xlsx 文件存在且含目标行")]
+    public void TC_CUSTEXP_01_Export_Exists()
+    {
+        var filter = new CustomerFilter { NameSearch = _name };
+        var where = CombinationFilter.BuildWhere(filter.BuildFilters());
+        var path = ExcelExporter.ExportCustomers(where);
+        Assert.True(File.Exists(path), $"导出文件应存在: {path}");
+        Assert.True(new FileInfo(path).Length > 0, "文件不应为空");
+
+        ExcelPackage.LicenseContext = LicenseContext.NonCommercial;
+        using var pkg = new ExcelPackage(new FileInfo(path));
+        var sheet = pkg.Workbook.Worksheets.First();
+        Assert.True(sheet.Dimension.End.Column >= 9, "导出应至少 9 列");
+        // 第 2 行起为数据，目标客户名称应出现在首列
+        var found = false;
+        for (var row = 2; row <= sheet.Dimension.End.Row; row++)
+        {
+            if (sheet.Cells[row, 1].Text == _name) { found = true; break; }
+        }
+        Assert.True(found, "导出内容应包含目标客户名称");
+        File.Delete(path);
     }
 
     public void Dispose()

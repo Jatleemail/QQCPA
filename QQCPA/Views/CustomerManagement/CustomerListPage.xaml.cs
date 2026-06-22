@@ -354,8 +354,14 @@ LEFT JOIN (
 
     private void BtnExport_Click(object sender, DevExpress.Xpf.Bars.ItemClickEventArgs e)
     {
-        // Task 6 实现 ExcelExporter.ExportCustomers 后启用真实导出
-        MessageBox.Show("导出功能待 Task 6 实现", "提示");
+        var filter = BuildFilterFromUi();
+        var where = CombinationFilter.BuildWhere(filter.BuildFilters());
+        var path = ExcelExporter.ExportCustomers(where);
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = path,
+            UseShellExecute = true
+        });
     }
 
     #endregion
