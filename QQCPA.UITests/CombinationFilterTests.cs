@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using QQCPA.Helpers;
 using Xunit;
@@ -62,5 +63,43 @@ public class CombinationFilterTests
         Assert.Contains("1''; DROP TABLE--", where);
         // 不应出现未转义的闭合模式 "'%" 后紧跟 ";"（即 '%1'; 这种注入形态）
         Assert.DoesNotContain("'%1';", where);
+    }
+}
+
+public class CustomerFilterTests
+{
+    [Fact(DisplayName = "TC-CUSTFILTER-01 名称+渠道+服务类型组合")]
+    public void TC_CUSTFILTER_01_NameChannelServiceType()
+    {
+        var f = new CustomerFilter
+        {
+            NameSearch = "测试",
+            ChannelId = 5,
+            ServiceTypeId = 3
+        };
+        var list = f.BuildFilters();
+        Assert.Contains("Name:测试", list);
+        Assert.Contains("Channel:5", list);
+        Assert.Contains("CustomerType:3", list);
+    }
+
+    [Fact(DisplayName = "TC-CUSTFILTER-02 空值不出现在条件列表")]
+    public void TC_CUSTFILTER_02_NullsOmitted()
+    {
+        var f = new CustomerFilter();
+        var list = f.BuildFilters();
+        Assert.Empty(list);
+    }
+
+    [Fact(DisplayName = "TC-CUSTFILTER-03 日期区间生成 DateArea")]
+    public void TC_CUSTFILTER_03_DateRange()
+    {
+        var f = new CustomerFilter
+        {
+            DateBegin = new DateTime(2025, 1, 1),
+            DateEnd = new DateTime(2025, 12, 31)
+        };
+        var list = f.BuildFilters();
+        Assert.Contains("CreateTime|DateArea:2025-01-01,2025-12-31", list);
     }
 }
