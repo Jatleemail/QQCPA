@@ -114,6 +114,7 @@ LEFT JOIN (
             if (!_initialized)
             {
                 _initialized = true;
+                BindFilterControls();
                 InitializeServerMode();
             }
         };
@@ -301,6 +302,60 @@ LEFT JOIN (
     private void RefreshData()
     {
         _serverSource?.Reload();
+    }
+
+    #endregion
+
+    #region 筛选面板（对齐老系统左侧 310px 查询面板）
+
+    /// <summary>
+    /// 绑定销售渠道、服务类型下拉。对齐老系统 SetPageData() 中
+    /// ChannelComboBox / ServiceTypeComboBox 的数据填充。
+    /// </summary>
+    private void BindFilterControls()
+    {
+        using var db = new SageLightDbContext();
+        CmbChannel.ItemsSource = db.CustChannels
+            .OrderBy(ch => ch.Name)
+            .ToList();
+        CmbServiceType.ItemsSource = db.SysDictionaries
+            .Where(d => d.Type == "CustomerType")
+            .OrderBy(d => d.Name)
+            .ToList();
+        CmbChannel.EditValue = null;
+        CmbServiceType.EditValue = null;
+    }
+
+    /// <summary>
+    /// 从 UI 控件收集筛选条件为 CustomerFilter。
+    /// </summary>
+    private CustomerFilter BuildFilterFromUi()
+    {
+        return new CustomerFilter
+        {
+            NameSearch = TxtNameSearch.Text?.Trim(),
+            ChannelId = CmbChannel.EditValue as int?,
+            ServiceTypeId = CmbServiceType.EditValue as short?
+        };
+    }
+
+    private void BtnSearch_Click(object sender, RoutedEventArgs e)
+    {
+        ApplyFilter(BuildFilterFromUi());
+    }
+
+    private void BtnClear_Click(object sender, RoutedEventArgs e)
+    {
+        TxtNameSearch.Text = string.Empty;
+        CmbChannel.EditValue = null;
+        CmbServiceType.EditValue = null;
+        ApplyFilter(null);
+    }
+
+    private void BtnExport_Click(object sender, DevExpress.Xpf.Bars.ItemClickEventArgs e)
+    {
+        // Task 6 实现 ExcelExporter.ExportCustomers 后启用真实导出
+        MessageBox.Show("导出功能待 Task 6 实现", "提示");
     }
 
     #endregion

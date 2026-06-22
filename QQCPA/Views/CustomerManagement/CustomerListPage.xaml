@@ -10,112 +10,153 @@
     </UserControl.Resources>
 
     <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="310"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
 
-        <!-- DevExpress 工具栏 -->
-        <dxb:BarManager Grid.Row="0">
-            <dxb:BarManager.Bars>
-                <dxb:Bar Caption="ToolBar">
-                    <dxb:Bar.ItemLinks>
-                        <dxb:BarButtonItemLink BarItemName="btnAdd"/>
-                        <dxb:BarButtonItemLink BarItemName="btnEdit"/>
-                        <dxb:BarButtonItemLink BarItemName="btnDelete"/>
-                        <dxb:BarButtonItemLink BarItemName="btnRefresh"/>
-                    </dxb:Bar.ItemLinks>
-                </dxb:Bar>
-            </dxb:BarManager.Bars>
-            <dxb:BarManager.Items>
-                <dxb:BarButtonItem x:Name="btnAdd"
-                                   Content="新增"
-                                   Glyph="/QQCPA;component/Assets/Icons/ActionIcon/add.png"
-                                   GlyphSize="Small"
-                                   BarItemDisplayMode="ContentAndGlyph"
-                                   ItemClick="BtnAdd_Click"/>
-                <dxb:BarButtonItem x:Name="btnEdit"
-                                   Content="编辑"
-                                   Glyph="/QQCPA;component/Assets/Icons/ActionIcon/edit.png"
-                                   GlyphSize="Small"
-                                   BarItemDisplayMode="ContentAndGlyph"
-                                   ItemClick="BtnEdit_Click"/>
-                <dxb:BarButtonItem x:Name="btnDelete"
-                                   Content="删除"
-                                   Glyph="/QQCPA;component/Assets/Icons/ActionIcon/delete.png"
-                                   GlyphSize="Small"
-                                   BarItemDisplayMode="ContentAndGlyph"
-                                   ItemClick="BtnDelete_Click"/>
-                <dxb:BarButtonItem x:Name="btnRefresh"
-                                   Content="刷新"
-                                   Glyph="/QQCPA;component/Assets/Icons/ActionIcon/refresh.png"
-                                   GlyphSize="Small"
-                                   BarItemDisplayMode="ContentAndGlyph"
-                                   ItemClick="BtnRefresh_Click"/>
-            </dxb:BarManager.Items>
-            <Grid/>
-        </dxb:BarManager>
-
-        <!--
-            数据网格 (Server Mode: EntityServerModeSource + FromSqlRaw)
-            所有列均为普通绑定列，字典翻译和联系人聚合在 SQL 层完成。
-            支持服务端排序、筛选和搜索。
-        -->
-        <!-- 记录数显示（对齐老系统 DataAccountText "共 N 条"）-->
-        <TextBlock x:Name="RecordCountText" Grid.Row="1"
-                   Text="共 0 条" HorizontalAlignment="Right"
-                   Margin="0,3,8,3" Foreground="#FF666666"/>
-
-        <Border Grid.Row="2" BorderThickness="0,2,0,0" BorderBrush="{StaticResource LightBlueBrush}">
-            <dxg:GridControl x:Name="gridControl"
-                             FontFamily="Microsoft YaHei, SimSun"
-                             FontSize="14"
-                             Background="#FFFFFFFF">
-                <dxg:GridControl.View>
-                    <dxg:TableView x:Name="gridView"
-                                   ShowHorizontalLines="False"
-                                   ShowVerticalLines="False"
-                                   ShowIndicator="False"
-                                   ShowGroupPanel="False"
-                                   AutoWidth="False"
-                                   AllowEditing="False"
-                                   NavigationStyle="Row"
-                                   RowDoubleClick="GridView_RowDoubleClick"/>
-                </dxg:GridControl.View>
-
-                <dxg:GridControl.Columns>
-                    <!-- 名称列：蓝色超链接风格，点击打开编辑 -->
-                    <dxg:GridColumn FieldName="Name" Header="名称" Width="200">
-                        <dxg:GridColumn.CellTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding RowData.Row.Name}"
-                                           Foreground="#FF1285C3"
-                                           VerticalAlignment="Center"
-                                           Margin="5,0"
-                                           Cursor="Hand"
-                                           MouseLeftButtonUp="NameColumn_Click"/>
-                            </DataTemplate>
-                        </dxg:GridColumn.CellTemplate>
-                    </dxg:GridColumn>
-
-                    <!-- 以下为普通绑定列，字段名对应 CustomerListRow 属性（SQL 已翻译为中文） -->
-                    <dxg:GridColumn FieldName="CustomerTypeName" Header="服务类型" Width="100"/>
-                    <dxg:GridColumn FieldName="ChannelName" Header="销售渠道" Width="120"/>
-                    <dxg:GridColumn FieldName="SalesName" Header="业务人员" Width="120"/>
-                    <dxg:GridColumn FieldName="ConnectionPersonNames" Header="联系人" Width="150"/>
-                    <dxg:GridColumn FieldName="OrganizationTypeName" Header="组织形式" Width="100"/>
-                    <dxg:GridColumn FieldName="TradeName" Header="所属行业" Width="100"/>
-                    <dxg:GridColumn FieldName="StatusName" Header="状态" Width="80"/>
-
-                    <!-- 创建日期 -->
-                    <dxg:GridColumn FieldName="CreateTime" Header="创建日期" Width="100">
-                        <dxg:GridColumn.EditSettings>
-                            <dxe:DateEditSettings DisplayFormat="yyyy-MM-dd"/>
-                        </dxg:GridColumn.EditSettings>
-                    </dxg:GridColumn>
-                </dxg:GridControl.Columns>
-            </dxg:GridControl>
+        <!-- ===== 左侧筛选面板（对齐老系统 310px 查询面板）===== -->
+        <Border Grid.Column="0" Background="#FFF7F7F7" Margin="0,0,2,0">
+            <StackPanel Margin="10,10,10,10">
+                <TextBlock Text="名称" Margin="0,0,0,4"/>
+                <dxe:TextEdit x:Name="TxtNameSearch" Height="26"
+                              NullText="输入客户名称关键词"/>
+                <TextBlock Text="销售渠道" Margin="0,12,0,4"/>
+                <dxe:ComboBoxEdit x:Name="CmbChannel" Height="26"
+                                  DisplayMember="Name" ValueMember="ChannelId"
+                                  IsTextEditable="False"
+                                  AllowNullInput="True"
+                                  NullText="不限"/>
+                <TextBlock Text="服务类型" Margin="0,12,0,4"/>
+                <dxe:ComboBoxEdit x:Name="CmbServiceType" Height="26"
+                                  DisplayMember="Name" ValueMember="DictionaryId"
+                                  IsTextEditable="False"
+                                  AllowNullInput="True"
+                                  NullText="不限"/>
+                <StackPanel Orientation="Horizontal" Margin="0,18,0,0">
+                    <dx:SimpleButton x:Name="BtnSearch" Content="搜索" Width="80" Height="28"
+                                     Click="BtnSearch_Click"/>
+                    <dx:SimpleButton x:Name="BtnClear" Content="清空" Width="80" Height="28"
+                                     Margin="8,0,0,0" Click="BtnClear_Click"/>
+                </StackPanel>
+            </StackPanel>
         </Border>
+
+        <!-- ===== 右侧：工具栏 + 记录数 + 网格 ===== -->
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- DevExpress 工具栏 -->
+            <dxb:BarManager Grid.Row="0">
+                <dxb:BarManager.Bars>
+                    <dxb:Bar Caption="ToolBar">
+                        <dxb:Bar.ItemLinks>
+                            <dxb:BarButtonItemLink BarItemName="btnAdd"/>
+                            <dxb:BarButtonItemLink BarItemName="btnEdit"/>
+                            <dxb:BarButtonItemLink BarItemName="btnDelete"/>
+                            <dxb:BarButtonItemLink BarItemName="btnRefresh"/>
+                            <dxb:BarButtonItemLink BarItemName="btnExport"/>
+                        </dxb:Bar.ItemLinks>
+                    </dxb:Bar>
+                </dxb:BarManager.Bars>
+                <dxb:BarManager.Items>
+                    <dxb:BarButtonItem x:Name="btnAdd"
+                                       Content="新增"
+                                       Glyph="/QQCPA;component/Assets/Icons/ActionIcon/add.png"
+                                       GlyphSize="Small"
+                                       BarItemDisplayMode="ContentAndGlyph"
+                                       ItemClick="BtnAdd_Click"/>
+                    <dxb:BarButtonItem x:Name="btnEdit"
+                                       Content="编辑"
+                                       Glyph="/QQCPA;component/Assets/Icons/ActionIcon/edit.png"
+                                       GlyphSize="Small"
+                                       BarItemDisplayMode="ContentAndGlyph"
+                                       ItemClick="BtnEdit_Click"/>
+                    <dxb:BarButtonItem x:Name="btnDelete"
+                                       Content="删除"
+                                       Glyph="/QQCPA;component/Assets/Icons/ActionIcon/delete.png"
+                                       GlyphSize="Small"
+                                       BarItemDisplayMode="ContentAndGlyph"
+                                       ItemClick="BtnDelete_Click"/>
+                    <dxb:BarButtonItem x:Name="btnRefresh"
+                                       Content="刷新"
+                                       Glyph="/QQCPA;component/Assets/Icons/ActionIcon/refresh.png"
+                                       GlyphSize="Small"
+                                       BarItemDisplayMode="ContentAndGlyph"
+                                       ItemClick="BtnRefresh_Click"/>
+                    <dxb:BarButtonItem x:Name="btnExport"
+                                       Content="导出"
+                                       GlyphSize="Small"
+                                       BarItemDisplayMode="ContentAndGlyph"
+                                       ItemClick="BtnExport_Click"/>
+                </dxb:BarManager.Items>
+                <Grid/>
+            </dxb:BarManager>
+
+            <!-- 记录数显示（对齐老系统 DataAccountText "共 N 条"）-->
+            <TextBlock x:Name="RecordCountText" Grid.Row="1"
+                       Text="共 0 条" HorizontalAlignment="Right"
+                       Margin="0,3,8,3" Foreground="#FF666666"/>
+
+            <!--
+                数据网格 (Server Mode: EntityServerModeSource + FromSqlRaw)
+                所有列均为普通绑定列，字典翻译和联系人聚合在 SQL 层完成。
+                支持服务端排序、筛选和搜索。
+            -->
+            <Border Grid.Row="2" BorderThickness="0,2,0,0" BorderBrush="{StaticResource LightBlueBrush}">
+                <dxg:GridControl x:Name="gridControl"
+                                 FontFamily="Microsoft YaHei, SimSun"
+                                 FontSize="14"
+                                 Background="#FFFFFFFF">
+                    <dxg:GridControl.View>
+                        <dxg:TableView x:Name="gridView"
+                                       ShowHorizontalLines="False"
+                                       ShowVerticalLines="False"
+                                       ShowIndicator="False"
+                                       ShowGroupPanel="False"
+                                       AutoWidth="False"
+                                       AllowEditing="False"
+                                       NavigationStyle="Row"
+                                       RowDoubleClick="GridView_RowDoubleClick"/>
+                    </dxg:GridControl.View>
+
+                    <dxg:GridControl.Columns>
+                        <!-- 名称列：蓝色超链接风格，点击打开编辑 -->
+                        <dxg:GridColumn FieldName="Name" Header="名称" Width="200">
+                            <dxg:GridColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding RowData.Row.Name}"
+                                               Foreground="#FF1285C3"
+                                               VerticalAlignment="Center"
+                                               Margin="5,0"
+                                               Cursor="Hand"
+                                               MouseLeftButtonUp="NameColumn_Click"/>
+                                </DataTemplate>
+                            </dxg:GridColumn.CellTemplate>
+                        </dxg:GridColumn>
+
+                        <!-- 以下为普通绑定列，字段名对应 CustomerListRow 属性（SQL 已翻译为中文） -->
+                        <dxg:GridColumn FieldName="CustomerTypeName" Header="服务类型" Width="100"/>
+                        <dxg:GridColumn FieldName="ChannelName" Header="销售渠道" Width="120"/>
+                        <dxg:GridColumn FieldName="SalesName" Header="业务人员" Width="120"/>
+                        <dxg:GridColumn FieldName="ConnectionPersonNames" Header="联系人" Width="150"/>
+                        <dxg:GridColumn FieldName="OrganizationTypeName" Header="组织形式" Width="100"/>
+                        <dxg:GridColumn FieldName="TradeName" Header="所属行业" Width="100"/>
+                        <dxg:GridColumn FieldName="StatusName" Header="状态" Width="80"/>
+
+                        <!-- 创建日期 -->
+                        <dxg:GridColumn FieldName="CreateTime" Header="创建日期" Width="100">
+                            <dxg:GridColumn.EditSettings>
+                                <dxe:DateEditSettings DisplayFormat="yyyy-MM-dd"/>
+                            </dxg:GridColumn.EditSettings>
+                        </dxg:GridColumn>
+                    </dxg:GridControl.Columns>
+                </dxg:GridControl>
+            </Border>
+        </Grid>
     </Grid>
 </UserControl>
