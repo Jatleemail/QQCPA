@@ -87,28 +87,13 @@
                                          Content="+" FontWeight="Bold" FontSize="14" Click="BtnSelectChannel_Click"/>
                     </Grid>
 
-                    <!-- 6. *业务人员 (下拉框选择) -->
+                    <!-- 6. *业务人员 (TextBox + [+]多选弹窗，匹配老系统 ModifySalesButton) -->
                     <TextBlock Grid.Row="5" Grid.Column="0" Text="*业务人员" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                    <dxg:LookUpEdit Grid.Row="5" Grid.Column="1" x:Name="CmbSales" Height="26" Margin="4,4"
-                                    DisplayMember="Name" ValueMember="UserId"
-                                    AutoPopulateColumns="False" IsEnabled="False"
-                                    ShowSizeGrip="False">
-                        <dxg:LookUpEdit.PopupContentTemplate>
-                            <ControlTemplate>
-                                <dxg:GridControl Name="PART_GridControl">
-                                    <dxg:GridControl.Columns>
-                                        <dxg:GridColumn FieldName="UserId" Header="ID" Width="60"/>
-                                        <dxg:GridColumn FieldName="Name" Header="姓名" Width="120"/>
-                                    </dxg:GridControl.Columns>
-                                    <dxg:GridControl.View>
-                                        <dxg:TableView AllowEditing="False" ShowGroupPanel="False"
-                                                       AutoWidth="True" ShowIndicator="False"
-                                                       ShowSearchPanelMode="Always"/>
-                                    </dxg:GridControl.View>
-                                </dxg:GridControl>
-                            </ControlTemplate>
-                        </dxg:LookUpEdit.PopupContentTemplate>
-                    </dxg:LookUpEdit>
+                    <Grid Grid.Row="5" Grid.Column="1" Margin="4,4">
+                        <dxe:TextEdit x:Name="TxtSalesName" Height="26" IsEnabled="False"/>
+                        <dx:SimpleButton x:Name="BtnSelectSales" Width="22" Height="22" HorizontalAlignment="Right"
+                                         Content="+" FontWeight="Bold" FontSize="14" Click="BtnSelectSales_Click"/>
+                    </Grid>
 
                     <!-- 7. *负责部门 (禁用TextBox + [+]按钮弹窗选择，匹配老系统) -->
                     <TextBlock Grid.Row="6" Grid.Column="0" Text="*负责部门" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>

@@ -39,6 +39,9 @@ public partial class CustomerWindow : DXWindow
     private List<CustChannel> _channels = new();
     private List<SysUser> _salesUsers = new();
 
+    // 业务人员多选（逗号分隔 ID，匹配老系统 Cust_Organization.Sales 格式）
+    private List<int> _selectedSalesIds = new();
+
     // 联系人编辑
     private CustConnectionPerson? _editingContact;
 
@@ -261,7 +264,6 @@ public partial class CustomerWindow : DXWindow
         CmbOrgType.DisplayMember = "Name";
         CmbTrade.ItemsSource = _trades;
         CmbTrade.DisplayMember = "Name";
-        CmbSales.ItemsSource = _salesUsers;
     }
 
     private void FillBaseInfoFields(CustOrganization item)
@@ -274,11 +276,8 @@ public partial class CustomerWindow : DXWindow
         _selectedChannelId = item.Channel?.ToString() ?? "";
         TxtChannelName.Text = _channels.FirstOrDefault(c => c.ChannelId == item.Channel)?.Name ?? "";
 
-        // 业务人员（下拉框选择，EditValue 绑定 UserId）
-        if (!string.IsNullOrEmpty(item.Sales) && int.TryParse(item.Sales, out int salesUserId))
-            CmbSales.EditValue = salesUserId;
-        else
-            CmbSales.EditValue = null;
+        // 业务人员（多选，逗号分隔 ID/姓名，匹配老系统 ModifySalesButton）
+        LoadSales(item.Sales);
 
         // 负责部门（匹配老系统：禁用TextBox显示名称，存储ID）
         _selectedOrgId = item.OrganizationId ?? "";
@@ -513,16 +512,9 @@ public partial class CustomerWindow : DXWindow
         // 匹配老系统：渠道/负责部门通过按钮选择；业务人员通过下拉框选择
         if (int.TryParse(_selectedChannelId, out int channelId))
             c.Channel = channelId;
-        if (CmbSales.EditValue is int salesId)
-        {
-            c.Sales = salesId.ToString();
-            c.SalesName = _salesUsers.FirstOrDefault(u => u.UserId == salesId)?.Name ?? "";
-        }
-        else
-        {
-            c.Sales = "";
-            c.SalesName = "";
-        }
+        // 业务人员：多选，逗号分隔 ID/姓名
+        c.Sales = string.Join(",", _selectedSalesIds);
+        c.SalesName = TxtSalesName.Text;
         c.OrganizationId = _selectedOrgId;
     }
 
@@ -537,7 +529,7 @@ public partial class CustomerWindow : DXWindow
         TxtAddress.IsEnabled = enabled;
         TxtZipcode.IsEnabled = enabled;
         BtnSelectChannel.IsEnabled = enabled;
-        CmbSales.IsEnabled = enabled;
+        BtnSelectSales.IsEnabled = enabled;
         BtnSelectOrg.IsEnabled = enabled;
     }
 
@@ -547,7 +539,8 @@ public partial class CustomerWindow : DXWindow
         TxtAddress.Text = "";
         TxtZipcode.Text = "";
         TxtChannelName.Text = "";
-        CmbSales.EditValue = null;
+        _selectedSalesIds.Clear();
+        TxtSalesName.Text = "";
         TxtOrgName.Text = "";
         _selectedChannelId = "";
         _selectedOrgId = "";
@@ -571,6 +564,48 @@ public partial class CustomerWindow : DXWindow
             _selectedChannelId = win.SelectedItem.Id;
             TxtChannelName.Text = win.SelectedItem.Name;
         }
+    }
+
+    /// <summary>
+    /// 业务人员多选：打开 SelectionWindow 多选模式，存逗号分隔 ID/姓名
+    /// （匹配老系统 ModifySalesButton_Click + MultiSelectWindow）。
+    /// </summary>
+    private void BtnSelectSales_Click(object sender, RoutedEventArgs e)
+    {
+        var items = _salesUsers.Select(u => new SelectionItem(u.UserId.ToString(), u.Name)).ToList();
+        var preselected = _selectedSalesIds.Select(i => i.ToString());
+        var win = new SelectionWindow("选择业务人员", items, true, preselected);
+        if (win.ShowDialog() == true)
+        {
+            _selectedSalesIds = win.SelectedItems
+                .Select(s => int.Parse(s.Id))
+                .ToList();
+            TxtSalesName.Text = string.Join(",", win.SelectedItems.Select(s => s.Name));
+        }
+    }
+
+    /// <summary>
+    /// 从逗号分隔 Sales 字符串加载多选业务人员（匹配老系统 Sales.Split(',')）。
+    /// </summary>
+    private void LoadSales(string salesIdsCsv)
+    {
+        _selectedSalesIds.Clear();
+        if (string.IsNullOrEmpty(salesIdsCsv))
+        {
+            TxtSalesName.Text = string.Empty;
+            return;
+        }
+        var names = new List<string>();
+        foreach (var idStr in salesIdsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (int.TryParse(idStr, out int id))
+            {
+                _selectedSalesIds.Add(id);
+                var u = _salesUsers.FirstOrDefault(x => x.UserId == id);
+                if (u != null) names.Add(u.Name);
+            }
+        }
+        TxtSalesName.Text = string.Join(",", names);
     }
 
     private void BtnSelectOrg_Click(object sender, RoutedEventArgs e)
