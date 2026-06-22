@@ -20,13 +20,16 @@ public partial class ContractListPage : UserControl
     private bool _initialized;
 
     /// <summary>
-    /// 基础 SQL：LEFT JOIN 翻译字典和关联表，匹配老系统 spGetContract_BaseInfoByCondition。
+    /// 基础 SQL（不含 IsEditor 列）：LEFT JOIN 翻译字典和关联表，匹配老系统 spGetContract_BaseInfoByCondition。
+    /// 字面量内联（常量，非用户输入）；WHERE 由 BuildListSql(where, keywordWhere) 拼接。
+    /// 字段以 c. 限定，避免 JOIN 列名歧义。无用户参数，便于测试直查。
     /// </summary>
     private const string BaseSql = @"
 SELECT
     c.ContractID,
     ISNULL(c.Name, '') AS Name,
     ISNULL(c.ContractNumber, '') AS ContractNumber,
+    ISNULL(c.Name, '') + ' (' + ISNULL(c.ContractNumber, '') + ')' AS NameWithNumber,
     ISNULL(c.InstitutionName, '') AS InstitutionName,
     ISNULL(c.Customers, '') AS CustName,
     ISNULL(c.ServiceOrganization, '') AS ServiceName,
@@ -39,10 +42,54 @@ SELECT
     c.CreateUserID,
     ISNULL(c.EditorID, '') AS EditorId,
     ISNULL(c.ReaderID, '') AS ReaderId,
-    CAST(CASE WHEN c.CreateUserID = {2} OR c.EditorID LIKE '%' + {3} + '%' THEN 1 ELSE 0 END AS int) AS IsEditor
+    ISNULL(c.IsReturn, 0) AS IsReturn
 FROM Contract_BaseInfo c
-LEFT JOIN Sys_Dictionary d ON d.TableName = {0} AND d.Type = {1} AND d.DictionaryID = c.Status
+LEFT JOIN Sys_Dictionary d ON d.TableName = 'Contract_BaseInfo' AND d.Type = 'Status' AND d.DictionaryID = c.Status
 LEFT JOIN Cust_Channel ch ON ch.ChannelID = c.ChannelID";
+
+    /// <summary>
+    /// IsEditor 列片段：需当前用户 ID（@p0）/字符串（@p1）参数。所有 FromSqlRaw 查询均附加，
+    /// 因 ContractListRow.IsEditor 为必需列。
+    /// </summary>
+    private const string IsEditorColumnSql = @",
+    CAST(CASE WHEN c.CreateUserID = @p0 OR c.EditorID LIKE '%' + @p1 + '%' THEN 1 ELSE 0 END AS int) AS IsEditor";
+
+    /// <summary>
+    /// 合同表字段别名前缀映射（FROM Contract_BaseInfo c），消除 JOIN Sys_Dictionary 列名歧义。
+    /// </summary>
+    private static readonly Dictionary<string, string> FieldQualifiers = new()
+    {
+        ["ChannelID"] = "c.ChannelID",
+        ["Customers"] = "c.Customers",
+        ["InstitutionID"] = "c.InstitutionID",
+        ["BeginDate"] = "c.BeginDate",
+        ["EndDate"] = "c.EndDate"
+    };
+
+    /// <summary>
+    /// 拼接基础 SQL（含 IsEditor 列）+ WHERE。where 来自 CombinationFilter（已转义），
+    /// keywordWhere 来自 ContractFilter.BuildKeywordWhere（已转义）。两者均可空。
+    /// SQL 含 @p0/@p1 参数占位，调用方需传入 currentUserId / currentUserIdStr。
+    /// 公开供测试。
+    /// </summary>
+    public static string BuildListSql(string where, string keywordWhere)
+    {
+        var hasWhere = !string.IsNullOrEmpty(where) || !string.IsNullOrEmpty(keywordWhere);
+        var qualified = where ?? string.Empty;
+        foreach (var kv in FieldQualifiers)
+            qualified = QualifyField(qualified, kv.Key, kv.Value);
+        var combined = qualified + (keywordWhere ?? string.Empty);
+        var sql = BaseSql.Replace("AS IsReturn\nFROM", "AS IsReturn" + IsEditorColumnSql + "\nFROM");
+        return hasWhere ? sql + " WHERE 1=1" + combined : sql;
+    }
+
+    private static string QualifyField(string text, string field, string qualified)
+    {
+        text = text.Replace($"cast({field} as nvarchar)", $"cast({qualified} as nvarchar)");
+        text = text.Replace($" AND {field} like ", $" AND {qualified} like ");
+        text = text.Replace($"isnull({field},", $"isnull({qualified},");
+        return text;
+    }
 
     public ContractListPage()
     {
@@ -68,15 +115,15 @@ LEFT JOIN Cust_Channel ch ON ch.ChannelID = c.ChannelID";
 
         _queryDbContext = new SageLightDbContext();
 
-        var currentUserId = Session.CurrentUser?.UserId ?? 0;
-        var currentUserIdStr = currentUserId.ToString();
+        var filter = BuildFilterFromUi();
+        var where = CombinationFilter.BuildWhere(filter.BuildFilters());
+        var keywordWhere = filter.BuildKeywordWhere();
+        _currentWhere = where;
+        _currentKeywordWhere = keywordWhere;
 
-        var sql = BaseSql;
-        var parameters = new List<object>
-        {
-            "Contract_BaseInfo", "Status",
-            currentUserId, currentUserIdStr
-        };
+        var currentUserId = Session.CurrentUser?.UserId ?? 0;
+        var sql = BuildListSql(where, keywordWhere);
+        var parameters = new List<object> { currentUserId, currentUserId.ToString() };
 
         var queryable = _queryDbContext.ContractListRows
             .FromSqlRaw(sql, parameters.ToArray());
@@ -90,6 +137,59 @@ LEFT JOIN Cust_Channel ch ON ch.ChannelID = c.ChannelID";
         };
 
         gridControl.ItemsSource = _serverSource;
+        UpdateRecordCount();
+    }
+
+    /// <summary>
+    /// 从 UI 控件收集筛选条件为 ContractFilter。
+    /// </summary>
+    private ContractFilter BuildFilterFromUi()
+    {
+        var filter = new ContractFilter
+        {
+            Keyword = TxtKeyword?.Text?.Trim(),
+            ChannelId = CmbChannelFilter?.EditValue as int?,
+            InstitutionId = CmbInstitutionFilter?.EditValue as string
+        };
+        // 客户下拉 EditValue 为 int (CustId)
+        if (CmbCustomerFilter?.EditValue is int custId)
+            filter.CustomerId = custId;
+        if (DatBeginFrom?.EditValue is DateTime bf && DatBeginTo?.EditValue is DateTime bt)
+        {
+            filter.BeginDateFrom = bf;
+            filter.BeginDateTo = bt;
+        }
+        if (DatEndFrom?.EditValue is DateTime ef && DatEndTo?.EditValue is DateTime et)
+        {
+            filter.EndDateFrom = ef;
+            filter.EndDateTo = et;
+        }
+        return filter;
+    }
+
+    /// <summary>当前 WHERE 片段（不含 keyword），供 UpdateRecordCount 复用。</summary>
+    private string _currentWhere;
+    private string _currentKeywordWhere;
+
+    /// <summary>
+    /// 返回给定条件下的总记录数。静态：不依赖 UI 实例，供后端直测。
+    /// 需当前用户 ID 参数（IsEditor 列依赖）。
+    /// </summary>
+    public static int CountRows(string where, string keywordWhere, int currentUserId)
+    {
+        using var db = new SageLightDbContext();
+        var sql = BuildListSql(where, keywordWhere);
+        return db.ContractListRows
+            .FromSqlRaw(sql, currentUserId, currentUserId.ToString())
+            .Count();
+    }
+
+    private void UpdateRecordCount()
+    {
+        var currentUserId = Session.CurrentUser?.UserId ?? 0;
+        var count = CountRows(_currentWhere, _currentKeywordWhere, currentUserId);
+        if (TxtRecordCount != null)
+            TxtRecordCount.Text = $"共 {count} 条";
     }
 
     private void ReloadData()

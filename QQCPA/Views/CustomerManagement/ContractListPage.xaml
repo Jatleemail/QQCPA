@@ -179,11 +179,22 @@
                                 </dxg:GridColumn.CellTemplate>
                             </dxg:GridColumn>
 
-                            <!-- 2. 合同编号 (蓝色超链接) -->
-                            <dxg:GridColumn FieldName="ContractNumber" Header="合同编号" Width="150">
+                            <!-- 2. 归档 (对齐老系统 IsReturn 复选框列，只读) -->
+                            <dxg:GridColumn FieldName="IsReturn" Header="归档" Width="50" FixedWidth="True">
                                 <dxg:GridColumn.CellTemplate>
                                     <DataTemplate>
-                                        <TextBlock Text="{Binding RowData.Row.ContractNumber}"
+                                        <CheckBox IsChecked="{Binding RowData.Row.IsReturn, Mode=OneWay}"
+                                                  IsEnabled="False"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </DataTemplate>
+                                </dxg:GridColumn.CellTemplate>
+                            </dxg:GridColumn>
+
+                            <!-- 3. 合同编号 (蓝色超链接，显示 NameWithNumber 复合编号，对齐老系统) -->
+                            <dxg:GridColumn FieldName="NameWithNumber" Header="合同编号" Width="180">
+                                <dxg:GridColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding RowData.Row.NameWithNumber}"
                                                    Foreground="#FF1285C3"
                                                    VerticalAlignment="Center"
                                                    Margin="5,0"

@@ -16,6 +16,12 @@ public class ContractListRow
     public string Name { get; set; }
     public string ContractNumber { get; set; }
 
+    /// <summary>名称+编号复合（对齐老系统 NameWithNumber）。</summary>
+    public string NameWithNumber { get; set; }
+
+    /// <summary>是否归档（对齐老系统 IsReturn 列）。</summary>
+    public bool IsReturn { get; set; }
+
     /// <summary>机构名称</summary>
     public string InstitutionName { get; set; }
 

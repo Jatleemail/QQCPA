@@ -1,0 +1,52 @@
+using System;
+using System.Collections.Generic;
+
+namespace QQCPA.Helpers;
+
+/// <summary>
+/// 合同列表页筛选条件收集器，对应老系统 ContractListPage 的 6 筛选字段
+/// （关键字/渠道/客户/机构/开始日期范围/结束日期范围）。
+/// 关键字走 Name+ContractNumber OR like；其余走 CombinationFilter charindex。
+/// </summary>
+public sealed class ContractFilter
+{
+    /// <summary>关键字：匹配合同名称或合同编号。</summary>
+    public string Keyword { get; set; }
+    public int? ChannelId { get; set; }
+    public int? CustomerId { get; set; }      // Customers 字段逗号分隔多 ID，用 charindex
+    public string InstitutionId { get; set; } // string
+    public DateTime? BeginDateFrom { get; set; }
+    public DateTime? BeginDateTo { get; set; }
+    public DateTime? EndDateFrom { get; set; }
+    public DateTime? EndDateTo { get; set; }
+
+    public List<string> BuildFilters()
+    {
+        var filters = new List<string>();
+        // 关键字不进 CombinationFilter：老系统用 NameFunc 走 F_GetContracttNumber，
+        // 新系统无该 SQL 函数，由 ContractListPage.BuildListSql 直接拼 (Name/ContractNumber OR like)。
+        if (ChannelId.HasValue && ChannelId.Value != 0)
+            filters.Add($"ChannelID:{ChannelId.Value}");
+        if (CustomerId.HasValue && CustomerId.Value != 0)
+            filters.Add($"Customers:{CustomerId.Value}");
+        if (!string.IsNullOrEmpty(InstitutionId) && InstitutionId != "-1")
+            filters.Add($"InstitutionID:{InstitutionId}");
+        if (BeginDateFrom.HasValue && BeginDateTo.HasValue)
+            filters.Add($"BeginDate|DateArea:{BeginDateFrom:yyyy-MM-dd},{BeginDateTo:yyyy-MM-dd}");
+        if (EndDateFrom.HasValue && EndDateTo.HasValue)
+            filters.Add($"EndDate|DateArea:{EndDateFrom:yyyy-MM-dd},{EndDateTo:yyyy-MM-dd}");
+        return filters;
+    }
+
+    /// <summary>
+    /// 关键字 WHERE 片段：(c.Name like '%kw%' OR c.ContractNumber like '%kw%')。
+    /// 单引号转义防注入。无关键字返回空串。
+    /// </summary>
+    public string BuildKeywordWhere()
+    {
+        if (string.IsNullOrWhiteSpace(Keyword))
+            return string.Empty;
+        var kw = Keyword.Replace("'", "''");
+        return $" AND (c.Name like '%{kw}%' OR c.ContractNumber like '%{kw}%')";
+    }
+}
