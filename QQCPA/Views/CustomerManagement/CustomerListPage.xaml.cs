@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 
@@ -14,13 +15,15 @@ public partial class CustomerListPage : UserControl
     private EntityServerModeSource _serverSource;
     private SageLightDbContext _queryDbContext;
     private bool _initialized;
+    private string _currentWhere;
 
     /// <summary>
-    /// 内联 SQL 查询：通过 LEFT JOIN Sys_Dictionary 翻译字典字段，
-    /// 通过 STRING_AGG 聚合联系人。无需创建 SQL VIEW 数据库对象。
-    /// 使用参数化查询防止 SQL 注入。
+    /// 客户列表基础 SQL（不含 WHERE）。字典类型字面量直接内联（常量，非用户输入）。
+    /// WHERE 片段由 BuildListSql(where) 拼接，其中 where 来自 CombinationFilter.BuildWhere
+    /// —— 列名经 CustomerFilter.AllowedFields 白名单、值经单引号转义。
+    /// 与老系统 spGetCust_OrganizationByCondition(filterStr) 同款。
     /// </summary>
-    private const string CustomerListSql = @"
+    private const string CustomerListSqlBase = @"
 SELECT
     c.CustID,
     c.Name,
@@ -34,20 +37,73 @@ SELECT
     c.CreateTime
 FROM Cust_Organization c
 LEFT JOIN Sys_Dictionary d1
-    ON d1.Type = @p0 AND d1.DictionaryID = c.CustomerType
+    ON d1.Type = 'CustomerType' AND d1.DictionaryID = c.CustomerType
 LEFT JOIN Cust_Channel ch
     ON ch.ChannelID = c.Channel
 LEFT JOIN Sys_Dictionary d2
-    ON d2.Type = @p1 AND d2.DictionaryID = c.OrganizationType
+    ON d2.Type = 'OrganizationalType' AND d2.DictionaryID = c.OrganizationType
 LEFT JOIN Sys_Dictionary d3
-    ON d3.Type = @p2 AND d3.DictionaryID = c.Trade
+    ON d3.Type = 'Industry' AND d3.DictionaryID = c.Trade
 LEFT JOIN Sys_Dictionary d4
-    ON d4.Type = @p3 AND d4.DictionaryID = c.Status
+    ON d4.Type = 'Status' AND d4.DictionaryID = c.Status
 LEFT JOIN (
     SELECT CustID, STRING_AGG(Name, ', ') AS ContactNames
     FROM Cust_ConnectionPerson
     GROUP BY CustID
 ) cp ON cp.CustID = c.CustID";
+
+    /// <summary>
+    /// 客户表字段别名前缀映射：FROM Cust_Organization c，故客户字段需以 c. 限定，
+    /// 避免 JOIN Sys_Dictionary（同样有 Name 列）导致 "列名 'Name' 不明确"。
+    /// 键 = CombinationFilter 输出的字段名，值 = SQL 中应替换为的限定名。
+    /// </summary>
+    private static readonly Dictionary<string, string> FieldQualifiers = new()
+    {
+        ["Name"] = "c.Name",
+        ["Channel"] = "c.Channel",
+        ["CustomerType"] = "c.CustomerType",
+        ["CustomerCategory"] = "c.CustomerCategory",
+        ["OrganizationType"] = "c.OrganizationType",
+        ["Trade"] = "c.Trade",
+        ["Sales"] = "c.Sales",
+        ["CreateTime"] = "c.CreateTime"
+    };
+
+    /// <summary>
+    /// 拼接基础 SQL + WHERE 片段。where 为空则不加 WHERE。
+    /// where 中的字段名按 FieldQualifiers 限定为客户表别名 c.，消除 JOIN Sys_Dictionary
+    /// 带来的列名歧义。公开供后端直测与 ExcelExporter 调用。
+    /// </summary>
+    public static string BuildListSql(string where)
+    {
+        if (string.IsNullOrEmpty(where))
+            return CustomerListSqlBase;
+
+        var qualified = where;
+        foreach (var kv in FieldQualifiers)
+        {
+            // 仅替换作为列名出现的位置（前缀 " AND " 或 "(" 或 "(" 后紧跟字段名），
+            // 不替换已是参数值的内部文本。CombinationFilter 生成的片段字段名总在 " AND " / " AND( " / " AND (" 之后。
+            qualified = QualifyField(qualified, kv.Key, kv.Value);
+        }
+        return CustomerListSqlBase + " WHERE 1=1" + qualified;
+    }
+
+    /// <summary>
+    /// 把 WHERE 片段中作为列名的 field 替换为 qualified。
+    /// 仅匹配字段名出现在 charindex(...cast(【field】 as ... 或 " AND 【field】 like 或 isnull(【field】
+    /// 这些列名位置，避免误伤值内的同名字符串。
+    /// </summary>
+    private static string QualifyField(string text, string field, string qualified)
+    {
+        // cast(<field> as nvarchar)
+        text = text.Replace($"cast({field} as nvarchar)", $"cast({qualified} as nvarchar)");
+        // AND <field> like
+        text = text.Replace($" AND {field} like ", $" AND {qualified} like ");
+        // isnull(<field>,
+        text = text.Replace($"isnull({field},", $"isnull({qualified},");
+        return text;
+    }
 
     public CustomerListPage()
     {
@@ -69,20 +125,24 @@ LEFT JOIN (
     /// 初始化 EntityServerModeSource，通过 FromSqlRaw 执行内联 SQL 查询。
     /// 字典翻译和联系人聚合在 SQL 层完成，所有列为普通绑定列。
     /// 支持服务端排序、筛选（DevExpress 自动将 OrderBy/Where 下推到 SQL）。
+    /// 传入 filter 时，按 CustomerFilter + CombinationFilter 生成 WHERE 片段注入 SQL
+    /// （对齐老系统 spGetCust_OrganizationByCondition(filterStr) 行为）。
     /// </summary>
-    private void InitializeServerMode()
+    private void InitializeServerMode(CustomerFilter filter = null)
     {
         _serverSource?.Dispose();
         _queryDbContext?.Dispose();
 
         _queryDbContext = new SageLightDbContext();
 
+        var where = filter == null
+            ? string.Empty
+            : CombinationFilter.BuildWhere(filter.BuildFilters());
+        _currentWhere = where;
+        var sql = BuildListSql(where);
+
         var queryable = _queryDbContext.CustomerListRows
-            .FromSqlRaw(CustomerListSql,
-                "CustomerType",
-                "OrganizationalType",
-                "Industry",
-                "Status");
+            .FromSqlRaw(sql);
 
         _serverSource = new EntityServerModeSource
         {
@@ -93,6 +153,15 @@ LEFT JOIN (
         };
 
         gridControl.ItemsSource = _serverSource;
+        UpdateRecordCount();
+    }
+
+    /// <summary>
+    /// 应用筛选并重新加载。供搜索按钮与后端直测共用。
+    /// </summary>
+    public void ApplyFilter(CustomerFilter filter)
+    {
+        InitializeServerMode(filter);
     }
 
     /// <summary>
@@ -104,6 +173,15 @@ LEFT JOIN (
         _queryDbContext?.Dispose();
         _serverSource = null;
         _queryDbContext = null;
+    }
+
+    /// <summary>
+    /// 更新记录数显示（对齐老系统 DataAccountText "共 N 条"）。
+    /// Task 4 实现真实 COUNT；此处占位避免编译错误。
+    /// </summary>
+    private void UpdateRecordCount()
+    {
+        // Task 4 实现
     }
 
     #endregion
