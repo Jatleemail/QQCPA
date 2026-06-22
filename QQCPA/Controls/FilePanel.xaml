@@ -1,0 +1,33 @@
+<UserControl x:Class="QQCPA.Controls.FilePanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
+    xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+            <TextBlock x:Name="LblTitle" Text="附件" Foreground="#FF1285C3" FontSize="14"
+                       VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <dx:SimpleButton x:Name="BtnUpload" Content="上传" Width="60" Height="24"
+                             Margin="2,0" Click="BtnUpload_Click"/>
+            <dx:SimpleButton x:Name="BtnDownload" Content="下载" Width="60" Height="24"
+                             Margin="2,0" Click="BtnDownload_Click"/>
+            <dx:SimpleButton x:Name="BtnDelete" Content="删除" Width="60" Height="24"
+                             Margin="2,0" Click="BtnDelete_Click"/>
+        </StackPanel>
+        <dxg:GridControl x:Name="gridFiles" Grid.Row="1">
+            <dxg:GridControl.View>
+                <dxg:TableView ShowGroupPanel="False" AllowEditing="False"
+                               NavigationStyle="Row" ShowIndicator="False"/>
+            </dxg:GridControl.View>
+            <dxg:GridControl.Columns>
+                <dxg:GridColumn FieldName="Name" Header="文件名" Width="160"/>
+                <dxg:GridColumn FieldName="FileSize" Header="大小" Width="80"/>
+                <dxg:GridColumn FieldName="CreateTime" Header="上传时间" Width="120"/>
+            </dxg:GridControl.Columns>
+        </dxg:GridControl>
+    </Grid>
+</UserControl>
