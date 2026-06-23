@@ -34,6 +34,8 @@ public partial class PersonnelEditWindow : DXWindow
             if (emp.EndTime.HasValue) DtEndTime.DateTime = emp.EndTime.Value;
             CmbDepartment.EditValue = emp.DepartmentId;
             TxtDescription.Text = emp.Description;
+            // 已有员工记录：绑定附件面板（对齐老 PersonnelPage my:FileBox）
+            filePanel.Bind(emp.EmployId, "/Personnel/Employ");
         }
     }
 
@@ -68,6 +70,7 @@ public partial class PersonnelEditWindow : DXWindow
             };
             _db.PersEmployInfos.Add(emp);
             _db.SaveChanges();
+            filePanel.Bind(emp.EmployId, "/Personnel/Employ");
         }
         DialogResult = true;
         Close();
