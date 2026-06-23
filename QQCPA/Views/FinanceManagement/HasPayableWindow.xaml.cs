@@ -29,7 +29,7 @@ public partial class HasPayableWindow : DXWindow
         _moduleCode = moduleCode;
 
         LoadComboBoxData();
-        if (item != null) { Title = item.Title ?? "已付信息编辑"; FillFormFields(item); }
+        if (item != null) { Title = item.Title ?? "已付信息编辑"; FillFormFields(item); filePanel.Bind(item.HasPayableId, "/Finance/HasPayable"); }
         ApplyPermissions();
         SetToolbarState();
         if (item == null) ToolbarCreate_Click(this, new RoutedEventArgs());
@@ -88,7 +88,7 @@ public partial class HasPayableWindow : DXWindow
         if (_editItem != null)
         { var p = _db.FinaHasPayables.Find(_editItem.HasPayableId); if (p != null) { ApplyFormToEntity(p); _db.SaveChanges(); } }
         else
-        { var n = new FinaHasPayable { CreateTime = DateTime.Now, CreateUserId = Session.CurrentUser?.UserId }; ApplyFormToEntity(n); _db.FinaHasPayables.Add(n); _db.SaveChanges(); }
+        { var n = new FinaHasPayable { CreateTime = DateTime.Now, CreateUserId = Session.CurrentUser?.UserId }; ApplyFormToEntity(n); _db.FinaHasPayables.Add(n); _db.SaveChanges(); filePanel.Bind(n.HasPayableId, "/Finance/HasPayable"); }
         _isEditing = false; SetFormEnabled(false); SetToolbarState();
         MessageBox.Show("保存成功", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
         DialogResult = true; Close();

@@ -4,10 +4,17 @@
     xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
     xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
     xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
-    Title="实收编辑" Height="650" Width="700"
+    xmlns:ctrls="clr-namespace:QQCPA.Controls"
+    Title="实收编辑" Height="650" Width="1000"
     FontSize="13" FontFamily="Microsoft YaHei, SimSun"
     WindowStartupLocation="CenterScreen">
     <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="5"/>
+            <ColumnDefinition Width="280"/>
+        </Grid.ColumnDefinitions>
+        <Grid Grid.Column="0">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
@@ -111,5 +118,11 @@
                 </dxg:GridControl.Columns>
             </dxg:GridControl>
         </Grid>
+        </Grid>
+
+        <!-- ===== 右侧附件面板 ===== -->
+        <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch"
+                      Background="#FFE0E0E0"/>
+        <ctrls:FilePanel x:Name="filePanel" Grid.Column="2" Margin="5,5,5,5"/>
     </Grid>
 </dx:DXWindow>

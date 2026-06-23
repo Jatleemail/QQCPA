@@ -49,6 +49,7 @@ public partial class RealCollectionInfoWindow : DXWindow
             Title = item.Title ?? "实收编辑";
             FillFormFields(item);
             LoadHasReceived();
+            filePanel.Bind(item.RealCollectionId, "/Finance/RealCollection");
         }
 
         ApplyPermissions();
@@ -214,6 +215,7 @@ public partial class RealCollectionInfoWindow : DXWindow
             _db.FinaRealCollections.Add(newCollection);
             _db.SaveChanges();
             _realCollectionId = newCollection.RealCollectionId;
+            filePanel.Bind(newCollection.RealCollectionId, "/Finance/RealCollection");
         }
 
         _isEditing = false;

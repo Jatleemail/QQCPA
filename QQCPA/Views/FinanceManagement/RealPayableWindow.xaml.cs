@@ -35,6 +35,7 @@ public partial class RealPayableWindow : DXWindow
         {
             Title = item.Title ?? "实付编辑";
             FillFormFields(item);
+            filePanel.Bind(item.RealPayableId, "/Finance/RealPayable");
         }
 
         ApplyPermissions();
@@ -179,6 +180,7 @@ public partial class RealPayableWindow : DXWindow
             ApplyFormToEntity(newPayable);
             _db.FinaRealPayables.Add(newPayable);
             _db.SaveChanges();
+            filePanel.Bind(newPayable.RealPayableId, "/Finance/RealPayable");
         }
 
         _isEditing = false;

@@ -32,6 +32,7 @@ public partial class HasReceivedWindow : DXWindow
         {
             Title = item.Title ?? "已收信息编辑";
             FillFormFields(item);
+            filePanel.Bind(item.HasReceivedId, "/Finance/HasReceived");
         }
 
         ApplyPermissions();
@@ -119,6 +120,7 @@ public partial class HasReceivedWindow : DXWindow
             ApplyFormToEntity(n);
             _db.FinaHasReceiveds.Add(n);
             _db.SaveChanges();
+            filePanel.Bind(n.HasReceivedId, "/Finance/HasReceived");
         }
 
         _isEditing = false;

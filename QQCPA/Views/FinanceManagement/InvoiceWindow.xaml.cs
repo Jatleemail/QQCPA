@@ -43,6 +43,8 @@ public partial class InvoiceWindow : DXWindow
         {
             Title = item.Title ?? "发票编辑";
             FillFormFields(item);
+            // 已有发票：绑定附件面板
+            filePanel.Bind(item.InvoiceId, "/Finance/Invoice");
         }
 
         ApplyPermissions();
@@ -157,7 +159,7 @@ public partial class InvoiceWindow : DXWindow
         if (_editItem != null)
         { var iv = _db.FinaInvoices.Find(_editItem.InvoiceId); if (iv != null) { ApplyFormToEntity(iv); _db.SaveChanges(); } }
         else
-        { var n = new FinaInvoice { CreateTime = DateTime.Now, CreateUserId = Session.CurrentUser?.UserId, TransationGuid = Guid.NewGuid().ToString() }; ApplyFormToEntity(n); _db.FinaInvoices.Add(n); _db.SaveChanges(); }
+        { var n = new FinaInvoice { CreateTime = DateTime.Now, CreateUserId = Session.CurrentUser?.UserId, TransationGuid = Guid.NewGuid().ToString() }; ApplyFormToEntity(n); _db.FinaInvoices.Add(n); _db.SaveChanges(); filePanel.Bind(n.InvoiceId, "/Finance/Invoice"); }
 
         _isEditing = false; SetFormEnabled(false); SetToolbarState();
         MessageBox.Show("保存成功", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
