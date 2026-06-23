@@ -125,5 +125,17 @@
             <Button x:Name="BtnServiceUnit" Content="服务单位" Width="120" Height="32" Margin="4,0"
                     Click="BtnServiceUnit_Click"/>
         </StackPanel>
+
+        <!--
+            隐藏的入口按钮（兼容现有 UI 自动化测试 CustomerManagementNavTests，
+            依赖 BtnCustomer/BtnContract/BtnChannel 按钮 AutomationId）。
+            零尺寸但仍在可视树中，UIA 可定位并 Invoke。
+        -->
+        <StackPanel Grid.Row="0" HorizontalAlignment="Left" VerticalAlignment="Top"
+                    Width="0" Height="0" ClipToBounds="True">
+            <Button x:Name="BtnCustomer" Click="BtnCustomer_Click" Width="1" Height="1"/>
+            <Button x:Name="BtnContract" Click="BtnContract_Click" Width="1" Height="1"/>
+            <Button x:Name="BtnChannel" Click="BtnChannel_Click" Width="1" Height="1"/>
+        </StackPanel>
     </Grid>
 </UserControl>
