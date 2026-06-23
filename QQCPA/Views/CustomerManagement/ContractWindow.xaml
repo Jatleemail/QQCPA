@@ -4,7 +4,8 @@
     xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
     xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
     xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
-    Title="合同编辑" Height="700" Width="850"
+    xmlns:ctrls="clr-namespace:QQCPA.Controls"
+    Title="合同编辑" Height="700" Width="1100"
     FontSize="13" FontFamily="Microsoft YaHei, SimSun"
     WindowStartupLocation="CenterScreen">
     <Grid>
@@ -12,9 +13,14 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="5"/>
+            <ColumnDefinition Width="280"/>
+        </Grid.ColumnDefinitions>
 
         <!-- ==================== 工具栏 (匹配老系统 myToolbar) ==================== -->
-        <Border Grid.Row="0" Background="#FFF0F0F0" BorderBrush="#FFD0D0D0" BorderThickness="0,0,0,1" Padding="4,3">
+        <Border Grid.Row="0" Grid.ColumnSpan="3" Background="#FFF0F0F0" BorderBrush="#FFD0D0D0" BorderThickness="0,0,0,1" Padding="4,3">
             <StackPanel Orientation="Horizontal">
                 <dx:SimpleButton x:Name="BtnToolbarCreate" Content="新增" Width="58" Height="26" Margin="2,0" Click="ToolbarCreate_Click"/>
                 <dx:SimpleButton x:Name="BtnToolbarModify" Content="修改" Width="58" Height="26" Margin="2,0" Click="ToolbarModify_Click"/>
@@ -26,7 +32,7 @@
         </Border>
 
         <!-- ==================== TabControl ==================== -->
-        <TabControl x:Name="tabControl" Grid.Row="1" Margin="5" Padding="5"
+        <TabControl x:Name="tabControl" Grid.Row="1" Grid.Column="0" Margin="5" Padding="5"
                     SelectionChanged="TabControl_SelectionChanged">
 
             <!-- ==================== Tab 1: 基本信息 (12字段，匹配老系统) ==================== -->
@@ -103,6 +109,151 @@
                     </Grid>
                 </ScrollViewer>
             </TabItem>
+
+            <!-- ==================== Tab 2: 应收信息 (Contract_Receiveable) ==================== -->
+            <TabItem x:Name="tabReceiveable" Header="应收信息" IsEnabled="False">
+                <dxg:GridControl x:Name="gridReceiveable" Margin="5">
+                    <dxg:GridControl.View>
+                        <dxg:TableView ShowGroupPanel="False" AllowEditing="False" NavigationStyle="Row" ShowIndicator="False"/>
+                    </dxg:GridControl.View>
+                    <dxg:GridControl.Columns>
+                        <dxg:GridColumn FieldName="Title" Header="应收内容" Width="180"/>
+                        <dxg:GridColumn FieldName="ProjectId" Header="项目" Width="80"/>
+                        <dxg:GridColumn FieldName="Amount" Header="金额" Width="120">
+                            <dxg:GridColumn.EditSettings>
+                                <dxe:TextEditSettings DisplayFormat="N2"/>
+                            </dxg:GridColumn.EditSettings>
+                        </dxg:GridColumn>
+                        <dxg:GridColumn FieldName="BeginTime" Header="开始时间" Width="100">
+                            <dxg:GridColumn.EditSettings>
+                                <dxe:DateEditSettings DisplayFormat="yyyy-MM-dd"/>
+                            </dxg:GridColumn.EditSettings>
+                        </dxg:GridColumn>
+                        <dxg:GridColumn FieldName="EndTime" Header="结束时间" Width="100">
+                            <dxg:GridColumn.EditSettings>
+                                <dxe:DateEditSettings DisplayFormat="yyyy-MM-dd"/>
+                            </dxg:GridColumn.EditSettings>
+                        </dxg:GridColumn>
+                        <dxg:GridColumn FieldName="ReceiveableType" Header="收款类型" Width="80"/>
+                        <dxg:GridColumn FieldName="Description" Header="说明" Width="200"/>
+                    </dxg:GridControl.Columns>
+                </dxg:GridControl>
+            </TabItem>
+
+            <!-- ==================== Tab 3: 应付信息 (Contract_Payable) ==================== -->
+            <TabItem x:Name="tabPayable" Header="应付信息" IsEnabled="False">
+                <dxg:GridControl x:Name="gridPayable" Margin="5">
+                    <dxg:GridControl.View>
+                        <dxg:TableView ShowGroupPanel="False" AllowEditing="False" NavigationStyle="Row" ShowIndicator="False"/>
+                    </dxg:GridControl.View>
+                    <dxg:GridControl.Columns>
+                        <dxg:GridColumn FieldName="Title" Header="应付内容" Width="180"/>
+                        <dxg:GridColumn FieldName="ProjectId" Header="项目" Width="80"/>
+                        <dxg:GridColumn FieldName="Amount" Header="金额" Width="120">
+                            <dxg:GridColumn.EditSettings>
+                                <dxe:TextEditSettings DisplayFormat="N2"/>
+                            </dxg:GridColumn.EditSettings>
+                        </dxg:GridColumn>
+                        <dxg:GridColumn FieldName="AccountPayableType" Header="付款类型" Width="80"/>
+                        <dxg:GridColumn FieldName="AccountPayableWay" Header="付款方式" Width="80"/>
+                        <dxg:GridColumn FieldName="Description" Header="说明" Width="200"/>
+                    </dxg:GridControl.Columns>
+                </dxg:GridControl>
+            </TabItem>
+
+            <!-- ==================== Tab 4: 已收信息 (Fina_HasReceived 只读，CRUD 属 Finance 模块) ==================== -->
+            <TabItem x:Name="tabHasReceived" Header="已收信息" IsEnabled="False">
+                <dxg:GridControl x:Name="gridHasReceived" Margin="5">
+                    <dxg:GridControl.View>
+                        <dxg:TableView ShowGroupPanel="False" AllowEditing="False" NavigationStyle="Row" ShowIndicator="False"/>
+                    </dxg:GridControl.View>
+                    <dxg:GridControl.Columns>
+                        <dxg:GridColumn FieldName="Title" Header="已收内容" Width="180"/>
+                        <dxg:GridColumn FieldName="Amount" Header="金额" Width="120">
+                            <dxg:GridColumn.EditSettings>
+                                <dxe:TextEditSettings DisplayFormat="N2"/>
+                            </dxg:GridColumn.EditSettings>
+                        </dxg:GridColumn>
+                        <dxg:GridColumn FieldName="ProjectId" Header="项目" Width="80"/>
+                        <dxg:GridColumn FieldName="PaymentsReceivedDate" Header="收款日期" Width="100">
+                            <dxg:GridColumn.EditSettings>
+                                <dxe:DateEditSettings DisplayFormat="yyyy-MM-dd"/>
+                            </dxg:GridColumn.EditSettings>
+                        </dxg:GridColumn>
+                        <dxg:GridColumn FieldName="Description" Header="说明" Width="200"/>
+                    </dxg:GridControl.Columns>
+                </dxg:GridControl>
+            </TabItem>
+
+            <!-- ==================== Tab 5: 已付信息 (Fina_HasPayable 只读，CRUD 属 Finance 模块) ==================== -->
+            <TabItem x:Name="tabHasPayable" Header="已付信息" IsEnabled="False">
+                <dxg:GridControl x:Name="gridHasPayable" Margin="5">
+                    <dxg:GridControl.View>
+                        <dxg:TableView ShowGroupPanel="False" AllowEditing="False" NavigationStyle="Row" ShowIndicator="False"/>
+                    </dxg:GridControl.View>
+                    <dxg:GridControl.Columns>
+                        <dxg:GridColumn FieldName="Title" Header="已付内容" Width="180"/>
+                        <dxg:GridColumn FieldName="Amount" Header="金额" Width="120">
+                            <dxg:GridColumn.EditSettings>
+                                <dxe:TextEditSettings DisplayFormat="N2"/>
+                            </dxg:GridColumn.EditSettings>
+                        </dxg:GridColumn>
+                        <dxg:GridColumn FieldName="ProjectId" Header="项目" Width="80"/>
+                        <dxg:GridColumn FieldName="HasPayableType" Header="付款类型" Width="80"/>
+                        <dxg:GridColumn FieldName="Description" Header="说明" Width="200"/>
+                    </dxg:GridControl.Columns>
+                </dxg:GridControl>
+            </TabItem>
+
+            <!-- ==================== Tab 6: 已开发票 (Fina_Invoice 只读，CRUD 属 Finance 模块) ==================== -->
+            <TabItem x:Name="tabInvoice" Header="已开发票" IsEnabled="False">
+                <dxg:GridControl x:Name="gridInvoice" Margin="5">
+                    <dxg:GridControl.View>
+                        <dxg:TableView ShowGroupPanel="False" AllowEditing="False" NavigationStyle="Row" ShowIndicator="False"/>
+                    </dxg:GridControl.View>
+                    <dxg:GridControl.Columns>
+                        <dxg:GridColumn FieldName="Title" Header="发票项目" Width="180"/>
+                        <dxg:GridColumn FieldName="Amount" Header="金额" Width="120">
+                            <dxg:GridColumn.EditSettings>
+                                <dxe:TextEditSettings DisplayFormat="N2"/>
+                            </dxg:GridColumn.EditSettings>
+                        </dxg:GridColumn>
+                        <dxg:GridColumn FieldName="InstitutionId" Header="收款机构" Width="80"/>
+                        <dxg:GridColumn FieldName="InvoicingUser" Header="申请人员" Width="80"/>
+                        <dxg:GridColumn FieldName="Status" Header="状态" Width="60"/>
+                        <dxg:GridColumn FieldName="InvoiceNumber" Header="发票号" Width="120"/>
+                        <dxg:GridColumn FieldName="InvoiceCode" Header="发票代码" Width="100"/>
+                    </dxg:GridControl.Columns>
+                </dxg:GridControl>
+            </TabItem>
+
+            <!-- ==================== Tab 7: 关联项目 (Proj_BaseInfo where ContractId match) ==================== -->
+            <TabItem x:Name="tabProjects" Header="关联项目" IsEnabled="False">
+                <dxg:GridControl x:Name="gridProjects" Margin="5">
+                    <dxg:GridControl.View>
+                        <dxg:TableView ShowGroupPanel="False" AllowEditing="False" NavigationStyle="Row" ShowIndicator="False"/>
+                    </dxg:GridControl.View>
+                    <dxg:GridControl.Columns>
+                        <dxg:GridColumn FieldName="ProjectId" Header="项目编号" Width="80"/>
+                        <dxg:GridColumn FieldName="Status" Header="状态" Width="60"/>
+                        <dxg:GridColumn FieldName="Name" Header="项目名称" Width="180"/>
+                        <dxg:GridColumn FieldName="SalesUserId" Header="业务人员" Width="80"/>
+                        <dxg:GridColumn FieldName="ServiceTypeId" Header="服务类型" Width="80"/>
+                        <dxg:GridColumn FieldName="BeginTime" Header="开始日期" Width="100">
+                            <dxg:GridColumn.EditSettings>
+                                <dxe:DateEditSettings DisplayFormat="yyyy-MM-dd"/>
+                            </dxg:GridColumn.EditSettings>
+                        </dxg:GridColumn>
+                        <dxg:GridColumn FieldName="PmuserId" Header="项目经理" Width="80"/>
+                    </dxg:GridControl.Columns>
+                </dxg:GridControl>
+            </TabItem>
+
         </TabControl>
+
+        <!-- ===== 右侧附件面板（对齐老系统 my:FileBox）===== -->
+        <GridSplitter Grid.Row="1" Grid.Column="1" Width="5" HorizontalAlignment="Stretch"
+                      Background="#FFE0E0E0"/>
+        <ctrls:FilePanel x:Name="filePanel" Grid.Row="1" Grid.Column="2" Margin="5,0,0,0"/>
     </Grid>
 </dx:DXWindow>

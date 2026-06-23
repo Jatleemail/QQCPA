@@ -49,6 +49,14 @@ public partial class ContractWindow : DXWindow
         {
             Title = item.Name ?? "合同编辑";
             FillFormFields(item);
+            // 已有合同：启用 6 个数据 Tab + 绑定附件面板
+            EnableDataTabs(true);
+            filePanel.Bind(item.ContractId, "/Customer/Contract");
+        }
+        else
+        {
+            // 新合同：禁用数据 Tab，待保存生成 ContractId 后启用
+            EnableDataTabs(false);
         }
 
         ApplyPermissions();
@@ -249,6 +257,10 @@ public partial class ContractWindow : DXWindow
             ApplyFormToEntity(newContract);
             _db.ContractBaseInfos.Add(newContract);
             _db.SaveChanges();
+            _contractId = newContract.ContractId;
+            // 新合同保存后绑定附件面板 + 启用数据 Tab
+            filePanel.Bind(newContract.ContractId, "/Customer/Contract");
+            EnableDataTabs(true);
         }
 
         _isEditing = false;
@@ -328,7 +340,7 @@ public partial class ContractWindow : DXWindow
 
     private void TabControl_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        // Tab switching with save prompt (matching old system)
+        // 编辑中切 Tab 提示保存（对齐老系统）
         if (_isEditing)
         {
             var result = MessageBox.Show("当前有未保存的修改，是否放弃？", "提示",
@@ -336,12 +348,97 @@ public partial class ContractWindow : DXWindow
             if (result != MessageBoxResult.OK)
             {
                 tabBaseInfo.IsSelected = true;
+                return;
             }
-            else
-            {
-                ToolbarCancel_Click(sender, e);
-            }
+            ToolbarCancel_Click(sender, e);
         }
+
+        // 懒加载各 Tab 数据（仅在已有合同 _contractId>0 时）
+        if (e.AddedItems.Count == 0 || _contractId <= 0) return;
+        var tab = e.AddedItems[0] as TabItem;
+        if (tab == tabReceiveable) LoadReceiveable();
+        else if (tab == tabPayable) LoadPayable();
+        else if (tab == tabHasReceived) LoadHasReceived();
+        else if (tab == tabHasPayable) LoadHasPayable();
+        else if (tab == tabInvoice) LoadInvoice();
+        else if (tab == tabProjects) LoadProjects();
+    }
+
+    /// <summary>
+    /// 加载应收信息 (Tab2)。Customer 模块负责 Contract_Receiveable CRUD；本切片只显示。
+    /// </summary>
+    private void LoadReceiveable()
+    {
+        using var db = new SageLightDbContext();
+        gridReceiveable.ItemsSource = db.ContractReceiveables
+            .Where(r => r.ContractId == _contractId)
+            .OrderByDescending(r => r.CreateTime)
+            .ToList();
+    }
+
+    /// <summary>
+    /// 加载应付信息 (Tab3)。Customer 模块负责 Contract_Payable CRUD；本切片只显示。
+    /// </summary>
+    private void LoadPayable()
+    {
+        using var db = new SageLightDbContext();
+        gridPayable.ItemsSource = db.ContractPayables
+            .Where(p => p.ContractId == _contractId)
+            .OrderByDescending(p => p.CreateTime)
+            .ToList();
+    }
+
+    /// <summary>已收信息 (Tab4) 只读：Fina_HasReceived 由 Finance 模块管理。</summary>
+    private void LoadHasReceived()
+    {
+        using var db = new SageLightDbContext();
+        gridHasReceived.ItemsSource = db.FinaHasReceiveds
+            .Where(h => h.ContractId == _contractId)
+            .OrderByDescending(h => h.PaymentsReceivedDate)
+            .ToList();
+    }
+
+    /// <summary>已付信息 (Tab5) 只读：Fina_HasPayable 由 Finance 模块管理。</summary>
+    private void LoadHasPayable()
+    {
+        using var db = new SageLightDbContext();
+        gridHasPayable.ItemsSource = db.FinaHasPayables
+            .Where(h => h.ContractId == _contractId)
+            .OrderByDescending(h => h.CreateTime)
+            .ToList();
+    }
+
+    /// <summary>已开发票 (Tab6) 只读：Fina_Invoice 由 Finance 模块管理。</summary>
+    private void LoadInvoice()
+    {
+        using var db = new SageLightDbContext();
+        gridInvoice.ItemsSource = db.FinaInvoices
+            .Where(i => i.ContractId == _contractId)
+            .OrderByDescending(i => i.CreateTime)
+            .ToList();
+    }
+
+    /// <summary>关联项目 (Tab7) 只读：Proj_BaseInfo where ContractId 匹配。</summary>
+    private void LoadProjects()
+    {
+        using var db = new SageLightDbContext();
+        gridProjects.ItemsSource = db.ProjBaseInfos
+            .Where(p => p.ContractId == _contractId)
+            .OrderByDescending(p => p.BeginTime)
+            .ToList();
+    }
+
+    /// <summary>
+    /// 启用/禁用 6 个数据 Tab：仅当 _contractId>0（已有合同）时启用，新建未保存前禁用。
+    /// </summary>
+    private void EnableDataTabs(bool enabled)
+    {
+        tabReceiveable.IsEnabled = enabled;
+        tabPayable.IsEnabled = enabled;
+        tabHasReceived.IsEnabled = enabled;
+        tabHasPayable.IsEnabled = enabled;
+        tabInvoice.IsEnabled = enabled;
+        tabProjects.IsEnabled = enabled;
     }
 
     #endregion
