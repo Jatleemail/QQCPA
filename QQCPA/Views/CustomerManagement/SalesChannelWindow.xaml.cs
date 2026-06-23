@@ -42,6 +42,8 @@ public partial class SalesChannelWindow : DXWindow
         {
             Title = item.Name;
             FillFormFields(item);
+            // 已有渠道：绑定附件面板（新渠道在保存生成 ChannelId 后再绑定）
+            filePanel.Bind(item.ChannelId, "/Customer/Channel");
         }
 
         ApplyPermissions();
@@ -228,6 +230,9 @@ public partial class SalesChannelWindow : DXWindow
             ApplyFormToEntity(newChannel);
             _db.CustChannels.Add(newChannel);
             _db.SaveChanges();
+            _channelId = newChannel.ChannelId;
+            // 新渠道保存后绑定附件面板
+            filePanel.Bind(newChannel.ChannelId, "/Customer/Channel");
         }
 
         _isEditing = false;
