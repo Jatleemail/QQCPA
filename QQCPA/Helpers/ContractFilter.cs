@@ -39,7 +39,7 @@ public sealed class ContractFilter
     }
 
     /// <summary>
-    /// 关键字 WHERE 片段：(c.Name like '%kw%' OR c.ContractNumber like '%kw%')。
+    /// 关键字 WHERE 片段：(c.Name like '%kw%' OR dbo.F_GetContracttNumber(c.ContractID) like '%kw%')。
     /// 单引号转义防注入。无关键字返回空串。
     /// </summary>
     public string BuildKeywordWhere()
@@ -47,6 +47,6 @@ public sealed class ContractFilter
         if (string.IsNullOrWhiteSpace(Keyword))
             return string.Empty;
         var kw = Keyword.Replace("'", "''");
-        return $" AND (c.Name like '%{kw}%' OR c.ContractNumber like '%{kw}%')";
+        return $" AND (c.Name like '%{kw}%' OR dbo.F_GetContracttNumber(c.ContractID) like '%{kw}%')";
     }
 }

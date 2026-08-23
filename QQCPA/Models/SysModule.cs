@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
@@ -58,6 +58,7 @@ public partial class SysModule
     public int? CreateUserId { get; set; }
 
     [StringLength(100)]
+    [NotMapped]
     public string NavBarItemName { get; set; }
 
     [InverseProperty("Module")]

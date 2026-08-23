@@ -38,7 +38,7 @@ public partial class UserEditPage : UserControl
 
                 if (!string.IsNullOrEmpty(TxtPassword.Text))
                 {
-                    u.EncryptPassword = MD5Helper.ComputeHash(TxtPassword.Text);
+                    u.EncryptPassword = TxtPassword.Text; // 老系统明文存储，登录端同时兼容明文/MD5
                 }
 
                 db.SaveChanges();

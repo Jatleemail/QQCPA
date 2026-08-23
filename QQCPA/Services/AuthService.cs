@@ -19,13 +19,16 @@ public class AuthService
 
     public SysUser? Login(string loginName, string password)
     {
+        // 生产库 EncryptPassword 存的是明文（老系统 AuthenticationService.ValidateUser 直接明文比较），
+        // 兼容：先按明文匹配，再回退 MD5（兼容本应用早期用 MD5 写入的用户）。
         var pwdHash = MD5Helper.ComputeHash(password);
         var user = _db.SysUsers
             .Include(u => u.SysUserRoles)
                 .ThenInclude(ur => ur.Role)
                     .ThenInclude(r => r.SysRoleModules)
                         .ThenInclude(rm => rm.Module)
-            .FirstOrDefault(u => u.LoginName == loginName && u.EncryptPassword == pwdHash);
+            .FirstOrDefault(u => u.LoginName == loginName &&
+                (u.EncryptPassword == password || u.EncryptPassword == pwdHash));
 
         if (user == null) return null;
 

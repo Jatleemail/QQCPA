@@ -431,14 +431,14 @@ public sealed class SystemMgmtCrudTests : IDisposable
         {
             var d = db.SysDictionaries.Find(dictId);
             d!.Name = name + "_改";
-            d.DicValue = 2;
+            d.Sort = 2; // DicValue/Des 无 DB 列（老系统亦无），持久化 Sort
             db.SaveChanges();
         }
         using (var db = new SageLightDbContext())
         {
             var d = db.SysDictionaries.Find(dictId);
             Assert.Equal(name + "_改", d!.Name);
-            Assert.Equal(2, d.DicValue);
+            Assert.Equal(2, d.Sort);
         }
         _out.WriteLine("修改字典项字段（Name/DicValue）✓");
 

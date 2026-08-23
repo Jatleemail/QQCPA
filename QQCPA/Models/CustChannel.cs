@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
@@ -38,6 +38,7 @@ public partial class CustChannel
     /// <summary>
     /// 用户ID，来自sys_user, 用逗号分隔
     /// </summary>
+    [NotMapped]
     [Column("SaleID")]
     [StringLength(500)]
     [Unicode(false)]

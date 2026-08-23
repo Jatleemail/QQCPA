@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
@@ -190,6 +190,7 @@ public partial class ProjBaseInfo
     /// 新增，冗余项目助理名字
     /// </summary>
     [StringLength(100)]
+    [NotMapped]
     public string AssistantUserName { get; set; }
 
     [InverseProperty("Group")]

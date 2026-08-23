@@ -30,7 +30,7 @@ SELECT
     c.Name,
     ISNULL(d1.Name, '') AS CustomerTypeName,
     ISNULL(ch.Name, '') AS ChannelName,
-    ISNULL(c.SalesName, '') AS SalesName,
+    ISNULL(dbo.F_SplitValueToName('Sys_User', c.Sales, ','), '') AS SalesName,
     ISNULL(cp.ContactNames, '') AS ConnectionPersonNames,
     ISNULL(d2.Name, '') AS OrganizationTypeName,
     ISNULL(d3.Name, '') AS TradeName,

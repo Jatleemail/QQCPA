@@ -31,7 +31,14 @@
       "Read(//c/Users/Administrator/.claude/skills/**)",
       "Read(//c/Users/Administrator/.claude/plugins/**)",
       "Bash(xargs grep -l \"File_Management\")",
-      "Bash(grep -rn \"Knowledge\\\\\\\\\\\\\\\\File\\\\|\\\\\\\\\\\\\\\\Knowledge\\\\|ServiceSystem\" SageLightApplicationSourceCode/SageLightApplication/Views/KnowledgeManagement/*.cs)"
+      "Bash(grep -rn \"Knowledge\\\\\\\\\\\\\\\\File\\\\|\\\\\\\\\\\\\\\\Knowledge\\\\|ServiceSystem\" SageLightApplicationSourceCode/SageLightApplication/Views/KnowledgeManagement/*.cs)",
+      "PowerShell(npm *)",
+      "PowerShell($paths = @\\(\"$env:ProgramFiles\\\\Google\\\\Chrome\\\\Application\\\\chrome.exe\", \"$env:ProgramFiles\\(x86\\)\\\\Google\\\\Chrome\\\\Application\\\\chrome.exe\", \"$env:LOCALAPPDATA\\\\Google\\\\Chrome\\\\Application\\\\chrome.exe\"\\); $paths | Where-Object { Test-Path $_ })",
+      "PowerShell(claude mcp *)",
+      "PowerShell(Get-Process *)",
+      "PowerShell(& \"C:\\\\Users\\\\jatleemail\\\\AppData\\\\Roaming\\\\npm\\\\node_modules\\\\@anthropic-ai\\\\claude-code\\\\bin\\\\claude.exe\" mcp add chrome-devtools --scope user -- npx chrome-devtools-mcp@latest)",
+      "PowerShell($f = \"$env:USERPROFILE\\\\.claude.json\"; if \\(Test-Path $f\\) { $size = \\(Get-Item $f\\).Length; \"Size: $size bytes\"; $mcp = Get-Content $f -Raw | ConvertFrom-Json; \"mcpServers keys:\"; $mcp.mcpServers.PSObject.Properties.Name } else { \"NOT FOUND\" })",
+      "PowerShell(ConvertTo-Json *)"
     ]
   }
 }

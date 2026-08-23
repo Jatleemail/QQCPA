@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
@@ -32,8 +32,10 @@ public partial class SysDictionary
     [Column("CreateUserID")]
     public int? CreateUserId { get; set; }
 
+    [NotMapped]
     public int? DicValue { get; set; }
 
     [StringLength(100)]
+    [NotMapped]
     public string Des { get; set; }
 }

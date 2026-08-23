@@ -29,7 +29,7 @@ public partial class ContractFinanceDataSummaryPage : UserControl
 SELECT
     c.ContractID,
     ISNULL(c.Name, '') AS Name,
-    ISNULL(c.ContractNumber, '') AS ContractNumber,
+    ISNULL(dbo.F_GetContracttNumber(c.ContractID), '') AS ContractNumber,
     ISNULL((SELECT SUM(cr.Amount) FROM Contract_Receiveable cr WHERE cr.ContractID = c.ContractID), 0) AS AccountReceiveable,
     ISNULL((SELECT SUM(hr.Amount) FROM Fina_HasReceived hr WHERE hr.ContractID = c.ContractID), 0) AS HasAmount,
     ISNULL((SELECT SUM(cr.Amount) FROM Contract_Receiveable cr WHERE cr.ContractID = c.ContractID), 0) -
@@ -45,7 +45,7 @@ SELECT
     ISNULL((SELECT SUM(fi.Amount) FROM Fina_Invoice fi WHERE fi.ContractID = c.ContractID), 0) AS InvoiceAmount,
     c.IsSettlement,
     ISNULL(c.Customers, '') AS Customers,
-    ISNULL(c.SalesName, '') AS SalesName,
+    ISNULL(dbo.F_SplitValueToName('Sys_User', c.SalesUserID, ','), '') AS SalesName,
     ISNULL(ch.Name, '') AS ChannelName,
     c.Annual,
     c.CreateUserID,
@@ -111,7 +111,7 @@ LEFT JOIN Cust_Channel ch ON ch.ChannelID = c.ChannelID";
         // 关键字搜索
         var keyword = TxtKeyword?.Text?.Trim();
         if (!string.IsNullOrWhiteSpace(keyword))
-            conditions.Add($"(c.Name LIKE '%{keyword.Replace("'", "''")}%' OR c.ContractNumber LIKE '%{keyword.Replace("'", "''")}%')");
+            conditions.Add($"(c.Name LIKE '%{keyword.Replace("'", "''")}%' OR dbo.F_GetContracttNumber(c.ContractID) LIKE '%{keyword.Replace("'", "''")}%')");
 
         // 客户筛选 (CmbCustomer 使用 Tag 记录 ID)
         // 业务人员筛选

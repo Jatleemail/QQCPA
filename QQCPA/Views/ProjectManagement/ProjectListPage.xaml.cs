@@ -1,10 +1,13 @@
-﻿using Microsoft.EntityFrameworkCore;
+using DevExpress.Xpf.Grid.Printing;
+using Microsoft.EntityFrameworkCore;
 using QQCPA.Data;
 using QQCPA.Helpers;
+using OfficeOpenXml;
 using QQCPA.Models;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
@@ -351,7 +354,6 @@ public partial class ProjectListPage : UserControl
                 p.SalesUserId,
                 p.PmuserId,
                 p.AssistantUserIds,
-                p.AssistantUserName,
                 p.ServiceTargetIds,
                 p.CustomerIds,
                 p.ContractId,
@@ -373,7 +375,7 @@ public partial class ProjectListPage : UserControl
             ServiceTypeName = LookupServiceType(p.ServiceTypeId),
             BeginTime = p.BeginTime,
             PmUserName = LookupUser(p.PmuserId),
-            AssistantUserName = p.AssistantUserName ?? LookupNames(p.AssistantUserIds),
+            AssistantUserName = LookupNames(p.AssistantUserIds),
             ReportChangeText = pendingReportIds.Contains(p.ProjectId) ? "有修改" : "",
             ServiceTargetIds = p.ServiceTargetIds,
             CustomerIds = p.CustomerIds,
@@ -603,18 +605,123 @@ public partial class ProjectListPage : UserControl
         }
     }
 
+    /// <summary>
+    /// 导出项目列表（复刻老系统 ProjectDomainService.ExportProjectExcelFile + spGetProjectListByConditionExportFile）：
+    /// 列 = 状态/项目编号/项目名称/业务人员/服务类型/开始时间/项目经理/项目助理/应收（元）/已收（元）
+    /// </summary>
     private void ExportButton_Click(object sender, RoutedEventArgs e)
     {
-        // TODO: 导出功能待从老系统移植
-        MessageBox.Show("导出功能开发中。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+        try
+        {
+            var filtered = BuildFilterQuery(_db.ProjBaseInfos.AsNoTracking());
+
+            // 与老系统 @PageSize=0（不分页导出）一致：导出全部过滤结果
+            var projections = filtered
+                .OrderByDescending(p => p.CreateTime)
+                .Select(p => new
+                {
+                    p.ProjectId,
+                    p.ProjectNumber,
+                    p.Name,
+                    p.Status,
+                    p.ServiceTypeId,
+                    p.SalesUserId,
+                    p.PmuserId,
+                    p.AssistantUserIds,
+                    p.ContractId,
+                    p.BeginTime
+                })
+                .ToList();
+
+            if (projections.Count == 0)
+            {
+                MessageBox.Show("没有可导出的项目数据。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            // 应收 / 已收 金额（按合同汇总，等价老系统 SP 中的子查询）
+            var contractIds = projections.Where(p => p.ContractId > 0).Select(p => p.ContractId).Distinct().ToList();
+            var receiveableMap = contractIds.Count == 0
+                ? new Dictionary<int, decimal>()
+                : _db.ContractReceiveables
+                    .Where(r => contractIds.Contains(r.ContractId))
+                    .GroupBy(r => r.ContractId)
+                    .Select(g => new { g.Key, Sum = g.Sum(r => r.Amount ?? 0) })
+                    .ToDictionary(x => x.Key, x => x.Sum);
+            var hasReceivedMap = contractIds.Count == 0
+                ? new Dictionary<int, decimal>()
+                : _db.FinaHasReceiveds
+                    .Where(r => r.ContractId != null && contractIds.Contains(r.ContractId.Value))
+                    .GroupBy(r => r.ContractId!.Value)
+                    .Select(g => new { g.Key, Sum = g.Sum(r => r.Amount ?? 0) })
+                    .ToDictionary(x => x.Key, x => x.Sum);
+
+            ExcelPackage.LicenseContext = LicenseContext.NonCommercial;
+            var dir = Path.Combine(Path.GetTempPath(), "QQCPA_Export");
+            Directory.CreateDirectory(dir);
+            var fullPath = Path.Combine(dir, $"项目列表_{DateTime.Now:yyyyMMdd_HHmmss}.xlsx");
+
+            using var pkg = new ExcelPackage();
+            var sheet = pkg.Workbook.Worksheets.Add("项目列表");
+
+            sheet.Cells[1, 1].Value = "状态";
+            sheet.Cells[1, 2].Value = "项目编号";
+            sheet.Cells[1, 3].Value = "项目名称";
+            sheet.Cells[1, 4].Value = "业务人员";
+            sheet.Cells[1, 5].Value = "服务类型";
+            sheet.Cells[1, 6].Value = "开始时间";
+            sheet.Cells[1, 7].Value = "项目经理";
+            sheet.Cells[1, 8].Value = "项目助理";
+            sheet.Cells[1, 9].Value = "应收（元）";
+            sheet.Cells[1, 10].Value = "已收（元）";
+
+            for (var i = 0; i < projections.Count; i++)
+            {
+                var p = projections[i];
+                var row = i + 2;
+                sheet.Cells[row, 1].Value = LookupStatus(p.Status);
+                sheet.Cells[row, 2].Value = p.ProjectNumber;
+                sheet.Cells[row, 3].Value = p.Name;
+                sheet.Cells[row, 4].Value = LookupUser(p.SalesUserId);
+                sheet.Cells[row, 5].Value = LookupServiceType(p.ServiceTypeId);
+                sheet.Cells[row, 6].Value = p.BeginTime?.ToString("yyyy-MM-dd");
+                sheet.Cells[row, 7].Value = LookupUser(p.PmuserId);
+                sheet.Cells[row, 8].Value = LookupNames(p.AssistantUserIds);
+                sheet.Cells[row, 9].Value = p.ContractId > 0 && receiveableMap.TryGetValue(p.ContractId, out var ra) ? ra : 0m;
+                sheet.Cells[row, 10].Value = p.ContractId > 0 && hasReceivedMap.TryGetValue(p.ContractId, out var hr) ? hr : 0m;
+            }
+
+            pkg.SaveAs(new FileInfo(fullPath));
+
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = fullPath,
+                UseShellExecute = true
+            });
+            MessageBox.Show($"已导出 {projections.Count} 条项目到：\n{fullPath}", "导出成功",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"导出失败: {ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
+    /// <summary>
+    /// 打印项目列表（DevExpress GridControl 打印预览）
+    /// </summary>
     private void PrintButton_Click(object sender, RoutedEventArgs e)
     {
-        // 打印功能（匹配老系统 PrintButton_Click）
-        MessageBox.Show("打印功能开发中。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+        try
+        {
+            if (ProjectGrid.ItemsSource == null) return;
+            ProjectGridView.ShowPrintPreview(Window.GetWindow(this));
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"打印失败: {ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
-
     private void BackButton_Click(object sender, RoutedEventArgs e)
     {
         // 返回上一页（匹配老系统 BackButton_Click）
@@ -627,7 +734,7 @@ public partial class ProjectListPage : UserControl
         var row = GetSelectedRow();
         if (row == null) return;
         // TODO: 打开论坛窗口
-        MessageBox.Show("论坛功能开发中。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+        MessageBox.Show("论坛（BBS）不在本次迁移范围内，如需使用请访问原系统。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private void RefreshButton_Click(object sender, RoutedEventArgs e) => LoadData();

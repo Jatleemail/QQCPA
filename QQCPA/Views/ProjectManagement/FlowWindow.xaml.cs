@@ -1,4 +1,5 @@
 using DevExpress.Xpf.Core;
+using Microsoft.EntityFrameworkCore;
 using QQCPA.Config;
 using QQCPA.Data;
 using QQCPA.Helpers;
@@ -50,6 +51,7 @@ public partial class FlowWindow : DXWindow
             // 启动模式：选择流程 → 确认后从起始节点启动
             TitleText.Text = "启动项目流程";
             ConfirmButton.Content = "确认启动";
+            BackButton.Visibility = Visibility.Collapsed;
             FlowSelectPanel.Visibility = Visibility.Visible;
             GotoInfoPanel.Visibility = Visibility.Collapsed;
             LoadAvailableFlows();
@@ -59,6 +61,7 @@ public partial class FlowWindow : DXWindow
             // 流转模式：显示当前节点 → 选择下一节点 → 确认后推进
             TitleText.Text = "项目流程流转";
             ConfirmButton.Content = "确认流转";
+            BackButton.Visibility = Visibility.Visible;
             FlowSelectPanel.Visibility = Visibility.Collapsed;
             GotoInfoPanel.Visibility = Visibility.Visible;
             LoadCurrentFlowInfo();
@@ -398,6 +401,11 @@ public partial class FlowWindow : DXWindow
             }
 
             _db.SaveChanges();
+
+            // 同步业务记录状态（等价老系统 spSetRecordStatus：节点状态 → Proj_BaseInfo / Proj_SignReport / Fina_Invoice）
+            SyncRecordStatus(selectedFlowId.Value, startNode.NodeId, _transationGuid);
+            _db.SaveChanges();
+
             IsSuccessStart = true;
             Close();
         }
@@ -479,6 +487,11 @@ public partial class FlowWindow : DXWindow
             }
 
             _db.SaveChanges();
+
+            // 同步业务记录状态（等价老系统 spSetRecordStatus）
+            SyncRecordStatus(currentTrans.FlowId, nextNodeId ?? currentNode?.NodeId, _transationGuid);
+            _db.SaveChanges();
+
             IsSuccessGoto = true;
             Close();
         }
@@ -530,6 +543,148 @@ public partial class FlowWindow : DXWindow
         return userIds;
     }
 
+    #region 退回上一步（复刻老系统 FlowDomainService.GoBackToLastStep / spBackToLastStep）
+
+    private void BackButton_Click(object sender, RoutedEventArgs e)
+    {
+        ExecuteBack();
+    }
+
+    /// <summary>
+    /// 退回上一步：把当前节点还原为上一节点处理状态，并记录退回意见。
+    /// 对应老系统 spBackToLastStep：新增一条复制上一节点的当前记录，原当前记录完成并置为非当前。
+    /// </summary>
+    private void ExecuteBack()
+    {
+        try
+        {
+            var currentTrans = _db.FlowDealTransations
+                .FirstOrDefault(t => t.TransationGuid == _transationGuid && t.IsCurrentDeal);
+
+            if (currentTrans == null)
+            {
+                MessageBox.Show("未找到当前流程处理记录。", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+
+            if (currentTrans.PreviousTransationId == null)
+            {
+                MessageBox.Show("当前已是流程第一步，无法退回。", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var prevTrans = _db.FlowDealTransations.Find(currentTrans.PreviousTransationId.Value);
+            if (prevTrans == null)
+            {
+                MessageBox.Show("未找到上一步处理记录。", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+
+            var currentUserId = Session.CurrentUser?.UserId;
+
+            // 1) 新增一条当前记录：复制上一节点的处理数据，处理人回到上一节点办理人（先保存以获得 TransationId）
+            var backTrans = new FlowDealTransation
+            {
+                TransationGuid = _transationGuid,
+                FlowId = currentTrans.FlowId,
+                NodeId = prevTrans.NodeId,
+                PreviousTransationId = prevTrans.PreviousTransationId,
+                CompleteTime = null,
+                Reader = prevTrans.Reader,
+                ToDoUser = prevTrans.DealUser,
+                IsCurrentDeal = true,
+                DealFlag = prevTrans.DealFlag,
+                DealUser = currentUserId?.ToString() ?? "",
+                CreateTime = DateTime.Now,
+                CreateUserId = currentUserId
+            };
+            _db.FlowDealTransations.Add(backTrans);
+            _db.SaveChanges();
+
+            // 2) 记录退回意见
+            var opinion = OpinionText.Text?.Trim();
+            if (!string.IsNullOrEmpty(opinion))
+            {
+                _db.FlowOpinions.Add(new FlowOpinion
+                {
+                    TransationId = backTrans.TransationId,
+                    Opinion = opinion,
+                    CreateTime = DateTime.Now,
+                    UserId = currentUserId
+                });
+            }
+
+            // 3) 原当前记录完成并置为非当前（等价 SP 的 update 分支）
+            currentTrans.CompleteTime = DateTime.Now;
+            currentTrans.Reader = FilterUser(currentTrans.Reader, currentUserId);
+            currentTrans.ToDoUser = "";
+            currentTrans.IsCurrentDeal = false;
+            currentTrans.DealFlag = 1;
+            currentTrans.DealUser = currentUserId?.ToString() ?? "";
+
+            _db.SaveChanges();
+
+            // 4) 同步业务记录状态（等价 spSetRecordStatus）
+            SyncRecordStatus(currentTrans.FlowId, backTrans.NodeId ?? prevTrans.NodeId, _transationGuid);
+            _db.SaveChanges();
+
+            IsSuccessBack = true;
+            Close();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"退回失败: {ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    /// <summary>过滤已处理的用户ID（等价老系统 dbo.F_FilterUserID）</summary>
+    private static string FilterUser(string? reader, int? userId)
+    {
+        if (string.IsNullOrEmpty(reader) || userId == null) return reader ?? "";
+        var parts = reader.Split(new[] { ",", "，" }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(p => p.Trim())
+            .Where(p => p != userId.Value.ToString())
+            .ToList();
+        return string.Join(",", parts);
+    }
+
+    /// <summary>
+    /// 同步业务记录状态（复刻老系统 spSetRecordStatus）：
+    ///   Flow_FormType.ModuleID = 003002001 → Proj_BaseInfo.Status
+    ///   Flow_FormType.ModuleID = 003002003 → Proj_SignReport.Status
+    ///   Flow_FormType.ModuleID = 004003001 → Fina_Invoice.Status
+    /// 节点状态取自 Flow_Node.Status。
+    /// </summary>
+    private void SyncRecordStatus(int? flowId, int? nodeId, string transationGuid)
+    {
+        if (nodeId == null || string.IsNullOrEmpty(transationGuid)) return;
+
+        var node = _db.FlowNodes.Find(nodeId.Value);
+        if (node?.Status == null) return;
+
+        var flowBase = _db.FlowBaseInfos.Include(f => f.FormType).FirstOrDefault(f => f.FlowId == flowId);
+        var moduleId = flowBase?.FormType?.ModuleId;
+        if (string.IsNullOrEmpty(moduleId)) return;
+
+        var status = node.Status.Value;
+        switch (moduleId)
+        {
+            case "003002001": // 项目基本信息
+                var proj = _db.ProjBaseInfos.FirstOrDefault(p => p.TransationGuid == transationGuid);
+                if (proj != null) proj.Status = status;
+                break;
+            case "003002003": // 项目报告信息
+                var sign = _db.ProjSignReports.FirstOrDefault(s => s.TransationGuid == transationGuid);
+                if (sign != null) sign.Status = status;
+                break;
+            case "004003001": // 发票信息
+                var invoice = _db.FinaInvoices.FirstOrDefault(i => i.TransationGuid == transationGuid);
+                if (invoice != null) invoice.Status = status;
+                break;
+        }
+    }
+
+    #endregion
     private void CancelBtn_Click(object sender, RoutedEventArgs e)
     {
         Close();

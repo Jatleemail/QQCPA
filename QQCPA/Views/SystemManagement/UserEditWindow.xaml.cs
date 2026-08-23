@@ -115,7 +115,7 @@ public partial class UserEditWindow : DXWindow
             user.Sex = CmbSex.EditValue?.ToString() ?? "男";
 
             if (!string.IsNullOrEmpty(pwd))
-                user.EncryptPassword = MD5Helper.ComputeHash(pwd);
+                user.EncryptPassword = pwd; // 老系统明文存储
 
             _db.SaveChanges();
 
@@ -134,7 +134,7 @@ public partial class UserEditWindow : DXWindow
                 Position = CmbPosition.EditValue?.ToString(),
                 OrganizationId = CmbOrganization.EditValue?.ToString(),
                 Sex = CmbSex.EditValue?.ToString() ?? "男",
-                EncryptPassword = MD5Helper.ComputeHash(string.IsNullOrEmpty(pwd) ? "123456" : pwd),
+                EncryptPassword = string.IsNullOrEmpty(pwd) ? "123456" : pwd, // 老系统明文存储
                 CreateTime = DateTime.Now,
                 UserGuid = Guid.NewGuid().ToString()
             };

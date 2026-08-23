@@ -8,10 +8,10 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="DevExpress.Images" Version="25.2.*" />
-    <PackageReference Include="DevExpress.Wpf.Grid" Version="25.2.*" />
-    <PackageReference Include="DevExpress.Wpf.Scheduler" Version="25.2.*" />
-    <PackageReference Include="DevExpress.Wpf.ThemesLW" Version="25.2.*" />
+    <PackageReference Include="DevExpress.Images" Version="26.1.*" />
+    <PackageReference Include="DevExpress.Wpf.Grid" Version="26.1.*" />
+    <PackageReference Include="DevExpress.Wpf.Scheduler" Version="26.1.*" />
+    <PackageReference Include="DevExpress.Wpf.ThemesLW" Version="26.1.*" />
     <PackageReference Include="EPPlus" Version="6.2.*" />
     <PackageReference Include="FlaUI.UIA3" Version="5.0.0" />
     <PackageReference Include="FluentFTP" Version="52.*" />

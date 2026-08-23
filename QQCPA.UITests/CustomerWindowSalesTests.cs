@@ -58,9 +58,15 @@ public sealed class CustomerWindowSalesTests : IDisposable
         {
             var cust = db.CustOrganizations.Find(_custId)!;
             Assert.Contains(",", cust.Sales);
-            Assert.Contains(",", cust.SalesName);
             var ids = cust.Sales.Split(',', StringSplitOptions.RemoveEmptyEntries);
             Assert.True(ids.Length >= 2, "多选应存 >=2 个 ID");
+            // SalesName 是显示用派生字段（数据库无此列，老系统由 F_SplitValueToName('Sys_User', Sales) 计算），
+            // 因此不参与持久化断言；这里验证 Sales 中的每个 ID 都能反查用户姓名。
+            foreach (var idText in ids)
+            {
+                if (int.TryParse(idText, out var uid))
+                    Assert.NotNull(db.SysUsers.Find(uid));
+            }
         }
     }
 

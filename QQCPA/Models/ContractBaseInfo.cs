@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
@@ -119,15 +119,18 @@ public partial class ContractBaseInfo
     /// 新增合同编号，创建项目时候自动创建对应合同
     /// </summary>
     [StringLength(150)]
+    [NotMapped]
     public string ContractNumber { get; set; }
 
     /// <summary>
     /// 新增机构名称，多名称用逗号分割
     /// </summary>
     [StringLength(200)]
+    [NotMapped]
     public string InstitutionName { get; set; }
 
     [StringLength(200)]
+    [NotMapped]
     public string SalesName { get; set; }
 
     /// <summary>

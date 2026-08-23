@@ -124,7 +124,7 @@ LEFT JOIN Sys_Dictionary d3 ON d3.TableName = @p4 AND d3.Type = @p5 AND d3.Dicti
         {
             // SaleID 是逗号分隔的用户ID字符串：',' + SaleID + ',' LIKE '%,id,%'
             var salesConditions = _selectedSalesIds
-                .Select(id => $"',' + ISNULL(ch.SaleID, '') + ',' LIKE '%,{id},%'");
+                .Select(id => $"',' + ISNULL(ch.Sales, '') + ',' LIKE '%,{id},%'");
             conditions.Add($"({string.Join(" OR ", salesConditions)})");
         }
 

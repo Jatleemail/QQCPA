@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
@@ -37,6 +37,7 @@ public partial class CustOrganization
     public string Sales { get; set; }
 
     [StringLength(800)]
+    [NotMapped]
     public string SalesName { get; set; }
 
     /// <summary>

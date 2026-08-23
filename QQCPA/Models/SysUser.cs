@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
@@ -111,9 +111,11 @@ public partial class SysUser
     /// <summary>
     /// 新增，记录是否上线
     /// </summary>
+    [NotMapped]
     public bool? IsOnline { get; set; }
 
     [Column(TypeName = "image")]
+    [NotMapped]
     public byte[] UserAvatar { get; set; }
 
     [InverseProperty("User")]

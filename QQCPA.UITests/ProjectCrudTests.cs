@@ -96,7 +96,7 @@ public sealed class ProjectCrudTests : IDisposable
             p!.ServiceTypeId = ServiceTypeId + 1;
             p.WorkMethod = 1;
             p.PmuserId = _user.UserId;
-            p.AssistantUserName = "测试助理";
+            p.AssistantUserIds = _user.UserId.ToString(); // AssistantUserName 无 DB 列（老系统亦无），持久化 AssistantUserIds
             db.SaveChanges();
         }
         using (var db = new SageLightDbContext())
@@ -105,7 +105,7 @@ public sealed class ProjectCrudTests : IDisposable
             Assert.Equal(ServiceTypeId + 1, p!.ServiceTypeId);
             Assert.Equal((short)1, p.WorkMethod);
             Assert.Equal(_user.UserId, p.PmuserId);
-            Assert.Equal("测试助理", p.AssistantUserName);
+            Assert.Equal(_user.UserId.ToString(), p.AssistantUserIds);
         }
         _out.WriteLine($"修改项目字段（ServiceType/WorkMethod/PM/Assistant）✓");
 

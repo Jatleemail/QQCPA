@@ -23,9 +23,9 @@
         <TextBlock Grid.Row="1" Grid.Column="0" Text="名称:" VerticalAlignment="Center" Margin="0,5"/>
         <dxe:TextEdit Grid.Row="1" Grid.Column="1" x:Name="TxtName" Height="28" Margin="0,5"/>
 
-        <TextBlock Grid.Row="2" Grid.Column="0" Text="值:" VerticalAlignment="Center" Margin="0,5"/>
+        <TextBlock Grid.Row="2" Grid.Column="0" Text="值:" VerticalAlignment="Center" Margin="0,5" Visibility="Collapsed"/>
         <dxe:SpinEdit Grid.Row="2" Grid.Column="1" x:Name="SpnValue" Height="28" Margin="0,5"
-                       MinValue="0" MaxValue="999999"/>
+                       MinValue="0" MaxValue="999999" Visibility="Collapsed"/>
 
         <TextBlock Grid.Row="3" Grid.Column="0" Text="排序:" VerticalAlignment="Center" Margin="0,5"/>
         <dxe:SpinEdit Grid.Row="3" Grid.Column="1" x:Name="SpnSort" Height="28" Margin="0,5"
@@ -34,8 +34,8 @@
         <TextBlock Grid.Row="4" Grid.Column="0" Text="表名:" VerticalAlignment="Center" Margin="0,5"/>
         <dxe:TextEdit Grid.Row="4" Grid.Column="1" x:Name="TxtTableName" Height="28" Margin="0,5"/>
 
-        <TextBlock Grid.Row="5" Grid.Column="0" Text="说明:" VerticalAlignment="Center" Margin="0,5"/>
-        <dxe:TextEdit Grid.Row="5" Grid.Column="1" x:Name="TxtDes" Height="28" Margin="0,5"/>
+        <TextBlock Grid.Row="5" Grid.Column="0" Text="说明:" VerticalAlignment="Center" Margin="0,5" Visibility="Collapsed"/>
+        <dxe:TextEdit Grid.Row="5" Grid.Column="1" x:Name="TxtDes" Height="28" Margin="0,5" Visibility="Collapsed"/>
 
         <StackPanel Grid.Row="6" Grid.ColumnSpan="2" HorizontalAlignment="Right"
                     VerticalAlignment="Bottom" Orientation="Horizontal" Margin="0,10">

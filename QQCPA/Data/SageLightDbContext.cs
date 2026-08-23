@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Microsoft.EntityFrameworkCore;
 using QQCPA.Models;
@@ -197,14 +197,12 @@ public partial class SageLightDbContext : DbContext
             entity.Property(e => e.Annual).IsFixedLength();
             entity.Property(e => e.BeginDate).HasComment("开始日期");
             entity.Property(e => e.ChannelId).HasComment("销售渠道");
-            entity.Property(e => e.ContractNumber).HasComment("新增合同编号，创建项目时候自动创建对应合同");
             entity.Property(e => e.CreateTime).HasComment("创建时间");
             entity.Property(e => e.CreateUserId).HasComment("创建人");
             entity.Property(e => e.Customers).HasComment("客户");
             entity.Property(e => e.Description).HasComment("说明");
             entity.Property(e => e.EndDate).HasComment("结束日期");
             entity.Property(e => e.InstitutionId).HasComment("机构");
-            entity.Property(e => e.InstitutionName).HasComment("新增机构名称，多名称用逗号分割");
             entity.Property(e => e.Name).HasComment("名称");
             entity.Property(e => e.SalesUserId).HasComment("业务人员");
             entity.Property(e => e.ServiceOrganization).HasComment("服务单位");
@@ -280,7 +278,6 @@ public partial class SageLightDbContext : DbContext
             entity.Property(e => e.FoundTime).HasComment("渠道创建时间");
             entity.Property(e => e.Name).HasComment("名称");
             entity.Property(e => e.OrganizationType).HasComment("组织形式，机构，个人");
-            entity.Property(e => e.SaleId).HasComment("用户ID，来自sys_user, 用逗号分隔");
             entity.Property(e => e.Sales).HasComment("开发人员，用户的名字逗号分隔，与salesid对于，");
             entity.Property(e => e.Source).HasComment("来源，比如，直接，开发，中介");
         });
@@ -626,7 +623,6 @@ public partial class SageLightDbContext : DbContext
                 .IsFixedLength()
                 .HasComment("年度");
             entity.Property(e => e.AssistantUserIds).HasComment("项目助理");
-            entity.Property(e => e.AssistantUserName).HasComment("新增，冗余项目助理名字");
             entity.Property(e => e.BbsformId).HasComment("论坛编号");
             entity.Property(e => e.BeginTime).HasComment("开始时间");
             entity.Property(e => e.ChannelId).HasComment("销售渠道");
@@ -881,7 +877,6 @@ public partial class SageLightDbContext : DbContext
         modelBuilder.Entity<SysUser>(entity =>
         {
             entity.Property(e => e.CreateTime).HasDefaultValueSql("(getdate())");
-            entity.Property(e => e.IsOnline).HasComment("新增，记录是否上线");
         });
 
         modelBuilder.Entity<SysUserRole>(entity =>
