@@ -22,17 +22,26 @@ public class ChatUploadService
         return Convert.ToHexString(bytes)[..32].ToLowerInvariant();
     }
 
-    /// <summary>规范化相对路径：统一 /、去空段、拒绝 ..。</summary>
+    /// <summary>规范化相对路径：统一 /、去空段与 .。含 .. 段直接拒绝（防目录穿越），抛 ArgumentException。</summary>
     public static string SanitizeRelativePath(string relativePath)
     {
         var parts = (relativePath ?? "").Replace('\\', '/')
             .Split('/', StringSplitOptions.RemoveEmptyEntries);
-        var clean = parts.Where(p => p != "." && p != "..").ToArray();
+        if (parts.Any(p => p == ".."))
+            throw new ArgumentException("相对路径不能包含 ..", nameof(relativePath));
+        var clean = parts.Where(p => p != ".").ToArray();
         return string.Join('/', clean);
     }
 
-    public string GetTempPath(string uploadId) =>
-        Path.Combine(_chatRoot, "_temp", uploadId + ".part");
+    /// <summary>临时文件路径。uploadId 必须是 ComputeUploadId 产出的 32 位小写十六进制，
+    /// 否则拼接进路径可造成目录穿越（../ 逃逸 _temp）。所有入口统一在此校验。</summary>
+    public string GetTempPath(string uploadId)
+    {
+        if (uploadId is null || uploadId.Length != 32 ||
+            !uploadId.All(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')))
+            throw new ArgumentException("非法 uploadId", nameof(uploadId));
+        return Path.Combine(_chatRoot, "_temp", uploadId + ".part");
+    }
 
     /// <summary>初始化上传：返回 uploadId 与已传字节数（用于续传）。tempSize>totalSize 视为损坏并重建。
     /// 文件不存在时创建空临时文件，否则首个分片（offset=0）会因找不到分片文件而失败。</summary>

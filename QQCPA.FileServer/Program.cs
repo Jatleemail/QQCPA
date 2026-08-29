@@ -41,12 +41,28 @@ app.MapGet("/healthz", () => Results.Ok(new { status = "ok" }));
 
 // ---- 分块上传/下载端点 ----
 app.MapPost("/api/chat/upload/init", (ChatUploadInitRequest req, ChatUploadService svc) =>
-    Results.Ok(svc.Init(req.ProjectId, req.RelativePath, req.TotalSize)));
+{
+    try
+    {
+        return Results.Ok(svc.Init(req.ProjectId, req.RelativePath, req.TotalSize));
+    }
+    catch (ArgumentException)
+    {
+        return Results.BadRequest("非法相对路径");
+    }
+});
 
 app.MapGet("/api/chat/upload/status", (string uploadId, ChatUploadService svc) =>
 {
-    var tempSize = svc.GetTempSize(uploadId);
-    return Results.Ok(new { uploadId, tempSize });
+    try
+    {
+        var tempSize = svc.GetTempSize(uploadId);
+        return Results.Ok(new { uploadId, tempSize });
+    }
+    catch (ArgumentException)
+    {
+        return Results.BadRequest("非法 uploadId");
+    }
 });
 
 app.MapPost("/api/chat/upload/chunk", async (HttpRequest request, ChatUploadService svc) =>
@@ -67,6 +83,10 @@ app.MapPost("/api/chat/upload/chunk", async (HttpRequest request, ChatUploadServ
     {
         return Results.Conflict(new { current = long.Parse(ex.Message) });
     }
+    catch (ArgumentException)
+    {
+        return Results.BadRequest("非法 uploadId");
+    }
 });
 
 app.MapPost("/api/chat/upload/complete", (ChatUploadCompleteRequest req, ChatUploadService svc) =>
@@ -84,15 +104,26 @@ app.MapPost("/api/chat/upload/complete", (ChatUploadCompleteRequest req, ChatUpl
     {
         return Results.BadRequest(ex.Message);
     }
+    catch (ArgumentException)
+    {
+        return Results.BadRequest("非法 uploadId 或相对路径");
+    }
 });
 
 app.MapGet("/api/chat/files/{projectId}/{**path}", (int projectId, string path, ChatUploadService svc) =>
 {
-    var rel = ChatUploadService.SanitizeRelativePath(path);
-    var fullPath = svc.GetFileFullPath(projectId, rel);
-    if (!File.Exists(fullPath))
-        return Results.NotFound();
-    return Results.File(fullPath, "application/octet-stream", Path.GetFileName(rel));
+    try
+    {
+        var rel = ChatUploadService.SanitizeRelativePath(path);
+        var fullPath = svc.GetFileFullPath(projectId, rel);
+        if (!File.Exists(fullPath))
+            return Results.NotFound();
+        return Results.File(fullPath, "application/octet-stream", Path.GetFileName(rel));
+    }
+    catch (ArgumentException)
+    {
+        return Results.BadRequest("非法相对路径");
+    }
 });
 
 // 创建 FTP 知识库基础目录（对齐老系统）
