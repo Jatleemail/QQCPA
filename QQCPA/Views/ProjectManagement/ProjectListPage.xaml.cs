@@ -42,6 +42,7 @@ public partial class ProjectListPage : UserControl
     public ProjectListPage()
     {
         InitializeComponent();
+        ProjectGrid.CurrentItemChanged += ProjectGridView_CurrentItemChanged;
         InitializeSearchControls();
         LoadData();
     }
@@ -713,6 +714,26 @@ public partial class ProjectListPage : UserControl
     private void ProjectGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         OpenEditWindow();
+    }
+
+    private async void ProjectGridView_CurrentItemChanged(object sender,
+        DevExpress.Xpf.Grid.CurrentItemChangedEventArgs e)
+    {
+        var row = e.NewItem as ProjectListRow;
+        if (row == null)
+        {
+            ChatPanel.Visibility = Visibility.Collapsed;
+            return;
+        }
+        ChatPanel.Visibility = Visibility.Visible;
+        try
+        {
+            await ChatPanel.OpenProjectAsync(row.ProjectId, row.Name);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("打开群聊失败: " + ex.Message, "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
     private void OpenEditWindow()
