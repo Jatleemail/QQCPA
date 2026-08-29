@@ -39,6 +39,62 @@ app.UseCors();
 // 健康检查（探活）
 app.MapGet("/healthz", () => Results.Ok(new { status = "ok" }));
 
+// ---- 分块上传/下载端点 ----
+app.MapPost("/api/chat/upload/init", (ChatUploadInitRequest req, ChatUploadService svc) =>
+    Results.Ok(svc.Init(req.ProjectId, req.RelativePath, req.TotalSize)));
+
+app.MapGet("/api/chat/upload/status", (string uploadId, ChatUploadService svc) =>
+{
+    var tempSize = svc.GetTempSize(uploadId);
+    return Results.Ok(new { uploadId, tempSize });
+});
+
+app.MapPost("/api/chat/upload/chunk", async (HttpRequest request, ChatUploadService svc) =>
+{
+    var uploadId = request.Query["uploadId"].ToString();
+    if (!long.TryParse(request.Query["offset"], out var offset) || string.IsNullOrEmpty(uploadId))
+        return Results.BadRequest("uploadId 与 offset 必填");
+    try
+    {
+        var received = await svc.AppendChunkAsync(uploadId, offset, request.Body);
+        return Results.Ok(new { received });
+    }
+    catch (FileNotFoundException)
+    {
+        return Results.NotFound("分片不存在，请先 init");
+    }
+    catch (InvalidOperationException ex)
+    {
+        return Results.Conflict(new { current = long.Parse(ex.Message) });
+    }
+});
+
+app.MapPost("/api/chat/upload/complete", (ChatUploadCompleteRequest req, ChatUploadService svc) =>
+{
+    try
+    {
+        var result = svc.Complete(req.UploadId, req.ProjectId, req.RelativePath, req.TotalSize);
+        return Results.Ok(result);
+    }
+    catch (FileNotFoundException)
+    {
+        return Results.NotFound("未找到分片文件");
+    }
+    catch (InvalidDataException ex)
+    {
+        return Results.BadRequest(ex.Message);
+    }
+});
+
+app.MapGet("/api/chat/files/{projectId}/{**path}", (int projectId, string path, ChatUploadService svc) =>
+{
+    var rel = ChatUploadService.SanitizeRelativePath(path);
+    var fullPath = svc.GetFileFullPath(projectId, rel);
+    if (!File.Exists(fullPath))
+        return Results.NotFound();
+    return Results.File(fullPath, "application/octet-stream", Path.GetFileName(rel));
+});
+
 // 创建 FTP 知识库基础目录（对齐老系统）
 Directory.CreateDirectory(Path.Combine(ftpRoot, "Knowledge", "File", "ServiceSystem"));
 
