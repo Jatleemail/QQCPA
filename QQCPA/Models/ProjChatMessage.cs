@@ -39,6 +39,9 @@ public partial class ProjChatMessage
     [StringLength(500)]
     public string FilePath { get; set; }
 
+    /// <summary>文件消息大小（字节），文本消息为 null</summary>
+    public long? FileSize { get; set; }
+
     /// <summary>
     /// 是否已读
     /// </summary>
