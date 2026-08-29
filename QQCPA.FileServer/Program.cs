@@ -126,6 +126,9 @@ app.MapGet("/api/chat/files/{projectId}/{**path}", (int projectId, string path, 
     }
 });
 
+// ---- 项目群聊实时推送 Hub ----
+app.MapHub<ProjectChatHub>("/chatHub");
+
 // 创建 FTP 知识库基础目录（对齐老系统）
 Directory.CreateDirectory(Path.Combine(ftpRoot, "Knowledge", "File", "ServiceSystem"));
 
