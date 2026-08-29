@@ -10,6 +10,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 namespace QQCPA;
@@ -19,6 +20,44 @@ public partial class MainWindow : ThemedWindow
     private readonly SageLightDbContext _db = new();
     private readonly AuthService _auth;
     private readonly string _menuIconPath = "Assets/Icons/MenuIcon/";
+
+    /// <summary>
+    /// 二级菜单图标映射：模块编码 → DevExpress 内置 SVG 图标路径。
+    /// 使用 DevExpress.Images 自带图标库（dx:DXImage 同源），避免外部资源依赖。
+    /// 未覆盖的模块（含根节点）沿用数据库 IconUri 的 PNG 图标。
+    /// </summary>
+    private static readonly Dictionary<string, string> ModuleDevExpressIcons = new()
+    {
+        // 客户管理
+        ["002001"] = "svgimages/business objects/bo_customer.svg",      // 客户信息
+        ["002002"] = "svgimages/business objects/bo_contract.svg",      // 合同信息
+        ["002004"] = "svgimages/business objects/bo_sale.svg",          // 销售渠道
+        // 项目管理
+        ["003002"] = "svgimages/business objects/bo_project.svg",       // 项目信息
+        // 财务管理
+        ["004001"] = "svgimages/icon builder/business_money.svg",       // 财务总表
+        ["004002"] = "svgimages/outlook inspired/paymentpaid.svg",      // 收款管理
+        ["004003"] = "svgimages/business objects/bo_invoice.svg",       // 发票管理
+        ["004004"] = "svgimages/outlook inspired/payment.svg",          // 付款管理
+        // 人事管理
+        ["005001"] = "svgimages/business objects/bo_employee.svg",      // 人员管理
+        ["005004"] = "svgimages/business objects/bo_notifications.svg", // 通知通告
+        // 知识管理
+        ["006001"] = "svgimages/business objects/bo_folder.svg",        // 文件管理
+        // 个人管理
+        ["007002"] = "svgimages/business objects/bo_project.svg",       // 我的项目
+        ["007005"] = "svgimages/business objects/bo_notifications.svg", // 我的消息
+        ["007006"] = "svgimages/business objects/bo_user.svg",          // 个人资料
+        ["007007"] = "svgimages/icon builder/business_money.svg",       // 个人合同财务总表
+        // 系统管理
+        ["008001"] = "svgimages/business objects/bo_department.svg",    // 机构管理
+        ["008002"] = "svgimages/business objects/bo_organization.svg",  // 组织管理
+        ["008003"] = "svgimages/business objects/bo_user.svg",          // 用户管理
+        ["008004"] = "svgimages/business objects/bo_role.svg",          // 角色管理
+        ["008005"] = "svgimages/icon builder/security_lock.svg",        // 权限管理
+        ["008006"] = "svgimages/business objects/bo_workflowdefinition.svg", // 工作流管理
+        ["008012"] = "svgimages/business objects/bo_order.svg",         // 项目编号
+    };
 
     public MainWindow()
     {
@@ -133,25 +172,54 @@ public partial class MainWindow : ThemedWindow
         return item;
     }
 
-    private TreeViewItem CreateTreeViewItem(string header, string moduleCode,
-        string iconFile, string navigateUri = null)
+    /// <summary>
+    /// 构建菜单项图标：优先使用二级菜单的 DevExpress 内置 SVG 图标，
+    /// 未命中映射时回退到数据库 IconUri 指定的 PNG（与老系统一致）。
+    /// </summary>
+    private UIElement CreateMenuIcon(string moduleCode, string iconFile)
     {
-        var stack = new StackPanel { Orientation = Orientation.Horizontal };
+        if (moduleCode != null && ModuleDevExpressIcons.TryGetValue(moduleCode, out var dxIcon))
+        {
+            try
+            {
+                var source = new DXImageExtension(dxIcon).ProvideValue(null) as ImageSource;
+                if (source != null)
+                    return new Image
+                    {
+                        Source = source,
+                        Width = 20,
+                        Height = 20,
+                        Margin = new Thickness(0, 0, 6, 0)
+                    };
+            }
+            catch { }
+            return null;
+        }
 
-        // Icon: 20x20, matching old system HierarchicalDataTemplate
+        // PNG fallback: 20x20, matching old system HierarchicalDataTemplate
         try
         {
             var iconPath = _menuIconPath + iconFile;
-            var image = new Image
+            return new Image
             {
                 Source = new BitmapImage(new Uri(iconPath, UriKind.Relative)),
                 Width = 20,
                 Height = 20,
                 Margin = new Thickness(0, 0, 6, 0)
             };
-            stack.Children.Add(image);
         }
         catch { }
+        return null;
+    }
+
+    private TreeViewItem CreateTreeViewItem(string header, string moduleCode,
+        string iconFile, string navigateUri = null)
+    {
+        var stack = new StackPanel { Orientation = Orientation.Horizontal };
+
+        var icon = CreateMenuIcon(moduleCode, iconFile);
+        if (icon != null)
+            stack.Children.Add(icon);
 
         // Text: FontSize=16 matching old system TextBlock FontSize="16"
         var text = new TextBlock

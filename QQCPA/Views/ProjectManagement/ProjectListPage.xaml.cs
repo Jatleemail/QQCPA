@@ -23,9 +23,6 @@ public partial class ProjectListPage : UserControl
 {
     private readonly SageLightDbContext _db = new();
 
-    /// <summary>单页最大加载行数，避免大数据量时 SQL 超时</summary>
-    private const int PageSize = 500;
-
     // 预计算查找字典（用于服务对象/客户ID→名称解析）
     private List<SysInstitution> _institutions = new();
     private List<SysFileDictionary> _serviceTypes = new();
@@ -99,7 +96,7 @@ public partial class ProjectListPage : UserControl
     private void UpdateDataCountText()
     {
         var count = ProjectGrid.VisibleRowCount;
-            DataCountText.Text = $"共 {count} 条记录（显示前 {PageSize} 条，请用搜索条件缩小范围）";
+            DataCountText.Text = $"共 {count} 条记录";
     }
 
     #endregion
@@ -215,9 +212,10 @@ public partial class ProjectListPage : UserControl
     #region 数据加载
 
     /// <summary>
-    /// 异步加载项目列表数据（深度优化版）：
-    /// - EF Core: AsNoTracking + Select 投影（只读所需列）
-    /// - 子查询并行：FlowNode名称 + ReportChange状态同时加载
+    /// 异步加载项目列表数据（全量加载 + 虚拟化版）：
+    /// - 单次全量投影查询（无 Take），一次加载全部数据，显示由 GridControl 行虚拟化负责
+    /// - 辅助查询并行：FlowNode 名称 + Report 修改状态，改为全量小表读取（独立 DbContext 安全并行）
+    ///   避免按 1 万项 ID/GUID 过滤生成的大 IN 子句
     /// - ID→名称解析：预计算字典 O(1) 查找，替代逐行 O(n) 线性搜索
     /// - UI 线程不阻塞，加载期间界面保持响应
     /// </summary>
@@ -227,16 +225,35 @@ public partial class ProjectListPage : UserControl
         {
             BusyIndicator.Visibility = Visibility.Visible;
 
-            var filtered = BuildFilterQuery(_db.ProjBaseInfos.AsNoTracking());
+            // 节点名称 + 报告修改状态：全量小表读取，与主查询并行（独立 DbContext 安全并行）
+            var nodeNamesTask = Task.Run(() => LoadNodeNames());
+            var reportChangesTask = Task.Run(() => LoadReportChanges());
 
-            // Step 1: 快速获取过滤后的项目ID和GUID（轻量查询）
-            var projectKeys = await filtered
+            // 主查询：一次全量投影（无 Take，显示全部数据）
+            var filtered = BuildFilterQuery(_db.ProjBaseInfos.AsNoTracking());
+            var projections = await filtered
                 .OrderByDescending(p => p.CreateTime)
-                .Take(PageSize)
-                .Select(p => new { p.ProjectId, p.TransationGuid })
+                .Select(p => new
+                {
+                    p.ProjectId,
+                    p.ProjectNumber,
+                    p.Name,
+                    p.Status,
+                    p.TransationGuid,
+                    p.ServiceTypeId,
+                    p.SalesUserId,
+                    p.PmuserId,
+                    p.AssistantUserIds,
+                    p.ServiceTargetIds,
+                    p.CustomerIds,
+                    p.ContractId,
+                    p.BeginTime
+                })
                 .ToListAsync();
 
-            if (projectKeys.Count == 0)
+            await Task.WhenAll(nodeNamesTask, reportChangesTask);
+
+            if (projections.Count == 0)
             {
                 ProjectGrid.ItemsSource = null;
                 DataCountText.Text = "共 0 条记录";
@@ -244,20 +261,36 @@ public partial class ProjectListPage : UserControl
                 return;
             }
 
-            // Step 2: 并行加载 FlowNode 名称 + Report 修改状态（与主投影查询无关）
-            // Step 2: 并行加载 FlowNode 名称 + Report 修改状态（独立 DbContext 安全并行）
-            var projectGuids = projectKeys
-                .Where(k => !string.IsNullOrEmpty(k.TransationGuid))
-                .Select(k => k.TransationGuid!)
-                .ToList();
-            var projectIds = projectKeys.Select(k => k.ProjectId).ToList();
+            var nodeNames = nodeNamesTask.Result;
+            var pendingReportIds = reportChangesTask.Result;
 
-            var nodeNamesTask = Task.Run(() => LoadNodeNames(projectGuids));
-            var reportChangesTask = Task.Run(() => LoadReportChanges(projectIds));
-            await Task.WhenAll(nodeNamesTask, reportChangesTask);
-
-            // Step 3: 加载完整投影 → 内存映射为显示行
-            var displayList = await QueryProjectsAsync(filtered, nodeNamesTask.Result, reportChangesTask.Result);
+            // 内存中映射为显示行（ID→名称解析通过 O(1) 字典完成）
+            var displayList = projections.Select(p => new ProjectListRow
+            {
+                ProjectId = p.ProjectId,
+                ProjectNumber = p.ProjectNumber ?? "",
+                Name = p.Name ?? "",
+                Status = p.Status,
+                StatusText = LookupStatus(p.Status),
+                NodeName = p.TransationGuid != null && nodeNames.TryGetValue(p.TransationGuid, out var nn) ? nn : "",
+                ServiceTargetText = LookupNames(p.ServiceTargetIds),
+                SalesUserName = LookupUser(p.SalesUserId),
+                ServiceTypeName = LookupServiceType(p.ServiceTypeId),
+                BeginTime = p.BeginTime,
+                PmUserName = LookupUser(p.PmuserId),
+                AssistantUserName = LookupNames(p.AssistantUserIds),
+                ReportChangeText = pendingReportIds.Contains(p.ProjectId) ? "有修改" : "",
+                ServiceTargetIds = p.ServiceTargetIds,
+                CustomerIds = p.CustomerIds,
+                ContractId = p.ContractId,
+                ServiceTypeId = p.ServiceTypeId,
+                PmuserId = p.PmuserId,
+                AssistantUserIds = p.AssistantUserIds,
+                SalesUserId = p.SalesUserId,
+                TransationGuid = p.TransationGuid,
+                BbsFormId = null,
+                Model = null!
+            }).ToList();
 
             ProjectGrid.ItemsSource = displayList;
             UpdateDataCountText();
@@ -332,82 +365,22 @@ public partial class ProjectListPage : UserControl
     }
 
     /// <summary>
-    /// 异步查询项目主数据（EF Core 优化：AsNoTracking + 匿名类型投影）
-    /// </summary>
-    private async Task<List<ProjectListRow>> QueryProjectsAsync(
-        IQueryable<ProjBaseInfo> query,
-        Dictionary<string, string> nodeNames,
-        HashSet<int> pendingReportIds)
-    {
-        // 匿名类型投影 → EF Core 可靠翻译为 SQL SELECT
-        var projections = await query
-            .OrderByDescending(p => p.CreateTime)
-                .Take(PageSize)
-            .Select(p => new
-            {
-                p.ProjectId,
-                p.ProjectNumber,
-                p.Name,
-                p.Status,
-                p.TransationGuid,
-                p.ServiceTypeId,
-                p.SalesUserId,
-                p.PmuserId,
-                p.AssistantUserIds,
-                p.ServiceTargetIds,
-                p.CustomerIds,
-                p.ContractId,
-                p.BeginTime
-            })
-            .ToListAsync();
-
-        // 内存中映射到 ProjectListRow（ID→名称解析通过 O(1) 字典完成）
-        return projections.Select(p => new ProjectListRow
-        {
-            ProjectId = p.ProjectId,
-            ProjectNumber = p.ProjectNumber ?? "",
-            Name = p.Name ?? "",
-            Status = p.Status,
-            StatusText = LookupStatus(p.Status),
-            NodeName = p.TransationGuid != null && nodeNames.TryGetValue(p.TransationGuid, out var nn) ? nn : "",
-            ServiceTargetText = LookupNames(p.ServiceTargetIds),
-            SalesUserName = LookupUser(p.SalesUserId),
-            ServiceTypeName = LookupServiceType(p.ServiceTypeId),
-            BeginTime = p.BeginTime,
-            PmUserName = LookupUser(p.PmuserId),
-            AssistantUserName = LookupNames(p.AssistantUserIds),
-            ReportChangeText = pendingReportIds.Contains(p.ProjectId) ? "有修改" : "",
-            ServiceTargetIds = p.ServiceTargetIds,
-            CustomerIds = p.CustomerIds,
-            ContractId = p.ContractId,
-            ServiceTypeId = p.ServiceTypeId,
-            PmuserId = p.PmuserId,
-            AssistantUserIds = p.AssistantUserIds,
-            SalesUserId = p.SalesUserId,
-            TransationGuid = p.TransationGuid,
-            BbsFormId = null,
-            Model = null!
-        }).ToList();
-    }
-
-    /// <summary>
-    /// <summary>
     /// 同步加载当前流程节点名称（独立 DbContext，可安全并行）
+    /// 全量读取当前处理记录集 + 内存建字典，避免按 1 万项 GUID 过滤的大 IN 子句
     /// </summary>
-    private Dictionary<string, string> LoadNodeNames(List<string> projectGuids)
+    private Dictionary<string, string> LoadNodeNames()
     {
         var result = new Dictionary<string, string>();
-        if (projectGuids.Count == 0) return result;
 
         using var db = new SageLightDbContext();
         var currentNodes = db.FlowDealTransations
             .AsNoTracking()
-            .Where(t => projectGuids.Contains(t.TransationGuid) && t.IsCurrentDeal == true)
+            .Where(t => t.IsCurrentDeal == true)
             .Select(t => new { t.TransationGuid, NodeName = t.Node != null ? t.Node.NodeName : null, t.NodeId })
             .ToList();
 
         var missingNodeIds = currentNodes
-            .Where(n => string.IsNullOrEmpty(n.NodeName) && n.NodeId.HasValue)
+            .Where(n => !string.IsNullOrEmpty(n.TransationGuid) && string.IsNullOrEmpty(n.NodeName) && n.NodeId.HasValue)
             .Select(n => n.NodeId!.Value)
             .Distinct()
             .ToList();
@@ -436,17 +409,15 @@ public partial class ProjectListPage : UserControl
     }
 
     /// <summary>
-    /// <summary>
     /// 同步加载报告修改状态（独立 DbContext，可安全并行）
+    /// 全量读取待处理报告集，避免按 1 万项项目 ID 过滤的大 IN 子句
     /// </summary>
-    private HashSet<int> LoadReportChanges(List<int> projectIds)
+    private HashSet<int> LoadReportChanges()
     {
-        if (projectIds.Count == 0) return new HashSet<int>();
-
         using var db = new SageLightDbContext();
         return db.ProjSignReports
             .AsNoTracking()
-            .Where(s => s.Status != 2 && s.Report != null && projectIds.Contains(s.Report.ProjectId))
+            .Where(s => s.Status != 2 && s.Report != null)
             .Select(s => s.Report.ProjectId)
             .Distinct()
             .ToList()
