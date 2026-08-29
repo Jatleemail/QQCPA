@@ -41,6 +41,8 @@ public partial class ProjectChatPanel : UserControl
         InitializeComponent();
         MsgList.ItemsSource = _messages;
         _chat.MessageReceived += OnMessageReceived;
+        _chat.ConnectionLost += OnConnectionLost;
+        _chat.Reconnected += OnReconnected;
     }
 
     private void Panel_Loaded(object sender, RoutedEventArgs e) { }
@@ -58,16 +60,16 @@ public partial class ProjectChatPanel : UserControl
         _messages.Clear();
         StatusBar.Visibility = Visibility.Collapsed;
 
+        await _chat.EnsureMembersAsync(projectId);
         _canChat = _chat.CanAccessProjectChat(projectId);
         if (!_canChat)
         {
             ShowStatus("您没有该项目的群聊权限");
             SetInputEnabled(false);
+            await _chat.LeaveCurrentProjectAsync();
             return;
         }
         SetInputEnabled(true);
-
-        await _chat.EnsureMembersAsync(projectId);
         MemberCountText.Text = $"成员 {_chat.MemberCount(projectId)}";
         await _chat.MarkReadAsync(projectId);
         await _chat.JoinProjectAsync(projectId);
@@ -140,6 +142,34 @@ public partial class ProjectChatPanel : UserControl
             var msg = _chat.GetMessage(messageId);
             if (msg == null) return;
             Append(msg);
+        });
+    }
+
+    private void OnConnectionLost()
+    {
+        Dispatcher.Invoke(() =>
+        {
+            if (!_canChat || _projectId <= 0) return;
+            ShowStatus("聊天服务未连接，仅查看历史消息");
+            SetUploadEnabled(false);
+        });
+    }
+
+    private void OnReconnected()
+    {
+        Dispatcher.Invoke(() =>
+        {
+            if (!_canChat || _projectId <= 0) return;
+            ShowStatus("");
+            SetUploadEnabled(true);
+            var since = _messages.Count > 0 ? _messages[_messages.Count - 1].MessageId : 0;
+            var rows = _chat.LoadNewer(_projectId, since);
+            foreach (var r in rows)
+            {
+                if (_messages.Any(m => m.MessageId == r.MessageId)) continue; // 与实时广播去重
+                _messages.Add(ChatMessageVm.From(r, Session.CurrentUser?.UserId));
+            }
+            if (rows.Count > 0) MsgScroll.ScrollToEnd();
         });
     }
 
@@ -266,5 +296,11 @@ public partial class ProjectChatPanel : UserControl
         UploadFolderBtn.IsEnabled = enabled;
         SendBtn.IsEnabled = enabled;
         MsgInput.IsEnabled = enabled;
+    }
+
+    private void SetUploadEnabled(bool enabled)
+    {
+        UploadFileBtn.IsEnabled = enabled;
+        UploadFolderBtn.IsEnabled = enabled;
     }
 }

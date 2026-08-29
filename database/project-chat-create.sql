@@ -1,6 +1,7 @@
 ﻿-- 项目群聊 数据库结构（2026-08-29）
 -- 对应 EF 模型 ProjGroupMember / ProjChatMessage / ProjMessageReadStatus
 -- 表不存在才创建（幂等），列与模型 [Table]/[Column] 一致。
+-- 物理外键有意省略：与 DB-first 惯例一致（EF 模型经 HasConstraintName 声明关系），本特性仅 INSERT/SELECT、无级联依赖。
 
 IF OBJECT_ID(N'dbo.Proj_GroupMembers', N'U') IS NULL
 BEGIN

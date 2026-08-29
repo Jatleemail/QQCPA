@@ -24,14 +24,30 @@ public class ChatService
     /// <summary>收到服务器广播（projectId, messageId）时触发。</summary>
     public event Action<int, int>? MessageReceived;
 
+    /// <summary>连接中断（重连中或已关闭）时触发。</summary>
+    public event Action? ConnectionLost;
+
+    /// <summary>重连成功并已重新入组后触发。</summary>
+    public event Action? Reconnected;
+
     public ChatService()
     {
         var serverUrl = ConfigurationManager.AppSettings["ChatServerUrl"] ?? "http://localhost:5000";
         _hub = new HubConnectionBuilder()
             .WithUrl(serverUrl + "/chatHub")
-            .WithAutomaticReconnect()
+            .WithAutomaticReconnect(new InfiniteRetryPolicy())
             .Build();
         _hub.On<int, int>("MessageAdded", (projectId, messageId) => MessageReceived?.Invoke(projectId, messageId));
+        _hub.Reconnecting += _ => { ConnectionLost?.Invoke(); return Task.CompletedTask; };
+        _hub.Closed += _ => { ConnectionLost?.Invoke(); return Task.CompletedTask; };
+        _hub.Reconnected += async _ =>
+        {
+            if (_currentProjectId > 0)
+            {
+                try { await JoinProjectAsync(_currentProjectId); } catch { }
+            }
+            Reconnected?.Invoke();
+        };
     }
 
     public bool IsConnected => _hub.State == HubConnectionState.Connected;
@@ -61,6 +77,12 @@ public class ChatService
         try { await _hub.InvokeAsync("LeaveProject", projectId); }
         catch { }
         if (_currentProjectId == projectId) _currentProjectId = 0;
+    }
+
+    public async Task LeaveCurrentProjectAsync()
+    {
+        if (_currentProjectId <= 0) return;
+        await LeaveProjectAsync(_currentProjectId);
     }
 
     public async Task NotifyNewMessageAsync(int projectId, int messageId)
@@ -143,6 +165,14 @@ public class ChatService
             .OrderBy(m => m.MessageId)
             .ToList();
 
+    /// <summary>比 sinceMessageId 更新的消息（实时重连增量拉取）。</summary>
+    public List<ProjChatMessage> LoadNewer(int projectId, int sinceMessageId, int count = 200) =>
+        _db.ProjChatMessages.AsNoTracking()
+            .Where(m => m.GroupId == projectId && m.MessageId > sinceMessageId)
+            .OrderBy(m => m.MessageId)
+            .Take(count)
+            .ToList();
+
     public ProjChatMessage? GetMessage(int messageId) =>
         _db.ProjChatMessages.AsNoTracking().FirstOrDefault(m => m.MessageId == messageId);
 
@@ -219,5 +249,12 @@ public class ChatService
             });
         }
         await _db.SaveChangesAsync();
+    }
+
+    /// <summary>永不放弃的重试策略：1s,2s,4s,8s,16s 后恒定 30s。</summary>
+    private sealed class InfiniteRetryPolicy : IRetryPolicy
+    {
+        public TimeSpan? NextRetryDelay(RetryContext retryContext) =>
+            TimeSpan.FromSeconds(Math.Min(30, Math.Pow(2, retryContext.PreviousRetryCount)));
     }
 }
