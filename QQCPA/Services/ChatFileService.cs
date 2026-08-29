@@ -1,0 +1,149 @@
+using System;
+using System.Collections.Generic;
+using System.Configuration;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace QQCPA.Services;
+
+/// <summary>
+/// 聊天文件分块上传/下载 HTTP 客户端（断点续传）。只负责字节传输，
+/// 落库与消息通知由调用方 ChatService/面板负责。
+/// </summary>
+public class ChatFileService
+{
+    public const int ChunkSize = 4194304; // 4MB，对齐 File_ChunkSize
+
+    private readonly HttpClient _http;
+    private readonly string _serverUrl;
+
+    public ChatFileService()
+    {
+        _serverUrl = ConfigurationManager.AppSettings["ChatServerUrl"] ?? "http://localhost:5000";
+        _http = new HttpClient { BaseAddress = new Uri(_serverUrl), Timeout = TimeSpan.FromMinutes(30) };
+    }
+
+    public static string ComputeUploadId(int projectId, string relativePath, long totalSize)
+    {
+        using var sha = System.Security.Cryptography.SHA256.Create();
+        var input = $"{projectId}|{relativePath}|{totalSize}";
+        var bytes = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(input));
+        return Convert.ToHexString(bytes)[..32].ToLowerInvariant();
+    }
+
+    /// <summary>上传单个文件，支持断点续传。返回 (相对路径, 字节数)。</summary>
+    public async Task<(string Rel, long Size)> UploadFileAsync(int projectId, string relativePath, string localPath,
+        IProgress<double>? progress = null, CancellationToken ct = default)
+    {
+        relativePath = relativePath.Replace('\\', '/');
+        var totalSize = new FileInfo(localPath).Length;
+        var uploadId = ComputeUploadId(projectId, relativePath, totalSize);
+
+        var tempSize = await GetStatusAsync(uploadId, ct);
+        if (tempSize > totalSize)
+        {
+            await InitAsync(projectId, relativePath, totalSize, ct);
+            tempSize = 0;
+        }
+        else if (tempSize == 0)
+        {
+            await InitAsync(projectId, relativePath, totalSize, ct);
+        }
+
+        long offset = tempSize;
+        await using (var fs = File.OpenRead(localPath))
+        {
+            fs.Seek(offset, SeekOrigin.Begin);
+            var buffer = new byte[ChunkSize];
+            while (offset < totalSize)
+            {
+                ct.ThrowIfCancellationRequested();
+                var toRead = (int)Math.Min(ChunkSize, totalSize - offset);
+                var n = await fs.ReadAsync(buffer.AsMemory(0, toRead), ct);
+                if (n <= 0) break;
+                await PostChunkAsync(uploadId, offset, buffer, n, ct);
+                offset += n;
+                progress?.Report(offset / (double)totalSize);
+            }
+        }
+
+        var rel = await CompleteAsync(uploadId, projectId, relativePath, totalSize, ct);
+        return (rel, totalSize);
+    }
+
+    /// <summary>上传整个文件夹：每个文件以相对路径独立上传。</summary>
+    public async Task UploadFolderAsync(int projectId, string folderPath,
+        IProgress<(string Name, int Index, int Total, double Percent)>? progress, CancellationToken ct = default)
+    {
+        var files = Directory.EnumerateFiles(folderPath, "*", SearchOption.AllDirectories)
+            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (files.Count == 0) return;
+        var folderName = Path.GetFileName(folderPath.TrimEnd('\\', '/'));
+        for (var i = 0; i < files.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var file = files[i];
+            var relative = folderName + "/" + Path.GetRelativePath(folderPath, file).Replace('\\', '/');
+            var name = Path.GetFileName(file);
+            var capturedName = name;
+            var capturedIndex = i + 1;
+            var capturedTotal = files.Count;
+            await UploadFileAsync(projectId, relative, file,
+                new Progress<double>(p => progress?.Report((capturedName, capturedIndex, capturedTotal, p))), ct);
+        }
+    }
+
+    public async Task DownloadAsync(int projectId, string relativePath, string savePath, CancellationToken ct = default)
+    {
+        var escaped = string.Join("/", relativePath.Replace('\\', '/')
+            .Split('/', StringSplitOptions.RemoveEmptyEntries)
+            .Select(Uri.EscapeDataString));
+        var url = $"/api/chat/files/{projectId}/{escaped}";
+        using var resp = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
+        resp.EnsureSuccessStatusCode();
+        Directory.CreateDirectory(Path.GetDirectoryName(savePath)!);
+        await using var src = await resp.Content.ReadAsStreamAsync(ct);
+        await using var dst = File.Create(savePath);
+        await src.CopyToAsync(dst, ct);
+    }
+
+    private async Task<long> GetStatusAsync(string uploadId, CancellationToken ct)
+    {
+        var resp = await _http.GetAsync($"/api/chat/upload/status?uploadId={uploadId}", ct);
+        resp.EnsureSuccessStatusCode();
+        using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
+        return doc.RootElement.GetProperty("tempSize").GetInt64();
+    }
+
+    private async Task InitAsync(int projectId, string relativePath, long totalSize, CancellationToken ct)
+    {
+        var payload = JsonSerializer.Serialize(new { projectId, relativePath, fileName = Path.GetFileName(relativePath), totalSize });
+        using var resp = await _http.PostAsync("/api/chat/upload/init",
+            new StringContent(payload, System.Text.Encoding.UTF8, "application/json"), ct);
+        resp.EnsureSuccessStatusCode();
+    }
+
+    private async Task PostChunkAsync(string uploadId, long offset, byte[] buffer, int count, CancellationToken ct)
+    {
+        var content = new ByteArrayContent(buffer, 0, count);
+        using var resp = await _http.PostAsync($"/api/chat/upload/chunk?uploadId={uploadId}&offset={offset}", content, ct);
+        if (resp.StatusCode == System.Net.HttpStatusCode.Conflict)
+            throw new IOException("分片偏移冲突，请重试（自动续传）");
+        resp.EnsureSuccessStatusCode();
+    }
+
+    private async Task<string> CompleteAsync(string uploadId, int projectId, string relativePath, long totalSize, CancellationToken ct)
+    {
+        var payload = JsonSerializer.Serialize(new { uploadId, projectId, relativePath, totalSize });
+        using var resp = await _http.PostAsync("/api/chat/upload/complete",
+            new StringContent(payload, System.Text.Encoding.UTF8, "application/json"), ct);
+        resp.EnsureSuccessStatusCode();
+        using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
+        return doc.RootElement.GetProperty("path").GetString()!;
+    }
+}
