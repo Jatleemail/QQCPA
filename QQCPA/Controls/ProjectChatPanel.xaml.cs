@@ -1,0 +1,270 @@
+using Microsoft.Win32;
+using QQCPA.Helpers;
+using QQCPA.Models;
+using QQCPA.Services;
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Threading;
+
+namespace QQCPA.Controls;
+
+/// <summary>群聊气泡模板选择器：IsMine → 自己（右绿泡）/ 他人（左白泡）。</summary>
+public class MessageTemplateSelector : DataTemplateSelector
+{
+    public DataTemplate? Mine { get; set; }
+    public DataTemplate? Theirs { get; set; }
+
+    public override DataTemplate SelectTemplate(object item, DependencyObject container) =>
+        item is ChatMessageVm vm && vm.IsMine ? Mine! : Theirs!;
+}
+
+/// <summary>项目群聊面板：消息列表、文字发送、文件/文件夹上传（拖拽）、断点续传、实时推送。</summary>
+public partial class ProjectChatPanel : UserControl
+{
+    private readonly ChatService _chat = new();
+    private readonly ChatFileService _file = new();
+    private readonly ObservableCollection<ChatMessageVm> _messages = new();
+    private int _projectId;
+    private bool _loadingOlder;
+    private bool _canChat;
+
+    public ProjectChatPanel()
+    {
+        InitializeComponent();
+        MsgList.ItemsSource = _messages;
+        _chat.MessageReceived += OnMessageReceived;
+    }
+
+    private void Panel_Loaded(object sender, RoutedEventArgs e) { }
+
+    private void Panel_Unloaded(object sender, RoutedEventArgs e)
+    {
+        _ = _chat.LeaveProjectAsync(_projectId);
+    }
+
+    /// <summary>打开某项目群聊（页面选中行时调用）。</summary>
+    public async Task OpenProjectAsync(int projectId, string projectName)
+    {
+        _projectId = projectId;
+        TitleText.Text = projectName;
+        _messages.Clear();
+        StatusBar.Visibility = Visibility.Collapsed;
+
+        _canChat = _chat.CanAccessProjectChat(projectId);
+        if (!_canChat)
+        {
+            ShowStatus("您没有该项目的群聊权限");
+            SetInputEnabled(false);
+            return;
+        }
+        SetInputEnabled(true);
+
+        await _chat.EnsureMembersAsync(projectId);
+        MemberCountText.Text = $"成员 {_chat.MemberCount(projectId)}";
+        await _chat.MarkReadAsync(projectId);
+        await _chat.JoinProjectAsync(projectId);
+        if (!_chat.IsConnected)
+            ShowStatus("聊天服务未连接，仅查看历史消息");
+
+        LoadInitial();
+    }
+
+    private void LoadInitial()
+    {
+        _loadingOlder = true;
+        var rows = _chat.LoadMessages(_projectId, 50);
+        _messages.Clear();
+        foreach (var r in rows) _messages.Add(ChatMessageVm.From(r, Session.CurrentUser?.UserId));
+        _loadingOlder = false;
+        MsgScroll.ScrollToEnd();
+    }
+
+    private void MsgScroll_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (_loadingOlder || _projectId <= 0 || _messages.Count == 0) return;
+        if (e.VerticalOffset > 2) return;
+
+        _loadingOlder = true;
+        var before = _messages[0].MessageId;
+        var older = _chat.LoadOlder(_projectId, before, 50);
+        if (older.Count > 0)
+        {
+            foreach (var r in older.OrderBy(x => x.MessageId))
+                _messages.Insert(0, ChatMessageVm.From(r, Session.CurrentUser?.UserId));
+            // 尽量保持视口不跳（粗略估算每行高）
+            MsgScroll.ScrollToVerticalOffset(e.VerticalOffset + older.Count * 44);
+        }
+        _loadingOlder = false;
+    }
+
+    private async void SendBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var text = MsgInput.Text?.Trim();
+        if (string.IsNullOrEmpty(text)) return;
+        MsgInput.Clear();
+        try
+        {
+            var msg = await _chat.SendTextAsync(_projectId, text);
+            Append(msg);
+            await _chat.NotifyNewMessageAsync(_projectId, msg.MessageId);
+        }
+        catch (Exception ex)
+        {
+            ShowStatus("发送失败: " + ex.Message);
+        }
+    }
+
+    private void MsgInput_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
+        {
+            e.Handled = true;
+            SendBtn_Click(sender, e);
+        }
+    }
+
+    private void OnMessageReceived(int projectId, int messageId)
+    {
+        if (projectId != _projectId) return;
+        Dispatcher.Invoke(() =>
+        {
+            if (_messages.Any(m => m.MessageId == messageId)) return; // 去重
+            var msg = _chat.GetMessage(messageId);
+            if (msg == null) return;
+            Append(msg);
+        });
+    }
+
+    private void Append(ProjChatMessage msg)
+    {
+        _messages.Add(ChatMessageVm.From(msg, Session.CurrentUser?.UserId));
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(MsgScroll.ScrollToEnd));
+    }
+
+    private async void UploadFileBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog { Multiselect = true };
+        if (dlg.ShowDialog() != true) return;
+        await UploadPathsAsync(dlg.FileNames.ToList());
+    }
+
+    private async void UploadFolderBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFolderDialog { Title = "选择要上传的文件夹" };
+        if (dlg.ShowDialog() != true) return;
+        await UploadPathsAsync(new List<string> { dlg.FolderName });
+    }
+
+    private void Panel_DragEnter(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void Panel_DragOver(object sender, DragEventArgs e) => Panel_DragEnter(sender, e);
+
+    private void Panel_DragLeave(object sender, DragEventArgs e) { }
+
+    private async void Panel_Drop(object sender, DragEventArgs e)
+    {
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+        var items = (string[]?)e.Data.GetData(DataFormats.FileDrop) ?? Array.Empty<string>();
+        await UploadPathsAsync(items.ToList());
+    }
+
+    private async Task UploadPathsAsync(List<string> paths)
+    {
+        if (_projectId <= 0 || !_canChat || paths.Count == 0) return;
+        try
+        {
+            foreach (var p in paths)
+            {
+                if (Directory.Exists(p))
+                {
+                    await _file.UploadFolderAsync(_projectId, p,
+                        new Progress<(string Name, int Index, int Total, double Percent)>(pr =>
+                            ShowStatus($"上传 {pr.Name} ({pr.Index}/{pr.Total}) {pr.Percent:P0}")));
+                    await AddFolderMessagesAsync(p);
+                }
+                else if (File.Exists(p))
+                {
+                    var name = Path.GetFileName(p);
+                    ShowStatus($"上传 {name} ...");
+                    await UploadSingleAsync(p, name, name);
+                }
+            }
+            ShowStatus("上传完成");
+        }
+        catch (Exception ex)
+        {
+            ShowStatus("上传失败: " + ex.Message);
+        }
+    }
+
+    private async Task UploadSingleAsync(string localPath, string displayName, string relativePath)
+    {
+        if (_chat.FileMessageExists(_projectId, relativePath.Replace('\\', '/')))
+            return; // 已存在，防重复消息
+        var (rel, size) = await _file.UploadFileAsync(_projectId, relativePath, localPath);
+        await AddFileMessageAsync(displayName, rel, size);
+    }
+
+    private async Task AddFolderMessagesAsync(string folderPath)
+    {
+        var folderName = Path.GetFileName(folderPath.TrimEnd('\\', '/'));
+        var files = Directory.EnumerateFiles(folderPath, "*", SearchOption.AllDirectories)
+            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
+        foreach (var file in files)
+        {
+            var relative = folderName + "/" + Path.GetRelativePath(folderPath, file).Replace('\\', '/');
+            if (_chat.FileMessageExists(_projectId, relative)) continue;
+            var info = new FileInfo(file);
+            await AddFileMessageAsync(info.Name, relative, info.Length);
+        }
+    }
+
+    private async Task AddFileMessageAsync(string displayName, string relativePath, long size)
+    {
+        var msg = await _chat.AddFileMessageAsync(_projectId, displayName, relativePath, size);
+        Append(msg);
+        await _chat.NotifyNewMessageAsync(_projectId, msg.MessageId);
+    }
+
+    private async void DownloadBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as Button)?.Tag is not ChatMessageVm vm) return;
+        var dlg = new SaveFileDialog { FileName = vm.FileName };
+        if (dlg.ShowDialog() != true) return;
+        try
+        {
+            await _file.DownloadAsync(_projectId, vm.FileRelativePath, dlg.FileName);
+            MessageBox.Show("下载完成", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("下载失败: " + ex.Message, "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void ShowStatus(string text)
+    {
+        StatusText.Text = text;
+        StatusBar.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void SetInputEnabled(bool enabled)
+    {
+        UploadFileBtn.IsEnabled = enabled;
+        UploadFolderBtn.IsEnabled = enabled;
+        SendBtn.IsEnabled = enabled;
+        MsgInput.IsEnabled = enabled;
+    }
+}
