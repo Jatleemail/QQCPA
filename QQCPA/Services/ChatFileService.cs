@@ -19,12 +19,11 @@ public class ChatFileService
     public const int ChunkSize = 4194304; // 4MB，对齐 File_ChunkSize
 
     private readonly HttpClient _http;
-    private readonly string _serverUrl;
 
     public ChatFileService()
     {
-        _serverUrl = ConfigurationManager.AppSettings["ChatServerUrl"] ?? "http://localhost:5000";
-        _http = new HttpClient { BaseAddress = new Uri(_serverUrl), Timeout = TimeSpan.FromMinutes(30) };
+        var serverUrl = ConfigurationManager.AppSettings["ChatServerUrl"] ?? "http://localhost:5000";
+        _http = new HttpClient { BaseAddress = new Uri(serverUrl), Timeout = TimeSpan.FromMinutes(30) };
     }
 
     public static string ComputeUploadId(int projectId, string relativePath, long totalSize)
@@ -35,11 +34,23 @@ public class ChatFileService
         return Convert.ToHexString(bytes)[..32].ToLowerInvariant();
     }
 
+    /// <summary>规范化相对路径，镜像服务端 ChatUploadService.SanitizeRelativePath：
+    /// 统一 /、去空段与 .；含 .. 段直接拒绝（防目录穿越），抛 ArgumentException。
+    /// 必须与服务器在 ComputeUploadId 之前使用同一规范化，否则 uploadId 分叉。</summary>
+    private static string SanitizeRelativePath(string relativePath)
+    {
+        var parts = (relativePath ?? "").Replace('\\', '/')
+            .Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Any(p => p == ".."))
+            throw new ArgumentException("相对路径不能包含 ..", nameof(relativePath));
+        return string.Join('/', parts.Where(p => p != "."));
+    }
+
     /// <summary>上传单个文件，支持断点续传。返回 (相对路径, 字节数)。</summary>
     public async Task<(string Rel, long Size)> UploadFileAsync(int projectId, string relativePath, string localPath,
         IProgress<double>? progress = null, CancellationToken ct = default)
     {
-        relativePath = relativePath.Replace('\\', '/');
+        relativePath = SanitizeRelativePath(relativePath);
         var totalSize = new FileInfo(localPath).Length;
         var uploadId = ComputeUploadId(projectId, relativePath, totalSize);
 
@@ -77,7 +88,7 @@ public class ChatFileService
 
     /// <summary>上传整个文件夹：每个文件以相对路径独立上传。</summary>
     public async Task UploadFolderAsync(int projectId, string folderPath,
-        IProgress<(string Name, int Index, int Total, double Percent)>? progress, CancellationToken ct = default)
+        IProgress<(string Name, int Index, int Total, double Percent)>? progress = null, CancellationToken ct = default)
     {
         var files = Directory.EnumerateFiles(folderPath, "*", SearchOption.AllDirectories)
             .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
@@ -106,7 +117,8 @@ public class ChatFileService
         var url = $"/api/chat/files/{projectId}/{escaped}";
         using var resp = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
         resp.EnsureSuccessStatusCode();
-        Directory.CreateDirectory(Path.GetDirectoryName(savePath)!);
+        var dir = Path.GetDirectoryName(savePath);
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
         await using var src = await resp.Content.ReadAsStreamAsync(ct);
         await using var dst = File.Create(savePath);
         await src.CopyToAsync(dst, ct);
