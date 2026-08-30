@@ -7,6 +7,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "QQCPA", "QQCPA\QQCPA.csproj
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "QQCPA.UITests", "QQCPA.UITests\QQCPA.UITests.csproj", "{8107CC56-7A9F-4EF3-9BF6-B7C3668E7028}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "QQCPA.FileServer", "QQCPA.FileServer\QQCPA.FileServer.csproj", "{DB8C1413-9E91-4606-9AAB-9A9D7CEA60A5}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -41,6 +43,18 @@ Global
 		{8107CC56-7A9F-4EF3-9BF6-B7C3668E7028}.Release|x64.Build.0 = Release|Any CPU
 		{8107CC56-7A9F-4EF3-9BF6-B7C3668E7028}.Release|x86.ActiveCfg = Release|Any CPU
 		{8107CC56-7A9F-4EF3-9BF6-B7C3668E7028}.Release|x86.Build.0 = Release|Any CPU
+		{DB8C1413-9E91-4606-9AAB-9A9D7CEA60A5}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{DB8C1413-9E91-4606-9AAB-9A9D7CEA60A5}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{DB8C1413-9E91-4606-9AAB-9A9D7CEA60A5}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{DB8C1413-9E91-4606-9AAB-9A9D7CEA60A5}.Debug|x64.Build.0 = Debug|Any CPU
+		{DB8C1413-9E91-4606-9AAB-9A9D7CEA60A5}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{DB8C1413-9E91-4606-9AAB-9A9D7CEA60A5}.Debug|x86.Build.0 = Debug|Any CPU
+		{DB8C1413-9E91-4606-9AAB-9A9D7CEA60A5}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{DB8C1413-9E91-4606-9AAB-9A9D7CEA60A5}.Release|Any CPU.Build.0 = Release|Any CPU
+		{DB8C1413-9E91-4606-9AAB-9A9D7CEA60A5}.Release|x64.ActiveCfg = Release|Any CPU
+		{DB8C1413-9E91-4606-9AAB-9A9D7CEA60A5}.Release|x64.Build.0 = Release|Any CPU
+		{DB8C1413-9E91-4606-9AAB-9A9D7CEA60A5}.Release|x86.ActiveCfg = Release|Any CPU
+		{DB8C1413-9E91-4606-9AAB-9A9D7CEA60A5}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
