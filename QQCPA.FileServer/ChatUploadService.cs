@@ -7,6 +7,10 @@ namespace QQCPA.FileServer;
 /// <summary>聊天文件分块上传的服务端存储逻辑，与 HTTP 层解耦。</summary>
 public class ChatUploadService
 {
+    /// <summary>Windows 绝对路径长度上限（32767）。相对路径本身超过它，加上聊天根前缀后必然超限，
+    /// 永远不可能解析成合法文件路径，故在规范化阶段就拒绝。</summary>
+    private const int MaxRelativePathLength = 32767;
+
     private readonly string _chatRoot;
 
     public ChatUploadService(string chatRoot)
@@ -26,28 +30,38 @@ public class ChatUploadService
     /// <summary>规范化相对路径：统一 /、去空段与 .。含 .. 段直接拒绝（防目录穿越）；
     /// 首段以盘符开头（如 C:、C:foo）同样拒绝——否则 Path.Combine 会视其为绝对路径而丢弃聊天根
     /// 前缀，导致任意宿主机目录被列目录/读取。抛 ArgumentException。
+    /// 另拒绝 NUL 与超长：这两类在 Path.GetFullPath 处必抛（ArgumentException/PathTooLongException），
+    /// 在此拦下才能让「坏路径 → invalid / 400」成为结构性保证，而不是靠调用方兜底。
     /// 首部 / 或 // 无需额外处理：空段被 RemoveEmptyEntries 丢掉后即成普通相对段。</summary>
     public static string SanitizeRelativePath(string relativePath)
     {
-        var parts = (relativePath ?? "").Replace('\\', '/')
+        var raw = relativePath ?? "";
+        if (raw.Contains('\0'))
+            throw new ArgumentException("相对路径不能包含 NUL", nameof(relativePath));
+        var parts = raw.Replace('\\', '/')
             .Split('/', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Any(p => p == ".."))
             throw new ArgumentException("相对路径不能包含 ..", nameof(relativePath));
         var clean = parts.Where(p => p != ".").ToArray();
         if (clean.Length > 0 && clean[0].Length >= 2 && char.IsAsciiLetter(clean[0][0]) && clean[0][1] == ':')
             throw new ArgumentException("相对路径不能以盘符开头", nameof(relativePath));
-        return string.Join('/', clean);
+        var joined = string.Join('/', clean);
+        if (joined.Length > MaxRelativePathLength)
+            throw new ArgumentException("相对路径过长", nameof(relativePath));
+        return joined;
     }
 
     /// <summary>把规范化后的相对路径解析为 &lt;chatRoot&gt;/&lt;projectId&gt;/ 内的绝对路径，并做包含性校验：
-    /// 结果必须等于项目根，或以「项目根 + 目录分隔符」开头，否则抛 ArgumentException。
-    /// 这是 SanitizeRelativePath 之外的第二道防线（深度防御）：即便有路径绕过规范化，
-    /// 也无法借 Path.Combine 丢弃根前缀落到聊天根之外。所有拼接磁盘路径的入口统一走这里。</summary>
+    /// 结果必须「就等于项目根」（rel 为空的既有语义：列整个项目根）或以「项目根 + 目录分隔符」开头，
+    /// 否则抛 ArgumentException。判定用字符串比较而非长度比较——长度相等不代表路径相同，
+    /// 第二道防线不应依赖第一道防线（SanitizeRelativePath）来兜住这一点。
+    /// 即便有路径绕过规范化，也无法借 Path.Combine 丢弃根前缀落到聊天根之外。
+    /// 所有拼接磁盘路径的入口统一走这里。</summary>
     private string ResolveWithinProject(int projectId, string rel)
     {
         var projectRoot = Path.GetFullPath(Path.Combine(_chatRoot, projectId.ToString()));
         var full = Path.GetFullPath(Path.Combine(projectRoot, rel));
-        if (full.Length != projectRoot.Length &&
+        if (!full.Equals(projectRoot, StringComparison.OrdinalIgnoreCase) &&
             !full.StartsWith(projectRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("解析后的路径超出聊天根", nameof(rel));
         return full;
@@ -125,18 +139,26 @@ public class ChatUploadService
         File.Exists(GetFileFullPath(projectId, relativePath));
 
     /// <summary>批量存在性：只回已存在的（规范化后的）相对路径；非法路径原样进 invalid。
-    /// 单条坏路径不使整批失败——否则一条坏路径会把「694 个文件的续传判定」整批打成 400 从而卡死续传。</summary>
+    /// 单条坏路径不使整批失败——否则一条坏路径会把「694 个文件的续传判定」整批打成 400 从而卡死续传。
+    /// 规范化与存在性判定包在同一处 per-path try 内：存在性判定同属会抛的计算
+    /// （FileExists → GetFileFullPath → Path.GetFullPath），无法解析的路径（NUL、超长 →
+    /// PathTooLongException/IOException、盘符、..）一律就地降级为 invalid，绝不让整批 500（spec §6.2）。</summary>
     public ChatExistsResult GetExisting(int projectId, IEnumerable<string> relativePaths)
     {
         var existing = new List<string>();
         var invalid = new List<string>();
         foreach (var raw in relativePaths)
         {
-            string rel;
-            try { rel = SanitizeRelativePath(raw); }
-            catch (ArgumentException) { invalid.Add(raw); continue; }
-            if (rel.Length == 0) { invalid.Add(raw); continue; }
-            if (FileExists(projectId, rel)) existing.Add(rel);
+            try
+            {
+                var rel = SanitizeRelativePath(raw);
+                if (rel.Length == 0) { invalid.Add(raw); continue; }
+                if (FileExists(projectId, rel)) existing.Add(rel);
+            }
+            catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+            {
+                invalid.Add(raw);
+            }
         }
         return new ChatExistsResult(existing, invalid);
     }

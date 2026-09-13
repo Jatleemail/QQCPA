@@ -132,7 +132,14 @@ app.MapPost("/api/chat/upload/exists", (ChatUploadExistsRequest req, ChatUploadS
         return Results.Ok(new ChatExistsResult(Array.Empty<string>(), Array.Empty<string>()));
     if (req.Paths.Count > 20000)
         return Results.BadRequest("paths 超过 20000 条");
-    return Results.Ok(svc.GetExisting(req.ProjectId, req.Paths));
+    try
+    {
+        return Results.Ok(svc.GetExisting(req.ProjectId, req.Paths));
+    }
+    catch (ArgumentException)
+    {
+        return Results.BadRequest("非法路径");
+    }
 });
 
 app.MapGet("/api/chat/upload/folder", (int projectId, string? prefix, ChatUploadService svc) =>

@@ -18,6 +18,9 @@ public class ChatFileService
 {
     public const int ChunkSize = 4194304; // 4MB，对齐 File_ChunkSize
 
+    /// <summary>镜像服务端 ChatUploadService.MaxRelativePathLength（Windows 绝对路径长度上限）。</summary>
+    private const int MaxRelativePathLength = 32767;
+
     private readonly HttpClient _http;
 
     public ChatFileService()
@@ -36,18 +39,24 @@ public class ChatFileService
 
     /// <summary>规范化相对路径，镜像服务端 ChatUploadService.SanitizeRelativePath：
     /// 统一 /、去空段与 .；含 .. 段直接拒绝（防目录穿越）；首段以盘符开头（如 C:）同样拒绝，
-    /// 否则 Path.Combine 会丢弃根前缀。抛 ArgumentException。
+    /// 否则 Path.Combine 会丢弃根前缀；NUL 与超长（&gt;32767）同样拒绝。抛 ArgumentException。
     /// 必须与服务器在 ComputeUploadId 之前使用同一规范化，否则 uploadId 分叉。</summary>
     private static string SanitizeRelativePath(string relativePath)
     {
-        var parts = (relativePath ?? "").Replace('\\', '/')
+        var raw = relativePath ?? "";
+        if (raw.Contains('\0'))
+            throw new ArgumentException("相对路径不能包含 NUL", nameof(relativePath));
+        var parts = raw.Replace('\\', '/')
             .Split('/', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Any(p => p == ".."))
             throw new ArgumentException("相对路径不能包含 ..", nameof(relativePath));
         var clean = parts.Where(p => p != ".").ToArray();
         if (clean.Length > 0 && clean[0].Length >= 2 && char.IsAsciiLetter(clean[0][0]) && clean[0][1] == ':')
             throw new ArgumentException("相对路径不能以盘符开头", nameof(relativePath));
-        return string.Join('/', clean);
+        var joined = string.Join('/', clean);
+        if (joined.Length > MaxRelativePathLength)
+            throw new ArgumentException("相对路径过长", nameof(relativePath));
+        return joined;
     }
 
     /// <summary>上传单个文件，支持断点续传。返回 (相对路径, 字节数)。</summary>

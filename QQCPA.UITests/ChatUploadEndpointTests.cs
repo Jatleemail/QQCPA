@@ -100,6 +100,17 @@ public class ChatUploadEndpointTests
                 using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
                 Assert.Empty(doc.RootElement.GetProperty("files").EnumerateArray().ToList());
             }
+
+            // 空前缀 = 列整个项目根（ResolveWithinProject 的「等于项目根」分支），必须 200 且能列出根下文件
+            using (var resp = await Http.GetAsync($"/api/chat/upload/folder?projectId={ProjectId}&prefix="))
+            {
+                Assert.Equal(System.Net.HttpStatusCode.OK, resp.StatusCode);
+                using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+                var paths = doc.RootElement.GetProperty("files").EnumerateArray()
+                    .Select(f => f.GetProperty("path").GetString()!).ToList();
+                _out.WriteLine($"空前缀共 {paths.Count} 条，含探针={paths.Contains("FolderProbe/sub/c.txt")}");
+                Assert.Contains("FolderProbe/sub/c.txt", paths);
+            }
         }
         finally
         {
@@ -215,6 +226,7 @@ public class ChatUploadEndpointTests
         Directory.CreateDirectory(probeDir);
         for (var i = 0; i < 3; i++)
             File.WriteAllText(Path.Combine(probeDir, $"f{i}.txt"), new string('x', i + 1));
+        File.WriteAllText(Path.Combine(root, ProjectId.ToString(), "root-level.txt"), "r");
 
         try
         {
@@ -234,6 +246,12 @@ public class ChatUploadEndpointTests
             // 前缀不存在：空清单，不抛异常
             var rNone = listFiles.Invoke(svc, new object[] { ProjectId, "NoSuchPrefix", 10 })!;
             Assert.Empty(FilesOf(rNone));
+
+            // 空前缀：走「等于项目根」分支，列出整个项目根（3 个子目录内 + 1 个根下）
+            var rRoot = listFiles.Invoke(svc, new object[] { ProjectId, "", 10 })!;
+            _out.WriteLine($"prefix=\"\" files={FilesOf(rRoot).Count} truncated={TruncatedOf(rRoot)}");
+            Assert.Equal(4, FilesOf(rRoot).Count);
+            Assert.False(TruncatedOf(rRoot));
 
             // 越界前缀：抛 ArgumentException（端点已映射为 400）
             var escaped = Assert.Throws<TargetInvocationException>(
@@ -268,10 +286,47 @@ public class ChatUploadEndpointTests
             Assert.Equal(serverSanitize.Invoke(null, new object[] { raw }),
                 clientSanitize.Invoke(null, new object[] { raw }));
 
-        foreach (var raw in new[] { "C:/Windows/win.ini", "c:foo", "../x", @"..\x", "a/../../b" })
+        foreach (var raw in new[] { "C:/Windows/win.ini", "c:foo", "../x", @"..\x", "a/../../b",
+                     "a\u0000b", new string('a', 40000) })
         {
             Assert.Throws<TargetInvocationException>(() => serverSanitize.Invoke(null, new object[] { raw }));
             Assert.Throws<TargetInvocationException>(() => clientSanitize.Invoke(null, new object[] { raw }));
+        }
+    }
+
+    [Fact(DisplayName = "TC-CHATAPI-08 不可解析路径（NUL/超长）降级为 invalid：仍 200，同批好路径照样被认出")]
+    public async Task ExistsEndpoint_UnresolvablePaths_DegradeToInvalid()
+    {
+        RequireServer();
+
+        var dir = Path.Combine(ServerChatRoot, ProjectId.ToString(), "ReReviewProbe");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "ok.txt"), "ok");
+
+        try
+        {
+            var longPath = new string('a', 40000);
+            var payload = new
+            {
+                projectId = ProjectId,
+                paths = new[] { "ReReviewProbe/ok.txt", "a\u0000b", longPath }
+            };
+            using var resp = await Http.PostAsJsonAsync("/api/chat/upload/exists", payload);
+            _out.WriteLine($"status={(int)resp.StatusCode}");
+            resp.EnsureSuccessStatusCode(); // 关键：整批不得 400/500，否则客户端 EnsureSuccessStatusCode 抛异常、续传整批卡死
+
+            using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+            var existing = doc.RootElement.GetProperty("existing").EnumerateArray().Select(e => e.GetString()!).ToList();
+            var invalid = doc.RootElement.GetProperty("invalid").EnumerateArray().Select(e => e.GetString()!).ToList();
+            _out.WriteLine($"existing={string.Join(",", existing)} invalidCount={invalid.Count}");
+
+            Assert.Equal(new[] { "ReReviewProbe/ok.txt" }, existing);
+            Assert.Contains("a\u0000b", invalid);
+            Assert.Contains(longPath, invalid);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch { }
         }
     }
 }
