@@ -222,6 +222,37 @@ public class ChatService
         return msg;
     }
 
+    /// <summary>文件夹上传完成时写**唯一一条** MessageType=2 消息（上传过程中不写任何消息）。</summary>
+    public async Task<ProjChatMessage> AddFolderMessageAsync(int projectId, string folderName,
+        string relativePrefix, long totalSize, int fileCount)
+    {
+        var user = Session.CurrentUser ?? throw new InvalidOperationException("未登录");
+        var msg = new ProjChatMessage
+        {
+            GroupId = projectId,
+            SenderId = user.UserId,
+            SenderName = user.Name,
+            MessageContent = null,
+            MessageType = 2,
+            FileName = folderName,
+            FilePath = relativePrefix,
+            FileSize = totalSize,
+            FileCount = fileCount,
+            DateTime = DateTime.Now,
+            IsRead = false,
+            IsDelivered = true
+        };
+        _db.ProjChatMessages.Add(msg);
+        await _db.SaveChangesAsync();
+        return msg;
+    }
+
+    /// <summary>该文件夹是否已发过消息（GroupID + MessageType=2 + FilePath=前缀）。
+    /// 用于消息幂等：暂停后重跑、多轮收尾竞态都不得写出第二条。</summary>
+    public bool FolderMessageExists(int projectId, string relativePrefix) =>
+        _db.ProjChatMessages.AsNoTracking()
+            .Any(m => m.GroupId == projectId && m.MessageType == 2 && m.FilePath == relativePrefix);
+
     /// <summary>把本项目内他人发来的消息记入已读表（去重，幂等）。</summary>
     public async Task MarkReadAsync(int projectId)
     {
