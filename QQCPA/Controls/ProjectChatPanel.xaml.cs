@@ -370,6 +370,49 @@ public partial class ProjectChatPanel : UserControl
         }
     }
 
+    /// <summary>展开/收起文件夹清单：首次展开按需拉取一次（服务端上限 5 万条，超出由服务端截断）。</summary>
+    private async void FolderToggleBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as Button)?.Tag is not ChatMessageVm vm) return;
+        if (vm.IsFolderExpanded) { vm.IsFolderExpanded = false; return; }
+
+        if (vm.FolderFiles.Count == 0)
+        {
+            try
+            {
+                var res = await _file.ListFolderFilesAsync(_projectId, vm.FileRelativePath);
+                foreach (var f in res.Files)
+                    vm.FolderFiles.Add(new ChatFileItemVm { RelativePath = f.Path, Size = f.Size });
+                if (res.Files.Count == 0)
+                    vm.FolderFiles.Add(new ChatFileItemVm { RelativePath = "（服务端无文件）", Size = 0 });
+                if (res.Truncated)
+                    vm.FolderFiles.Add(new ChatFileItemVm { RelativePath = "（仅显示前 5 万个文件）", Size = 0 });
+            }
+            catch (Exception ex)
+            {
+                ShowStatus("拉取文件清单失败: " + ex.Message);
+                return;
+            }
+        }
+        vm.IsFolderExpanded = true;
+    }
+
+    private async void FolderFileDownloadBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as Button)?.Tag is not ChatFileItemVm item) return;
+        var dlg = new SaveFileDialog { FileName = Path.GetFileName(item.RelativePath) };
+        if (dlg.ShowDialog() != true) return;
+        try
+        {
+            await _file.DownloadAsync(_projectId, item.RelativePath, dlg.FileName);
+            MessageBox.Show("下载完成", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("下载失败: " + ex.Message, "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
     private void ShowStatus(string text)
     {
         StatusText.Text = text;
