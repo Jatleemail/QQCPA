@@ -46,14 +46,26 @@ public partial class ProjectChatPanel : UserControl
         _chat.MessageReceived += OnMessageReceived;
         _chat.ConnectionLost += OnConnectionLost;
         _chat.Reconnected += OnReconnected;
-        _uploads.ProgressChanged += OnUploadProgressChanged;
-        _uploads.TaskStateChanged += OnUploadTaskStateChanged;
     }
 
-    private void Panel_Loaded(object sender, RoutedEventArgs e) { }
+    /// <summary>订阅 Manager 事件要跟着**加载生命周期**走，不能放在构造器里：
+    /// 面板每次导航都会 new 一个（MainWindow / OverviewPage），而 Manager 是进程级单例——
+    /// 构造器订阅 + 从不退订会让每个被丢弃的页面（连同 DevExpress 网格）永久挂在单例的事件表上，
+    /// 且每个残留面板都会对每次 ProgressChanged 做一次 UI 线程上的 GetTasksFor 查库。
+    /// 先退订再订阅，保证重复 Loaded 也不会重复挂接（幂等）。</summary>
+    private void Panel_Loaded(object sender, RoutedEventArgs e)
+    {
+        _uploads.ProgressChanged -= OnUploadProgressChanged;
+        _uploads.TaskStateChanged -= OnUploadTaskStateChanged;
+        _uploads.ProgressChanged += OnUploadProgressChanged;
+        _uploads.TaskStateChanged += OnUploadTaskStateChanged;
+        RenderUploadArea();   // 重开面板能接上后台任务
+    }
 
     private void Panel_Unloaded(object sender, RoutedEventArgs e)
     {
+        _uploads.ProgressChanged -= OnUploadProgressChanged;
+        _uploads.TaskStateChanged -= OnUploadTaskStateChanged;
         _ = _chat.LeaveProjectAsync(_projectId);
     }
 
@@ -72,6 +84,7 @@ public partial class ProjectChatPanel : UserControl
             ShowStatus("您没有该项目的群聊权限");
             SetInputEnabled(false);
             await _chat.LeaveCurrentProjectAsync();
+            RenderUploadArea();   // 必须重渲染：否则会残留上一个项目的进度区，按钮还连着别人的任务
             return;
         }
         SetInputEnabled(true);
@@ -201,7 +214,11 @@ public partial class ProjectChatPanel : UserControl
         }));
     }
 
-    /// <summary>进度区显示本项目第一个未终结的任务（全局串行 ⇒ 最多一个在跑）。</summary>
+    /// <summary>进度区显示本项目第一个**需要 UI** 的任务（全局串行 ⇒ 最多一个在跑）。
+    /// 判据是「状态需要展示」而不是「非终态」：Failed 虽是终态（IsTerminal 对任务生命周期而言正确），
+    /// 但 spec §9.2/§10 要求失败态显示「上传失败：&lt;LastError&gt;」并给出重试与取消——
+    /// 若按 !IsTerminal 取，失败任务永远选不中，整块进度区折叠，重试按钮无处可点、也无从关闭。
+    /// 故这里枚举需要 UI 的四种状态：上传中 / 待传 / 暂停 / 失败。</summary>
     private void RenderUploadArea()
     {
         if (_projectId <= 0 || !_canChat)
@@ -211,7 +228,7 @@ public partial class ProjectChatPanel : UserControl
             return;
         }
 
-        var task = _uploads.GetTasksFor(_projectId).FirstOrDefault(t => !t.IsTerminal);
+        var task = _uploads.GetTasksFor(_projectId).FirstOrDefault(NeedsUi);
         if (task is null)
         {
             UploadPanel.Visibility = Visibility.Collapsed;
@@ -224,14 +241,20 @@ public partial class ProjectChatPanel : UserControl
         UploadText.Text = task.DisplayText;
         UploadProgress.Value = task.Percent100;
 
-        var uploading = task.Status == UploadTaskStatus.Uploading;
-        var paused = task.Status == UploadTaskStatus.Paused;
-        var failed = task.Status == UploadTaskStatus.Failed;
-        UploadPauseBtn.Visibility = uploading ? Visibility.Visible : Visibility.Collapsed;
-        UploadResumeBtn.Visibility = paused ? Visibility.Visible : Visibility.Collapsed;
-        UploadRetryBtn.Visibility = failed ? Visibility.Visible : Visibility.Collapsed;
-        UploadCancelBtn.Visibility = failed ? Visibility.Collapsed : Visibility.Visible;
+        UploadPauseBtn.Visibility = task.Status == UploadTaskStatus.Uploading
+            ? Visibility.Visible : Visibility.Collapsed;
+        UploadResumeBtn.Visibility = task.Status == UploadTaskStatus.Paused
+            ? Visibility.Visible : Visibility.Collapsed;
+        UploadRetryBtn.Visibility = task.Status == UploadTaskStatus.Failed
+            ? Visibility.Visible : Visibility.Collapsed;
+        // 失败态同样给「取消」：重试之外必须有出路，且 Cancel 已允许 Failed → Canceled
+        UploadCancelBtn.Visibility = NeedsUi(task) ? Visibility.Visible : Visibility.Collapsed;
     }
+
+    /// <summary>该状态是否需要进度区：上传中 / 待传 / 暂停 / 失败。完成与取消不再占用进度区。</summary>
+    private static bool NeedsUi(UploadTaskSnapshot t) =>
+        t.Status is UploadTaskStatus.Uploading or UploadTaskStatus.Pending
+            or UploadTaskStatus.Paused or UploadTaskStatus.Failed;
 
     private void UploadPauseBtn_Click(object sender, RoutedEventArgs e)
     {

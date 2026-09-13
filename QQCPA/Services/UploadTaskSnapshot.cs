@@ -14,11 +14,13 @@ public enum UploadTaskStatus
 }
 
 /// <summary>上传任务的只读快照（UI 渲染用，不暴露 EF 实体）。</summary>
+/// <param name="SenderId">发起人：进度与控制权仅归本人（spec §2 仅上传者可见 / §3.2）</param>
 /// <param name="Percent">(doneBytes + 当前文件已传字节) / totalBytes，已裁剪到 [0,1]</param>
 /// <param name="NetworkDown">网络不可用导致任务停靠等待恢复</param>
 public sealed record UploadTaskSnapshot(
     int TaskId,
     int ProjectId,
+    int SenderId,
     string FolderName,
     string SourcePath,
     UploadTaskStatus Status,

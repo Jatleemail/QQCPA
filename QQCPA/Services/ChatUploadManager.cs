@@ -122,13 +122,18 @@ public class ChatUploadManager : IDisposable
         return row is null ? null : SnapshotOf(row);
     }
 
-    /// <summary>本项目下的任务快照（Uploading 优先，其次按 TaskId 升序）。</summary>
+    /// <summary>本项目下**当前用户发起**的任务快照（Uploading 优先，其次按 TaskId 升序）。
+    /// 按 SenderId 过滤是「进度条仅上传者可见」（spec §2）的唯一执行点：别人的文件夹名、
+    /// 文件数与进度不得进入本会话的 UI。未登录时返回空表。</summary>
     public IReadOnlyList<UploadTaskSnapshot> GetTasksFor(int projectId)
     {
+        var userId = Session.CurrentUser?.UserId;
+        if (userId is null or <= 0) return Array.Empty<UploadTaskSnapshot>();
+
         var rows = WithDb(db =>
         {
             return db.ProjUploadTasks.AsNoTracking()
-                .Where(t => t.ProjectId == projectId)
+                .Where(t => t.ProjectId == projectId && t.SenderId == userId)
                 .OrderBy(t => t.Status == (int)UploadTaskStatus.Uploading ? 0 : 1)
                 .ThenBy(t => t.UploadTaskId)
                 .ToList();
@@ -143,7 +148,7 @@ public class ChatUploadManager : IDisposable
         var doneBytes = t.DoneBytes ?? 0;
         var inFlight = status == UploadTaskStatus.Uploading ? Interlocked.Read(ref _currentFileBytes) : 0;
         var percent = totalBytes > 0 ? Math.Clamp((doneBytes + inFlight) / (double)totalBytes, 0, 1) : 0;
-        return new UploadTaskSnapshot(t.UploadTaskId, t.ProjectId, t.FolderName, t.SourcePath, status,
+        return new UploadTaskSnapshot(t.UploadTaskId, t.ProjectId, t.SenderId, t.FolderName, t.SourcePath, status,
             t.TotalFiles ?? 0, totalBytes, t.DoneFiles ?? 0, doneBytes, percent, t.LastError,
             _networkDown && status == UploadTaskStatus.Pending);
     }
@@ -465,27 +470,31 @@ public class ChatUploadManager : IDisposable
         return Task.CompletedTask;
     }
 
-    /// <summary>用户主动暂停：永不自动恢复。已传文件保留在服务端，续传时靠存在性跳过。</summary>
+    /// <summary>用户主动暂停：永不自动恢复。已传文件保留在服务端，续传时靠存在性跳过。
+    /// 非发起人调用为静默空操作（spec §3.2：只有发起人本人）。</summary>
     public void Pause(int taskId)
     {
+        if (!OwnedByCurrentUser(taskId)) return;
         var status = CurrentStatus(taskId);
         if (status is not (UploadTaskStatus.Pending or UploadTaskStatus.Uploading)) return;
         _stopRequested.TryAdd(taskId, 0);   // 先立内存标记，避免边界检查错过
         SetStatus(taskId, UploadTaskStatus.Paused);
     }
 
-    /// <summary>暂停 → 待传并立刻唤醒 worker。</summary>
+    /// <summary>暂停 → 待传并立刻唤醒 worker。非发起人调用为静默空操作。</summary>
     public void Resume(int taskId)
     {
+        if (!OwnedByCurrentUser(taskId)) return;
         _stopRequested.TryRemove(taskId, out _);
         if (!TrySetStatus(taskId, UploadTaskStatus.Paused, UploadTaskStatus.Pending)) return;
         _wake.Release();
         TaskStateChanged?.Invoke(taskId);
     }
 
-    /// <summary>失败 → 待传，并清零连续零进展计数。</summary>
+    /// <summary>失败 → 待传，并清零连续零进展计数。非发起人调用为静默空操作。</summary>
     public void Retry(int taskId)
     {
+        if (!OwnedByCurrentUser(taskId)) return;
         _stopRequested.TryRemove(taskId, out _);
         if (!TrySetStatus(taskId, UploadTaskStatus.Failed, UploadTaskStatus.Pending)) return;
         SetFailCount(taskId, 0);
@@ -493,13 +502,32 @@ public class ChatUploadManager : IDisposable
         TaskStateChanged?.Invoke(taskId);
     }
 
-    /// <summary>任何非终态 → 取消。不产生文件夹消息；已上传到服务端的正式文件保留（不删）。</summary>
+    /// <summary>待传/上传中/暂停/失败 → 取消。不产生文件夹消息；已上传到服务端的正式文件保留（不删）。
+    /// 失败态也允许取消：面板的失败态同时给出「重试」与「取消」，取消必须真实生效而非空操作。
+    /// 已完成/已取消不重复处理；非发起人调用为静默空操作（spec §3.2）。</summary>
     public void Cancel(int taskId)
     {
+        if (!OwnedByCurrentUser(taskId)) return;
         var status = CurrentStatus(taskId);
-        if (status is null or UploadTaskStatus.Completed or UploadTaskStatus.Failed or UploadTaskStatus.Canceled) return;
+        if (status is null or UploadTaskStatus.Completed or UploadTaskStatus.Canceled) return;
         _stopRequested.TryAdd(taskId, 0);
         SetStatus(taskId, UploadTaskStatus.Canceled);
+    }
+
+    /// <summary>控制面归属校验：只有任务发起人本人能暂停/继续/重试/取消（spec §2 仅上传者可见、
+    /// §3.2 只有发起人本人）。返回 false 的调用方一律静默返回、不改任何状态。</summary>
+    private bool OwnedByCurrentUser(int taskId)
+    {
+        var userId = Session.CurrentUser?.UserId;
+        if (userId is null or <= 0) return false;
+        var senderId = WithDb(db =>
+        {
+            return db.ProjUploadTasks.AsNoTracking()
+                .Where(t => t.UploadTaskId == taskId)
+                .Select(t => (int?)t.SenderId)
+                .FirstOrDefault();
+        });
+        return senderId == userId;
     }
 
     /// <summary>任务不存在时返回 null。投影成 int 再在内存里转枚举：EF 不保证能翻译枚举转换。</summary>

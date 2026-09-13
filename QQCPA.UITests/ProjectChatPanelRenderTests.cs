@@ -124,6 +124,9 @@ public class ProjectChatPanelRenderTests
             _out.WriteLine($"失败: UploadPanel={s.UploadPanel} Pause={s.Pause} Cancel={s.Cancel} Resume={s.Resume} Retry={s.Retry}");
             Assert.Multiple(() =>
             {
+                // 先钉住容器本身：按钮的 Visibility 默认为 Visible，只因祖先被折叠才「看不见」，
+                // 少了这一条，下面两条可能在整块进度区仍折叠时空洞通过（面板没渲染 = 失败态无路可走）。
+                Assert.Equal(Visibility.Visible, s.UploadPanel);
                 Assert.Equal(Visibility.Visible, s.Retry);   // spec §9.2/§10：失败态要「重试」
                 Assert.Equal(Visibility.Visible, s.Cancel);  // spec §9.2/§10：失败态也要「取消」
             });
