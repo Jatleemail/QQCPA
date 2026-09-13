@@ -111,6 +111,7 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <!-- 标题 -->
@@ -132,8 +133,23 @@
             <ItemsControl x:Name="MsgList" ItemTemplateSelector="{StaticResource MsgSelector}" Focusable="False"/>
         </ScrollViewer>
 
+        <!-- 上传进度区（仅上传者可见：由 ChatUploadManager 事件驱动） -->
+        <Border x:Name="UploadPanel" Grid.Row="3" Background="#FFEDF5FF" BorderBrush="#FFC6DDF5"
+                BorderThickness="0,1,0,1" Padding="8,6" Visibility="Collapsed">
+            <StackPanel>
+                <TextBlock x:Name="UploadText" FontSize="12" Foreground="#FF2E4E6E" TextWrapping="Wrap"/>
+                <ProgressBar x:Name="UploadProgress" Height="8" Margin="0,5,0,0" Minimum="0" Maximum="100"/>
+                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                    <Button x:Name="UploadPauseBtn" Content="暂停" Click="UploadPauseBtn_Click" Padding="10,1" FontSize="11"/>
+                    <Button x:Name="UploadResumeBtn" Content="继续" Click="UploadResumeBtn_Click" Padding="10,1" FontSize="11" Margin="6,0,0,0" Visibility="Collapsed"/>
+                    <Button x:Name="UploadRetryBtn" Content="重试" Click="UploadRetryBtn_Click" Padding="10,1" FontSize="11" Margin="6,0,0,0" Visibility="Collapsed"/>
+                    <Button x:Name="UploadCancelBtn" Content="取消" Click="UploadCancelBtn_Click" Padding="10,1" FontSize="11" Margin="6,0,0,0"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
         <!-- 输入区 -->
-        <Grid Grid.Row="3" Background="#FFF4F4F4" Margin="0,1,0,0">
+        <Grid Grid.Row="4" Background="#FFF4F4F4" Margin="0,1,0,0">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>

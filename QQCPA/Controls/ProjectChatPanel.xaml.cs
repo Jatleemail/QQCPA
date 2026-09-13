@@ -35,6 +35,9 @@ public partial class ProjectChatPanel : UserControl
     private int _projectId;
     private bool _loadingOlder;
     private bool _canChat;
+    private readonly ChatUploadManager _uploads = ChatUploadManager.Instance;
+    private int _activeTaskId;
+    private bool _renderQueued;
 
     public ProjectChatPanel()
     {
@@ -43,6 +46,8 @@ public partial class ProjectChatPanel : UserControl
         _chat.MessageReceived += OnMessageReceived;
         _chat.ConnectionLost += OnConnectionLost;
         _chat.Reconnected += OnReconnected;
+        _uploads.ProgressChanged += OnUploadProgressChanged;
+        _uploads.TaskStateChanged += OnUploadTaskStateChanged;
     }
 
     private void Panel_Loaded(object sender, RoutedEventArgs e) { }
@@ -77,6 +82,7 @@ public partial class ProjectChatPanel : UserControl
             ShowStatus("聊天服务未连接，仅查看历史消息");
 
         LoadInitial();
+        RenderUploadArea();   // 重开面板能接上后台任务
     }
 
     private void LoadInitial()
@@ -179,6 +185,78 @@ public partial class ProjectChatPanel : UserControl
         Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(MsgScroll.ScrollToEnd));
     }
 
+    private void OnUploadProgressChanged(int taskId) => QueueUploadRender();
+
+    private void OnUploadTaskStateChanged(int taskId) => QueueUploadRender();
+
+    /// <summary>上传事件来自后台线程，且每 4MB 会触发一次；合并成一次 BeginInvoke，避免刷爆 UI 线程。</summary>
+    private void QueueUploadRender()
+    {
+        if (_renderQueued) return;
+        _renderQueued = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+        {
+            _renderQueued = false;
+            RenderUploadArea();
+        }));
+    }
+
+    /// <summary>进度区显示本项目第一个未终结的任务（全局串行 ⇒ 最多一个在跑）。</summary>
+    private void RenderUploadArea()
+    {
+        if (_projectId <= 0 || !_canChat)
+        {
+            UploadPanel.Visibility = Visibility.Collapsed;
+            _activeTaskId = 0;
+            return;
+        }
+
+        var task = _uploads.GetTasksFor(_projectId).FirstOrDefault(t => !t.IsTerminal);
+        if (task is null)
+        {
+            UploadPanel.Visibility = Visibility.Collapsed;
+            _activeTaskId = 0;
+            return;
+        }
+
+        _activeTaskId = task.TaskId;
+        UploadPanel.Visibility = Visibility.Visible;
+        UploadText.Text = task.DisplayText;
+        UploadProgress.Value = task.Percent100;
+
+        var uploading = task.Status == UploadTaskStatus.Uploading;
+        var paused = task.Status == UploadTaskStatus.Paused;
+        var failed = task.Status == UploadTaskStatus.Failed;
+        UploadPauseBtn.Visibility = uploading ? Visibility.Visible : Visibility.Collapsed;
+        UploadResumeBtn.Visibility = paused ? Visibility.Visible : Visibility.Collapsed;
+        UploadRetryBtn.Visibility = failed ? Visibility.Visible : Visibility.Collapsed;
+        UploadCancelBtn.Visibility = failed ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void UploadPauseBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_activeTaskId > 0) _uploads.Pause(_activeTaskId);
+        RenderUploadArea();
+    }
+
+    private void UploadResumeBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_activeTaskId > 0) _uploads.Resume(_activeTaskId);
+        RenderUploadArea();
+    }
+
+    private void UploadRetryBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_activeTaskId > 0) _uploads.Retry(_activeTaskId);
+        RenderUploadArea();
+    }
+
+    private void UploadCancelBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_activeTaskId > 0) _uploads.Cancel(_activeTaskId);
+        RenderUploadArea();
+    }
+
     private async void UploadFileBtn_Click(object sender, RoutedEventArgs e)
     {
         var dlg = new OpenFileDialog { Multiselect = true };
@@ -219,10 +297,8 @@ public partial class ProjectChatPanel : UserControl
             {
                 if (Directory.Exists(p))
                 {
-                    // 过渡占位：文件夹编排已搬到 ChatUploadManager，本面板的分支由文件夹上传改造任务重写。
-                    // 不再逐文件上传/写消息，直接告知用户并结束本次操作（不落回单文件分支）。
-                    ShowStatus("文件夹上传正在改造中，暂不可用");
-                    return;
+                    _uploads.Enqueue(_projectId, p);   // 只写一条任务与一条消息，进度由事件驱动
+                    RenderUploadArea();
                 }
                 else if (File.Exists(p))
                 {
@@ -231,7 +307,7 @@ public partial class ProjectChatPanel : UserControl
                     await UploadSingleAsync(p, name, name);
                 }
             }
-            ShowStatus("上传完成");
+            ShowStatus("");
         }
         catch (Exception ex)
         {
@@ -245,20 +321,6 @@ public partial class ProjectChatPanel : UserControl
             return; // 已存在，防重复消息
         var (rel, size) = await _file.UploadFileAsync(_projectId, relativePath, localPath);
         await AddFileMessageAsync(displayName, rel, size);
-    }
-
-    private async Task AddFolderMessagesAsync(string folderPath)
-    {
-        var folderName = Path.GetFileName(folderPath.TrimEnd('\\', '/'));
-        var files = Directory.EnumerateFiles(folderPath, "*", SearchOption.AllDirectories)
-            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
-        foreach (var file in files)
-        {
-            var relative = folderName + "/" + Path.GetRelativePath(folderPath, file).Replace('\\', '/');
-            if (_chat.FileMessageExists(_projectId, relative)) continue;
-            var info = new FileInfo(file);
-            await AddFileMessageAsync(info.Name, relative, info.Length);
-        }
     }
 
     private async Task AddFileMessageAsync(string displayName, string relativePath, long size)
