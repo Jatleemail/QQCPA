@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -104,6 +105,42 @@ public class ChatUploadService
 
     public bool FileExists(int projectId, string relativePath) =>
         File.Exists(GetFileFullPath(projectId, relativePath));
+
+    /// <summary>批量存在性：只回已存在的（规范化后的）相对路径；非法路径原样进 invalid。
+    /// 单条坏路径不使整批失败——否则一条坏路径会把「694 个文件的续传判定」整批打成 400 从而卡死续传。</summary>
+    public ChatExistsResult GetExisting(int projectId, IEnumerable<string> relativePaths)
+    {
+        var existing = new List<string>();
+        var invalid = new List<string>();
+        foreach (var raw in relativePaths)
+        {
+            string rel;
+            try { rel = SanitizeRelativePath(raw); }
+            catch (ArgumentException) { invalid.Add(raw); continue; }
+            if (rel.Length == 0) { invalid.Add(raw); continue; }
+            if (FileExists(projectId, rel)) existing.Add(rel);
+        }
+        return new ChatExistsResult(existing, invalid);
+    }
+
+    /// <summary>列举 chatRoot/&lt;projectId&gt;/&lt;prefix&gt; 下的常规文件（路径升序）。前缀不存在返回空清单，不抛异常。</summary>
+    public ChatFolderListResult ListFiles(int projectId, string prefix, int max)
+    {
+        var rel = SanitizeRelativePath(prefix);
+        var root = Path.Combine(_chatRoot, projectId.ToString(), rel);
+        if (!Directory.Exists(root))
+            return new ChatFolderListResult(Array.Empty<ChatFolderFile>(), false);
+
+        var all = Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
+            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var prefixPart = rel.Length == 0 ? "" : rel + "/";
+        var files = all.Take(max)
+            .Select(f => new ChatFolderFile(prefixPart + Path.GetRelativePath(root, f).Replace('\\', '/'),
+                new FileInfo(f).Length))
+            .ToList();
+        return new ChatFolderListResult(files, all.Count > max);
+    }
 }
 
 /// <summary>init 请求体</summary>
@@ -117,3 +154,15 @@ public record ChatUploadInitResult(string UploadId, long TempSize, long TotalSiz
 
 /// <summary>complete 响应（camelCase：path/size）</summary>
 public record ChatUploadCompleteResult(string Path, long Size);
+
+/// <summary>exists 请求体（camelCase：projectId/paths）</summary>
+public record ChatUploadExistsRequest(int ProjectId, List<string> Paths);
+
+/// <summary>exists 响应（camelCase：existing/invalid）</summary>
+public record ChatExistsResult(IReadOnlyList<string> Existing, IReadOnlyList<string> Invalid);
+
+/// <summary>文件夹清单一行（camelCase：path/size）</summary>
+public record ChatFolderFile(string Path, long Size);
+
+/// <summary>folder 响应（camelCase：files/truncated）</summary>
+public record ChatFolderListResult(IReadOnlyList<ChatFolderFile> Files, bool Truncated);

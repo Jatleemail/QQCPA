@@ -126,6 +126,18 @@ app.MapGet("/api/chat/files/{projectId}/{**path}", (int projectId, string path, 
     }
 });
 
+app.MapPost("/api/chat/upload/exists", (ChatUploadExistsRequest req, ChatUploadService svc) =>
+{
+    if (req.Paths is null || req.Paths.Count == 0)
+        return Results.Ok(new ChatExistsResult(Array.Empty<string>(), Array.Empty<string>()));
+    if (req.Paths.Count > 20000)
+        return Results.BadRequest("paths 超过 20000 条");
+    return Results.Ok(svc.GetExisting(req.ProjectId, req.Paths));
+});
+
+app.MapGet("/api/chat/upload/folder", (int projectId, string? prefix, ChatUploadService svc) =>
+    Results.Ok(svc.ListFiles(projectId, prefix ?? "", 50000)));
+
 // ---- 项目群聊实时推送 Hub ----
 app.MapHub<ProjectChatHub>("/chatHub");
 
