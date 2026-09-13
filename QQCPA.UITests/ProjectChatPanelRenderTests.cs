@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -189,6 +190,69 @@ public class ProjectChatPanelRenderTests
         }
     }
 
+    // ---- 断言 8：订阅随加载生命周期（F3：构造器订阅 + 从不退订 ⇒ 每次导航留下一个活订阅者） ----
+
+    [Fact(DisplayName = "TC-PANEL-R07 订阅随生命周期：Loaded 挂接一次、Unloaded 解绑、重复加载与多轮构造都不累积")]
+    public void Subscriptions_FollowLoadLifecycle()
+    {
+        TestConfigBootstrap.Ensure();
+        var state = RunOnSta(() =>
+        {
+            TestConfigBootstrap.Ensure();
+            int beforeProgress = SubscriberCount("ProgressChanged");
+            int beforeState = SubscriberCount("TaskStateChanged");
+            int peakProgress = beforeProgress, peakState = beforeState;
+            int afterLoad = -1, afterDoubleLoad = -1, afterUnload = -1;
+
+            for (var i = 0; i < 5; i++)
+            {
+                var panel = new ProjectChatPanel();   // 每次导航都会 new 一个（MainWindow / OverviewPage）
+                panel.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+                var loaded = SubscriberCount("ProgressChanged");
+                if (i == 0) afterLoad = loaded;
+                peakProgress = Math.Max(peakProgress, loaded);
+                peakState = Math.Max(peakState, SubscriberCount("TaskStateChanged"));
+
+                // 重复 Loaded 不得重复挂接（实现里先退订再订阅）
+                panel.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+                if (i == 0) afterDoubleLoad = SubscriberCount("ProgressChanged");
+                peakProgress = Math.Max(peakProgress, SubscriberCount("ProgressChanged"));
+
+                panel.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
+                if (i == 0) afterUnload = SubscriberCount("ProgressChanged");
+            }
+
+            return new SubscriptionState(beforeProgress, afterLoad, afterDoubleLoad, afterUnload,
+                peakProgress, SubscriberCount("ProgressChanged"),
+                beforeState, peakState, SubscriberCount("TaskStateChanged"));
+        });
+
+        _out.WriteLine($"ProgressChanged 订阅数: 基线={state.BeforeProgress} Loaded后={state.AfterLoad} " +
+                       $"重复Loaded后={state.AfterDoubleLoad} Unloaded后={state.AfterUnload} " +
+                       $"峰值={state.PeakProgress} 末态={state.FinalProgress}");
+        _out.WriteLine($"TaskStateChanged 订阅数: 基线={state.BeforeState} 峰值={state.PeakState} 末态={state.FinalState}");
+
+        Assert.Multiple(() =>
+        {
+            Assert.Equal(state.BeforeProgress + 1, state.AfterLoad);        // Loaded 恰好挂接一次
+            Assert.Equal(state.BeforeProgress + 1, state.AfterDoubleLoad);  // 重复 Loaded 幂等
+            Assert.Equal(state.BeforeProgress, state.AfterUnload);          // Unloaded 解绑
+            Assert.Equal(state.BeforeProgress + 1, state.PeakProgress);     // 5 轮构造/卸载从未累积
+            Assert.Equal(state.BeforeProgress, state.FinalProgress);
+            Assert.Equal(state.BeforeState + 1, state.PeakState);           // 另一个事件同样成对
+            Assert.Equal(state.BeforeState, state.FinalState);
+        });
+    }
+
+    /// <summary>数某事件当前的订阅者：字段式事件的后备委托存于同名私有字段，反射读取其调用列表。</summary>
+    private static int SubscriberCount(string eventName)
+    {
+        var field = typeof(ChatUploadManager).GetField(eventName, BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException($"未找到 ChatUploadManager.{eventName} 的私有委托字段");
+        var handler = (Delegate?)field.GetValue(ChatUploadManager.Instance);
+        return handler?.GetInvocationList().Length ?? 0;
+    }
+
     // ---- 基础设施 ----
 
     /// <summary>在 STA 线程上构造面板、打开项目并抓取进度区各元素可见性。</summary>
@@ -335,4 +399,8 @@ public class ProjectChatPanelRenderTests
         Visibility Cancel);
 
     private sealed record NoPermissionState(Visibility Before, Visibility After);
+
+    private sealed record SubscriptionState(
+        int BeforeProgress, int AfterLoad, int AfterDoubleLoad, int AfterUnload,
+        int PeakProgress, int FinalProgress, int BeforeState, int PeakState, int FinalState);
 }
