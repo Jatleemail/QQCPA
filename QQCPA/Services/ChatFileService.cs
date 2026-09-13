@@ -23,10 +23,10 @@ public class ChatFileService
 
     private readonly HttpClient _http;
 
-    public ChatFileService()
+    public ChatFileService(string? serverUrl = null)
     {
-        var serverUrl = ConfigurationManager.AppSettings["ChatServerUrl"] ?? "http://localhost:5000";
-        _http = new HttpClient { BaseAddress = new Uri(serverUrl), Timeout = TimeSpan.FromMinutes(30) };
+        var url = serverUrl ?? ConfigurationManager.AppSettings["ChatServerUrl"] ?? "http://localhost:5000";
+        _http = new HttpClient { BaseAddress = new Uri(url), Timeout = TimeSpan.FromMinutes(30) };
     }
 
     public static string ComputeUploadId(int projectId, string relativePath, long totalSize)
@@ -99,27 +99,44 @@ public class ChatFileService
         return (rel, totalSize);
     }
 
-    /// <summary>上传整个文件夹：每个文件以相对路径独立上传。</summary>
-    public async Task UploadFolderAsync(int projectId, string folderPath,
-        IProgress<(string Name, int Index, int Total, double Percent)>? progress = null, CancellationToken ct = default)
+    /// <summary>批量询问服务端哪些相对路径已存在——续传的唯一真相源（派生而非累加，天然幂等）。
+    /// 服务端拒绝的非法路径不参与判定、原样回传，调用方记为单文件失败。</summary>
+    public async Task<ChatUploadExistsResult> GetExistingAsync(int projectId, IReadOnlyList<string> relPaths,
+        CancellationToken ct = default)
     {
-        var files = Directory.EnumerateFiles(folderPath, "*", SearchOption.AllDirectories)
-            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        if (files.Count == 0) return;
-        var folderName = Path.GetFileName(folderPath.TrimEnd('\\', '/'));
-        for (var i = 0; i < files.Count; i++)
-        {
-            ct.ThrowIfCancellationRequested();
-            var file = files[i];
-            var relative = folderName + "/" + Path.GetRelativePath(folderPath, file).Replace('\\', '/');
-            var name = Path.GetFileName(file);
-            var capturedName = name;
-            var capturedIndex = i + 1;
-            var capturedTotal = files.Count;
-            await UploadFileAsync(projectId, relative, file,
-                new Progress<double>(p => progress?.Report((capturedName, capturedIndex, capturedTotal, p))), ct);
-        }
+        if (relPaths.Count == 0)
+            return new ChatUploadExistsResult(new HashSet<string>(StringComparer.OrdinalIgnoreCase), Array.Empty<string>());
+
+        var payload = JsonSerializer.Serialize(new { projectId, paths = relPaths });
+        using var resp = await _http.PostAsync("/api/chat/upload/exists",
+            new StringContent(payload, System.Text.Encoding.UTF8, "application/json"), ct);
+        resp.EnsureSuccessStatusCode();
+        using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
+
+        var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var e in doc.RootElement.GetProperty("existing").EnumerateArray())
+            existing.Add(e.GetString()!);
+        var invalid = doc.RootElement.GetProperty("invalid").EnumerateArray()
+            .Select(e => e.GetString()!).ToList();
+        return new ChatUploadExistsResult(existing, invalid);
+    }
+
+    /// <summary>拉取文件夹气泡要展示的文件清单（相对路径 + 字节数），按服务端返回顺序。
+    /// 服务端上限 5 万条，超出时 Truncated=true，由面板提示「仅显示前 5 万个文件」。</summary>
+    public async Task<ChatFolderFilesResult> ListFolderFilesAsync(int projectId, string prefix,
+        CancellationToken ct = default)
+    {
+        var escaped = string.Join("/", (prefix ?? "").Replace('\\', '/')
+            .Split('/', StringSplitOptions.RemoveEmptyEntries)
+            .Select(Uri.EscapeDataString));
+        using var resp = await _http.GetAsync($"/api/chat/upload/folder?projectId={projectId}&prefix={escaped}", ct);
+        resp.EnsureSuccessStatusCode();
+        using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
+
+        var list = new List<ChatFolderFileItem>();
+        foreach (var f in doc.RootElement.GetProperty("files").EnumerateArray())
+            list.Add(new ChatFolderFileItem(f.GetProperty("path").GetString()!, f.GetProperty("size").GetInt64()));
+        return new ChatFolderFilesResult(list, doc.RootElement.GetProperty("truncated").GetBoolean());
     }
 
     public async Task DownloadAsync(int projectId, string relativePath, string savePath, CancellationToken ct = default)
@@ -172,3 +189,12 @@ public class ChatFileService
         return doc.RootElement.GetProperty("path").GetString()!;
     }
 }
+
+/// <summary>批量存在性结果：Existing 为服务端确认已存在的规范化相对路径；Invalid 为服务端拒绝的非法路径。</summary>
+public sealed record ChatUploadExistsResult(HashSet<string> Existing, IReadOnlyList<string> Invalid);
+
+/// <summary>文件夹清单一行。</summary>
+public sealed record ChatFolderFileItem(string Path, long Size);
+
+/// <summary>文件夹清单结果。Truncated 表示服务端只回了前 5 万条。</summary>
+public sealed record ChatFolderFilesResult(IReadOnlyList<ChatFolderFileItem> Files, bool Truncated);
