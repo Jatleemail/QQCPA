@@ -290,3 +290,15 @@ T1 的 694 文件端到端已在上一次验证中跑通（4 秒 / 无残留分�
 1. `_temp/*.part` 临时分片不会自动过期清理：被取消或长期失败的任务会留下分片占磁盘。需要时另做清理策略（或服务端定时任务）。
 2. 源文件夹在本机路径固定：换机器登录同一账号时任务会转失败并提示，需用户重新发起。
 3. `Proj_UploadTask` 无“归档”机制：终态任务行会累积（单行很小，暂不处理）。
+
+## 15. 实现期修正（Δ）
+
+1. **任务表访问不 marshal 到 UI 线程**：spec §4.3 的意图是避免长生命周期 `DbContext` 跨线程。任务表每次操作**新建** `SageLightDbContext`（独立连接、无共享状态）并用 `_dbGate` 串行化，等价安全且无需 Dispatcher；消息落库仍经 `ChatService` 的共享上下文，因此仍 marshal 回 UI 线程（无 `Application.Current` 时内联执行，供后端直测使用）。
+2. **去掉 spec §8.3.3 的 10 秒定时进度补落盘**：每完成一个文件已经写库，该定时器不提供额外信息。兜底改由 worker 等待信号的 30 秒超时承担（顺带做离线重试）。
+3. **新增全局 `_networkDown` 停靠**：spec §8.1 只说「1 → 0 后等恢复信号」。若不加停靠，worker 取回任务后会立刻再次失败，形成紧循环打服务端。改为：网络类异常 → `_networkDown = true` → worker 停靠，由 `OnNetworkRecoveredAsync()` 或 30 秒超时解除。
+4. **`ChatUploadManager` 可注入依赖**：`public ChatUploadManager(ChatFileService? fileService = null, ChatService? chatService = null)`，`Instance` 为单例。测试需要把 `ChatFileService` 指向一个死端口来构造「服务端不可用」场景。
+5. **新增 `QQCPA/Helpers/SizeText.cs`**：进度文本（`5.7/23.1 MB`）与气泡文件大小（`5.7 MB`）原本会在两处各写一份格式化逻辑。
+6. **新增测试集合 `QQCPA Backend`**（`DisableParallelization = true`）：见上面 Global Constraints 的进程互斥说明。
+7. **`ChatUploadManager` 实现 `IDisposable`**（spec §7.2 未列）：应用里的单例随进程存活、无需释放，但直测必须在用例结束停止 worker——否则每个用例留下的 worker 会继续轮询 `Proj_UploadTask`，抢走后续用例创建的任务，制造随机失败。
+
+以本计划为准

@@ -26,11 +26,12 @@ BEGIN
         SenderName     NVARCHAR(50) NULL,
         ReceiverID     INT NULL,
         MessageContent NVARCHAR(MAX) NULL, -- 文本消息内容；文件消息为空
-        MessageType    INT NULL,           -- 0=文本, 1=文件
+        MessageType    INT NULL,           -- 0=文本, 1=文件, 2=文件夹
         [DateTime]     DATETIME NULL,
         FileName       NVARCHAR(500) NULL, -- 文件消息：展示名
         FilePath       NVARCHAR(500) NULL, -- 文件消息：相对聊天文件根的相对路径
         FileSize       BIGINT NULL,        -- 文件大小（字节）
+        FileCount      INT NULL,           -- MessageType=2 文件夹消息：文件数量
         IsRead         BIT NULL,
         IsDelivered    BIT NULL
     );
