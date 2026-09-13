@@ -23,7 +23,10 @@ public class ChatUploadService
         return Convert.ToHexString(bytes)[..32].ToLowerInvariant();
     }
 
-    /// <summary>规范化相对路径：统一 /、去空段与 .。含 .. 段直接拒绝（防目录穿越），抛 ArgumentException。</summary>
+    /// <summary>规范化相对路径：统一 /、去空段与 .。含 .. 段直接拒绝（防目录穿越）；
+    /// 首段以盘符开头（如 C:、C:foo）同样拒绝——否则 Path.Combine 会视其为绝对路径而丢弃聊天根
+    /// 前缀，导致任意宿主机目录被列目录/读取。抛 ArgumentException。
+    /// 首部 / 或 // 无需额外处理：空段被 RemoveEmptyEntries 丢掉后即成普通相对段。</summary>
     public static string SanitizeRelativePath(string relativePath)
     {
         var parts = (relativePath ?? "").Replace('\\', '/')
@@ -31,7 +34,23 @@ public class ChatUploadService
         if (parts.Any(p => p == ".."))
             throw new ArgumentException("相对路径不能包含 ..", nameof(relativePath));
         var clean = parts.Where(p => p != ".").ToArray();
+        if (clean.Length > 0 && clean[0].Length >= 2 && char.IsAsciiLetter(clean[0][0]) && clean[0][1] == ':')
+            throw new ArgumentException("相对路径不能以盘符开头", nameof(relativePath));
         return string.Join('/', clean);
+    }
+
+    /// <summary>把规范化后的相对路径解析为 &lt;chatRoot&gt;/&lt;projectId&gt;/ 内的绝对路径，并做包含性校验：
+    /// 结果必须等于项目根，或以「项目根 + 目录分隔符」开头，否则抛 ArgumentException。
+    /// 这是 SanitizeRelativePath 之外的第二道防线（深度防御）：即便有路径绕过规范化，
+    /// 也无法借 Path.Combine 丢弃根前缀落到聊天根之外。所有拼接磁盘路径的入口统一走这里。</summary>
+    private string ResolveWithinProject(int projectId, string rel)
+    {
+        var projectRoot = Path.GetFullPath(Path.Combine(_chatRoot, projectId.ToString()));
+        var full = Path.GetFullPath(Path.Combine(projectRoot, rel));
+        if (full.Length != projectRoot.Length &&
+            !full.StartsWith(projectRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("解析后的路径超出聊天根", nameof(rel));
+        return full;
     }
 
     /// <summary>临时文件路径。uploadId 必须是 ComputeUploadId 产出的 32 位小写十六进制，
@@ -93,15 +112,14 @@ public class ChatUploadService
         var info = new FileInfo(tempPath);
         if (info.Length != totalSize)
             throw new InvalidDataException($"expected={totalSize}, actual={info.Length}");
-        var destDir = Path.Combine(_chatRoot, projectId.ToString());
-        var destPath = Path.Combine(destDir, rel);
+        var destPath = ResolveWithinProject(projectId, rel);
         Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
         File.Move(tempPath, destPath, overwrite: true);
         return new ChatUploadCompleteResult(rel, info.Length);
     }
 
     public string GetFileFullPath(int projectId, string relativePath) =>
-        Path.Combine(_chatRoot, projectId.ToString(), SanitizeRelativePath(relativePath));
+        ResolveWithinProject(projectId, SanitizeRelativePath(relativePath));
 
     public bool FileExists(int projectId, string relativePath) =>
         File.Exists(GetFileFullPath(projectId, relativePath));
@@ -123,23 +141,45 @@ public class ChatUploadService
         return new ChatExistsResult(existing, invalid);
     }
 
-    /// <summary>列举 chatRoot/&lt;projectId&gt;/&lt;prefix&gt; 下的常规文件（路径升序）。前缀不存在返回空清单，不抛异常。</summary>
+    /// <summary>列举 chatRoot/&lt;projectId&gt;/&lt;prefix&gt; 下的常规文件（路径升序）。前缀不存在返回空清单，不抛异常。
+    /// 只取前 max+1 条再排序，避免为一个 5 万条上限物化并排序整个子树；max+1 存在即为截断。
+    /// IgnoreInaccessible=true：个别子目录不可列举不应让整个项目的续传清单整批失败。</summary>
     public ChatFolderListResult ListFiles(int projectId, string prefix, int max)
     {
         var rel = SanitizeRelativePath(prefix);
-        var root = Path.Combine(_chatRoot, projectId.ToString(), rel);
+        var root = ResolveWithinProject(projectId, rel);
         if (!Directory.Exists(root))
             return new ChatFolderListResult(Array.Empty<ChatFolderFile>(), false);
 
-        var all = Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
-            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        var options = new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            IgnoreInaccessible = true,
+            AttributesToSkip = FileAttributes.None,
+            MatchType = MatchType.Simple
+        };
+        var probe = max < int.MaxValue ? max + 1 : max;
+        var page = Directory.EnumerateFiles(root, "*", options).Take(probe).ToList();
+        var truncated = page.Count > max;
+
         var prefixPart = rel.Length == 0 ? "" : rel + "/";
-        var files = all.Take(max)
+        var files = page.Take(max)
+            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
             .Select(f => new ChatFolderFile(prefixPart + Path.GetRelativePath(root, f).Replace('\\', '/'),
-                new FileInfo(f).Length))
+                TryGetFileLength(f)))
             .ToList();
-        return new ChatFolderListResult(files, all.Count > max);
+        return new ChatFolderListResult(files, truncated);
+    }
+
+    /// <summary>文件长度；枚举与读取之间文件被删除或不可访问时返回 0 而非抛出——
+    /// 单个瞬时文件不应把整份清单打成 500。</summary>
+    private static long TryGetFileLength(string path)
+    {
+        try { return new FileInfo(path).Length; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return 0;
+        }
     }
 }
 

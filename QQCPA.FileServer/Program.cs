@@ -136,7 +136,16 @@ app.MapPost("/api/chat/upload/exists", (ChatUploadExistsRequest req, ChatUploadS
 });
 
 app.MapGet("/api/chat/upload/folder", (int projectId, string? prefix, ChatUploadService svc) =>
-    Results.Ok(svc.ListFiles(projectId, prefix ?? "", 50000)));
+{
+    try
+    {
+        return Results.Ok(svc.ListFiles(projectId, prefix ?? "", 50000));
+    }
+    catch (ArgumentException)
+    {
+        return Results.BadRequest("非法相对路径");
+    }
+});
 
 // ---- 项目群聊实时推送 Hub ----
 app.MapHub<ProjectChatHub>("/chatHub");

@@ -4,8 +4,10 @@ using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Json;
+using System.Reflection;
 using System.Text.Json;
 using System.Threading.Tasks;
+using QQCPA.Services;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -20,6 +22,7 @@ public class ChatUploadEndpointTests
 {
     private const int ProjectId = 52987;
     private const string ServerChatRoot = @"C:\QQCPA_ChatFiles";
+    private const string DriveRootedHosts = "C:/Windows/System32/drivers/etc/hosts";
     private static readonly HttpClient Http = new() { BaseAddress = new Uri("http://localhost:5000") };
 
     private readonly ITestOutputHelper _out;
@@ -101,6 +104,174 @@ public class ChatUploadEndpointTests
         finally
         {
             try { Directory.Delete(Path.Combine(ServerChatRoot, ProjectId.ToString(), "FolderProbe"), true); } catch { }
+        }
+    }
+
+    [Fact(DisplayName = "TC-CHATAPI-03 盘符绝对路径被拒：exists 进 invalid，folder 与 files 端点 4xx 且不吐宿主机文件")]
+    public async Task DriveRootedPaths_AreRejected_NoHostListing()
+    {
+        RequireServer();
+
+        // exists：盘符路径必须进 invalid，不得成为聊天根之外的存在性预言机
+        var payload = new
+        {
+            projectId = ProjectId,
+            paths = new[] { "DriveProbe/none.txt", DriveRootedHosts, "C:foo" }
+        };
+        using (var resp = await Http.PostAsJsonAsync("/api/chat/upload/exists", payload))
+        {
+            resp.EnsureSuccessStatusCode();
+            using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+            var existing = doc.RootElement.GetProperty("existing").EnumerateArray().Select(e => e.GetString()!).ToList();
+            var invalid = doc.RootElement.GetProperty("invalid").EnumerateArray().Select(e => e.GetString()!).ToList();
+            _out.WriteLine($"existing={string.Join(",", existing)} invalid={string.Join(",", invalid)}");
+
+            Assert.Contains(DriveRootedHosts, invalid);
+            Assert.Contains("C:foo", invalid);
+            Assert.Empty(existing);
+        }
+
+        // folder：必须 4xx，绝不能回出宿主机目录清单
+        using (var resp = await Http.GetAsync($"/api/chat/upload/folder?projectId={ProjectId}&prefix={DriveRootedHosts}"))
+        {
+            var body = await resp.Content.ReadAsStringAsync();
+            _out.WriteLine($"folder status={(int)resp.StatusCode} body={body}");
+            Assert.Equal(System.Net.HttpStatusCode.BadRequest, resp.StatusCode);
+            Assert.DoesNotContain("hosts", body);
+        }
+
+        // 既有下载端点：同一路径同样必须 4xx（修复前会返回宿主机文件原文）
+        using (var resp = await Http.GetAsync($"/api/chat/files/{ProjectId}/{DriveRootedHosts}"))
+        {
+            _out.WriteLine($"files status={(int)resp.StatusCode}");
+            Assert.False(resp.IsSuccessStatusCode);
+        }
+    }
+
+    [Fact(DisplayName = "TC-CHATAPI-04 穿越前缀返回 4xx 而非 5xx（与 /api/chat/files 行为一致）")]
+    public async Task FolderEndpoint_TraversalPrefix_Returns4xx()
+    {
+        RequireServer();
+
+        foreach (var prefix in new[] { "..", "%2e%2e%2f", "../", "a/../../b" })
+        {
+            using var resp = await Http.GetAsync($"/api/chat/upload/folder?projectId={ProjectId}&prefix={prefix}");
+            _out.WriteLine($"prefix={prefix} status={(int)resp.StatusCode}");
+            Assert.Equal(System.Net.HttpStatusCode.BadRequest, resp.StatusCode);
+        }
+    }
+
+    [Fact(DisplayName = "TC-CHATAPI-05 exists 端点 20000 条上限：20000 通过，20001 返回 400")]
+    public async Task ExistsEndpoint_EnforcesPathCap()
+    {
+        RequireServer();
+
+        var atCap = new
+        {
+            projectId = ProjectId,
+            paths = Enumerable.Range(0, 20000).Select(i => $"CapProbe/p{i}").ToArray()
+        };
+        using (var resp = await Http.PostAsJsonAsync("/api/chat/upload/exists", atCap))
+        {
+            _out.WriteLine($"20000 status={(int)resp.StatusCode}");
+            Assert.Equal(System.Net.HttpStatusCode.OK, resp.StatusCode);
+        }
+
+        var overCap = new
+        {
+            projectId = ProjectId,
+            paths = Enumerable.Range(0, 20001).Select(i => $"CapProbe/p{i}").ToArray()
+        };
+        using (var resp = await Http.PostAsJsonAsync("/api/chat/upload/exists", overCap))
+        {
+            _out.WriteLine($"20001 status={(int)resp.StatusCode}");
+            Assert.Equal(System.Net.HttpStatusCode.BadRequest, resp.StatusCode);
+        }
+    }
+
+    /// <summary>服务端程序集定位（QQCPA.FileServer 未被 UITests 引用，改动用反射直调）。
+    /// 必要性：/folder 端点的 max 硬编码 50000，构造 50001 个文件不现实，
+    /// 只有直调 ListFiles(max) 才能在小 max 上真实验证 truncated 翻转。</summary>
+    private static Type ServerServiceType()
+    {
+        var dll = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,
+            @"..\..\..\..\QQCPA.FileServer\bin\Debug\net9.0\QQCPA.FileServer.dll"));
+        Assert.True(File.Exists(dll), $"未找到服务端程序集：{dll}（先构建 QQCPA.FileServer）");
+        return Assembly.LoadFrom(dll).GetType("QQCPA.FileServer.ChatUploadService", throwOnError: true)!;
+    }
+
+    private static System.Collections.ICollection FilesOf(object listResult) =>
+        (System.Collections.ICollection)listResult.GetType().GetProperty("Files")!.GetValue(listResult)!;
+
+    private static bool TruncatedOf(object listResult) =>
+        (bool)listResult.GetType().GetProperty("Truncated")!.GetValue(listResult)!;
+
+    [Fact(DisplayName = "TC-CHATAPI-06 ListFiles 小 max 下按 max 截断并置 truncated，越界前缀抛 ArgumentException")]
+    public void ListFiles_TruncatesAtMax()
+    {
+        var type = ServerServiceType();
+        var root = Path.Combine(Path.GetTempPath(), "qqcpa-trunc-" + Guid.NewGuid().ToString("N"));
+        var probeDir = Path.Combine(root, ProjectId.ToString(), "TruncProbe");
+        Directory.CreateDirectory(probeDir);
+        for (var i = 0; i < 3; i++)
+            File.WriteAllText(Path.Combine(probeDir, $"f{i}.txt"), new string('x', i + 1));
+
+        try
+        {
+            var svc = Activator.CreateInstance(type, new object[] { root })!;
+            var listFiles = type.GetMethod("ListFiles")!;
+
+            var r2 = listFiles.Invoke(svc, new object[] { ProjectId, "TruncProbe", 2 })!;
+            _out.WriteLine($"max=2 files={FilesOf(r2).Count} truncated={TruncatedOf(r2)}");
+            Assert.Equal(2, FilesOf(r2).Count);
+            Assert.True(TruncatedOf(r2));
+
+            var r10 = listFiles.Invoke(svc, new object[] { ProjectId, "TruncProbe", 10 })!;
+            _out.WriteLine($"max=10 files={FilesOf(r10).Count} truncated={TruncatedOf(r10)}");
+            Assert.Equal(3, FilesOf(r10).Count);
+            Assert.False(TruncatedOf(r10));
+
+            // 前缀不存在：空清单，不抛异常
+            var rNone = listFiles.Invoke(svc, new object[] { ProjectId, "NoSuchPrefix", 10 })!;
+            Assert.Empty(FilesOf(rNone));
+
+            // 越界前缀：抛 ArgumentException（端点已映射为 400）
+            var escaped = Assert.Throws<TargetInvocationException>(
+                () => listFiles.Invoke(svc, new object[] { ProjectId, "C:/Windows", 10 }));
+            Assert.IsType<ArgumentException>(escaped.InnerException);
+        }
+        finally
+        {
+            try { Directory.Delete(root, true); } catch { }
+        }
+    }
+
+    [Fact(DisplayName = "TC-CHATAPI-07 uploadId 与改动前一致、客户端镜像规范化逐字对齐服务端")]
+    public void UploadIdUnchanged_AndClientSanitizeMirrorsServer()
+    {
+        var type = ServerServiceType();
+
+        // 独立 sha256 常量：普通相对路径的 uploadId 必须与改动前一致，否则在途续传状态失配
+        var compute = type.GetMethod("ComputeUploadId")!;
+        Assert.Equal("4e18e4273f78ccbdce939237b7af01ab",
+            compute.Invoke(null, new object[] { 52987, "FolderProbe/sub/c.txt", 3L }));
+        Assert.Equal("4e18e4273f78ccbdce939237b7af01ab",
+            ChatFileService.ComputeUploadId(52987, "FolderProbe/sub/c.txt", 3));
+        Assert.Equal("c4762a27fc7f5065bb8fb4d7cdd0aed7", ChatFileService.ComputeUploadId(52987, "a.txt", 1));
+
+        // 客户端镜像的规范化必须与服务端逐字一致：合法输入同值，非法输入同样拒绝
+        var serverSanitize = type.GetMethod("SanitizeRelativePath")!;
+        var clientSanitize = typeof(ChatFileService)
+            .GetMethod("SanitizeRelativePath", BindingFlags.NonPublic | BindingFlags.Static)!;
+
+        foreach (var raw in new[] { "a.txt", "FolderProbe/sub/c.txt", @"FolderProbe\sub\c.txt", "./a//b/./c.txt", "   " })
+            Assert.Equal(serverSanitize.Invoke(null, new object[] { raw }),
+                clientSanitize.Invoke(null, new object[] { raw }));
+
+        foreach (var raw in new[] { "C:/Windows/win.ini", "c:foo", "../x", @"..\x", "a/../../b" })
+        {
+            Assert.Throws<TargetInvocationException>(() => serverSanitize.Invoke(null, new object[] { raw }));
+            Assert.Throws<TargetInvocationException>(() => clientSanitize.Invoke(null, new object[] { raw }));
         }
     }
 }

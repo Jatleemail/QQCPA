@@ -35,7 +35,8 @@ public class ChatFileService
     }
 
     /// <summary>规范化相对路径，镜像服务端 ChatUploadService.SanitizeRelativePath：
-    /// 统一 /、去空段与 .；含 .. 段直接拒绝（防目录穿越），抛 ArgumentException。
+    /// 统一 /、去空段与 .；含 .. 段直接拒绝（防目录穿越）；首段以盘符开头（如 C:）同样拒绝，
+    /// 否则 Path.Combine 会丢弃根前缀。抛 ArgumentException。
     /// 必须与服务器在 ComputeUploadId 之前使用同一规范化，否则 uploadId 分叉。</summary>
     private static string SanitizeRelativePath(string relativePath)
     {
@@ -43,7 +44,10 @@ public class ChatFileService
             .Split('/', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Any(p => p == ".."))
             throw new ArgumentException("相对路径不能包含 ..", nameof(relativePath));
-        return string.Join('/', parts.Where(p => p != "."));
+        var clean = parts.Where(p => p != ".").ToArray();
+        if (clean.Length > 0 && clean[0].Length >= 2 && char.IsAsciiLetter(clean[0][0]) && clean[0][1] == ':')
+            throw new ArgumentException("相对路径不能以盘符开头", nameof(relativePath));
+        return string.Join('/', clean);
     }
 
     /// <summary>上传单个文件，支持断点续传。返回 (相对路径, 字节数)。</summary>
