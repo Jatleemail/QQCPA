@@ -76,6 +76,8 @@ public partial class SageLightDbContext : DbContext
 
     public virtual DbSet<ProjMessageReadStatus> ProjMessageReadStatuses { get; set; }
 
+    public virtual DbSet<ProjUploadTask> ProjUploadTasks { get; set; }
+
     public virtual DbSet<ProjModifyReportLog> ProjModifyReportLogs { get; set; }
 
     public virtual DbSet<ProjNumberRule> ProjNumberRules { get; set; }
@@ -681,6 +683,18 @@ public partial class SageLightDbContext : DbContext
             entity.HasOne(d => d.Message).WithMany(p => p.ProjMessageReadStatuses).HasConstraintName("FK_Proj_MessageReadStatus_Proj_ChatMessage");
 
             entity.HasOne(d => d.User).WithMany(p => p.ProjMessageReadStatuses).HasConstraintName("FK_Proj_MessageReadStatus_Sys_User");
+        });
+
+        modelBuilder.Entity<ProjUploadTask>(entity =>
+        {
+            entity.ToTable("Proj_UploadTask", tb => tb.HasComment("文件夹上传任务（断点续传）"));
+
+            entity.Property(e => e.FolderName).HasComment("相对路径前缀");
+            entity.Property(e => e.SourcePath).HasComment("本地绝对路径（续传靠它重新枚举）");
+            entity.Property(e => e.Status).HasComment("0待传 1上传中 2暂停 3完成 4失败 5取消");
+            entity.Property(e => e.DoneFiles).HasComment("已完成文件数（由服务端存在性派生）");
+            entity.Property(e => e.FailCount).HasComment("连续零进展轮数");
+            entity.Property(e => e.LastError).HasComment("最近一次失败原因");
         });
 
         modelBuilder.Entity<ProjModifyReportLog>(entity =>

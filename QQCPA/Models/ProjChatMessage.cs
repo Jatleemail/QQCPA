@@ -42,6 +42,9 @@ public partial class ProjChatMessage
     /// <summary>文件消息大小（字节），文本消息为 null</summary>
     public long? FileSize { get; set; }
 
+    /// <summary>MessageType=2 文件夹消息：文件数量；其它类型为 null</summary>
+    public int? FileCount { get; set; }
+
     /// <summary>
     /// 是否已读
     /// </summary>
