@@ -219,10 +219,10 @@ public partial class ProjectChatPanel : UserControl
             {
                 if (Directory.Exists(p))
                 {
-                    await _file.UploadFolderAsync(_projectId, p,
-                        new Progress<(string Name, int Index, int Total, double Percent)>(pr =>
-                            ShowStatus($"上传 {pr.Name} ({pr.Index}/{pr.Total}) {pr.Percent:P0}")));
-                    await AddFolderMessagesAsync(p);
+                    // 过渡占位：文件夹编排已搬到 ChatUploadManager，本面板的分支由文件夹上传改造任务重写。
+                    // 不再逐文件上传/写消息，直接告知用户并结束本次操作（不落回单文件分支）。
+                    ShowStatus("文件夹上传正在改造中，暂不可用");
+                    return;
                 }
                 else if (File.Exists(p))
                 {
