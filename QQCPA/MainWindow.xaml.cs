@@ -83,6 +83,9 @@ public partial class MainWindow : ThemedWindow
         StatusModule.Text = $"角色: {roles}";
 
         BuildMenuTree();
+
+        // 登录后全局扫描：续传上次进程被杀时留下的上传任务（跨应用重启的断点续传）
+        _ = ChatUploadManager.Instance.ScanAndResumeAsync();
     }
 
     private void BuildMenuTree()

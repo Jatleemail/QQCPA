@@ -442,11 +442,98 @@ public class ChatUploadManager : IDisposable
         BackToPending(taskId);
     }
 
+    // ---------- 控制面 ----------
+
+    /// <summary>登录后的全局扫描：把上次进程被杀留下的「1 上传中」孤儿任务重置为「0 待传」并唤醒 worker。
+    /// 在 MainWindow_Loaded 调用 —— 登录成功即 new MainWindow()/Show()，这是当前会话已就绪的最早稳定点。</summary>
+    public Task ScanAndResumeAsync()
+    {
+        EnsureWorker();
+        var userId = Session.CurrentUser?.UserId;
+        if (userId is null or <= 0) return Task.CompletedTask;
+
+        WithDb(db =>
+        {
+            db.ProjUploadTasks
+                .Where(t => t.SenderId == userId && t.Status == (int)UploadTaskStatus.Uploading)
+                .ExecuteUpdate(s => s.SetProperty(t => t.Status, (int)UploadTaskStatus.Pending)
+                                     .SetProperty(t => t.LastError, (string?)null)
+                                     .SetProperty(t => t.UpdateTime, DateTime.Now));
+        });
+
+        _wake.Release();
+        return Task.CompletedTask;
+    }
+
+    /// <summary>用户主动暂停：永不自动恢复。已传文件保留在服务端，续传时靠存在性跳过。</summary>
+    public void Pause(int taskId)
+    {
+        var status = CurrentStatus(taskId);
+        if (status is not (UploadTaskStatus.Pending or UploadTaskStatus.Uploading)) return;
+        _stopRequested.TryAdd(taskId, 0);   // 先立内存标记，避免边界检查错过
+        SetStatus(taskId, UploadTaskStatus.Paused);
+    }
+
+    /// <summary>暂停 → 待传并立刻唤醒 worker。</summary>
+    public void Resume(int taskId)
+    {
+        _stopRequested.TryRemove(taskId, out _);
+        if (!TrySetStatus(taskId, UploadTaskStatus.Paused, UploadTaskStatus.Pending)) return;
+        _wake.Release();
+        TaskStateChanged?.Invoke(taskId);
+    }
+
+    /// <summary>失败 → 待传，并清零连续零进展计数。</summary>
+    public void Retry(int taskId)
+    {
+        _stopRequested.TryRemove(taskId, out _);
+        if (!TrySetStatus(taskId, UploadTaskStatus.Failed, UploadTaskStatus.Pending)) return;
+        SetFailCount(taskId, 0);
+        _wake.Release();
+        TaskStateChanged?.Invoke(taskId);
+    }
+
+    /// <summary>任何非终态 → 取消。不产生文件夹消息；已上传到服务端的正式文件保留（不删）。</summary>
+    public void Cancel(int taskId)
+    {
+        var status = CurrentStatus(taskId);
+        if (status is null or UploadTaskStatus.Completed or UploadTaskStatus.Failed or UploadTaskStatus.Canceled) return;
+        _stopRequested.TryAdd(taskId, 0);
+        SetStatus(taskId, UploadTaskStatus.Canceled);
+    }
+
+    /// <summary>任务不存在时返回 null。投影成 int 再在内存里转枚举：EF 不保证能翻译枚举转换。</summary>
+    private UploadTaskStatus? CurrentStatus(int taskId)
+    {
+        var raw = WithDb(db =>
+        {
+            return db.ProjUploadTasks.AsNoTracking()
+                .Where(t => t.UploadTaskId == taskId)
+                .Select(t => (int?)t.Status)
+                .FirstOrDefault();
+        });
+        return raw is null ? null : (UploadTaskStatus)raw.Value;
+    }
+
+    /// <summary>只有当前状态等于 expected 才改（避免与 worker 的边界收手互相覆盖）。</summary>
+    private bool TrySetStatus(int taskId, UploadTaskStatus expected, UploadTaskStatus next)
+    {
+        return WithDb(db =>
+        {
+            return db.ProjUploadTasks
+                .Where(t => t.UploadTaskId == taskId && t.Status == (int)expected)
+                .ExecuteUpdate(s => s.SetProperty(t => t.Status, (int)next)
+                                     .SetProperty(t => t.UpdateTime, DateTime.Now)) > 0;
+        });
+    }
+
     private void OnChatReconnected() => _ = OnNetworkRecoveredAsync();
 
-    /// <summary>网络恢复信号（ChatService.Reconnected → 这里）：解除离线停靠并立刻唤醒 worker。</summary>
+    /// <summary>网络恢复信号（ChatService.Reconnected → 这里）：解除离线停靠并立刻唤醒 worker。
+    /// 先 EnsureWorker：新接管任务的 Manager 可能从未 Enqueue，worker 尚未启动。</summary>
     public Task OnNetworkRecoveredAsync()
     {
+        EnsureWorker();
         _networkDown = false;
         _wake.Release();
         return Task.CompletedTask;
