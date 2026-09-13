@@ -247,8 +247,9 @@ public partial class ProjectChatPanel : UserControl
             ? Visibility.Visible : Visibility.Collapsed;
         UploadRetryBtn.Visibility = task.Status == UploadTaskStatus.Failed
             ? Visibility.Visible : Visibility.Collapsed;
-        // 失败态同样给「取消」：重试之外必须有出路，且 Cancel 已允许 Failed → Canceled
-        UploadCancelBtn.Visibility = NeedsUi(task) ? Visibility.Visible : Visibility.Collapsed;
+        // 被选中的状态（上传中/待传/暂停/失败）一律给「取消」，失败态也是：
+        // 重试之外必须有出路，且 Cancel 已允许 Failed → Canceled。
+        UploadCancelBtn.Visibility = Visibility.Visible;
     }
 
     /// <summary>该状态是否需要进度区：上传中 / 待传 / 暂停 / 失败。完成与取消不再占用进度区。</summary>

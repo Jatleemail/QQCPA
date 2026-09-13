@@ -122,9 +122,14 @@ public class ChatUploadManager : IDisposable
         return row is null ? null : SnapshotOf(row);
     }
 
-    /// <summary>本项目下**当前用户发起**的任务快照（Uploading 优先，其次按 TaskId 升序）。
-    /// 按 SenderId 过滤是「进度条仅上传者可见」（spec §2）的唯一执行点：别人的文件夹名、
-    /// 文件数与进度不得进入本会话的 UI。未登录时返回空表。</summary>
+    /// <summary>本项目下**当前用户发起**的任务快照，按「谁更该被看到」排序，同级内按 TaskId 升序
+    /// （Uploading → Paused/Pending → Failed）。按 SenderId 过滤是「进度条仅上传者可见」（spec §2）
+    /// 的唯一执行点：别人的文件夹名、文件数与进度不得进入本会话的 UI。未登录时返回空表。
+    ///
+    /// 排序不是「按 TaskId 先后」而是**按需要关注的程度**：Failed 必须排在暂停/待传之后。
+    /// 否则一条陈旧的失败任务（id 更小）会挡住之后新建的任务——面板会一直显示旧任务的失败文案、
+    /// 按钮也接在旧任务上，新任务的进度（含「网络中断，等待恢复…」）要等用户先处理掉旧任务才可见。
+    /// 面板用 FirstOrDefault(需要 UI 的状态) 取第一条，故这里的顺序就是「先给用户看哪一条」。</summary>
     public IReadOnlyList<UploadTaskSnapshot> GetTasksFor(int projectId)
     {
         var userId = Session.CurrentUser?.UserId;
@@ -134,7 +139,9 @@ public class ChatUploadManager : IDisposable
         {
             return db.ProjUploadTasks.AsNoTracking()
                 .Where(t => t.ProjectId == projectId && t.SenderId == userId)
-                .OrderBy(t => t.Status == (int)UploadTaskStatus.Uploading ? 0 : 1)
+                .OrderBy(t => t.Status == (int)UploadTaskStatus.Uploading ? 0
+                            : t.Status == (int)UploadTaskStatus.Paused || t.Status == (int)UploadTaskStatus.Pending ? 1
+                            : 2)
                 .ThenBy(t => t.UploadTaskId)
                 .ToList();
         });
