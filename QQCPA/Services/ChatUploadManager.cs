@@ -3,6 +3,7 @@ using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -44,7 +45,9 @@ public class ChatUploadManager : IDisposable
     private readonly object _workerGate = new();
     private readonly SemaphoreSlim _wake = new(0, int.MaxValue);
     private readonly CancellationTokenSource _shutdown = new();
-    private readonly HashSet<int> _stopRequested = new();
+    /// <summary>协作式停止标记：Enqueue（复用）与 Task 7 的 Pause/Cancel 写入、worker 在文件边界读取/移除；
+    /// 跨线程并发访问，故用并发容器而非 HashSet。</summary>
+    private readonly ConcurrentDictionary<int, byte> _stopRequested = new();
     private Task? _worker;
     private long _currentFileBytes;
     private volatile bool _networkDown;
@@ -84,7 +87,7 @@ public class ChatUploadManager : IDisposable
                 existing.Status = (int)UploadTaskStatus.Pending;
                 existing.UpdateTime = DateTime.Now;
                 db.SaveChanges();
-                _stopRequested.Remove(existing.UploadTaskId);
+                _stopRequested.TryRemove(existing.UploadTaskId, out _);
                 return existing.UploadTaskId;
             }
 
@@ -288,9 +291,9 @@ public class ChatUploadManager : IDisposable
         foreach (var f in pending)
         {
             // 协作式退出：暂停/取消由控制面先写状态与内存标记，这里在文件边界收手
-            if (_stopRequested.Contains(taskId))
+            if (_stopRequested.ContainsKey(taskId))
             {
-                _stopRequested.Remove(taskId);
+                _stopRequested.TryRemove(taskId, out _);
                 Interlocked.Exchange(ref _currentFileBytes, 0);
                 SaveProgress(doneFiles, doneBytes);
                 return;
@@ -421,7 +424,7 @@ public class ChatUploadManager : IDisposable
     private void Fail(int taskId, string error)
     {
         Interlocked.Exchange(ref _currentFileBytes, 0);
-        _stopRequested.Remove(taskId);
+        _stopRequested.TryRemove(taskId, out _);
         SetStatus(taskId, UploadTaskStatus.Failed, error);
     }
 
@@ -451,9 +454,12 @@ public class ChatUploadManager : IDisposable
 
     /// <summary>网络类异常 = 传输层失败或 HttpClient 超时。**不能**把 IOException 归进来：
     /// ChatFileService.PostChunkAsync 对分片偏移冲突（HTTP 409）抛的就是 IOException，
-    /// 那是数据状态冲突，应记为单文件失败（fail-forward），而不是整个任务停靠重试。</summary>
+    /// 那是数据状态冲突，应记为单文件失败（fail-forward），而不是整个任务停靠重试。
+    /// 同理 HttpRequestException 必须限定 StatusCode == null（真传输失败，如拒绝连接）；
+    /// EnsureSuccessStatusCode 对 4xx/5xx 抛的 HttpRequestException 带非空 StatusCode，
+    /// 属服务端错误，应 fail-forward 而非无限停靠。</summary>
     private static bool IsNetworkError(Exception ex, CancellationToken ct) =>
-        !ct.IsCancellationRequested && (ex is HttpRequestException || ex is TaskCanceledException);
+        !ct.IsCancellationRequested && (ex is HttpRequestException { StatusCode: null } || ex is TaskCanceledException);
 
     // ---------- 基础设施 ----------
 

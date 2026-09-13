@@ -2,6 +2,8 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.Sockets;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using QQCPA.Data;
@@ -146,6 +148,66 @@ public class ChatUploadManagerTests
         {
             ResetFolder(name);
             try { Directory.Delete(src, true); } catch { }
+        }
+    }
+
+    [Fact(DisplayName = "TC-CHATUP-F03 服务端 500 持续失败：fail-forward 到 Failed，不无限停靠")]
+    public async Task Server500_FailsForwardToFailed_NotParked()
+    {
+        RequireNoAppProcess();
+        BackendSession.LoginAsTestUser();
+        var (src, name, _, _) = MakeSourceFolder("ManagerProbeC", 2, 512);
+        ResetFolder(name);
+
+        var port = GetFreePort();
+        var listener = new HttpListener();
+        listener.Prefixes.Add($"http://localhost:{port}/");
+        listener.Start();
+        _ = Task.Run(() => Serve500Async(listener));
+
+        try
+        {
+            using var manager = new ChatUploadManager(new ChatFileService($"http://localhost:{port}"));
+            var taskId = manager.Enqueue(ProjectId, src);
+            var done = await WaitTerminalAsync(manager, taskId, Terminal);
+
+            Assert.Equal(UploadTaskStatus.Failed, done.Status);
+            Assert.Contains("查询服务端文件失败", done.LastError ?? "");
+            Assert.False(done.NetworkDown);
+        }
+        finally
+        {
+            try { if (listener.IsListening) listener.Stop(); } catch { }
+            try { listener.Close(); } catch { }
+            ResetFolder(name);
+            try { Directory.Delete(src, true); } catch { }
+        }
+    }
+
+    /// <summary>取一个空闲 localhost 端口（bind 0 再释放），避免监听端口冲突。</summary>
+    private static int GetFreePort()
+    {
+        var l = new TcpListener(IPAddress.Loopback, 0);
+        l.Start();
+        var port = ((IPEndPoint)l.LocalEndpoint).Port;
+        l.Stop();
+        return port;
+    }
+
+    /// <summary>对每个请求都返回 HTTP 500，模拟服务端持续故障。</summary>
+    private static async Task Serve500Async(HttpListener listener)
+    {
+        while (listener.IsListening)
+        {
+            HttpListenerContext ctx;
+            try { ctx = await listener.GetContextAsync(); }
+            catch { return; }
+            try
+            {
+                ctx.Response.StatusCode = 500;
+                ctx.Response.Close();
+            }
+            catch { }
         }
     }
 }
