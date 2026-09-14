@@ -96,6 +96,18 @@ public class ChatFolderUploadE2ETests
             destFiles.Select(f => Rel(destRoot, f)).OrderBy(x => x, StringComparer.Ordinal).ToList());
         Assert.Equal(srcBytes, destFiles.Sum(f => new FileInfo(f).Length));
 
+        // 逐文件长度比对：名字清单 + 总字节无法发现「A 变大、B 变小」的补偿性改动，逐文件长度可以。
+        static Dictionary<string, long> LengthMap(IEnumerable<string> fs, string root) =>
+            fs.ToDictionary(f => Rel(root, f), f => new FileInfo(f).Length, StringComparer.Ordinal);
+        var srcMap = LengthMap(files, BigFolder);
+        var dstMap = LengthMap(destFiles, destRoot);
+        Assert.Equal(srcMap.Count, dstMap.Count);
+        foreach (var kv in srcMap)
+        {
+            Assert.True(dstMap.TryGetValue(kv.Key, out var len), $"落盘缺少文件：{kv.Key}");
+            Assert.True(len == kv.Value, $"文件长度不一致：{kv.Key}（源 {kv.Value}，落盘 {len}）");
+        }
+
         // 往返下载：挑嵌套最深的文件逐字节比对
         var deepest = files.Select(f => Rel(BigFolder, f))
             .OrderByDescending(p => p.Count(c => c == '/')).First();

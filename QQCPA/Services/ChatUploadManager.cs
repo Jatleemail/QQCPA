@@ -302,12 +302,18 @@ public class ChatUploadManager : IDisposable
 
         foreach (var f in pending)
         {
-            // 协作式退出：暂停/取消由控制面先写状态与内存标记，这里在文件边界收手
+            // 协作式退出：暂停/取消由控制面先写状态与内存标记，这里在文件边界收手。
+            // 收手路径必须留下**确定**状态：控制面是「先立内存标记、再条件改状态」，标记可能比状态早到；
+            // 也可能已经落库。因此这里只在任务仍是「上传中」时兜底改回「待传」，绝不覆盖用户的
+            // Paused/Canceled，也绝不静默返回——静默返回会把任务留在「上传中」且没有 worker 接手
+            // （旧代码正是如此：停靠路径把状态改回待传、标记却留在内存里，下一轮一进循环就消费掉
+            // 标记并直接 return，面板永久冻结在 <n>/<N> 个文件上）。
             if (_stopRequested.ContainsKey(taskId))
             {
                 _stopRequested.TryRemove(taskId, out _);
                 Interlocked.Exchange(ref _currentFileBytes, 0);
                 SaveProgress(doneFiles, doneBytes);
+                TrySetStatus(taskId, UploadTaskStatus.Uploading, UploadTaskStatus.Pending);
                 return;
             }
 
@@ -354,9 +360,10 @@ public class ChatUploadManager : IDisposable
 
         if (doneFiles > startDone)
         {
-            // 有失败但有进展：清零连续零进展计数，回待传，worker 立刻排下一轮
+            // 有失败但有进展：清零连续零进展计数，回待传，worker 立刻排下一轮。
+            // 同样走条件更新（见 BackToPending）：用户在最后几个文件期间按下的暂停/取消不得被这一支覆盖。
             SetFailCount(taskId, 0);
-            SetStatus(taskId, UploadTaskStatus.Pending);
+            BackToPending(taskId);
         }
         else
         {
@@ -440,9 +447,15 @@ public class ChatUploadManager : IDisposable
         SetStatus(taskId, UploadTaskStatus.Failed, error);
     }
 
+    /// <summary>把任务放回「待传」。**只在任务仍处于「上传中」时生效**：用户已按下的暂停/取消
+    /// 优先级高于管理器的恢复路径，绝不能被覆盖回「待传」——否则恢复后 worker 会重新取走这条已被
+    /// 用户暂停/取消的任务（暂停被丢弃；取消则会把用户取消掉的文件夹消息写出去，违反 spec §10）。
+    /// 同时清掉内存里的停止标记：该标记是**一次性**的，若跟着任务进入下一轮，下一轮一进文件循环
+    /// 就会消费它并直接返回，把任务留在「上传中」且没有 worker 接手（面板永久冻结）。</summary>
     private void BackToPending(int taskId)
     {
-        SetStatus(taskId, UploadTaskStatus.Pending);
+        _stopRequested.TryRemove(taskId, out _);
+        TrySetStatus(taskId, UploadTaskStatus.Uploading, UploadTaskStatus.Pending);
         _wake.Release();
     }
 
@@ -478,14 +491,20 @@ public class ChatUploadManager : IDisposable
     }
 
     /// <summary>用户主动暂停：永不自动恢复。已传文件保留在服务端，续传时靠存在性跳过。
-    /// 非发起人调用为静默空操作（spec §3.2：只有发起人本人）。</summary>
+    /// 非发起人调用为静默空操作（spec §3.2：只有发起人本人）。
+    /// 状态一律走**条件更新**（先按「上传中」、再按「待传」）：worker 可能在窗口期把任务收尾成
+    /// 完成/失败/取消，无条件写会把这些状态覆盖掉。两个条件都不成立说明状态已被并发改写，此时
+    /// 一并撤回内存标记，避免它被下一轮消费后把任务钉死在「上传中」。</summary>
     public void Pause(int taskId)
     {
         if (!OwnedByCurrentUser(taskId)) return;
         var status = CurrentStatus(taskId);
         if (status is not (UploadTaskStatus.Pending or UploadTaskStatus.Uploading)) return;
         _stopRequested.TryAdd(taskId, 0);   // 先立内存标记，避免边界检查错过
-        SetStatus(taskId, UploadTaskStatus.Paused);
+        var ok = TrySetStatus(taskId, UploadTaskStatus.Uploading, UploadTaskStatus.Paused)
+              || TrySetStatus(taskId, UploadTaskStatus.Pending, UploadTaskStatus.Paused);
+        if (!ok) _stopRequested.TryRemove(taskId, out _);
+        TaskStateChanged?.Invoke(taskId);
     }
 
     /// <summary>暂停 → 待传并立刻唤醒 worker。非发起人调用为静默空操作。</summary>
@@ -518,7 +537,15 @@ public class ChatUploadManager : IDisposable
         var status = CurrentStatus(taskId);
         if (status is null or UploadTaskStatus.Completed or UploadTaskStatus.Canceled) return;
         _stopRequested.TryAdd(taskId, 0);
-        SetStatus(taskId, UploadTaskStatus.Canceled);
+        // 与**每一个**非终态做条件更新：无条件写会把 worker 刚写下的终态覆盖掉；只认一个期望值
+        // 又会漏掉窗口期内的状态迁移（待传 ↔ 上传中、暂停等）。与 Pause 同理，全部失败说明状态
+        // 已被并发改为完成/取消，此时撤回内存标记。
+        var ok = TrySetStatus(taskId, UploadTaskStatus.Uploading, UploadTaskStatus.Canceled)
+              || TrySetStatus(taskId, UploadTaskStatus.Pending, UploadTaskStatus.Canceled)
+              || TrySetStatus(taskId, UploadTaskStatus.Paused, UploadTaskStatus.Canceled)
+              || TrySetStatus(taskId, UploadTaskStatus.Failed, UploadTaskStatus.Canceled);
+        if (!ok) _stopRequested.TryRemove(taskId, out _);
+        TaskStateChanged?.Invoke(taskId);
     }
 
     /// <summary>控制面归属校验：只有任务发起人本人能暂停/继续/重试/取消（spec §2 仅上传者可见、

@@ -1,9 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using QQCPA.Data;
@@ -430,6 +433,90 @@ public class ChatUploadManagerTests
         }
     }
 
+    [Fact(DisplayName = "TC-CHATUP-F09 暂停后探测请求传输失败：状态保持暂停（不被停靠路径改回待传），恢复后也不悬空在上传中")]
+    public async Task Pause_ThenProbeTransportFailure_KeepsPaused_AndNeverJamsAtUploading()
+    {
+        RequireNoAppProcess();
+        BackendSession.LoginAsTestUser();
+        await AssertStopDuringInflightProbeSurvivesParkAsync(
+            "ManagerProbeI", (m, id) => m.Pause(id), UploadTaskStatus.Paused);
+    }
+
+    [Fact(DisplayName = "TC-CHATUP-F10 取消后探测请求传输失败：状态保持取消（不被停靠路径改回待传），恢复后不复活、不写文件夹消息")]
+    public async Task Cancel_ThenProbeTransportFailure_KeepsCanceled_AndNeverResumes()
+    {
+        RequireNoAppProcess();
+        BackendSession.LoginAsTestUser();
+        await AssertStopDuringInflightProbeSurvivesParkAsync(
+            "ManagerProbeJ", (m, id) => m.Cancel(id), UploadTaskStatus.Canceled);
+    }
+
+    /// <summary>
+    /// 「用户按下暂停/取消 → 在途的探测请求撞上传输失败 → 任务停靠 → 服务端恢复」这条链路的公共场景：
+    /// 假 FileServer 先 abort 掉在途的 /exists（传输层失败 → 停靠路径，而非 4xx/5xx 的 fail-forward），
+    /// 再切成健康模式冒充「服务端恢复」。全程复用**同一个 Manager 实例**——陈旧停止标记只存在于
+    /// 该实例的内存里，换实例就换了标记表，复现不出「任务被钉死在上传中」的现场。
+    ///
+    /// 两条必须成立的契约：
+    /// 1. 停靠路径不得把用户设定的 Paused/Canceled 覆盖回「待传」（spec §8.1 暂停永不自动恢复；§10 取消不产生文件夹消息）；
+    /// 2. 恢复后任务不得悬空在「上传中」且没有 worker 接手——旧代码正是如此：状态被改回「待传」、
+    ///    陈旧标记留在内存，恢复后 worker 取走任务 → 标成「上传中」→ 探测成功 → 一进文件循环就消费掉
+    ///    陈旧标记并直接 return（不写任何状态）→ 面板永久冻结在 &lt;n&gt;/&lt;N&gt; 个文件上。
+    /// </summary>
+    private async Task AssertStopDuringInflightProbeSurvivesParkAsync(
+        string folder, Action<ChatUploadManager, int> stop, UploadTaskStatus expected)
+    {
+        var (src, name, _, _) = MakeSourceFolder(folder, 3, 512);
+        ResetFolder(name);
+
+        var port = GetFreePort();
+        using var listener = new GatedAbortListener(port);
+
+        try
+        {
+            using var manager = new ChatUploadManager(new ChatFileService($"http://localhost:{port}"));
+            var taskId = manager.Enqueue(ProjectId, src);
+
+            // worker 先标「上传中」再发探测请求：等到「上传中」且请求已抵达监听器 = 探测确实卡在闸门上，
+            // 此刻按下暂停/取消，「在途请求随后失败」是确定性的，不靠 sleep 撞运气。
+            await WaitForAsync(() => manager.GetSnapshot(taskId)?.Status == UploadTaskStatus.Uploading,
+                TimeSpan.FromSeconds(30));
+            await listener.RequestArrived.WaitAsync(TimeSpan.FromSeconds(30));
+
+            stop(manager, taskId);
+            Assert.Equal(expected, manager.GetSnapshot(taskId)!.Status);
+
+            listener.Release();   // abort 掉在途请求 → HttpRequestException(StatusCode=null) → 停靠路径
+            await listener.Aborted.WaitAsync(TimeSpan.FromSeconds(30));
+            await Task.Delay(1500);   // 等停靠路径落定（BackToPending + 任务表写入）
+
+            // 决定性断言：用户的暂停/取消不得被停靠路径覆盖回「待传」。
+            // 旧代码这里是 Pending（SetStatus 无条件覆盖），且内存里的停止标记仍然挂着。
+            Assert.Equal(expected, manager.GetSnapshot(taskId)!.Status);
+
+            // 服务端恢复（同一实例接管，陈旧标记若存在就留在它自己身上）
+            listener.ServeHealthy();
+            await manager.OnNetworkRecoveredAsync();
+
+            var seen = new List<UploadTaskStatus>();
+            for (var i = 0; i < 12; i++)
+            {
+                await Task.Delay(250);
+                seen.Add(manager.GetSnapshot(taskId)!.Status);
+            }
+            Assert.All(seen, s => Assert.Equal(expected, s));   // 既不复活，也不悬空在「上传中」
+
+            // 没传完的任务不得写出文件夹消息（§10：用户取消不产生文件夹消息）
+            using var db = new SageLightDbContext();
+            Assert.Equal(0, db.ProjChatMessages.Count(m => m.GroupId == ProjectId && m.MessageType == 2 && m.FilePath == name));
+        }
+        finally
+        {
+            ResetFolder(name);
+            try { Directory.Delete(src, true); } catch { }
+        }
+    }
+
     /// <summary>取一个空闲 localhost 端口（bind 0 再释放），避免监听端口冲突。</summary>
     private static int GetFreePort()
     {
@@ -454,6 +541,92 @@ public class ChatUploadManagerTests
                 ctx.Response.Close();
             }
             catch { }
+        }
+    }
+
+    /// <summary>
+    /// 可编程故障的假 FileServer，两种模式：
+    /// - **闸门模式**（默认）：收到请求先把请求体读净、置 <see cref="RequestArrived"/>，然后挂起等测试
+    ///   <see cref="Release"/>；放行时**直接 abort 连接**（不发响应）。客户端因此拿到
+    ///   <c>HttpRequestException { StatusCode: null }</c>——传输层失败，命中 <c>ChatUploadManager</c>
+    ///   的停靠（park）路径，而不是 4xx/5xx 的 fail-forward。
+    /// - **健康模式**（<see cref="ServeHealthy"/> 之后）：<c>/exists</c> 回空存在集，其余路径回空 JSON。
+    ///
+    /// 两种模式的切换让「同一个 Manager 实例、服务端先坏后好」成为可能——这是复现
+    /// 「陈旧停止标记把任务钉死在上传中」的必要条件（换一个 Manager 实例就换了内存里的标记表）。
+    /// 挂起 + 显式放行使「暂停发生在探测请求在途期间」是确定性的，而不是靠 sleep 撞运气。
+    /// </summary>
+    private sealed class GatedAbortListener : IDisposable
+    {
+        private readonly HttpListener _listener = new();
+        private readonly ManualResetEventSlim _release = new(false);
+        private readonly TaskCompletionSource _arrived = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _aborted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private volatile bool _healthy;
+
+        public GatedAbortListener(int port)
+        {
+            _listener.Prefixes.Add($"http://localhost:{port}/");
+            _listener.Start();
+            _ = Task.Run(LoopAsync);
+        }
+
+        /// <summary>第一个请求已抵达且请求体已读完（客户端此刻正等响应）。</summary>
+        public Task RequestArrived => _arrived.Task;
+
+        /// <summary>连接已被 abort（客户端正在收到传输层失败）。</summary>
+        public Task Aborted => _aborted.Task;
+
+        /// <summary>放行被闸门挡住的请求（放行即 abort）。</summary>
+        public void Release() => _release.Set();
+
+        /// <summary>切成健康模式。</summary>
+        public void ServeHealthy() => _healthy = true;
+
+        private async Task LoopAsync()
+        {
+            while (_listener.IsListening)
+            {
+                HttpListenerContext ctx;
+                try { ctx = await _listener.GetContextAsync(); }
+                catch { return; }
+                _ = Task.Run(() => HandleAsync(ctx));
+            }
+        }
+
+        private async Task HandleAsync(HttpListenerContext ctx)
+        {
+            try
+            {
+                await ctx.Request.InputStream.CopyToAsync(Stream.Null);   // 读净请求体：故障点确定落在响应阶段
+                if (_healthy)
+                {
+                    var body = ctx.Request.Url!.AbsolutePath.EndsWith("/exists", StringComparison.Ordinal)
+                        ? "{\"existing\":[],\"invalid\":[]}"
+                        : "{}";
+                    var bytes = Encoding.UTF8.GetBytes(body);
+                    ctx.Response.StatusCode = 200;
+                    ctx.Response.ContentType = "application/json";
+                    ctx.Response.ContentLength64 = bytes.Length;
+                    await ctx.Response.OutputStream.WriteAsync(bytes);
+                    ctx.Response.Close();
+                    return;
+                }
+
+                _arrived.TrySetResult();
+                _release.Wait();
+                ctx.Response.Abort();
+                _aborted.TrySetResult();
+            }
+            catch { }
+        }
+
+        public void Dispose()
+        {
+            try { _release.Set(); } catch { }
+            try { if (_listener.IsListening) _listener.Stop(); } catch { }
+            try { _listener.Close(); } catch { }
+            _release.Dispose();
         }
     }
 }
