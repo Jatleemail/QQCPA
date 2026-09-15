@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
@@ -7,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.EntityFrameworkCore;
 using QQCPA.Controls;
@@ -48,6 +50,74 @@ public class ProjectChatPanelRenderTests
 
     // ---- 断言 1 + 2：默认折叠 + 行号（当前应通过） ----
 
+    [Fact(DisplayName = "TC-PANEL-R10 文件夹气泡标题行含「下载」按钮，与「查看文件」并存")]
+    public void FolderBubble_TitleRowHasWholeFolderDownloadButton()
+    {
+        BackendSession.LoginAsTestUser();
+        SeedFolderMessage();
+        try
+        {
+            var found = RunOnSta(async () =>
+            {
+                TestConfigBootstrap.Ensure();
+                var panel = new ProjectChatPanel();
+                await panel.OpenProjectAsync(ProjectId, "渲染探针项目");
+                // ItemsControl 的 DataTemplate 要到布局阶段才展开；无窗口托管时必须手动 measure/arrange
+                panel.Measure(new Size(420, 900));
+                panel.Arrange(new Rect(0, 0, 420, 900));
+                panel.UpdateLayout();
+                return FindFolderTitleRowDownloadButton(panel) is not null;
+            });
+
+            Assert.True(found, "文件夹气泡标题行（含 📁 的那行）未找到「下载」按钮");
+        }
+        finally
+        {
+            CleanupFolderMessage();
+        }
+    }
+
+    /// <summary>定位文件夹气泡的标题行再在其中找「下载」按钮。
+    /// 不能全局按 Content 搜：单文件卡片上也有个同名「下载」按钮，会误命中。</summary>
+    private static Button? FindFolderTitleRowDownloadButton(DependencyObject root)
+    {
+        foreach (var node in Descendants(root))
+        {
+            if (node is not TextBlock { Text: "📁" } icon || icon.Parent is not Panel titleRow) continue;
+            foreach (var sibling in titleRow.Children)
+                if (sibling is Button { Content: "下载" } btn)
+                    return btn;
+        }
+        return null;
+    }
+
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    {
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            yield return child;
+            foreach (var d in Descendants(child)) yield return d;
+        }
+    }
+
+    private const string FolderProbePrefix = "PanelRenderFolderProbe";
+
+    private static void SeedFolderMessage() =>
+        new ChatService().AddFolderMessageAsync(ProjectId, FolderProbePrefix, FolderProbePrefix, 4096, 12)
+            .GetAwaiter().GetResult();
+
+    private static void CleanupFolderMessage()
+    {
+        using var db = new SageLightDbContext();
+        db.ProjChatMessages
+            .Where(m => m.GroupId == ProjectId && m.FilePath == FolderProbePrefix)
+            .ExecuteDelete();
+    }
+
+    /// <summary>上传区与下载区同处第 3 行的 ProgressArea 容器内（可同时显示、互不挤占）。
+    /// 行号由此容器承担：StackPanel 忽略子元素的 Grid.Row，把行号留在子元素上是无意义的。</summary>
     [Fact(DisplayName = "TC-PANEL-R01 默认：构造后进度区折叠，且行号 3/4 正确")]
     public void Default_UploadPanelCollapsed_AndRowsAreThreeAndFour()
     {
@@ -56,15 +126,20 @@ public class ProjectChatPanelRenderTests
         {
             TestConfigBootstrap.Ensure();
             var panel = new ProjectChatPanel();
+            var progressArea = (FrameworkElement)panel.FindName("ProgressArea");
             var uploadPanel = (FrameworkElement)panel.FindName("UploadPanel");
+            var downloadPanel = (FrameworkElement)panel.FindName("DownloadPanel");
             var inputGrid = GetInputGrid(panel);
-            return new LayoutState(Grid.GetRow(uploadPanel), Grid.GetRow(inputGrid), uploadPanel.Visibility);
+            return new LayoutState(Grid.GetRow(progressArea), Grid.GetRow(inputGrid), uploadPanel.Visibility,
+                downloadPanel.Visibility);
         });
 
-        _out.WriteLine($"默认态: UploadPanel={layout.UploadPanel} 行号 Upload={layout.UploadRow} Input={layout.InputRow}");
-        Assert.Equal(Visibility.Collapsed, layout.UploadPanel);   // 断言 1
-        Assert.Equal(3, layout.UploadRow);                        // 断言 2a
-        Assert.Equal(4, layout.InputRow);                         // 断言 2b
+        _out.WriteLine($"默认态: UploadPanel={layout.UploadPanel} DownloadPanel={layout.DownloadPanel} " +
+                       $"行号 Progress={layout.UploadRow} Input={layout.InputRow}");
+        Assert.Equal(Visibility.Collapsed, layout.UploadPanel);     // 断言 1
+        Assert.Equal(Visibility.Collapsed, layout.DownloadPanel);   // 下载区默认同样折叠
+        Assert.Equal(3, layout.UploadRow);                          // 断言 2a
+        Assert.Equal(4, layout.InputRow);                           // 断言 2b
     }
 
     // ---- 断言 3：上传中（当前应通过） ----
@@ -439,11 +514,12 @@ public class ProjectChatPanelRenderTests
     private static Visibility Vis(ProjectChatPanel panel, string name) =>
         ((FrameworkElement)panel.FindName(name)).Visibility;
 
-    /// <summary>输入区是唯一一个 Grid.Row=4 的 Grid；从 UploadPanel 的兄弟中按行号找它。</summary>
+    /// <summary>输入区是唯一一个 Grid.Row=4 的 Grid；从进度区容器的兄弟中按行号找它。
+    /// 注意起点是 ProgressArea 而非 UploadPanel——后者现在嵌在 ProgressArea 内，父级是 StackPanel。</summary>
     private static Grid GetInputGrid(ProjectChatPanel panel)
     {
-        var uploadPanel = (FrameworkElement)panel.FindName("UploadPanel");
-        var root = (Grid)uploadPanel.Parent;
+        var progressArea = (FrameworkElement)panel.FindName("ProgressArea");
+        var root = (Grid)progressArea.Parent;
         foreach (var child in root.Children)
         {
             if (child is Grid g && Grid.GetRow(g) == 4)
@@ -509,7 +585,7 @@ public class ProjectChatPanelRenderTests
         return result;
     }
 
-    private sealed record LayoutState(int UploadRow, int InputRow, Visibility UploadPanel);
+    private sealed record LayoutState(int UploadRow, int InputRow, Visibility UploadPanel, Visibility DownloadPanel);
 
     private sealed record PanelState(
         Visibility UploadPanel,

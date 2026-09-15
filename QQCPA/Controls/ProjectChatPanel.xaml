@@ -46,6 +46,8 @@
                                     <TextBlock Text="📁" FontSize="13" Margin="0,0,4,0"/>
                                     <TextBlock Text="{Binding FileName}" FontWeight="SemiBold"
                                                MaxWidth="180" TextTrimming="CharacterEllipsis"/>
+                                    <Button Content="下载" Margin="8,0,0,0" Padding="6,1" FontSize="11"
+                                            Tag="{Binding}" Click="FolderDownloadBtn_Click"/>
                                 </StackPanel>
                                 <TextBlock Grid.Row="1" Text="{Binding FolderSummaryText}" FontSize="11"
                                            Foreground="#888" Margin="2,2,0,0"/>
@@ -145,6 +147,8 @@
                                     <TextBlock Text="📁" FontSize="13" Margin="0,0,4,0"/>
                                     <TextBlock Text="{Binding FileName}" FontWeight="SemiBold"
                                                MaxWidth="180" TextTrimming="CharacterEllipsis"/>
+                                    <Button Content="下载" Margin="8,0,0,0" Padding="6,1" FontSize="11"
+                                            Tag="{Binding}" Click="FolderDownloadBtn_Click"/>
                                 </StackPanel>
                                 <TextBlock Grid.Row="1" Text="{Binding FolderSummaryText}" FontSize="11"
                                            Foreground="#888" Margin="2,2,0,0"/>
@@ -227,20 +231,35 @@
             <ItemsControl x:Name="MsgList" ItemTemplateSelector="{StaticResource MsgSelector}" Focusable="False"/>
         </ScrollViewer>
 
-        <!-- 上传进度区（仅上传者可见：由 ChatUploadManager 事件驱动） -->
-        <Border x:Name="UploadPanel" Grid.Row="3" Background="#FFEDF5FF" BorderBrush="#FFC6DDF5"
-                BorderThickness="0,1,0,1" Padding="8,6" Visibility="Collapsed">
-            <StackPanel>
-                <TextBlock x:Name="UploadText" FontSize="12" Foreground="#FF2E4E6E" TextWrapping="Wrap"/>
-                <ProgressBar x:Name="UploadProgress" Height="8" Margin="0,5,0,0" Minimum="0" Maximum="100"/>
-                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                    <Button x:Name="UploadPauseBtn" Content="暂停" Click="UploadPauseBtn_Click" Padding="10,1" FontSize="11"/>
-                    <Button x:Name="UploadResumeBtn" Content="继续" Click="UploadResumeBtn_Click" Padding="10,1" FontSize="11" Margin="6,0,0,0" Visibility="Collapsed"/>
-                    <Button x:Name="UploadRetryBtn" Content="重试" Click="UploadRetryBtn_Click" Padding="10,1" FontSize="11" Margin="6,0,0,0" Visibility="Collapsed"/>
-                    <Button x:Name="UploadCancelBtn" Content="取消" Click="UploadCancelBtn_Click" Padding="10,1" FontSize="11" Margin="6,0,0,0"/>
+        <!-- 进度区：上传（ChatUploadManager 事件驱动）与文件夹下载同处一行，可同时显示 -->
+        <StackPanel x:Name="ProgressArea" Grid.Row="3">
+            <!-- 上传进度区（仅上传者可见） -->
+            <Border x:Name="UploadPanel" Background="#FFEDF5FF" BorderBrush="#FFC6DDF5"
+                    BorderThickness="0,1,0,1" Padding="8,6" Visibility="Collapsed">
+                <StackPanel>
+                    <TextBlock x:Name="UploadText" FontSize="12" Foreground="#FF2E4E6E" TextWrapping="Wrap"/>
+                    <ProgressBar x:Name="UploadProgress" Height="8" Margin="0,5,0,0" Minimum="0" Maximum="100"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                        <Button x:Name="UploadPauseBtn" Content="暂停" Click="UploadPauseBtn_Click" Padding="10,1" FontSize="11"/>
+                        <Button x:Name="UploadResumeBtn" Content="继续" Click="UploadResumeBtn_Click" Padding="10,1" FontSize="11" Margin="6,0,0,0" Visibility="Collapsed"/>
+                        <Button x:Name="UploadRetryBtn" Content="重试" Click="UploadRetryBtn_Click" Padding="10,1" FontSize="11" Margin="6,0,0,0" Visibility="Collapsed"/>
+                        <Button x:Name="UploadCancelBtn" Content="取消" Click="UploadCancelBtn_Click" Padding="10,1" FontSize="11" Margin="6,0,0,0"/>
+                    </StackPanel>
                 </StackPanel>
-            </StackPanel>
-        </Border>
+            </Border>
+
+            <!-- 文件夹下载进度区。无「暂停/继续」：中断后再点「下载」选同一目录即续传 -->
+            <Border x:Name="DownloadPanel" Background="#FFEAF7EC" BorderBrush="#FFC4E3C9"
+                    BorderThickness="0,1,0,1" Padding="8,6" Visibility="Collapsed">
+                <StackPanel>
+                    <TextBlock x:Name="DownloadText" FontSize="12" Foreground="#FF2E6E3E" TextWrapping="Wrap"/>
+                    <ProgressBar x:Name="DownloadProgress" Height="8" Margin="0,5,0,0" Minimum="0" Maximum="100"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                        <Button x:Name="DownloadCancelBtn" Content="取消" Click="DownloadCancelBtn_Click" Padding="10,1" FontSize="11"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
 
         <!-- 输入区 -->
         <Grid Grid.Row="4" Background="#FFF4F4F4" Margin="0,1,0,0">

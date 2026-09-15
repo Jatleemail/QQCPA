@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -36,12 +37,16 @@ public partial class ProjectChatPanel : UserControl
     private bool _loadingOlder;
     private bool _canChat;
     private readonly ChatUploadManager _uploads = ChatUploadManager.Instance;
+    private readonly ChatFolderDownloader _downloader;
+    private CancellationTokenSource? _downloadCts;
+    private bool _downloading;
     private int _activeTaskId;
     private bool _renderQueued;
 
     public ProjectChatPanel()
     {
         InitializeComponent();
+        _downloader = new ChatFolderDownloader(_file);
         MsgList.ItemsSource = _messages;
         _chat.MessageReceived += OnMessageReceived;
         _chat.ConnectionLost += OnConnectionLost;
@@ -411,6 +416,76 @@ public partial class ProjectChatPanel : UserControl
         {
             MessageBox.Show("下载失败: " + ex.Message, "错误", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+    }
+
+    /// <summary>文件夹气泡上的「下载」：选一个目标目录整包下载。
+    /// 不做暂停/继续、任务不落库——中断后再点一次「下载」选同一目录即续传，
+    /// 因为「哪些已完成」由目标目录里的文件长度派生（与上传侧同一哲学）。</summary>
+    private async void FolderDownloadBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as Button)?.Tag is not ChatMessageVm vm) return;
+
+        if (_downloading)
+        {
+            ShowStatus("已有文件夹正在下载，请等它结束或先点「取消」");
+            return;
+        }
+
+        var dlg = new OpenFolderDialog { Title = "选择保存位置（同名文件存在则跳过并续传）" };
+        if (dlg.ShowDialog() != true) return;
+
+        var folder = vm.FileName;
+        var targetRoot = Path.Combine(dlg.FolderName, folder);
+        _downloading = true;
+        _downloadCts = new CancellationTokenSource();
+        DownloadPanel.Visibility = Visibility.Visible;
+        DownloadProgress.Value = 0;
+        DownloadText.Text = $"{folder} · 正在读取清单…";
+
+        // Progress<T> 在构造时捕获 UI 同步上下文，回调自动回到 UI 线程
+        var progress = new Progress<FolderDownloadProgress>(p =>
+        {
+            DownloadProgress.Value = p.Percent;
+            DownloadText.Text = $"{folder} · {p.DoneFiles}/{p.TotalFiles} 个文件 · " +
+                                $"{SizeText.Format(p.DoneBytes)}/{SizeText.Format(p.TotalBytes)} ({p.Percent}%)";
+        });
+
+        try
+        {
+            var res = await _downloader.RunAsync(_projectId, vm.FileRelativePath, targetRoot,
+                progress, _downloadCts.Token);
+
+            var summary = $"「{folder}」下载完成：新下载 {res.Downloaded} 个，已存在跳过 {res.Skipped} 个";
+            if (res.FailedPaths.Count > 0)
+            {
+                summary += $"，失败 {res.FailedPaths.Count} 个";
+                ShowStatus(summary + "。失败：" + string.Join("、", res.FailedPaths.Take(3)) +
+                           (res.FailedPaths.Count > 3 ? " …" : ""));
+            }
+            MessageBox.Show(summary + $"\n\n保存位置：{targetRoot}", "提示",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (OperationCanceledException)
+        {
+            ShowStatus($"已取消下载「{folder}」：已下载的文件保留，再点「下载」选同一目录即可续传");
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("下载失败: " + ex.Message, "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            _downloading = false;
+            _downloadCts?.Dispose();
+            _downloadCts = null;
+            DownloadPanel.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void DownloadCancelBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _downloadCts?.Cancel();
+        DownloadText.Text = "正在取消…";
     }
 
     private void ShowStatus(string text)

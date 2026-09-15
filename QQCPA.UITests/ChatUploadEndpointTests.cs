@@ -200,6 +200,36 @@ public class ChatUploadEndpointTests
         }
     }
 
+    [Fact(DisplayName = "TC-CHATAPI-06 文件下载端点支持 Range：206 只回剩余字节")]
+    public async Task FilesEndpoint_SupportsRange()
+    {
+        RequireServer();
+
+        var dir = Path.Combine(ServerChatRoot, ProjectId.ToString(), "RangeProbe");
+        Directory.CreateDirectory(dir);
+        var payload = new byte[5000];
+        new Random(21).NextBytes(payload);
+        File.WriteAllBytes(Path.Combine(dir, "r.bin"), payload);
+
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get,
+                $"/api/chat/files/{ProjectId}/RangeProbe/r.bin");
+            req.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(2000, null);
+            using var resp = await Http.SendAsync(req);
+            _out.WriteLine($"range status={(int)resp.StatusCode}");
+
+            // 端点未开 enableRangeProcessing 时这里会是 200 + 全量 5000 字节，
+            // 客户端据此判定「服务端不支持续传」而走截断重写，功能降级但不写坏文件。
+            Assert.Equal(System.Net.HttpStatusCode.PartialContent, resp.StatusCode);
+            Assert.Equal(payload.Skip(2000).ToArray(), await resp.Content.ReadAsByteArrayAsync());
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch { }
+        }
+    }
+
     /// <summary>服务端程序集定位（QQCPA.FileServer 未被 UITests 引用，改动用反射直调）。
     /// 必要性：/folder 端点的 max 硬编码 50000，构造 50001 个文件不现实，
     /// 只有直调 ListFiles(max) 才能在小 max 上真实验证 truncated 翻转。</summary>

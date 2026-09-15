@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Configuration;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -23,10 +25,15 @@ public class ChatFileService
 
     private readonly HttpClient _http;
 
-    public ChatFileService(string? serverUrl = null)
+    public ChatFileService(string? serverUrl = null) : this(serverUrl, null) { }
+
+    /// <summary>可注入 HttpMessageHandler 的构造重载：让「服务端回 200 / 206 / 416」三个分支可被直测。</summary>
+    public ChatFileService(string? serverUrl, HttpMessageHandler? handler)
     {
         var url = serverUrl ?? ConfigurationManager.AppSettings["ChatServerUrl"] ?? "http://localhost:5000";
-        _http = new HttpClient { BaseAddress = new Uri(url), Timeout = TimeSpan.FromMinutes(30) };
+        _http = handler is null
+            ? new HttpClient { BaseAddress = new Uri(url), Timeout = TimeSpan.FromMinutes(30) }
+            : new HttpClient(handler) { BaseAddress = new Uri(url), Timeout = TimeSpan.FromMinutes(30) };
     }
 
     public static string ComputeUploadId(int projectId, string relativePath, long totalSize)
@@ -152,6 +159,51 @@ public class ChatFileService
         await using var src = await resp.Content.ReadAsStreamAsync(ct);
         await using var dst = File.Create(savePath);
         await src.CopyToAsync(dst, ct);
+    }
+
+    /// <summary>下载单个文件到 savePath，支持断点续传：从 savePath 的现有长度发 Range 请求续写。</summary>
+    public async Task<long> DownloadToFileAsync(int projectId, string relativePath, string savePath,
+        IProgress<long>? progress = null, CancellationToken ct = default)
+    {
+        var escaped = string.Join("/", (relativePath ?? "").Replace('\\', '/')
+            .Split('/', StringSplitOptions.RemoveEmptyEntries)
+            .Select(Uri.EscapeDataString));
+        var url = $"/api/chat/files/{projectId}/{escaped}";
+
+        var dir = Path.GetDirectoryName(savePath);
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+
+        var existing = File.Exists(savePath) ? new FileInfo(savePath).Length : 0;
+
+        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        if (existing > 0) req.Headers.Range = new RangeHeaderValue(existing, null);
+
+        using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+
+        // 416：本地已有的不短于服务端，无需再拉——直接视作已完成
+        if (resp.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
+            return existing;
+
+        resp.EnsureSuccessStatusCode();
+
+        // 只有服务端明确回了 206 才能追加。回 200 说明 Range 被忽略（服务端未开
+        // enableRangeProcessing），此时必须截断重写，否则会把全量内容接在半截文件后面，
+        // 写出一个长度翻倍、内容错乱的坏文件。
+        var append = existing > 0 && resp.StatusCode == HttpStatusCode.PartialContent;
+        var written = append ? existing : 0;
+
+        await using var src = await resp.Content.ReadAsStreamAsync(ct);
+        await using var dst = new FileStream(savePath,
+            append ? FileMode.Append : FileMode.Create, FileAccess.Write);
+        var buffer = new byte[81920];
+        int n;
+        while ((n = await src.ReadAsync(buffer, ct)) > 0)
+        {
+            await dst.WriteAsync(buffer.AsMemory(0, n), ct);
+            written += n;
+            progress?.Report(written);
+        }
+        return written;
     }
 
     private async Task<long> GetStatusAsync(string uploadId, CancellationToken ct)

@@ -118,7 +118,10 @@ app.MapGet("/api/chat/files/{projectId}/{**path}", (int projectId, string path, 
         var fullPath = svc.GetFileFullPath(projectId, rel);
         if (!File.Exists(fullPath))
             return Results.NotFound();
-        return Results.File(fullPath, "application/octet-stream", Path.GetFileName(rel));
+        // enableRangeProcessing：文件夹断点续传的前提。关掉它 Range 请求会被忽略、
+        // 一律回 200 全量，客户端只能退化成整文件重下（半截文件仍不会写坏，但续传失效）。
+        return Results.File(fullPath, "application/octet-stream", Path.GetFileName(rel),
+            enableRangeProcessing: true);
     }
     catch (ArgumentException)
     {

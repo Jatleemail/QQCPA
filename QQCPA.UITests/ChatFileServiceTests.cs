@@ -1,6 +1,10 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Threading;
 using System.Threading.Tasks;
 using QQCPA.Services;
 using Xunit;
@@ -65,6 +69,140 @@ public class ChatFileServiceTests
         finally
         {
             try { Directory.Delete(Path.Combine(ServerChatRoot, ProjectId.ToString(), "FsProbe2"), true); } catch { }
+        }
+    }
+
+    [Fact(DisplayName = "TC-CHATFS-04 DownloadToFileAsync 目标不存在时全量落盘，内容逐字节相等")]
+    public async Task DownloadToFileAsync_WritesWholeFile_WhenTargetMissing()
+    {
+        var dir = Path.Combine(ServerChatRoot, ProjectId.ToString(), "FsProbe3");
+        Directory.CreateDirectory(dir);
+        var payload = new byte[100_000];
+        new Random(7).NextBytes(payload);
+        File.WriteAllBytes(Path.Combine(dir, "a.bin"), payload);
+
+        var targetDir = Path.Combine(Path.GetTempPath(), "qqcpa_dl_" + Guid.NewGuid().ToString("N"));
+        var target = Path.Combine(targetDir, "a.bin");
+        try
+        {
+            var svc = new ChatFileService();
+            var n = await svc.DownloadToFileAsync(ProjectId, "FsProbe3/a.bin", target);
+
+            Assert.Equal(payload.Length, n);
+            Assert.Equal(payload, File.ReadAllBytes(target));
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch { }
+            try { Directory.Delete(targetDir, true); } catch { }
+        }
+    }
+
+    /// <summary>按请求返回预设响应的假 handler，并记下最后一个请求以便断言请求头。</summary>
+    private sealed class FakeHandler : HttpMessageHandler
+    {
+        private readonly Func<HttpRequestMessage, HttpResponseMessage> _respond;
+        public HttpRequestMessage? LastRequest { get; private set; }
+
+        public FakeHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) => _respond = respond;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            LastRequest = request;
+            return Task.FromResult(_respond(request));
+        }
+    }
+
+    [Fact(DisplayName = "TC-CHATFS-05 服务端忽略 Range 回 200 时截断重写，不得与旧字节交错")]
+    public async Task DownloadToFileAsync_TruncatesAndRewrites_WhenServerIgnoresRange()
+    {
+        var payload = new byte[1000];
+        new Random(11).NextBytes(payload);
+        var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new ByteArrayContent(payload)
+        });
+        var svc = new ChatFileService("http://localhost:1/", handler);
+
+        var targetDir = Path.Combine(Path.GetTempPath(), "qqcpa_dl_" + Guid.NewGuid().ToString("N"));
+        var target = Path.Combine(targetDir, "a.bin");
+        // 预置 400 字节旧内容，模拟上次中断留下的半截文件
+        Directory.CreateDirectory(targetDir);
+        File.WriteAllBytes(target, Enumerable.Repeat((byte)0xEE, 400).ToArray());
+
+        try
+        {
+            var n = await svc.DownloadToFileAsync(ProjectId, "FsProbe3/a.bin", target);
+
+            // 若 200 分支错用了追加写法，这里会得到 400+1000=1400 字节且前 400 个是 0xEE
+            Assert.Equal(payload.Length, File.ReadAllBytes(target).Length);
+            Assert.Equal(payload, File.ReadAllBytes(target));
+            Assert.Equal(payload.Length, n);
+        }
+        finally
+        {
+            try { Directory.Delete(targetDir, true); } catch { }
+        }
+    }
+
+    [Fact(DisplayName = "TC-CHATFS-06 已有半截文件时带 Range 从断点续写，只拉剩余字节")]
+    public async Task DownloadToFileAsync_ResumesFromPartial_WithRangeHeader()
+    {
+        var payload = new byte[1000];
+        new Random(11).NextBytes(payload);
+        const int have = 400;
+        var tail = payload.Skip(have).ToArray();
+
+        var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.PartialContent)
+        {
+            Content = new ByteArrayContent(tail)
+        });
+        var svc = new ChatFileService("http://localhost:1/", handler);
+
+        var targetDir = Path.Combine(Path.GetTempPath(), "qqcpa_dl_" + Guid.NewGuid().ToString("N"));
+        var target = Path.Combine(targetDir, "a.bin");
+        Directory.CreateDirectory(targetDir);
+        File.WriteAllBytes(target, payload.Take(have).ToArray()); // 前半截已是正确内容
+
+        try
+        {
+            var n = await svc.DownloadToFileAsync(ProjectId, "FsProbe3/a.bin", target);
+
+            Assert.NotNull(handler.LastRequest);
+            Assert.Equal($"bytes={have}-", handler.LastRequest!.Headers.Range?.ToString());
+            // 返回最终文件长度，而非本次追加的字节数——调用方要拿它和清单大小比对
+            Assert.Equal(payload.Length, n);
+            Assert.Equal(payload, File.ReadAllBytes(target));
+        }
+        finally
+        {
+            try { Directory.Delete(targetDir, true); } catch { }
+        }
+    }
+
+    [Fact(DisplayName = "TC-CHATFS-07 服务端回 416 时视为已完成，本地文件原样保留")]
+    public async Task DownloadToFileAsync_Treats416AsComplete()
+    {
+        var payload = new byte[1000];
+        new Random(11).NextBytes(payload);
+        var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.RequestedRangeNotSatisfiable));
+        var svc = new ChatFileService("http://localhost:1/", handler);
+
+        var targetDir = Path.Combine(Path.GetTempPath(), "qqcpa_dl_" + Guid.NewGuid().ToString("N"));
+        var target = Path.Combine(targetDir, "a.bin");
+        Directory.CreateDirectory(targetDir);
+        File.WriteAllBytes(target, payload); // 本地已完整
+
+        try
+        {
+            var n = await svc.DownloadToFileAsync(ProjectId, "FsProbe3/a.bin", target);
+
+            Assert.Equal(payload.Length, n);
+            Assert.Equal(payload, File.ReadAllBytes(target));
+        }
+        finally
+        {
+            try { Directory.Delete(targetDir, true); } catch { }
         }
     }
 
