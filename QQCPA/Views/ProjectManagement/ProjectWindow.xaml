@@ -318,8 +318,8 @@
                     </Grid>
 
                     <!-- Grid splitter -->
-                    <GridSplitter Grid.Column="1" HorizontalAlignment="Left" Width="3" VerticalAlignment="Stretch"
-                                  Background="#FFD0D0D0"/>
+                    <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Width="3" VerticalAlignment="Stretch"
+                                  Background="#FFD0D0D0" ResizeBehavior="PreviousAndNext"/>
 
                     <!-- Right file area -->
                     <Grid Grid.Column="2" Margin="5,0,0,0">
@@ -416,8 +416,8 @@
                     </Grid>
 
                     <!-- Grid splitter for report -->
-                    <GridSplitter Grid.Row="1" Grid.Column="1" HorizontalAlignment="Left" Width="3"
-                                  VerticalAlignment="Stretch" Background="#FFD0D0D0"/>
+                    <GridSplitter Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" Width="3"
+                                  VerticalAlignment="Stretch" Background="#FFD0D0D0" ResizeBehavior="PreviousAndNext"/>
 
                     <!-- Report edit form (bottom) — matches old system ReportInfoControl DataForm layout -->
                     <Border Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,8"

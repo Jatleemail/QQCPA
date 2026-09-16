@@ -340,7 +340,7 @@ public partial class ProjectChatPanel : UserControl
         }
         catch (Exception ex)
         {
-            ShowStatus("上传失败: " + ex.Message);
+            ShowStatus("上传失败: " + ChatFileErrorText.ToDisplay(ex));
         }
     }
 
@@ -371,7 +371,7 @@ public partial class ProjectChatPanel : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show("下载失败: " + ex.Message, "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show("下载失败: " + ChatFileErrorText.ToDisplay(ex), "错误", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -395,7 +395,7 @@ public partial class ProjectChatPanel : UserControl
             }
             catch (Exception ex)
             {
-                ShowStatus("拉取文件清单失败: " + ex.Message);
+                ShowStatus("拉取文件清单失败: " + ChatFileErrorText.ToDisplay(ex));
                 return;
             }
         }
@@ -414,7 +414,7 @@ public partial class ProjectChatPanel : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show("下载失败: " + ex.Message, "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show("下载失败: " + ChatFileErrorText.ToDisplay(ex), "错误", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -471,7 +471,7 @@ public partial class ProjectChatPanel : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show("下载失败: " + ex.Message, "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show("下载失败: " + ChatFileErrorText.ToDisplay(ex), "错误", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
