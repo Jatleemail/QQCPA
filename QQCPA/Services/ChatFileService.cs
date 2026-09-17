@@ -24,16 +24,19 @@ public class ChatFileService
     private const int MaxRelativePathLength = 32767;
 
     private readonly HttpClient _http;
+    /// <summary>路由组前缀：聊天 = /api/chat，项目文件管理 = /api/projectfiles（spec 2026-09-16 §6）。</summary>
+    private readonly string _api;
 
-    public ChatFileService(string? serverUrl = null) : this(serverUrl, null) { }
+    public ChatFileService(string? serverUrl = null, string? routePrefix = null) : this(serverUrl, null, routePrefix) { }
 
-    /// <summary>可注入 HttpMessageHandler 的构造重载：让「服务端回 200 / 206 / 416」三个分支可被直测。</summary>
-    public ChatFileService(string? serverUrl, HttpMessageHandler? handler)
+    /// <summary>可注入 HttpMessageHandler 的构造重载：让「服务端回 200 / 206 / 416」等分支可被直测。</summary>
+    public ChatFileService(string? serverUrl, HttpMessageHandler? handler, string? routePrefix = null)
     {
         var url = serverUrl ?? ConfigurationManager.AppSettings["ChatServerUrl"] ?? "http://localhost:5000";
         _http = handler is null
             ? new HttpClient { BaseAddress = new Uri(url), Timeout = TimeSpan.FromMinutes(30) }
             : new HttpClient(handler) { BaseAddress = new Uri(url), Timeout = TimeSpan.FromMinutes(30) };
+        _api = "/api/" + (string.IsNullOrEmpty(routePrefix) ? "chat" : routePrefix);
     }
 
     public static string ComputeUploadId(int projectId, string relativePath, long totalSize)
@@ -115,7 +118,7 @@ public class ChatFileService
             return new ChatUploadExistsResult(new HashSet<string>(StringComparer.OrdinalIgnoreCase), Array.Empty<string>());
 
         var payload = JsonSerializer.Serialize(new { projectId, paths = relPaths });
-        using var resp = await _http.PostAsync("/api/chat/upload/exists",
+        using var resp = await _http.PostAsync($"{_api}/upload/exists",
             new StringContent(payload, System.Text.Encoding.UTF8, "application/json"), ct);
         resp.EnsureSuccessStatusCode();
         using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
@@ -136,13 +139,21 @@ public class ChatFileService
         var escaped = string.Join("/", (prefix ?? "").Replace('\\', '/')
             .Split('/', StringSplitOptions.RemoveEmptyEntries)
             .Select(Uri.EscapeDataString));
-        using var resp = await _http.GetAsync($"/api/chat/upload/folder?projectId={projectId}&prefix={escaped}", ct);
+        using var resp = await _http.GetAsync($"{_api}/upload/folder?projectId={projectId}&prefix={escaped}", ct);
         resp.EnsureSuccessStatusCode();
         using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
 
         var list = new List<ChatFolderFileItem>();
         foreach (var f in doc.RootElement.GetProperty("files").EnumerateArray())
-            list.Add(new ChatFolderFileItem(f.GetProperty("path").GetString()!, f.GetProperty("size").GetInt64()));
+        {
+            DateTime? mtime = null;
+            if (f.TryGetProperty("mtime", out var m) && m.ValueKind == JsonValueKind.String
+                && DateTime.TryParse(m.GetString(), System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal,
+                    out var dt))
+                mtime = dt;
+            list.Add(new ChatFolderFileItem(f.GetProperty("path").GetString()!, f.GetProperty("size").GetInt64(), mtime));
+        }
         return new ChatFolderFilesResult(list, doc.RootElement.GetProperty("truncated").GetBoolean());
     }
 
@@ -151,7 +162,7 @@ public class ChatFileService
         var escaped = string.Join("/", relativePath.Replace('\\', '/')
             .Split('/', StringSplitOptions.RemoveEmptyEntries)
             .Select(Uri.EscapeDataString));
-        var url = $"/api/chat/files/{projectId}/{escaped}";
+        var url = $"{_api}/files/{projectId}/{escaped}";
         using var resp = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
         resp.EnsureSuccessStatusCode();
         var dir = Path.GetDirectoryName(savePath);
@@ -168,7 +179,7 @@ public class ChatFileService
         var escaped = string.Join("/", (relativePath ?? "").Replace('\\', '/')
             .Split('/', StringSplitOptions.RemoveEmptyEntries)
             .Select(Uri.EscapeDataString));
-        var url = $"/api/chat/files/{projectId}/{escaped}";
+        var url = $"{_api}/files/{projectId}/{escaped}";
 
         var dir = Path.GetDirectoryName(savePath);
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
@@ -206,9 +217,18 @@ public class ChatFileService
         return written;
     }
 
+    /// <summary>删除服务端单文件或文件夹（递归）。404/400 由 EnsureSuccessStatusCode 抛 HttpRequestException。</summary>
+    public async Task DeleteAsync(int projectId, string relativePath, CancellationToken ct = default)
+    {
+        var payload = JsonSerializer.Serialize(new { projectId, relativePath });
+        using var resp = await _http.PostAsync($"{_api}/delete",
+            new StringContent(payload, System.Text.Encoding.UTF8, "application/json"), ct);
+        resp.EnsureSuccessStatusCode();
+    }
+
     private async Task<long> GetStatusAsync(string uploadId, CancellationToken ct)
     {
-        var resp = await _http.GetAsync($"/api/chat/upload/status?uploadId={uploadId}", ct);
+        var resp = await _http.GetAsync($"{_api}/upload/status?uploadId={uploadId}", ct);
         resp.EnsureSuccessStatusCode();
         using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
         return doc.RootElement.GetProperty("tempSize").GetInt64();
@@ -217,7 +237,7 @@ public class ChatFileService
     private async Task InitAsync(int projectId, string relativePath, long totalSize, CancellationToken ct)
     {
         var payload = JsonSerializer.Serialize(new { projectId, relativePath, fileName = Path.GetFileName(relativePath), totalSize });
-        using var resp = await _http.PostAsync("/api/chat/upload/init",
+        using var resp = await _http.PostAsync($"{_api}/upload/init",
             new StringContent(payload, System.Text.Encoding.UTF8, "application/json"), ct);
         resp.EnsureSuccessStatusCode();
     }
@@ -225,7 +245,7 @@ public class ChatFileService
     private async Task PostChunkAsync(string uploadId, long offset, byte[] buffer, int count, CancellationToken ct)
     {
         var content = new ByteArrayContent(buffer, 0, count);
-        using var resp = await _http.PostAsync($"/api/chat/upload/chunk?uploadId={uploadId}&offset={offset}", content, ct);
+        using var resp = await _http.PostAsync($"{_api}/upload/chunk?uploadId={uploadId}&offset={offset}", content, ct);
         if (resp.StatusCode == System.Net.HttpStatusCode.Conflict)
             throw new IOException("分片偏移冲突，请重试（自动续传）");
         resp.EnsureSuccessStatusCode();
@@ -234,7 +254,7 @@ public class ChatFileService
     private async Task<string> CompleteAsync(string uploadId, int projectId, string relativePath, long totalSize, CancellationToken ct)
     {
         var payload = JsonSerializer.Serialize(new { uploadId, projectId, relativePath, totalSize });
-        using var resp = await _http.PostAsync("/api/chat/upload/complete",
+        using var resp = await _http.PostAsync($"{_api}/upload/complete",
             new StringContent(payload, System.Text.Encoding.UTF8, "application/json"), ct);
         resp.EnsureSuccessStatusCode();
         using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
@@ -245,8 +265,8 @@ public class ChatFileService
 /// <summary>批量存在性结果：Existing 为服务端确认已存在的规范化相对路径；Invalid 为服务端拒绝的非法路径。</summary>
 public sealed record ChatUploadExistsResult(HashSet<string> Existing, IReadOnlyList<string> Invalid);
 
-/// <summary>文件夹清单一行。</summary>
-public sealed record ChatFolderFileItem(string Path, long Size);
+/// <summary>文件夹清单一行。Mtime 为文件管理面板新增（spec §6），聊天用法不消费。</summary>
+public sealed record ChatFolderFileItem(string Path, long Size, DateTime? Mtime = null);
 
 /// <summary>文件夹清单结果。Truncated 表示服务端只回了前 5 万条。</summary>
 public sealed record ChatFolderFilesResult(IReadOnlyList<ChatFolderFileItem> Files, bool Truncated);
