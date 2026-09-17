@@ -208,8 +208,18 @@ public class ChatUploadService
         }
         if (Directory.Exists(full))
         {
-            var count = Directory.EnumerateFiles(full, "*",
-                new EnumerationOptions { RecurseSubdirectories = true }).Count();
+            // 计数须与 ListFiles 的清单语义一致（AttributesToSkip=None，隐藏/系统文件也列出来）：
+            // EnumerationOptions 默认跳过 Hidden|System，会让「清单 N 行、删完报 N-1」对不上账——
+            // 而这些文件同样被 Directory.Delete 删掉。IgnoreInaccessible=true：个别子目录不可列举
+            // 不应让整个删除请求 500（与 ListFiles 同理）。仅计数口径变化，删除行为不变。
+            var options = new EnumerationOptions
+            {
+                RecurseSubdirectories = true,
+                IgnoreInaccessible = true,
+                AttributesToSkip = FileAttributes.None,
+                MatchType = MatchType.Simple
+            };
+            var count = Directory.EnumerateFiles(full, "*", options).Count();
             Directory.Delete(full, true);
             return new ProjectFilesDeleteResult("folder", count);
         }

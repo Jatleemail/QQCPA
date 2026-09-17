@@ -88,6 +88,11 @@ public class ProjectFilesEndpointTests
         Directory.CreateDirectory(Path.Combine(root, "sub"));
         File.WriteAllText(Path.Combine(root, "a.txt"), "a");
         File.WriteAllText(Path.Combine(root, "sub", "b.txt"), "b");
+        // 隐藏+系统文件：folder 清单会列出它（ListFiles 的 AttributesToSkip=None），
+        // 删除计数也必须算上它，否则「清单 N 行、删完报 N-1」对不上账。
+        var hidden = Path.Combine(root, "sub", "hidden.ini");
+        File.WriteAllText(hidden, "h");
+        File.SetAttributes(hidden, FileAttributes.Hidden | FileAttributes.System);
         try
         {
             using (var r = await Http.PostAsJsonAsync("/api/projectfiles/delete",
@@ -105,7 +110,8 @@ public class ProjectFilesEndpointTests
                 r.EnsureSuccessStatusCode();
                 using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync());
                 Assert.Equal("folder", doc.RootElement.GetProperty("kind").GetString());
-                Assert.Equal(1, doc.RootElement.GetProperty("deletedFiles").GetInt32());
+                // 2 = sub/b.txt + sub/hidden.ini（隐藏+系统）——计数须与清单语义一致
+                Assert.Equal(2, doc.RootElement.GetProperty("deletedFiles").GetInt32());
             }
             Assert.False(Directory.Exists(root), "文件夹未递归删除");
 
