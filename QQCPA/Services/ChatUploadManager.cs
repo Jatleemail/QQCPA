@@ -40,6 +40,9 @@ public class ChatUploadManager : IDisposable
     public event Action<int>? TaskStateChanged;
 
     private readonly ChatFileService _file;
+    /// <summary>文件管理域的传输服务（路由 /api/projectfiles/*，独立存储根，spec 2026-09-16 §6/§7）。
+    /// 与聊天域共用本 manager 的串行 worker / 暂停 / 续传 / 网络停靠，仅传输走向按任务域分流。</summary>
+    private readonly ChatFileService _fileProject;
     private readonly ChatService _chat;
     private readonly object _dbGate = new();
     private readonly object _workerGate = new();
@@ -53,12 +56,18 @@ public class ChatUploadManager : IDisposable
     private volatile bool _networkDown;
     private volatile bool _disposed;
 
-    public ChatUploadManager(ChatFileService? fileService = null, ChatService? chatService = null)
+    public ChatUploadManager(ChatFileService? fileService = null, ChatService? chatService = null,
+        ChatFileService? projectFileService = null)
     {
         _file = fileService ?? new ChatFileService();
+        _fileProject = projectFileService ?? new ChatFileService(null, "projectfiles");
         _chat = chatService ?? new ChatService();
         _chat.Reconnected += OnChatReconnected;
     }
+
+    /// <summary>按任务域选传输服务：文件管理域走 /api/projectfiles/*（独立存储根），聊天域走 /api/chat/*。</summary>
+    private ChatFileService SvcFor(ProjUploadTask task) =>
+        (UploadTaskDomain)task.TaskType == UploadTaskDomain.ProjectFiles ? _fileProject : _file;
 
     // ---------- 队列 ----------
 
@@ -283,7 +292,7 @@ public class ChatUploadManager : IDisposable
             for (var i = 0; i < paths.Count; i += 5000)
             {
                 var batch = paths.Skip(i).Take(5000).ToList();
-                var part = await _file.GetExistingAsync(task.ProjectId, batch, ct);
+                var part = await SvcFor(task).GetExistingAsync(task.ProjectId, batch, ct);
                 existingSet.UnionWith(part.Existing);
                 invalidList.AddRange(part.Invalid);
             }
@@ -331,7 +340,7 @@ public class ChatUploadManager : IDisposable
             var size = f.Size;
             try
             {
-                await _file.UploadFileAsync(task.ProjectId, relPath, f.FullPath,
+                await SvcFor(task).UploadFileAsync(task.ProjectId, relPath, f.FullPath,
                     new SyncProgress<double>(frac =>
                     {
                         Interlocked.Exchange(ref _currentFileBytes, (long)(frac * size));
