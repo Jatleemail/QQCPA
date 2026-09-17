@@ -1,0 +1,121 @@
+<UserControl x:Class="QQCPA.Controls.ProjectFilePanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
+    xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
+    AllowDrop="True"
+    DragEnter="Panel_DragEnter" DragOver="Panel_DragOver" Drop="Panel_Drop"
+    Loaded="Panel_Loaded" Unloaded="Panel_Unloaded">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- 标题 + 面包屑导航 -->
+        <Border Grid.Row="0" Background="#FFF0F0F0" BorderBrush="#FFD0D0D0"
+                BorderThickness="0,0,0,1" Padding="6,4">
+            <StackPanel Orientation="Horizontal">
+                <Button x:Name="UpBtn" Content="↩ 返回上级" Click="UpBtn_Click" Padding="8,1" FontSize="11"/>
+                <ItemsControl x:Name="Breadcrumb" Margin="8,0,0,0" VerticalAlignment="Center">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="›" Margin="4,0" Foreground="#999" VerticalAlignment="Center"/>
+                                <Button Content="{Binding Label}" Tag="{Binding Index}"
+                                        Click="BreadcrumbSegment_Click" FontSize="12" Padding="2,0"
+                                        Background="Transparent" BorderThickness="0" Cursor="Hand"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Border>
+
+        <!-- 工具栏（上传/删除由 CanManageResolver 门控，spec §4） -->
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="4,3">
+            <dx:SimpleButton x:Name="UploadFileBtn" Content="上传文件" Width="64" Height="22" Margin="2,0"
+                             Click="UploadFileBtn_Click"/>
+            <dx:SimpleButton x:Name="UploadFolderBtn" Content="上传文件夹" Width="74" Height="22" Margin="2,0"
+                             Click="UploadFolderBtn_Click"/>
+            <dx:SimpleButton x:Name="DownloadBtn" Content="下载" Width="50" Height="22" Margin="2,0"
+                             Click="DownloadBtn_Click"/>
+            <dx:SimpleButton x:Name="DeleteBtn" Content="删除" Width="50" Height="22" Margin="2,0"
+                             Click="DeleteBtn_Click"/>
+            <dx:SimpleButton x:Name="RefreshBtn" Content="刷新" Width="50" Height="22" Margin="2,0"
+                             Click="RefreshBtn_Click"/>
+        </StackPanel>
+
+        <!-- 文件列表 + 空态提示 -->
+        <Grid Grid.Row="2" Margin="2,0">
+            <dxg:GridControl x:Name="FileGrid" SelectionChanged="FileGrid_SelectionChanged">
+                <dxg:GridControl.Columns>
+                    <dxg:GridColumn FieldName="Name" Header="名称" Width="*">
+                        <dxg:GridColumn.DisplayTemplate>
+                            <ControlTemplate>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0">
+                                    <TextBlock Text="{Binding RowData.Row.Icon}" FontSize="13"
+                                               Margin="0,0,5,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding RowData.Row.Name}"
+                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </ControlTemplate>
+                        </dxg:GridColumn.DisplayTemplate>
+                    </dxg:GridColumn>
+                    <dxg:GridColumn FieldName="SourceLabel" Header="来源" Width="82"/>
+                    <dxg:GridColumn FieldName="SizeText" Header="大小" Width="64"/>
+                    <dxg:GridColumn FieldName="MtimeText" Header="时间" Width="76"/>
+                </dxg:GridControl.Columns>
+                <dxg:GridControl.View>
+                    <dxg:TableView x:Name="FileGridView" ShowGroupPanel="False" AllowEditing="False"
+                                  NavigationStyle="Row" AllowPerPixelScrolling="True"
+                                  RowDoubleClick="FileGridView_RowDoubleClick"/>
+                </dxg:GridControl.View>
+            </dxg:GridControl>
+            <TextBlock x:Name="EmptyHint" Text="暂无文件。拖拽文件/文件夹到此处上传"
+                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                       Foreground="#AAAAAA" FontSize="12" Visibility="Collapsed" IsHitTestVisible="False"/>
+        </Grid>
+
+        <!-- 上传进度区：文件夹任务由 ChatUploadManager 事件驱动；单文件批量内联驱动（spec §4） -->
+        <Border x:Name="UploadPanel" Grid.Row="3" Background="#FFEDF5FF" BorderBrush="#FFC6DDF5"
+                BorderThickness="0,1,0,1" Padding="8,6" Visibility="Collapsed">
+            <StackPanel>
+                <TextBlock x:Name="UploadText" FontSize="12" Foreground="#FF2E4E6E" TextWrapping="Wrap"/>
+                <ProgressBar x:Name="UploadProgress" Height="8" Margin="0,5,0,0" Minimum="0" Maximum="100"/>
+                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                    <Button x:Name="UploadPauseBtn" Content="暂停" Click="UploadPauseBtn_Click" Padding="10,1" FontSize="11"/>
+                    <Button x:Name="UploadResumeBtn" Content="继续" Click="UploadResumeBtn_Click" Padding="10,1" FontSize="11" Margin="6,0,0,0" Visibility="Collapsed"/>
+                    <Button x:Name="UploadRetryBtn" Content="重试" Click="UploadRetryBtn_Click" Padding="10,1" FontSize="11" Margin="6,0,0,0" Visibility="Collapsed"/>
+                    <Button x:Name="UploadCancelBtn" Content="取消" Click="UploadCancelBtn_Click" Padding="10,1" FontSize="11" Margin="6,0,0,0"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- 下载进度区：中断后再点一次「下载」选同位置即续传（spec §4） -->
+        <Border x:Name="DownloadPanel" Grid.Row="4" Background="#FFEAF7EC" BorderBrush="#FFC4E3C9"
+                BorderThickness="0,1,0,1" Padding="8,6" Visibility="Collapsed">
+            <StackPanel>
+                <TextBlock x:Name="DownloadText" FontSize="12" Foreground="#FF2E6E3E" TextWrapping="Wrap"/>
+                <ProgressBar x:Name="DownloadProgress" Height="8" Margin="0,5,0,0" Minimum="0" Maximum="100"/>
+                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                    <Button x:Name="DownloadCancelBtn" Content="取消" Click="DownloadCancelBtn_Click" Padding="10,1" FontSize="11"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- 状态横幅 -->
+        <Border x:Name="StatusBar" Grid.Row="5" Background="#FFFFF3CD" Visibility="Collapsed" Padding="6,3">
+            <TextBlock x:Name="StatusText" Foreground="#FF8A6D3B" FontSize="12" TextWrapping="Wrap" MaxHeight="40"/>
+        </Border>
+    </Grid>
+</UserControl>

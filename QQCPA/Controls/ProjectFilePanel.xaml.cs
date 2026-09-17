@@ -1,0 +1,646 @@
+using Microsoft.Win32;
+using Microsoft.EntityFrameworkCore;
+using QQCPA.Data;
+using QQCPA.Helpers;
+using QQCPA.Services;
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+
+namespace QQCPA.Controls;
+
+/// <summary>面板行条目（刷新即整表重建，无需 INotifyPropertyChanged）。</summary>
+public class FilePanelItemVm
+{
+    public string Icon { get; set; } = "📄";
+    public string Name { get; set; } = "";
+    public bool IsFolder { get; set; }
+    /// <summary>来源标注：仅历史文件有值（基本信息 / 报告信息·#xx，spec §1）。</summary>
+    public string SourceLabel { get; set; } = "";
+    public string SizeText { get; set; } = "";
+    public string MtimeText { get; set; } = "";
+    /// <summary>服务端相对路径（管理文件/文件夹）。</summary>
+    public string RelativePath { get; set; } = "";
+    /// <summary>历史文件（File_Management）本地路径。</summary>
+    public string FullPath { get; set; } = "";
+    public bool IsHistorical { get; set; }
+    public long FileSize { get; set; }
+}
+
+/// <summary>面包屑段（XAML 绑定用，ValueTuple 不能绑定）。</summary>
+internal sealed record BreadcrumbSegment(string Label, int Index);
+
+/// <summary>项目文件管理面板（spec 2026-09-16）：双 Tab 文件列表合并 + Explorer 式下钻 + 断点续传。
+/// 视图 + 发起：传输编排归 ChatUploadManager / ChatFolderDownloader，面板只画与触发。
+/// 订阅 Manager 事件跟随 Loaded/Unloaded 生命周期（先退订再订阅，聊天面板同模式）。</summary>
+public partial class ProjectFilePanel : UserControl
+{
+    private readonly ChatFileService _file = new(null, "projectfiles");
+    private readonly ChatUploadManager _uploads = ChatUploadManager.Instance;
+    private readonly ChatFolderDownloader _downloader;
+    private readonly ObservableCollection<FilePanelItemVm> _items = new();
+    /// <summary>面包屑段（当前目录相对前缀 = string.Join("/", _path)）。</summary>
+    private readonly List<string> _path = new();
+    private readonly List<HistoricalFileItem> _historical = new();
+    private CancellationTokenSource? _downloadCts;
+    private CancellationTokenSource? _inlineUploadCts;
+    private int _projectId;
+    private bool _projectLoaded;
+    private Func<bool>? _canManage;
+    private bool _renderQueued;
+    private bool _refreshQueued;
+    private bool _inlineUploading;
+    private int _activeTaskId;
+
+    public ProjectFilePanel()
+    {
+        InitializeComponent();
+        _downloader = new ChatFolderDownloader(_file);
+        FileGrid.ItemsSource = _items;
+        RenderBreadcrumb();
+    }
+
+    /// <summary>编辑权限判定回调（宿主窗口注入；null 或 false → 只读）。spec §4：
+    /// CanEditThisProject 同规则固定 003001 子模块，不要求窗口处于编辑模式。</summary>
+    public Func<bool>? CanManageResolver
+    {
+        get => _canManage;
+        set { _canManage = value; ApplyPermission(); }
+    }
+
+    private string CurrentPrefix => string.Join("/", _path);
+    private bool CanManage => _projectLoaded && _canManage?.Invoke() == true;
+
+    /// <summary>加载项目（窗口打开时调用）。历史文件只在根层出现（spec §4）。</summary>
+    public async Task LoadAsync(int projectId)
+    {
+        _projectId = projectId;
+        _projectLoaded = projectId > 0;
+        _path.Clear();
+        LoadHistorical();
+        RenderBreadcrumb();
+        await RefreshAsync();
+        RenderUploadArea();   // 直测路径无 Loaded 事件，这里补渲染；挂进可视树后 Manager 事件接管
+    }
+
+    /// <summary>重拉当前层清单（保留导航位置）。</summary>
+    public async Task RefreshAsync()
+    {
+        if (!_projectLoaded) return;
+        ApplyPermission();
+        try
+        {
+            var listing = await _file.ListFolderFilesAsync(_projectId, CurrentPrefix);
+            _items.Clear();
+            foreach (var e in FolderLevelBuilder.Build(listing.Files, CurrentPrefix))
+                _items.Add(VmFromEntry(e));
+            if (_path.Count == 0)
+                foreach (var h in _historical)
+                    _items.Add(VmFromHistorical(h));
+            EmptyHint.Text = CanManage ? "暂无文件。拖拽文件/文件夹到此处上传" : "暂无文件";
+            EmptyHint.Visibility = _items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            ShowStatus(listing.Truncated ? "文件超过 5 万个，仅显示前 5 万个" : "");
+        }
+        catch (Exception ex)
+        {
+            _items.Clear();
+            EmptyHint.Visibility = Visibility.Visible;
+            ShowStatus("文件服务未连接，点击「刷新」重试（" + ChatFileErrorText.ToDisplay(ex) + "）");
+        }
+    }
+
+    /// <summary>权限变化（流程状态/编辑态切换）时只更新按钮，不重拉清单。</summary>
+    public void RefreshPermissions() => ApplyPermission();
+
+    /// <summary>项目尚未保存（新建窗口）：面板只读并提示（spec §4）。</summary>
+    public void ShowNotSavedHint()
+    {
+        _projectLoaded = false;
+        _items.Clear();
+        EmptyHint.Text = "保存项目后可管理文件";
+        EmptyHint.Visibility = Visibility.Visible;
+        ApplyPermission();
+    }
+
+    private void LoadHistorical()
+    {
+        _historical.Clear();
+        if (_projectId <= 0) return;
+        try
+        {
+            using var db = new SageLightDbContext();
+            var reports = db.ProjReportInfos.AsNoTracking()
+                .Where(r => r.ProjectId == _projectId).ToList();
+            _historical.AddRange(ProjectHistoricalFiles.Load(db, _projectId, reports));
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"加载历史文件失败: {ex.Message}");
+        }
+    }
+
+    // ---------- 权限 ----------
+
+    private void ApplyPermission()
+    {
+        var can = CanManage;
+        UploadFileBtn.IsEnabled = can;
+        UploadFolderBtn.IsEnabled = can;
+        ApplySelectionPermission();
+    }
+
+    /// <summary>下载/删除还取决于选中行：历史条目只读，删除仅管理条目（spec §2）。</summary>
+    private void ApplySelectionPermission()
+    {
+        var vm = FileGrid.GetFocusedRow() as FilePanelItemVm;
+        DownloadBtn.IsEnabled = vm is { IsHistorical: false };
+        DeleteBtn.IsEnabled = CanManage && vm is { IsHistorical: false };
+    }
+
+    // ---------- 导航 ----------
+
+    private void RenderBreadcrumb()
+    {
+        var segments = new List<BreadcrumbSegment> { new("项目根", -1) };
+        for (var i = 0; i < _path.Count; i++)
+            segments.Add(new BreadcrumbSegment(_path[i], i));
+        Breadcrumb.ItemsSource = segments;
+        UpBtn.IsEnabled = _path.Count > 0;
+    }
+
+    private void UpBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_path.Count == 0) return;
+        _path.RemoveAt(_path.Count - 1);
+        RenderBreadcrumb();
+        _ = RefreshAsync();
+    }
+
+    private void BreadcrumbSegment_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as Button)?.Tag is not int index) return;
+        if (index < 0) _path.Clear();
+        else if (index < _path.Count) _path.RemoveRange(index + 1, _path.Count - index - 1);
+        RenderBreadcrumb();
+        _ = RefreshAsync();
+    }
+
+    private void FileGrid_SelectionChanged(object sender, RoutedEventArgs e) => ApplySelectionPermission();
+
+    private void FileGridView_RowDoubleClick(object sender, DevExpress.Xpf.Grid.RowDoubleClickEventArgs e)
+    {
+        if (FileGrid.SelectedItem is not FilePanelItemVm vm) return;
+        if (vm.IsFolder)
+        {
+            _path.Add(vm.Name);
+            RenderBreadcrumb();
+            _ = RefreshAsync();
+        }
+        else if (vm.IsHistorical)
+        {
+            OpenHistorical(vm);
+        }
+        else
+        {
+            _ = DownloadManagedAsync(vm);
+        }
+    }
+
+    private void OpenHistorical(FilePanelItemVm vm)
+    {
+        if (!File.Exists(vm.FullPath))
+        {
+            MessageBox.Show("历史文件不存在（仅原上传机器可见）：" + vm.FullPath, "提示",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        try
+        {
+            Process.Start(new ProcessStartInfo(vm.FullPath) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"打开文件失败: {ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void RefreshBtn_Click(object sender, RoutedEventArgs e) => _ = RefreshAsync();
+
+    // ---------- 拖拽上传（spec §3） ----------
+
+    private void Panel_DragEnter(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void Panel_DragOver(object sender, DragEventArgs e) => Panel_DragEnter(sender, e);
+
+    private async void Panel_Drop(object sender, DragEventArgs e)
+    {
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+        var items = (string[]?)e.Data.GetData(DataFormats.FileDrop) ?? Array.Empty<string>();
+        await UploadPathsAsync(items.ToList());
+    }
+
+    // ---------- 上传 ----------
+
+    private async void UploadFileBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog { Multiselect = true, Title = "选择要上传的文件" };
+        if (dlg.ShowDialog() != true) return;
+        await UploadPathsAsync(dlg.FileNames.ToList());
+    }
+
+    private async void UploadFolderBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFolderDialog { Title = "选择要上传的文件夹" };
+        if (dlg.ShowDialog() != true) return;
+        await UploadPathsAsync(new List<string> { dlg.FolderName });
+    }
+
+    /// <summary>混合路由（spec §4）：目录 → 任务队列（跨重启续传，落点 = 当前浏览目录）；
+    /// 文件 → exists 判存后逐个内联传（分块级续传）。</summary>
+    private async Task UploadPathsAsync(List<string> paths)
+    {
+        if (paths.Count == 0) return;
+        if (_projectId <= 0 || !_projectLoaded) return;
+        if (!CanManage)
+        {
+            ShowStatus("无编辑权限，不能上传");
+            return;
+        }
+        var files = new List<string>();
+        foreach (var p in paths)
+        {
+            if (Directory.Exists(p))
+            {
+                try
+                {
+                    _uploads.Enqueue(_projectId, p, UploadTaskDomain.ProjectFiles,
+                        _path.Count == 0 ? null : CurrentPrefix);
+                    RenderUploadArea();
+                }
+                catch (Exception ex)
+                {
+                    ShowStatus("上传失败: " + ChatFileErrorText.ToDisplay(ex));
+                }
+            }
+            else if (File.Exists(p))
+            {
+                files.Add(p);
+            }
+        }
+        if (files.Count > 0)
+            await UploadFilesInlineAsync(files);
+    }
+
+    /// <summary>单文件批量：exists 判存跳过已有 → 逐个传（分块级续传）。不建任务行——
+    /// 跨重启自动续传仅文件夹任务有（与聊天侧同一取舍，spec §11）。</summary>
+    private async Task UploadFilesInlineAsync(List<string> files)
+    {
+        var rels = files.Select(f => FolderLevelBuilder.CombineRelative(CurrentPrefix, Path.GetFileName(f))).ToList();
+
+        var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            for (var i = 0; i < rels.Count; i += 5000)
+            {
+                var batch = rels.Skip(i).Take(5000).ToList();
+                var part = await _file.GetExistingAsync(_projectId, batch);
+                existing.UnionWith(part.Existing);
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowStatus("上传失败: " + ChatFileErrorText.ToDisplay(ex));
+            return;
+        }
+
+        var pending = new List<(string Local, string Rel)>();
+        for (var i = 0; i < files.Count; i++)
+            if (!existing.Contains(rels[i]))
+                pending.Add((files[i], rels[i]));
+        if (pending.Count == 0)
+        {
+            ShowStatus($"全部 {files.Count} 个文件已存在，已跳过");
+            return;
+        }
+
+        _inlineUploadCts = new CancellationTokenSource();
+        _inlineUploading = true;
+        UploadPanel.Visibility = Visibility.Visible;
+        UploadProgress.Value = 0;
+        var done = 0;
+        try
+        {
+            foreach (var (local, rel) in pending)
+            {
+                _inlineUploadCts.Token.ThrowIfCancellationRequested();
+                UploadText.Text = $"{Path.GetFileName(rel)} · {done + 1}/{pending.Count}";
+                var progress = new Progress<double>(frac => UploadProgress.Value = frac * 100);
+                await _file.UploadFileAsync(_projectId, rel, local, progress, _inlineUploadCts.Token);
+                done++;
+                UploadProgress.Value = 100;
+            }
+            ShowStatus($"上传完成：{done} 个文件（已存在跳过 {files.Count - done} 个）");
+        }
+        catch (OperationCanceledException)
+        {
+            ShowStatus("已取消上传：已传文件保留，重新上传会自动跳过");
+        }
+        catch (Exception ex)
+        {
+            ShowStatus("上传失败: " + ChatFileErrorText.ToDisplay(ex));
+        }
+        finally
+        {
+            _inlineUploading = false;
+            _inlineUploadCts?.Dispose();
+            _inlineUploadCts = null;
+            UploadPanel.Visibility = Visibility.Collapsed;
+            await RefreshAsync();
+        }
+    }
+
+    // ---------- 上传进度区（文件夹任务：Manager 事件驱动） ----------
+
+    private void Panel_Loaded(object sender, RoutedEventArgs e)
+    {
+        _uploads.ProgressChanged -= OnUploadEvent;
+        _uploads.TaskStateChanged -= OnUploadEvent;
+        _uploads.ProgressChanged += OnUploadEvent;
+        _uploads.TaskStateChanged += OnUploadEvent;
+        RenderUploadArea();   // 重开面板能接上后台任务
+    }
+
+    private void Panel_Unloaded(object sender, RoutedEventArgs e)
+    {
+        _uploads.ProgressChanged -= OnUploadEvent;
+        _uploads.TaskStateChanged -= OnUploadEvent;
+    }
+
+    private void OnUploadEvent(int taskId)
+    {
+        var snap = _uploads.GetSnapshot(taskId);
+        // 文件管理域的本项目任务完成 → 重拉清单（新文件要出现）
+        if (snap is { Domain: UploadTaskDomain.ProjectFiles, Status: UploadTaskStatus.Completed }
+            && snap.ProjectId == _projectId)
+            QueueRefresh();
+        QueueRender();
+    }
+
+    /// <summary>事件来自后台线程且每 4MB 一次；合并成一次 BeginInvoke，避免刷爆 UI 线程（聊天面板同模式）。</summary>
+    private void QueueRender()
+    {
+        if (_renderQueued) return;
+        _renderQueued = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+        {
+            _renderQueued = false;
+            RenderUploadArea();
+        }));
+    }
+
+    private void QueueRefresh()
+    {
+        if (_refreshQueued) return;
+        _refreshQueued = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(async () =>
+        {
+            _refreshQueued = false;
+            await RefreshAsync();
+        }));
+    }
+
+    /// <summary>进度区显示本项目文件管理域第一个需要 UI 的任务（全局串行 ⇒ 最多一个在跑）；
+    /// 内联单文件批量上传时显示批量进度。四态判据沿用聊天面板 NeedsUi。</summary>
+    private void RenderUploadArea()
+    {
+        if (_inlineUploading) return;   // 内联批量自己占着进度区
+
+        if (_projectId <= 0 || !_projectLoaded)
+        {
+            UploadPanel.Visibility = Visibility.Collapsed;
+            _activeTaskId = 0;
+            return;
+        }
+
+        var task = _uploads.GetTasksFor(_projectId, UploadTaskDomain.ProjectFiles).FirstOrDefault(NeedsUi);
+        if (task is null)
+        {
+            UploadPanel.Visibility = Visibility.Collapsed;
+            _activeTaskId = 0;
+            return;
+        }
+
+        _activeTaskId = task.TaskId;
+        UploadPanel.Visibility = Visibility.Visible;
+        UploadText.Text = task.DisplayText;
+        UploadProgress.Value = task.Percent100;
+
+        UploadPauseBtn.Visibility = task.Status == UploadTaskStatus.Uploading ? Visibility.Visible : Visibility.Collapsed;
+        UploadResumeBtn.Visibility = task.Status == UploadTaskStatus.Paused ? Visibility.Visible : Visibility.Collapsed;
+        UploadRetryBtn.Visibility = task.Status == UploadTaskStatus.Failed ? Visibility.Visible : Visibility.Collapsed;
+        UploadCancelBtn.Visibility = Visibility.Visible;
+    }
+
+    private static bool NeedsUi(UploadTaskSnapshot t) =>
+        t.Status is UploadTaskStatus.Uploading or UploadTaskStatus.Pending
+            or UploadTaskStatus.Paused or UploadTaskStatus.Failed;
+
+    private void UploadPauseBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_activeTaskId > 0) _uploads.Pause(_activeTaskId);
+        RenderUploadArea();
+    }
+
+    private void UploadResumeBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_activeTaskId > 0) _uploads.Resume(_activeTaskId);
+        RenderUploadArea();
+    }
+
+    private void UploadRetryBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_activeTaskId > 0) _uploads.Retry(_activeTaskId);
+        RenderUploadArea();
+    }
+
+    private void UploadCancelBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_inlineUploading)
+            _inlineUploadCts?.Cancel();
+        else if (_activeTaskId > 0)
+            _uploads.Cancel(_activeTaskId);
+        RenderUploadArea();
+    }
+
+    // ---------- 下载 ----------
+
+    private async void DownloadBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (FileGrid.SelectedItem is not FilePanelItemVm vm || vm.IsHistorical) return;
+        if (vm.IsFolder) await DownloadFolderAsync(vm);
+        else await DownloadManagedAsync(vm);
+    }
+
+    /// <summary>单文件：.part + Range 续传，长度与清单校验一致后原子改名就位（spec §4）。</summary>
+    private async Task DownloadManagedAsync(FilePanelItemVm vm)
+    {
+        var dlg = new SaveFileDialog { FileName = vm.Name };
+        if (dlg.ShowDialog() != true) return;
+
+        _downloadCts = new CancellationTokenSource();
+        DownloadPanel.Visibility = Visibility.Visible;
+        DownloadProgress.Value = 0;
+        DownloadText.Text = $"{vm.Name} · 下载中…";
+        var progress = new Progress<long>(written =>
+        {
+            DownloadProgress.Value = vm.FileSize > 0 ? written * 100 / vm.FileSize : 0;
+            DownloadText.Text = $"{vm.Name} · {SizeText.Format(written)}/{SizeText.Format(vm.FileSize)}";
+        });
+
+        try
+        {
+            var part = dlg.FileName + ChatFolderDownloader.PartSuffix;
+            var n = await _file.DownloadToFileAsync(_projectId, vm.RelativePath, part, progress, _downloadCts.Token);
+            if (n != vm.FileSize)
+            {
+                TryDelete(part);
+                throw new IOException($"长度不一致（期望 {vm.FileSize}，实际 {n}），已重置，请重试");
+            }
+            File.Move(part, dlg.FileName, true);
+            MessageBox.Show("下载完成", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (OperationCanceledException)
+        {
+            ShowStatus("已取消下载：再点一次「下载」选同一位置即续传");
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("下载失败: " + ChatFileErrorText.ToDisplay(ex), "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            _downloadCts?.Dispose();
+            _downloadCts = null;
+            DownloadPanel.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    /// <summary>文件夹整包下载：保留相对路径结构、文件级跳过 + 文件内续传（ChatFolderDownloader，spec §4）。</summary>
+    private async Task DownloadFolderAsync(FilePanelItemVm vm)
+    {
+        var dlg = new OpenFolderDialog { Title = "选择保存位置（同名文件存在则跳过并续传）" };
+        if (dlg.ShowDialog() != true) return;
+
+        var targetRoot = Path.Combine(dlg.FolderName, vm.Name);
+        _downloadCts = new CancellationTokenSource();
+        DownloadPanel.Visibility = Visibility.Visible;
+        DownloadProgress.Value = 0;
+        DownloadText.Text = $"{vm.Name} · 正在读取清单…";
+        var progress = new Progress<FolderDownloadProgress>(p =>
+        {
+            var percent = p.TotalBytes > 0 ? (int)(p.DoneBytes * 100 / p.TotalBytes) : 0;
+            DownloadProgress.Value = percent;
+            DownloadText.Text = $"{vm.Name} · {p.DoneFiles}/{p.TotalFiles} 个文件 · " +
+                                $"{SizeText.Format(p.DoneBytes)}/{SizeText.Format(p.TotalBytes)} ({percent}%)";
+        });
+
+        try
+        {
+            var res = await _downloader.RunAsync(_projectId, vm.RelativePath, targetRoot, progress, _downloadCts.Token);
+            var summary = $"「{vm.Name}」下载完成：新下载 {res.Downloaded} 个，已存在跳过 {res.Skipped} 个";
+            if (res.FailedPaths.Count > 0)
+                summary += $"，失败 {res.FailedPaths.Count} 个（{string.Join("、", res.FailedPaths.Take(3))}" +
+                           (res.FailedPaths.Count > 3 ? " …" : "") + "）";
+            MessageBox.Show(summary + $"\n\n保存位置：{targetRoot}", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (OperationCanceledException)
+        {
+            ShowStatus($"已取消下载「{vm.Name}」：已下载的文件保留，再点「下载」选同一目录即可续传");
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("下载失败: " + ChatFileErrorText.ToDisplay(ex), "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            _downloadCts?.Dispose();
+            _downloadCts = null;
+            DownloadPanel.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void DownloadCancelBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _downloadCts?.Cancel();
+        DownloadText.Text = "正在取消…";
+    }
+
+    // ---------- 删除 ----------
+
+    private async void DeleteBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (FileGrid.SelectedItem is not FilePanelItemVm vm) return;
+        if (vm.IsHistorical) return;   // 历史条目只读（按钮已禁用，防御）
+        var kind = vm.IsFolder ? "文件夹（含全部子内容）" : "文件";
+        var result = MessageBox.Show($"确认删除{kind} \"{vm.Name}\"？", "确认删除",
+            MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (result != MessageBoxResult.Yes) return;
+        try
+        {
+            await _file.DeleteAsync(_projectId, vm.RelativePath);
+            ShowStatus($"已删除 {vm.Name}");
+            await RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("删除失败: " + ChatFileErrorText.ToDisplay(ex), "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    // ---------- VM 构造与状态条 ----------
+
+    private static FilePanelItemVm VmFromEntry(FolderLevelEntry e) => new()
+    {
+        Name = e.Name,
+        IsFolder = e.IsFolder,
+        Icon = e.IsFolder ? "📁" : "📄",
+        SizeText = SizeText.Format(e.Size),
+        MtimeText = e.Mtime?.ToLocalTime().ToString("MM-dd HH:mm") ?? "",
+        RelativePath = e.RelativePath,
+        FileSize = e.Size,
+    };
+
+    private static FilePanelItemVm VmFromHistorical(HistoricalFileItem h) => new()
+    {
+        Name = h.Name,
+        Icon = "📄",
+        SourceLabel = h.SourceLabel,
+        SizeText = SizeText.Format(h.FileSize),
+        MtimeText = h.CreateTime.ToString("MM-dd"),
+        FullPath = h.FullPath,
+        IsHistorical = true,
+    };
+
+    private static void TryDelete(string path)
+    {
+        try { File.Delete(path); } catch { }
+    }
+
+    private void ShowStatus(string text)
+    {
+        StatusText.Text = text;
+        StatusBar.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
+    }
+}
