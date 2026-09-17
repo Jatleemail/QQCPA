@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Linq;
 using System.Runtime.ExceptionServices;
 using System.Threading;
@@ -25,6 +26,42 @@ public class ProjectWindowFilePanelTests
 
     private readonly ITestOutputHelper _out;
     public ProjectWindowFilePanelTests(ITestOutputHelper output) => _out = output;
+
+    [Fact(DisplayName = "TC-PFWIN-02 构造期不得触发 SetCurrentUserControl 的 FilePanel 空引用（解析期 Tab 首选）")]
+    public void Ctor_NoSwallowedNre_FromEarlyTabSelection()
+    {
+        BackendSession.LoginAsTestUser();
+        ProjBaseInfo project;
+        using (var db = new SageLightDbContext())
+            project = db.ProjBaseInfos.AsNoTracking().First(p => p.ProjectId == ProjectId);
+
+        // DXTabControl 在 InitializeComponent 解析期因首个 Tab 被选中而触发 SelectionChanged，
+        // 此时位于其后的 FilePanel 尚未创建；SetCurrentUserControl 的 catch 会吞掉 NRE，
+        // 用 FirstChanceException 观察（= 调试器 first-chance 所见）。
+        var nres = new ConcurrentQueue<Exception>();
+        EventHandler<FirstChanceExceptionEventArgs> probe = (_, e) =>
+        {
+            if (e.Exception is NullReferenceException
+                && e.Exception.StackTrace?.Contains("SetCurrentUserControl") == true)
+                nres.Enqueue(e.Exception);
+        };
+        AppDomain.CurrentDomain.FirstChanceException += probe;
+        try
+        {
+            RunOnSta(() =>
+            {
+                TestConfigBootstrap.Ensure();
+                new ProjectWindow(project);
+                return 0;
+            });
+        }
+        finally
+        {
+            AppDomain.CurrentDomain.FirstChanceException -= probe;
+        }
+
+        Assert.Empty(nres);
+    }
 
     [Fact(DisplayName = "TC-PFWIN-01 窗口挂载文件面板；旧双列表与报告文件按钮已移除")]
     public void Window_MountsFilePanel_OldListBoxesGone()
