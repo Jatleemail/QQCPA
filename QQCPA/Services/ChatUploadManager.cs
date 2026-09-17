@@ -62,9 +62,11 @@ public class ChatUploadManager : IDisposable
 
     // ---------- 队列 ----------
 
-    /// <summary>把文件夹排进上传队列。去重键 (ProjectID, SenderID, FolderName)：已有同键非终态任务则复用，
-    /// 用户重复点「上传文件夹」不会产生第二条任务、也不会产生第二条消息。</summary>
-    public int Enqueue(int projectId, string sourcePath)
+    /// <summary>把文件夹排进上传队列。去重键 (ProjectID, SenderID, FolderName, TaskType)：已有同键非终态任务则复用。
+    /// targetPrefix：文件管理域上传到当前浏览目录时传入（如 "2026底稿"），服务端前缀 = targetPrefix/文件夹名；
+    /// 聊天域恒为 null（消息 FilePath = 文件夹名，历史行为不变）。spec 2026-09-16 §4/§7。</summary>
+    public int Enqueue(int projectId, string sourcePath,
+        UploadTaskDomain domain = UploadTaskDomain.Chat, string? targetPrefix = null)
     {
         if (_disposed) throw new ObjectDisposedException(nameof(ChatUploadManager));
         if (projectId <= 0) throw new ArgumentException("projectId 无效", nameof(projectId));
@@ -72,11 +74,18 @@ public class ChatUploadManager : IDisposable
         var full = Path.GetFullPath(sourcePath).TrimEnd('\\', '/');
         if (!Directory.Exists(full)) throw new DirectoryNotFoundException("文件夹不存在: " + full);
         var folderName = Path.GetFileName(full);
+        if (!string.IsNullOrEmpty(targetPrefix))
+        {
+            folderName = targetPrefix.Replace('\\', '/').Trim('/') + "/" + folderName;
+            if (folderName.Length > 200)
+                throw new ArgumentException("目标路径过长（FolderName 列上限 200）", nameof(targetPrefix));
+        }
 
         var taskId = WithDb(db =>
         {
             var existing = db.ProjUploadTasks
                 .Where(t => t.ProjectId == projectId && t.SenderId == userId && t.FolderName == folderName
+                            && t.TaskType == (int)domain
                             && t.Status != (int)UploadTaskStatus.Completed
                             && t.Status != (int)UploadTaskStatus.Failed
                             && t.Status != (int)UploadTaskStatus.Canceled)
@@ -98,6 +107,7 @@ public class ChatUploadManager : IDisposable
                 FolderName = folderName,
                 SourcePath = full,
                 Status = (int)UploadTaskStatus.Pending,
+                TaskType = (int)domain,
                 FailCount = 0,
                 CreateTime = DateTime.Now,
                 UpdateTime = DateTime.Now
@@ -130,7 +140,7 @@ public class ChatUploadManager : IDisposable
     /// 否则一条陈旧的失败任务（id 更小）会挡住之后新建的任务——面板会一直显示旧任务的失败文案、
     /// 按钮也接在旧任务上，新任务的进度（含「网络中断，等待恢复…」）要等用户先处理掉旧任务才可见。
     /// 面板用 FirstOrDefault(需要 UI 的状态) 取第一条，故这里的顺序就是「先给用户看哪一条」。</summary>
-    public IReadOnlyList<UploadTaskSnapshot> GetTasksFor(int projectId)
+    public IReadOnlyList<UploadTaskSnapshot> GetTasksFor(int projectId, UploadTaskDomain domain = UploadTaskDomain.Chat)
     {
         var userId = Session.CurrentUser?.UserId;
         if (userId is null or <= 0) return Array.Empty<UploadTaskSnapshot>();
@@ -138,7 +148,7 @@ public class ChatUploadManager : IDisposable
         var rows = WithDb(db =>
         {
             return db.ProjUploadTasks.AsNoTracking()
-                .Where(t => t.ProjectId == projectId && t.SenderId == userId)
+                .Where(t => t.ProjectId == projectId && t.SenderId == userId && t.TaskType == (int)domain)
                 .OrderBy(t => t.Status == (int)UploadTaskStatus.Uploading ? 0
                             : t.Status == (int)UploadTaskStatus.Paused || t.Status == (int)UploadTaskStatus.Pending ? 1
                             : 2)
@@ -157,7 +167,7 @@ public class ChatUploadManager : IDisposable
         var percent = totalBytes > 0 ? Math.Clamp((doneBytes + inFlight) / (double)totalBytes, 0, 1) : 0;
         return new UploadTaskSnapshot(t.UploadTaskId, t.ProjectId, t.SenderId, t.FolderName, t.SourcePath, status,
             t.TotalFiles ?? 0, totalBytes, t.DoneFiles ?? 0, doneBytes, percent, t.LastError,
-            _networkDown && status == UploadTaskStatus.Pending);
+            _networkDown && status == UploadTaskStatus.Pending, (UploadTaskDomain)t.TaskType);
     }
 
     // ---------- worker ----------
@@ -375,18 +385,21 @@ public class ChatUploadManager : IDisposable
         }
     }
 
-    /// <summary>全部传完：写唯一一条 MessageType=2 消息 → 广播 → 完成。</summary>
+    /// <summary>全部传完：聊天域写唯一一条 MessageType=2 消息 → 广播；文件管理域不写任何消息（spec §7）。</summary>
     private async Task FinishAsync(ProjUploadTask task, int totalFiles, long totalBytes)
     {
-        await OnUiAsync(async () =>
+        if ((UploadTaskDomain)task.TaskType == UploadTaskDomain.Chat)
         {
-            if (!_chat.FolderMessageExists(task.ProjectId, task.FolderName))
+            await OnUiAsync(async () =>
             {
-                var msg = await _chat.AddFolderMessageAsync(task.ProjectId, task.FolderName, task.FolderName,
-                    totalBytes, totalFiles);
-                await _chat.NotifyNewMessageAsync(task.ProjectId, msg.MessageId);
-            }
-        });
+                if (!_chat.FolderMessageExists(task.ProjectId, task.FolderName))
+                {
+                    var msg = await _chat.AddFolderMessageAsync(task.ProjectId, task.FolderName, task.FolderName,
+                        totalBytes, totalFiles);
+                    await _chat.NotifyNewMessageAsync(task.ProjectId, msg.MessageId);
+                }
+            });
+        }
         SetFailCount(task.UploadTaskId, 0);
         SetStatus(task.UploadTaskId, UploadTaskStatus.Completed);
     }

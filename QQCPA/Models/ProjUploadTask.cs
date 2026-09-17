@@ -35,6 +35,10 @@ public partial class ProjUploadTask
     /// <summary>0待传 1上传中 2暂停 3完成 4失败 5取消</summary>
     public int Status { get; set; }
 
+    /// <summary>任务域：0=聊天文件夹（完成时写 MessageType=2 消息）1=文件管理文件夹（不写消息）。
+    /// 见 spec 2026-09-16 §5.2。</summary>
+    public int TaskType { get; set; }
+
     public int? TotalFiles { get; set; }
 
     public long? TotalBytes { get; set; }

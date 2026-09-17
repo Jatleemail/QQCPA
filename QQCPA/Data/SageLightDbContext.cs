@@ -692,6 +692,7 @@ public partial class SageLightDbContext : DbContext
             entity.Property(e => e.FolderName).HasComment("相对路径前缀");
             entity.Property(e => e.SourcePath).HasComment("本地绝对路径（续传靠它重新枚举）");
             entity.Property(e => e.Status).HasComment("0待传 1上传中 2暂停 3完成 4失败 5取消");
+            entity.Property(e => e.TaskType).HasComment("任务域：0=聊天文件夹 1=文件管理文件夹");
             entity.Property(e => e.DoneFiles).HasComment("已完成文件数（由服务端存在性派生）");
             entity.Property(e => e.FailCount).HasComment("连续零进展轮数");
             entity.Property(e => e.LastError).HasComment("最近一次失败原因");

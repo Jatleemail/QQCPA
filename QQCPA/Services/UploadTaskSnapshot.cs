@@ -13,6 +13,13 @@ public enum UploadTaskStatus
     Canceled = 5
 }
 
+/// <summary>任务域：决定完成时是否写聊天消息与面板过滤（spec 2026-09-16 §7）。</summary>
+public enum UploadTaskDomain
+{
+    Chat = 0,
+    ProjectFiles = 1
+}
+
 /// <summary>上传任务的只读快照（UI 渲染用，不暴露 EF 实体）。</summary>
 /// <param name="SenderId">发起人：进度与控制权仅归本人（spec §2 仅上传者可见 / §3.2）</param>
 /// <param name="Percent">(doneBytes + 当前文件已传字节) / totalBytes，已裁剪到 [0,1]</param>
@@ -30,7 +37,8 @@ public sealed record UploadTaskSnapshot(
     long DoneBytes,
     double Percent,
     string? LastError,
-    bool NetworkDown)
+    bool NetworkDown,
+    UploadTaskDomain Domain = UploadTaskDomain.Chat)
 {
     public bool IsTerminal => Status is UploadTaskStatus.Completed or UploadTaskStatus.Failed or UploadTaskStatus.Canceled;
 
