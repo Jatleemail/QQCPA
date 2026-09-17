@@ -109,7 +109,7 @@ public partial class ProjectWindow : DXWindow
         BindForm();
         LoadReports();
         LoadRelatedProjects();
-        LoadFileList();
+        MountFilePanel();
         LoadFlowProgress();
         LoadFlowDetails();
 
@@ -500,9 +500,6 @@ public partial class ProjectWindow : DXWindow
         ReportEndTimePicker.IsReadOnly = !enabled;
         ReportServiceCompanyTextBox.IsReadOnly = true;
         ReportSignTextBox.IsReadOnly = true;
-        UploadReportFileBtn.IsEnabled = enabled;
-        DownloadReportFileBtn.IsEnabled = enabled;
-        DeleteReportFileBtn.IsEnabled = enabled;
     }
 
     private void DisableOtherTabs()
@@ -570,6 +567,41 @@ public partial class ProjectWindow : DXWindow
 
             return Session.CanModify(moduleCode);
         }
+    }
+
+    /// <summary>文件管理面板权限（spec 2026-09-16 §4）：与 CanEditThisProject 同规则、固定基本信息子模块；
+    /// 面板在 tab 外不随选中页切换，上传是后台传输、不要求编辑模式。</summary>
+    private bool CanManageProjectFiles
+    {
+        get
+        {
+            if (!Session.IsLoggedIn) return true;
+            var moduleCode = Session.CurrentModuleId + "001";
+            if (!Session.RolePermissions.ContainsKey(moduleCode)) return false;
+            if (_project != null)
+            {
+                var ps = DataConfigModel.Instance.ProjectStatus;
+                var status = _project.Status;
+                if (status == ps.GetValueOrDefault("Complete")?.DatabaseValue
+                    || status == ps.GetValueOrDefault("Finish")?.DatabaseValue
+                    || status == ps.GetValueOrDefault("Abort")?.DatabaseValue)
+                    return false;
+                var notStartValue = ps.GetValueOrDefault("NotStart")?.DatabaseValue;
+                if (notStartValue != null && status != notStartValue.Value && !IsProjectChangeUser)
+                    return false;
+            }
+            return Session.CanModify(moduleCode);
+        }
+    }
+
+    /// <summary>挂载/刷新文件面板上下文：权限回调 + 项目加载或未保存提示。</summary>
+    private void MountFilePanel()
+    {
+        FilePanel.CanManageResolver = () => CanManageProjectFiles;
+        if (!_isNew && _project.ProjectId > 0)
+            _ = FilePanel.LoadAsync(_project.ProjectId);
+        else
+            FilePanel.ShowNotSavedHint();
     }
 
     /// <summary>
@@ -787,7 +819,8 @@ public partial class ProjectWindow : DXWindow
                 LoadRelatedProjects();
                 LoadFlowProgress();
                 LoadFlowDetails();
-                LoadFileList();
+                FilePanel.RefreshPermissions();
+                _ = FilePanel.RefreshAsync();
             }
         }
     }
@@ -1380,9 +1413,6 @@ public partial class ProjectWindow : DXWindow
                 });
             }
             ReportGrid.ItemsSource = _reports;
-
-            // 加载报告文件列表
-            LoadReportFileList();
         }
         catch (Exception ex)
         {
@@ -1680,156 +1710,6 @@ public partial class ProjectWindow : DXWindow
         }
     }
 
-    #region 报告文件管理
-    /// <summary>
-    /// 加载当前选中报告的文件列表
-    /// </summary>
-    private void LoadReportFileList()
-    {
-        ReportFileListBox.ItemsSource = null;
-        if (_selectedReport == null || _selectedReport.ReportId == 0) return;
-
-        try
-        {
-            var reportIdStr = _selectedReport.ReportId.ToString();
-            var files = _db.FileManagements
-                .Where(f => f.FullPath != null && f.FullPath.Contains(reportIdStr))
-                .OrderByDescending(f => f.CreateTime)
-                .ToList();
-            ReportFileListBox.ItemsSource = files;
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Debug.WriteLine($"加载报告文件列表失败: {ex.Message}");
-        }
-    }
-
-    private void UploadReportFileBtn_Click(object sender, RoutedEventArgs e)
-    {
-        if (_selectedReport == null || _selectedReport.ReportId == 0)
-        {
-            MessageBox.Show("请先选择一个报告。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-
-        var dlg = new Microsoft.Win32.OpenFileDialog
-        {
-            Title = "选择要上传的报告文件",
-            Multiselect = true
-        };
-        if (dlg.ShowDialog() == true)
-        {
-            try
-            {
-                // 构建报告文件目录（匹配老系统 ReportFileBox.Directory）
-                var baseDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Reports", _selectedReport.ReportId.ToString());
-                if (!Directory.Exists(baseDir))
-                    Directory.CreateDirectory(baseDir);
-
-                foreach (var filePath in dlg.FileNames)
-                {
-                    var fileName = Path.GetFileName(filePath);
-                    var destPath = Path.Combine(baseDir, fileName);
-                    File.Copy(filePath, destPath, true);
-
-                    // 记录到数据库
-                    _db.FileManagements.Add(new FileManagement
-                    {
-                        Name = fileName,
-                        FullPath = destPath,
-                        CreateTime = DateTime.Now,
-                        CreateUserId = Session.CurrentUser?.UserId ?? 0
-                    });
-                }
-                _db.SaveChanges();
-                LoadReportFileList();
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"上传文件失败: {ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-    }
-
-    private void DownloadReportFileBtn_Click(object sender, RoutedEventArgs e)
-    {
-        var selectedFile = ReportFileListBox.SelectedItem as FileManagement;
-        if (selectedFile == null)
-        {
-            MessageBox.Show("请先选择要下载的文件。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-
-        try
-        {
-            if (File.Exists(selectedFile.FullPath))
-            {
-                var dlg = new Microsoft.Win32.SaveFileDialog
-                {
-                    Title = "保存报告文件",
-                    FileName = selectedFile.Name
-                };
-                if (dlg.ShowDialog() == true)
-                {
-                    File.Copy(selectedFile.FullPath, dlg.FileName, true);
-                    MessageBox.Show("文件下载成功！", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
-                }
-            }
-            else
-            {
-                MessageBox.Show("文件不存在，可能已被移动或删除。", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show($"下载文件失败: {ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
-        }
-    }
-
-    private void DeleteReportFileBtn_Click(object sender, RoutedEventArgs e)
-    {
-        var selectedFile = ReportFileListBox.SelectedItem as FileManagement;
-        if (selectedFile == null)
-        {
-            MessageBox.Show("请先选择要删除的文件。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-
-        var result = MessageBox.Show($"确认删除文件 \"{selectedFile.Name}\"？", "确认删除",
-            MessageBoxButton.YesNo, MessageBoxImage.Question);
-        if (result != MessageBoxResult.Yes) return;
-
-        try
-        {
-            if (File.Exists(selectedFile.FullPath))
-                File.Delete(selectedFile.FullPath);
-
-            _db.FileManagements.Remove(selectedFile);
-            _db.SaveChanges();
-            LoadReportFileList();
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show($"删除文件失败: {ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
-        }
-    }
-
-    private void ReportFileListBox_MouseDoubleClick(object sender, MouseButtonEventArgs e)
-    {
-        var selectedFile = ReportFileListBox.SelectedItem as FileManagement;
-        if (selectedFile != null && File.Exists(selectedFile.FullPath))
-        {
-            try
-            {
-                Process.Start(new ProcessStartInfo(selectedFile.FullPath) { UseShellExecute = true });
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"打开文件失败: {ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-    }
-    #endregion
     #endregion
 
     #region 关联项目
@@ -2144,39 +2024,8 @@ public partial class ProjectWindow : DXWindow
                 GotoButton.IsEnabled = true;
             }
 
-            // 匹配老系统：根据流程状态控制文件管理权限
-            var processStatus = DataConfigModel.Instance.ProjectStatus
-                .GetValueOrDefault("Process")?.DatabaseValue;
-            var verifyStatus = DataConfigModel.Instance.ProjectStatus
-                .GetValueOrDefault("Verify")?.DatabaseValue;
-
-            bool isProcessOrVerify = _project.Status == processStatus
-                                  || _project.Status == verifyStatus;
-
-            if (dealUserContainsCurrent || IsProjectChangeUser)
-            {
-                // 当前处理人：基本信息文件管理允许全部操作
-                // 报告文件管理：Process/Verify 状态允许全部操作，否则只允许上传下载
-                if (isProcessOrVerify)
-                {
-                    UploadReportFileBtn.IsEnabled = true;
-                    DownloadReportFileBtn.IsEnabled = true;
-                    DeleteReportFileBtn.IsEnabled = true;
-                }
-                else
-                {
-                    UploadReportFileBtn.IsEnabled = true;
-                    DownloadReportFileBtn.IsEnabled = true;
-                    DeleteReportFileBtn.IsEnabled = false;
-                }
-            }
-            else
-            {
-                // 非当前处理人：只允许下载和上传，不允许删除
-                UploadReportFileBtn.IsEnabled = true;
-                DownloadReportFileBtn.IsEnabled = true;
-                DeleteReportFileBtn.IsEnabled = false;
-            }
+            // 流程状态影响文件面板权限（spec 2026-09-16 §4：状态锁定 + 特权用户绕过）
+            FilePanel.RefreshPermissions();
         }
         catch (Exception ex)
         {
@@ -2388,34 +2237,14 @@ public partial class ProjectWindow : DXWindow
                 BindForm();
                 LoadReports();
                 LoadRelatedProjects();
-                LoadFileList();
+                FilePanel.RefreshPermissions();
+                _ = FilePanel.RefreshAsync();
             }
         }
     }
 
     #endregion
 
-    #region 文件列表
-    private void LoadFileList()
-    {
-        if (_project?.ProjectId == 0) return;
-
-        try
-        {
-            // 从 File_Management 表加载关联文件
-            var files = _db.FileManagements
-                .Where(f => f.FullPath != null && f.FullPath.Contains(_project.ProjectId.ToString()))
-                .OrderByDescending(f => f.CreateTime)
-                .ToList();
-
-            FileListBox.ItemsSource = files;
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Debug.WriteLine($"加载文件列表失败: {ex.Message}");
-        }
-    }
-    #endregion
 }
 
 #region 辅助模型类

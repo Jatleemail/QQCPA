@@ -4,6 +4,7 @@
     xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
     xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
     xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
+    xmlns:local="clr-namespace:QQCPA.Controls"
     Title="项目信息" Height="750" Width="1000"
     WindowStartupLocation="CenterScreen"
     Loaded="Window_Loaded">
@@ -103,26 +104,25 @@
         </Border>
 
         <!-- Tab control matching old system tabs -->
-        <dx:DXTabControl Grid.Row="3" x:Name="ProjectTabControl" Margin="5"
-                         SelectionChanged="ProjectTabControl_SelectionChanged">
+        <!-- 主区：左 Tab、右文件管理面板（spec 2026-09-16 §3） -->
+        <Grid Grid.Row="3" Margin="5">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="3"/>
+                <ColumnDefinition Width="300" MinWidth="220"/>
+            </Grid.ColumnDefinitions>
+            <dx:DXTabControl Grid.Column="0" x:Name="ProjectTabControl"
+                             SelectionChanged="ProjectTabControl_SelectionChanged">
             <!-- ==================== 基本信息 Tab ==================== -->
             <dx:DXTabItem Header="基本信息">
                 <Grid Margin="5" Background="White">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="3"/>
-                        <ColumnDefinition Width="260"/>
-                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="5"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
 
-                    <!-- Left form area: two sections (upper / lower) -->
-                    <Grid Grid.Column="0">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="5"/>
-                            <RowDefinition Height="*"/>
-                        </Grid.RowDefinitions>
-
-                        <!-- Upper section: left=status/ref/inst/annual/service/sales, right=contract/customer/servicetarget/channel -->
+                    <!-- Upper section: left=status/ref/inst/annual/service/sales, right=contract/customer/servicetarget/channel -->
                         <Grid Grid.Row="0" Margin="0,5">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
@@ -315,34 +315,12 @@
                                 <dxe:DateEdit Grid.Row="3" Grid.Column="1" x:Name="FinishDateEdit" Height="26" IsReadOnly="True"/>
                             </Grid>
                         </Grid>
-                    </Grid>
-
-                    <!-- Grid splitter -->
-                    <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Width="3" VerticalAlignment="Stretch"
-                                  Background="#FFD0D0D0" ResizeBehavior="PreviousAndNext"/>
-
-                    <!-- Right file area -->
-                    <Grid Grid.Column="2" Margin="5,0,0,0">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="*"/>
-                        </Grid.RowDefinitions>
-                        <TextBlock Grid.Row="0" Text="【基本信息】" FontWeight="SemiBold" Foreground="#FF0072C6"
-                                   Margin="5,5,0,5" FontSize="13"/>
-                        <dxe:ListBoxEdit Grid.Row="1" x:Name="FileListBox" Margin="5,0"
-                                         DisplayMember="Name" ValueMember="FileId"/>
-                    </Grid>
                 </Grid>
             </dx:DXTabItem>
 
             <!-- ==================== 报告信息 Tab ==================== -->
             <dx:DXTabItem Header="报告信息">
                 <Grid Margin="10" Background="White">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="3*"/>
-                        <ColumnDefinition Width="3"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
@@ -360,7 +338,7 @@
                     </StackPanel>
 
                     <!-- Report grid (top half) -->
-                    <dxg:GridControl Grid.Row="1" Grid.Column="0" x:Name="ReportGrid" Margin="0,5"
+                    <dxg:GridControl Grid.Row="1" x:Name="ReportGrid" Margin="0,5"
                                      SelectionChanged="ReportGrid_SelectionChanged"
                                      MouseDoubleClick="ReportGrid_MouseDoubleClick">
                         <dxg:GridControl.Columns>
@@ -393,34 +371,8 @@
                         </dxg:GridControl.View>
                     </dxg:GridControl>
 
-                    <!-- Report file area (right) -->
-                    <Grid Grid.Row="1" Grid.Column="2" Margin="5,0,0,0">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="*"/>
-                        </Grid.RowDefinitions>
-                        <TextBlock Grid.Row="0" Text="【报告信息】" FontWeight="SemiBold" Foreground="#FF0072C6"
-                                   Margin="5,5,0,5" FontSize="13"/>
-                        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="5,0,0,5">
-                            <dx:SimpleButton x:Name="UploadReportFileBtn" Content="上传" Width="50" Height="22"
-                                             Click="UploadReportFileBtn_Click"/>
-                            <dx:SimpleButton x:Name="DownloadReportFileBtn" Content="下载" Width="50" Height="22"
-                                             Margin="3,0,0,0" Click="DownloadReportFileBtn_Click"/>
-                            <dx:SimpleButton x:Name="DeleteReportFileBtn" Content="删除" Width="50" Height="22"
-                                             Margin="3,0,0,0" Click="DeleteReportFileBtn_Click"/>
-                        </StackPanel>
-                        <dxe:ListBoxEdit Grid.Row="2" x:Name="ReportFileListBox" Margin="5,0"
-                                         DisplayMember="Name" ValueMember="FileId"
-                                         MouseDoubleClick="ReportFileListBox_MouseDoubleClick"/>
-                    </Grid>
-
-                    <!-- Grid splitter for report -->
-                    <GridSplitter Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" Width="3"
-                                  VerticalAlignment="Stretch" Background="#FFD0D0D0" ResizeBehavior="PreviousAndNext"/>
-
                     <!-- Report edit form (bottom) — matches old system ReportInfoControl DataForm layout -->
-                    <Border Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,8"
+                    <Border Grid.Row="2" Margin="0,8"
                             Background="White" BorderBrush="#FFD0D0D0" BorderThickness="1" CornerRadius="2">
                         <Grid Margin="10,8">
                             <Grid.ColumnDefinitions>
@@ -606,7 +558,11 @@
                     </dxg:GridControl>
                 </Grid>
             </dx:DXTabItem>
-        </dx:DXTabControl>
+            </dx:DXTabControl>
+            <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Width="3" VerticalAlignment="Stretch"
+                          Background="#FFD0D0D0" ResizeBehavior="PreviousAndNext"/>
+            <local:ProjectFilePanel Grid.Column="2" x:Name="FilePanel"/>
+        </Grid>
 
         <!-- Busy indicator -->
         <dx:WaitIndicator x:Name="BusyIndicator" DeferedVisibility="False"/>
