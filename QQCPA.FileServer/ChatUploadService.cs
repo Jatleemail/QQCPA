@@ -188,9 +188,32 @@ public class ChatUploadService
         var files = page.Take(max)
             .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
             .Select(f => new ChatFolderFile(prefixPart + Path.GetRelativePath(root, f).Replace('\\', '/'),
-                TryGetFileLength(f)))
+                TryGetFileLength(f), File.GetLastWriteTimeUtc(f)))
             .ToList();
         return new ChatFolderListResult(files, truncated);
+    }
+
+    /// <summary>删除单文件或递归删除文件夹（项目文件管理域专用；聊天域刻意不做删除）。
+    /// 路径合法性由 SanitizeRelativePath + ResolveWithinProject 把关，与上传/下载同标准。
+    /// 返回 kind：file/folder/missing（missing 幂等，不抛 404——删除已不存在的路径视为成功）。</summary>
+    public ProjectFilesDeleteResult Delete(int projectId, string relativePath)
+    {
+        var rel = SanitizeRelativePath(relativePath);
+        if (rel.Length == 0) throw new ArgumentException("相对路径不能为空", nameof(relativePath));
+        var full = ResolveWithinProject(projectId, rel);
+        if (File.Exists(full))
+        {
+            File.Delete(full);
+            return new ProjectFilesDeleteResult("file", 1);
+        }
+        if (Directory.Exists(full))
+        {
+            var count = Directory.EnumerateFiles(full, "*",
+                new EnumerationOptions { RecurseSubdirectories = true }).Count();
+            Directory.Delete(full, true);
+            return new ProjectFilesDeleteResult("folder", count);
+        }
+        return new ProjectFilesDeleteResult("missing", 0);
     }
 
     /// <summary>文件长度；枚举与读取之间文件被删除或不可访问时返回 0 而非抛出——
@@ -223,8 +246,15 @@ public record ChatUploadExistsRequest(int ProjectId, List<string> Paths);
 /// <summary>exists 响应（camelCase：existing/invalid）</summary>
 public record ChatExistsResult(IReadOnlyList<string> Existing, IReadOnlyList<string> Invalid);
 
-/// <summary>文件夹清单一行（camelCase：path/size）</summary>
-public record ChatFolderFile(string Path, long Size);
+/// <summary>文件夹清单一行（camelCase：path/size/mtime）。mtime 为 2026-09-16 文件管理面板新增；
+/// 聊天端点同步返回但聊天 UI 不消费——加字段向后兼容，避免两份清单代码分叉。</summary>
+public record ChatFolderFile(string Path, long Size, DateTime? Mtime = null);
 
 /// <summary>folder 响应（camelCase：files/truncated）</summary>
 public record ChatFolderListResult(IReadOnlyList<ChatFolderFile> Files, bool Truncated);
+
+/// <summary>delete 请求体（camelCase：projectId/relativePath）。</summary>
+public record ProjectFilesDeleteRequest(int ProjectId, string RelativePath);
+
+/// <summary>delete 响应（camelCase：kind/deletedFiles）。kind：file/folder/missing。</summary>
+public record ProjectFilesDeleteResult(string Kind, int DeletedFiles);

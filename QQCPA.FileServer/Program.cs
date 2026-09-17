@@ -31,7 +31,13 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
 
 var chatRoot = builder.Configuration.GetValue<string>("Chat:RootPath") ?? "C:\\QQCPA_ChatFiles";
 Directory.CreateDirectory(chatRoot);
-builder.Services.AddSingleton(new ChatUploadService(chatRoot));
+var chatSvc = new ChatUploadService(chatRoot);
+builder.Services.AddSingleton(chatSvc);
+
+// 项目文件管理：与聊天同机制、不同物理根（spec 2026-09-16 §5.1/§6）
+var projectFilesRoot = builder.Configuration.GetValue<string>("ProjectFiles:RootPath") ?? "C:\\QQCPA_ProjectFiles";
+Directory.CreateDirectory(projectFilesRoot);
+var projectSvc = new ChatUploadService(projectFilesRoot);
 
 var app = builder.Build();
 app.UseCors();
@@ -39,122 +45,15 @@ app.UseCors();
 // 健康检查（探活）
 app.MapGet("/healthz", () => Results.Ok(new { status = "ok" }));
 
-// ---- 分块上传/下载端点 ----
-app.MapPost("/api/chat/upload/init", (ChatUploadInitRequest req, ChatUploadService svc) =>
-{
-    try
-    {
-        return Results.Ok(svc.Init(req.ProjectId, req.RelativePath, req.TotalSize));
-    }
-    catch (ArgumentException)
-    {
-        return Results.BadRequest("非法相对路径");
-    }
-});
+// ---- 分块上传/下载端点：聊天与项目文件两组同实现、各自根（spec §6） ----
+MapFileTransferEndpoints(app, "api/chat", chatSvc);
+MapFileTransferEndpoints(app, "api/projectfiles", projectSvc);
 
-app.MapGet("/api/chat/upload/status", (string uploadId, ChatUploadService svc) =>
+// 项目文件管理独有：删除（聊天域不做删除）
+app.MapPost("/api/projectfiles/delete", (ProjectFilesDeleteRequest req) =>
 {
-    try
-    {
-        var tempSize = svc.GetTempSize(uploadId);
-        return Results.Ok(new { uploadId, tempSize });
-    }
-    catch (ArgumentException)
-    {
-        return Results.BadRequest("非法 uploadId");
-    }
-});
-
-app.MapPost("/api/chat/upload/chunk", async (HttpRequest request, ChatUploadService svc) =>
-{
-    var uploadId = request.Query["uploadId"].ToString();
-    if (!long.TryParse(request.Query["offset"], out var offset) || string.IsNullOrEmpty(uploadId))
-        return Results.BadRequest("uploadId 与 offset 必填");
-    try
-    {
-        var received = await svc.AppendChunkAsync(uploadId, offset, request.Body);
-        return Results.Ok(new { received });
-    }
-    catch (FileNotFoundException)
-    {
-        return Results.NotFound("分片不存在，请先 init");
-    }
-    catch (InvalidOperationException ex)
-    {
-        return Results.Conflict(new { current = long.Parse(ex.Message) });
-    }
-    catch (ArgumentException)
-    {
-        return Results.BadRequest("非法 uploadId");
-    }
-});
-
-app.MapPost("/api/chat/upload/complete", (ChatUploadCompleteRequest req, ChatUploadService svc) =>
-{
-    try
-    {
-        var result = svc.Complete(req.UploadId, req.ProjectId, req.RelativePath, req.TotalSize);
-        return Results.Ok(result);
-    }
-    catch (FileNotFoundException)
-    {
-        return Results.NotFound("未找到分片文件");
-    }
-    catch (InvalidDataException ex)
-    {
-        return Results.BadRequest(ex.Message);
-    }
-    catch (ArgumentException)
-    {
-        return Results.BadRequest("非法 uploadId 或相对路径");
-    }
-});
-
-app.MapGet("/api/chat/files/{projectId}/{**path}", (int projectId, string path, ChatUploadService svc) =>
-{
-    try
-    {
-        var rel = ChatUploadService.SanitizeRelativePath(path);
-        var fullPath = svc.GetFileFullPath(projectId, rel);
-        if (!File.Exists(fullPath))
-            return Results.NotFound();
-        // enableRangeProcessing：文件夹断点续传的前提。关掉它 Range 请求会被忽略、
-        // 一律回 200 全量，客户端只能退化成整文件重下（半截文件仍不会写坏，但续传失效）。
-        return Results.File(fullPath, "application/octet-stream", Path.GetFileName(rel),
-            enableRangeProcessing: true);
-    }
-    catch (ArgumentException)
-    {
-        return Results.BadRequest("非法相对路径");
-    }
-});
-
-app.MapPost("/api/chat/upload/exists", (ChatUploadExistsRequest req, ChatUploadService svc) =>
-{
-    if (req.Paths is null || req.Paths.Count == 0)
-        return Results.Ok(new ChatExistsResult(Array.Empty<string>(), Array.Empty<string>()));
-    if (req.Paths.Count > 20000)
-        return Results.BadRequest("paths 超过 20000 条");
-    try
-    {
-        return Results.Ok(svc.GetExisting(req.ProjectId, req.Paths));
-    }
-    catch (ArgumentException)
-    {
-        return Results.BadRequest("非法路径");
-    }
-});
-
-app.MapGet("/api/chat/upload/folder", (int projectId, string? prefix, ChatUploadService svc) =>
-{
-    try
-    {
-        return Results.Ok(svc.ListFiles(projectId, prefix ?? "", 50000));
-    }
-    catch (ArgumentException)
-    {
-        return Results.BadRequest("非法相对路径");
-    }
+    try { return Results.Ok(projectSvc.Delete(req.ProjectId, req.RelativePath)); }
+    catch (ArgumentException) { return Results.BadRequest("非法相对路径"); }
 });
 
 // ---- 项目群聊实时推送 Hub ----
@@ -170,3 +69,71 @@ Console.WriteLine($"FTP server listening on port {ftpPort}.");
 Console.WriteLine($"Chat HTTP server listening on http://0.0.0.0:5000 (root: {chatRoot})");
 
 await app.RunAsync();
+
+/// <summary>聊天与项目文件两组端点的共享映射（同一实现、不同根与路由前缀）。</summary>
+static void MapFileTransferEndpoints(IEndpointRouteBuilder endpoints, string apiPrefix, ChatUploadService svc)
+{
+    endpoints.MapPost($"/{apiPrefix}/upload/init", (ChatUploadInitRequest req) =>
+    {
+        try { return Results.Ok(svc.Init(req.ProjectId, req.RelativePath, req.TotalSize)); }
+        catch (ArgumentException) { return Results.BadRequest("非法相对路径"); }
+    });
+
+    endpoints.MapGet($"/{apiPrefix}/upload/status", (string uploadId) =>
+    {
+        try { return Results.Ok(new { uploadId, tempSize = svc.GetTempSize(uploadId) }); }
+        catch (ArgumentException) { return Results.BadRequest("非法 uploadId"); }
+    });
+
+    endpoints.MapPost($"/{apiPrefix}/upload/chunk", async (HttpRequest request) =>
+    {
+        var uploadId = request.Query["uploadId"].ToString();
+        if (!long.TryParse(request.Query["offset"], out var offset) || string.IsNullOrEmpty(uploadId))
+            return Results.BadRequest("uploadId 与 offset 必填");
+        try
+        {
+            var received = await svc.AppendChunkAsync(uploadId, offset, request.Body);
+            return Results.Ok(new { received });
+        }
+        catch (FileNotFoundException) { return Results.NotFound("分片不存在，请先 init"); }
+        catch (InvalidOperationException ex) { return Results.Conflict(new { current = long.Parse(ex.Message) }); }
+        catch (ArgumentException) { return Results.BadRequest("非法 uploadId"); }
+    });
+
+    endpoints.MapPost($"/{apiPrefix}/upload/complete", (ChatUploadCompleteRequest req) =>
+    {
+        try { return Results.Ok(svc.Complete(req.UploadId, req.ProjectId, req.RelativePath, req.TotalSize)); }
+        catch (FileNotFoundException) { return Results.NotFound("未找到分片文件"); }
+        catch (InvalidDataException ex) { return Results.BadRequest(ex.Message); }
+        catch (ArgumentException) { return Results.BadRequest("非法 uploadId 或相对路径"); }
+    });
+
+    endpoints.MapGet($"/{apiPrefix}/files/{{projectId}}/{{**path}}", (int projectId, string path) =>
+    {
+        try
+        {
+            var rel = ChatUploadService.SanitizeRelativePath(path);
+            var fullPath = svc.GetFileFullPath(projectId, rel);
+            if (!File.Exists(fullPath)) return Results.NotFound();
+            // enableRangeProcessing：断点续传的前提（chat spec §14.7），两组端点同样开启
+            return Results.File(fullPath, "application/octet-stream", Path.GetFileName(rel),
+                enableRangeProcessing: true);
+        }
+        catch (ArgumentException) { return Results.BadRequest("非法相对路径"); }
+    });
+
+    endpoints.MapPost($"/{apiPrefix}/upload/exists", (ChatUploadExistsRequest req) =>
+    {
+        if (req.Paths is null || req.Paths.Count == 0)
+            return Results.Ok(new ChatExistsResult(Array.Empty<string>(), Array.Empty<string>()));
+        if (req.Paths.Count > 20000) return Results.BadRequest("paths 超过 20000 条");
+        try { return Results.Ok(svc.GetExisting(req.ProjectId, req.Paths)); }
+        catch (ArgumentException) { return Results.BadRequest("非法路径"); }
+    });
+
+    endpoints.MapGet($"/{apiPrefix}/upload/folder", (int projectId, string? prefix) =>
+    {
+        try { return Results.Ok(svc.ListFiles(projectId, prefix ?? "", 50000)); }
+        catch (ArgumentException) { return Results.BadRequest("非法相对路径"); }
+    });
+}
