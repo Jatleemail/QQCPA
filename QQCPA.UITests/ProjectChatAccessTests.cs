@@ -30,21 +30,71 @@ public class ProjectChatAccessTests
         finally { Session.CurrentUser = saved; }
     }
 
-    [Fact(DisplayName = "TC-PCACC-02 无模块 003 权限 → false")]
+    [Fact(DisplayName = "TC-PCACC-02 无模块 003 权限 → false（成员在案也不放行）")]
     public void CanAccess_WithoutModulePermission_False()
     {
+        // 本用例必须让 HasPermission("003") 成为因果链上真正起作用的一环：探针项目 + 探针成员行
+        // 保证「是成员」恒为真，唯一被抽掉的变量是模块 003（spec §3.1 第二重校验）。
+        // 注意：BackendSession.EnterRestrictedScope() 清的是 Session.RolePermissions，而
+        // HasPermission 读的是 Session.ModulePermissions（Session.cs:20/28-29），
+        // 对本规则是空转的杠杆，故此处不用它。
         var savedUser = Session.CurrentUser;
-        var savedScope = BackendSession.EnterRestrictedScope();
+        var savedModules = Session.ModulePermissions;
+        var user = BackendSession.LoginAsTestUser();
+        // 字段集同 TC-PCACC-03（DB 中 Annual 等为 NOT NULL）
+        var probe = new ProjBaseInfo
+        {
+            Name = "pcacc-" + Guid.NewGuid().ToString("N").Substring(0, 8),
+            InstitutionId = 1,
+            ServiceTypeId = 5,
+            ReferenceId = 1,
+            Annual = "2022",
+            Description = "测试项目",
+            SalesUserId = user.UserId,
+            TransationGuid = Guid.NewGuid().ToString().ToUpper(),
+            CreateTime = DateTime.Now,
+            BeginTime = DateTime.Now,
+            Status = 0,
+            CreateUserId = user.UserId,
+        };
         try
         {
-            Session.CurrentUser = new SysUser { UserId = 1, LoginName = "liujw" };
-            using var db = new SageLightDbContext();
-            Assert.False(ProjectChatAccess.CanAccess(db, 52987));
+            using (var db = new SageLightDbContext())
+            {
+                db.ProjBaseInfos.Add(probe);
+                db.SaveChanges();
+                // 显式插入成员行：测试用户确实是该探针项目的成员
+                db.ProjGroupMembers.Add(new ProjGroupMember
+                {
+                    ProjectId = probe.ProjectId,
+                    UserId = user.UserId,
+                    IsRead = true,
+                    IsEdit = false
+                });
+                db.SaveChanges();
+            }
+
+            using (var db = new SageLightDbContext())
+            {
+                Session.CurrentUser = user;
+                // 基线：是成员 且 拥有模块 003 → 放行
+                Assert.True(Session.HasPermission("003"), "前置：liujw 应拥有模块 003，否则本用例无从验证闸门");
+                Assert.True(ProjectChatAccess.CanAccess(db, probe.ProjectId));
+
+                Session.ModulePermissions = new();
+                // 前置断言：闸门确实已生效——环境漂移时本用例必须红，而不是退化成空转
+                Assert.False(Session.HasPermission("003"));
+                // 成员关系原封不动，唯一变量是模块权限 → 必须拒绝
+                Assert.False(ProjectChatAccess.CanAccess(db, probe.ProjectId));
+            }
         }
         finally
         {
-            BackendSession.RestoreScope(savedScope);
+            Session.ModulePermissions = savedModules;
             Session.CurrentUser = savedUser;
+            using var db = new SageLightDbContext();
+            db.ProjGroupMembers.Where(m => m.ProjectId == probe.ProjectId).ExecuteDelete();
+            db.ProjBaseInfos.Where(p => p.ProjectId == probe.ProjectId).ExecuteDelete();
         }
     }
 
