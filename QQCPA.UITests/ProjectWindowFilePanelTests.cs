@@ -219,6 +219,74 @@ public class ProjectWindowFilePanelTests
         Assert.Equal(3, state.RootColumns);   // 原 5 列（含 GridSplitter 列与 380 宽右列）→ 3 列
     }
 
+    [Fact(DisplayName = "TC-PFWIN-07 群聊页签内挂载面板与未保存提示；已保存项目面板可见（渲染层）")]
+    public void Window_ChatTab_HasPanelAndHint()
+    {
+        BackendSession.LoginAsTestUser();
+        ProjBaseInfo project;
+        using (var db = new SageLightDbContext())
+            project = db.ProjBaseInfos.AsNoTracking().First(p => p.ProjectId == ProjectId);
+
+        var state = RunOnSta(() =>
+        {
+            TestConfigBootstrap.Ensure();
+            var window = new ProjectWindow(project);
+            var chatTab = ((DevExpress.Xpf.Core.DXTabControl)window.FindName("RightTabControl"))
+                .Items.OfType<DevExpress.Xpf.Core.DXTabItem>()
+                .First(t => t.Header?.ToString() == "群聊");
+            var panel = window.FindName("ChatPanel");
+            var hint = window.FindName("ChatNotSavedHint");
+            return new
+            {
+                Panel = panel is ProjectChatPanel,
+                Hint = hint is System.Windows.Controls.TextBlock,
+                PanelVis = ((FrameworkElement)panel!).Visibility,
+                // 群聊唯一入口在项目编辑窗口（spec §2）：两个控件都必须落在「群聊」页签的子树上，
+                // 散落窗口别处（例如误留列表页）会让它们永远不被用户看到。
+                PanelInChatTab = IsLogicalDescendant(chatTab, panel),
+                HintInChatTab = IsLogicalDescendant(chatTab, hint),
+                // 反向对照：FilePanel 在「文件管理」页签下，若上面的查找函数恒真（断言形同虚设），本项会失败
+                FilePanelNotInChatTab = !IsLogicalDescendant(chatTab, window.FindName("FilePanel")),
+            };
+        });
+
+        Assert.True(state.Panel);
+        Assert.True(state.Hint);
+        Assert.Equal(Visibility.Visible, state.PanelVis);   // 已保存项目：面板可见（spec §5.3）
+        Assert.True(state.PanelInChatTab, "ChatPanel 不在「群聊」页签子树内");
+        Assert.True(state.HintInChatTab, "ChatNotSavedHint 不在「群聊」页签子树内");
+        Assert.True(state.FilePanelNotInChatTab, "页签归属查找函数失效（FilePanel 也被判在群聊页签内）");
+    }
+
+    // 本机为 RDP 会话：SendInput 被系统拒绝、SetCursorPos 返回 False，无法注入合成鼠标/键盘输入；
+    // 且折叠（未选中页签）的 WPF 容器在 UIA 树中只呈现为无子元素的空壳，FlaUI 找不到可点的页签/可双击的行。
+    // 以下三项因此如实标注为 Skip，不假装跑通；需交互式桌面会话执行。
+    [Fact(Skip = "本机为 RDP 会话，无法注入合成输入（SendInput 被拒/SetCursorPos 返回 False），" +
+                 "且折叠的 WPF 容器在 UIA 树中是无子元素的空壳，无法点击页签或双击下钻；需交互式桌面会话执行。",
+          DisplayName = "TC-PFWIN-UI1 切到「群聊」页签 → 面板 Join 并显示最近消息 → 标已读")]
+    public void UI1_SwitchToChatTab_LazyLoads() { }
+
+    [Fact(Skip = "双击下钻需要合成鼠标输入（RDP 会话下 SendInput 被拒）；需交互式桌面会话执行。",
+          DisplayName = "TC-PFWIN-UI2 双击聊天文件夹 → 下钻 → 面包屑出现该层 → 文件可下载")]
+    public void UI2_DrillIntoChatFolder() { }
+
+    [Fact(Skip = "拖拽与原生文件对话框无法在 RDP 会话下驱动；需交互式桌面会话执行。",
+          DisplayName = "TC-PFWIN-UI3 聊天域内拖拽被拒绝且状态栏提示「群聊文件只读」")]
+    public void UI3_DragRejectedInChatDomain() { }
+
+    /// <summary>逻辑树向下查找（含 root 自身）。不 Show() 也能用：折叠容器的视觉树可能未构建，
+    /// 但 XAML 解析出的逻辑树始终完整，故这是「挂载在哪个页签下」唯一可靠的断言方式。</summary>
+    private static bool IsLogicalDescendant(DependencyObject root, object? candidate)
+    {
+        if (candidate is not DependencyObject target) return false;
+        foreach (var child in LogicalTreeHelper.GetChildren(root))
+        {
+            if (child is not DependencyObject node) continue;
+            if (ReferenceEquals(node, target) || IsLogicalDescendant(node, target)) return true;
+        }
+        return false;
+    }
+
     private sealed record WindowState(bool HasPanel, bool NoFileListBox,
         bool NoReportFileListBox, bool NoUploadReportBtn);
 
