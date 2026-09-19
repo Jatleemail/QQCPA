@@ -22,7 +22,7 @@ public static class ProjectChatFiles
         {
             if (m.MessageType is not (1 or 2)) continue;   // 0=文本，不参与
             var p = Normalize(m.FilePath);
-            if (p.Length == 0) continue;                   // 空/非法路径跳过，不抛
+            if (string.IsNullOrWhiteSpace(p)) continue;    // 空/纯空白（含仅斜杠）路径跳过，不抛
             norm.Add((m, p));
         }
 
@@ -73,8 +73,9 @@ public static class ProjectChatFiles
     public static string SourceLabel(string senderName) =>
         string.IsNullOrWhiteSpace(senderName) ? "群聊" : "群聊·" + senderName;
 
-    // 先归一化分隔符，再去掉首尾空白与斜杠："   " 与 "///" 同为空路径（TC-PCFILE-05）
-    private static string Normalize(string? path) => (path ?? "").Replace('\\', '/').Trim().Trim('/');
+    // 只归一化分隔符与首尾斜杠，绝不裁空白：服务端 SanitizeRelativePath 同样保留段内/首尾空白，
+    // 裁掉会让下钻前缀与下载路径指向不存在的服务端前缀（TC-PCFILE-09）。
+    private static string Normalize(string? path) => (path ?? "").Replace('\\', '/').Trim('/');
 
     private static string FirstSegment(string path)
     {

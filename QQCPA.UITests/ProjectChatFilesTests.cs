@@ -142,4 +142,29 @@ public class ProjectChatFilesTests
         Assert.Equal("群聊", ProjectChatFiles.SourceLabel(""));
         Assert.Equal("群聊", ProjectChatFiles.SourceLabel("   "));
     }
+
+    [Fact(DisplayName = "TC-PCFILE-09 空白路径跳过，但真实路径的首尾空白必须保留")]
+    public void LoadRootRows_KeepsRealWhitespace_DropsBlankPath()
+    {
+        // 真实文件夹名可含首尾空白：服务端 SanitizeRelativePath 只去空段、不裁空白，
+        // 故面板行必须原样保留，否则下钻前缀（Name 拼接）与下载路径（RelativePath）
+        // 都会指向服务端不存在的前缀。
+        var rows = ProjectChatFiles.LoadRootRows(new List<ProjChatMessage>
+        {
+            M(1, 1, " Photos/a.jpg", "张三", 100),
+        });
+
+        var r = Assert.Single(rows);
+        Assert.True(r.IsFolder);
+        Assert.Equal(" Photos", r.Name);
+        Assert.Equal(" Photos", r.RelativePath);
+
+        // 纯空白路径归一化后仍是空白，整条跳过——不得产出名为 "   " 的行
+        var none = ProjectChatFiles.LoadRootRows(new List<ProjChatMessage>
+        {
+            M(1, 1, "   ", "张三", 100),
+        });
+
+        Assert.Empty(none);
+    }
 }
