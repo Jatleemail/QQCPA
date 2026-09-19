@@ -102,6 +102,16 @@ ProjectWindow  ──┘                     └─→ ProjectFilePanel ─→ P
 1. `DXTabControl` 在 XAML 解析期因首个页签被选中而**同步**触发 `SelectionChanged`，此刻文档顺序靠后的元素尚未构造。守卫必须是 `if (!IsInitialized) return;`（`ProjectWindow.xaml.cs:1344`、`:1380` 已各有一处）。控件内用**控件自身**的 `IsInitialized`。
 2. 宿主在**构造函数**里读控件的子元素是安全的：`DXTabItem.Content` 在 XAML 解析期即构造（仓库内无 `ContentShowMode`）。这条是 `ProjectWindow` 现有 `InitRightColumn` 能在构造期跑的前提，搬迁后必须继续成立。
 
+### 4.5 线程约束（决定切换器能不能是纯类）
+
+`activate` 内部会改**绑定到 UI 的** `ObservableCollection`（`ProjectFilePanel._items`、`ProjectChatPanel._messages`）。跨线程改这类集合会抛 `NotSupportedException`。现有代码之所以合法，是因为 `LoadAsync` 全程**没有 `ConfigureAwait(false)`**，后续 await 都回到 WPF 的 `DispatcherSynchronizationContext`（UI 线程）。
+
+因此切换器必须让「链」跑在**调用方的上下文**里，而不是线程池：
+
+- 链的接力用 `await previous`（**不加** `ConfigureAwait(false)`）+ 紧接着调用 `PumpAsync`，前序已完成时同步续跑 → 首个 `await` 就捕获了调用方（UI）的上下文，此后每个续体都回到 UI 线程。若改用 `ContinueWith(..., TaskScheduler.Default)`，`PumpAsync` 会在线程池上开跑并**丢掉** UI 上下文，`activate` 随即跨线程改集合。
+- 这样切换器本身保持**零 WPF 依赖**（它只要求「别丢调用方上下文」，这是普通 `async` 的默认行为），可直测性不受影响；UI 线程这件事由宿主在 `FocusedRowChanged`（本就在 UI 线程）上调用 `SelectAsync` 来保证。
+- 两路加载在同一槽位内**并发**（`Task.WhenAll`），跨槽位**串行**——既不让群聊等文件清单，也不让两次切换重叠。
+
 ## 5. 项目编辑窗：行为不变清单
 
 本次把 `ProjectWindow` 的右列改成走共用控件。下面 7 条**一律保留**，逐条进测试（验收证据 = 既有 `TC-PFWIN-01..07` 继续全绿）：
@@ -165,6 +175,18 @@ ProjectWindow  ──┘                     └─→ ProjectFilePanel ─→ P
 - 写权限 resolver 用 `row.Status`（F1/F2）+ `Session.CurrentModuleId + "001"`，规则取自 `ProjectFilePermission`（与编辑窗同一份实现）。
 - `LoadAsync` 是**唯一**会做 `EnsureMembersAsync` 写库的地方；`RefreshAsync` 只读缓存的 `_canSeeChatRows` 布尔（沿用前一份 spec §6.3）。
 
+### 6.6 生命周期：什么时候退群（R1）
+
+退群只发生在**三处**，`Unloaded` **不在其中**：
+
+1. 选中行消失（被删除 / 被搜索滤掉）→ 切换器 `CloseAsync`。
+2. 切到别的项目 → 切换器先 `deactivate(旧)`。
+3. 宿主窗口关闭 → 页面随窗口一起销毁。
+
+**裁定 R1：不把 `CloseAsync` 挂到 `Page_Unloaded`。** 依据：`DXTabControl` 切页签会卸载内容，把生命周期挂到 `Unloaded` 会在模块内切页签时反复入群退群——前一份 spec §5.2 正是踩过这个坑才把群聊生命周期从 `Loaded/Unloaded` 搬到显式方法。代价与「判断错了怎么改」见 §12 R1。
+
+对应地，`Page_Loaded` 重新按记住的 `ProjectId` 走一次 `SelectAsync`（同项目被去重吸收，不重载、不闪），使「被卸载又重新可见」的页面保持一致。
+
 ## 7. `ProjectChatPanel`：Prepare / MarkRead 拆分
 
 ### 7.1 拆分契约
@@ -203,7 +225,9 @@ public virtual async Task LeaveProjectAsync(int projectId)
 }
 ```
 
-**可测性**：`ChatService` 加 `internal int CurrentProjectIdForTest => _currentProjectId;`（沿用既有 seam 风格）与 `ChatService(string? serverUrl = null)` 重载（F10 的既有习惯）——后者让测试指向死端口，**确定性地**处于断线态，从而不依赖 `FileServer` 是否在跑。
+**可测性**：`ChatService` 加 `public int CurrentProjectIdForTest => _currentProjectId;` 与 `ChatService(string? serverUrl = null)` 重载（F10 的既有习惯）——后者让测试指向死端口，**确定性地**处于断线态，从而不依赖 `FileServer` 是否在跑。
+
+> **必须是 `public` 而非 `internal`**：本仓**没有** `InternalsVisibleTo`（`RequireNoAppProcess` 虽标 `internal`，但它声明在测试程序集内部，不是跨程序集可见性的证据）。`internal` 的 seam 在 `QQCPA.UITests` 里根本编译不过。既有 `ProjectChatPanel.CurrentProjectIdForTest` 也正是 `public`。
 
 ## 8. 错误处理
 
@@ -223,7 +247,7 @@ public virtual async Task LeaveProjectAsync(int projectId)
 - `QQCPA/Services/ProjectContextSwitcher.cs`：`SelectAsync(int)` / `CloseAsync()` / `CurrentProjectId` / `Generation`；构造器吃 `Func<int,Task> activate, Func<int,Task> deactivate`。
 - `QQCPA/Services/ProjectFilePermission.cs`：`bool CanManage(SageLightDbContext, short? status, string moduleCode)` / `bool IsSuperUser(SageLightDbContext)` / `bool IsProjectChangeUser(SageLightDbContext)`。
 - `ProjectChatPanel`：`Task<bool> PrepareProjectAsync(int, string)` / `Task MarkReadCurrentAsync()`（`OpenProjectAsync` 保留原签名）。
-- `ChatService`：`ChatService(string? serverUrl = null)`；`internal int CurrentProjectIdForTest`。
+- `ChatService`：`ChatService(string? serverUrl = null)`；`public int CurrentProjectIdForTest`。
 
 ### 9.2 修改
 
@@ -299,6 +323,10 @@ public virtual async Task LeaveProjectAsync(int projectId)
 1. 方向键扫列表会实打实地入群/退群各 N 次（切换器只消除**重复**与**并发**，不消除换项目的语义成本）。
 2. 未读小红点保留到真正点开「群聊」页签为止——用户扫过的项目仍显示未读。
 3. 编辑窗与列表页同时显示同一项目时，进程内两条 `HubConnection` 加入同一个 SignalR 组。
+
+**裁定**
+
+- **R1（§6.6）**：页面 `Unloaded` 不退群。代价：用户离开列表页后，最后选中的那个项目的群组**仍被加入**，会继续收到该项目的消息推送（面板已不可见，`OnMessageReceived` 的渲染是无害的空转）。判断错误的代价：若产品上要求「离开页面即断」，需补挂 `Unloaded` 并接受切页签时的入退群抖动——是一处独立的小改动，不牵动其它设计。
 
 **已知遗留**
 
