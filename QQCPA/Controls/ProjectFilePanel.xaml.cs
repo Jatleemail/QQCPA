@@ -17,21 +17,26 @@ using System.Windows.Threading;
 
 namespace QQCPA.Controls;
 
+/// <summary>文件面板行的存储域（spec 2026-09-19 §6.1）：决定下钻用哪个服务、能做什么操作。</summary>
+public enum FileDomain { Managed, Historical, Chat }
+
 /// <summary>面板行条目（刷新即整表重建，无需 INotifyPropertyChanged）。</summary>
 public class FilePanelItemVm
 {
     public string Icon { get; set; } = "📄";
     public string Name { get; set; } = "";
     public bool IsFolder { get; set; }
-    /// <summary>来源标注：仅历史文件有值（基本信息 / 报告信息·#xx，spec §1）。</summary>
+    /// <summary>来源标注：历史文件（基本信息 / 报告信息·#xx）与聊天行（群聊·发送人）有值。</summary>
     public string SourceLabel { get; set; } = "";
     public string SizeText { get; set; } = "";
     public string MtimeText { get; set; } = "";
-    /// <summary>服务端相对路径（管理文件/文件夹）。</summary>
+    /// <summary>服务端相对路径（管理文件/文件夹、聊天文件/文件夹）。</summary>
     public string RelativePath { get; set; } = "";
     /// <summary>历史文件（File_Management）本地路径。</summary>
     public string FullPath { get; set; } = "";
-    public bool IsHistorical { get; set; }
+    /// <summary>行的存储域（spec 2026-09-19 §6.1）；默认管理域。</summary>
+    public FileDomain Domain { get; set; } = FileDomain.Managed;
+    public bool IsHistorical => Domain == FileDomain.Historical;
     public long FileSize { get; set; }
 }
 
@@ -43,12 +48,14 @@ internal sealed record BreadcrumbSegment(string Label, int Index);
 /// 订阅 Manager 事件跟随 Loaded/Unloaded 生命周期（先退订再订阅，聊天面板同模式）。</summary>
 public partial class ProjectFilePanel : UserControl
 {
-    private readonly ChatFileService _file = new(null, "projectfiles");
+    private readonly ChatFileService _file;
+    private readonly ChatFileService _chatFile;
     private readonly ChatUploadManager _uploads = ChatUploadManager.Instance;
     private readonly ChatFolderDownloader _downloader;
+    private readonly ChatFolderDownloader _chatDownloader;
     private readonly ObservableCollection<FilePanelItemVm> _items = new();
-    /// <summary>面包屑段（当前目录相对前缀 = string.Join("/", _path)）。</summary>
-    private readonly List<string> _path = new();
+    /// <summary>面包屑层级（当前目录相对前缀 = string.Join("/", _path.Select(l => l.Name))）。</summary>
+    private readonly List<NavLevel> _path = new();
     private readonly List<HistoricalFileItem> _historical = new();
     private CancellationTokenSource? _downloadCts;
     private CancellationTokenSource? _inlineUploadCts;
@@ -60,10 +67,20 @@ public partial class ProjectFilePanel : UserControl
     private bool _inlineUploading;
     private int _activeTaskId;
 
-    public ProjectFilePanel()
+    /// <summary>一层导航：名称 + 所属存储域（spec 2026-09-19 §6.1）。</summary>
+    private sealed record NavLevel(string Name, FileDomain Domain);
+
+    public ProjectFilePanel() : this(null, null) { }
+
+    /// <summary>服务可注入：测试把 ChatFileService 指向死端口构造「服务端不可用」场景
+    /// （与 ChatUploadManager 同一做法，spec §11.1 T8）。</summary>
+    public ProjectFilePanel(ChatFileService? managedService, ChatFileService? chatService)
     {
         InitializeComponent();
+        _file = managedService ?? new ChatFileService(null, "projectfiles");
+        _chatFile = chatService ?? new ChatFileService(null, "chat");
         _downloader = new ChatFolderDownloader(_file);
+        _chatDownloader = new ChatFolderDownloader(_chatFile);
         FileGrid.ItemsSource = _items;
         RenderBreadcrumb();
     }
@@ -76,7 +93,15 @@ public partial class ProjectFilePanel : UserControl
         set { _canManage = value; ApplyPermission(); }
     }
 
-    private string CurrentPrefix => string.Join("/", _path);
+    /// <summary>当前目录相对前缀（各层名称拼接）。同名跨域是合法的：域由栈顶决定，不靠前缀区分。</summary>
+    private string CurrentPrefix => string.Join("/", _path.Select(l => l.Name));
+
+    /// <summary>当前浏览域的公开只读视图（spec §6.1）。</summary>
+    public FileDomain CurrentDomain => _path.Count == 0 ? FileDomain.Managed : _path[^1].Domain;
+
+    /// <summary>当前层清单该找哪个服务：聊天域走 /api/chat/*，其余走 /api/projectfiles/*。</summary>
+    private ChatFileService ActiveFile => CurrentDomain == FileDomain.Chat ? _chatFile : _file;
+
     private bool CanManage => _projectLoaded && _canManage?.Invoke() == true;
 
     /// <summary>加载项目（窗口打开时调用）。历史文件只在根层出现（spec §4）。</summary>
@@ -98,7 +123,7 @@ public partial class ProjectFilePanel : UserControl
         ApplyPermission();
         try
         {
-            var listing = await _file.ListFolderFilesAsync(_projectId, CurrentPrefix);
+            var listing = await ActiveFile.ListFolderFilesAsync(_projectId, CurrentPrefix);
             _items.Clear();
             foreach (var e in FolderLevelBuilder.Build(listing.Files, CurrentPrefix))
                 _items.Add(VmFromEntry(e));
@@ -149,20 +174,30 @@ public partial class ProjectFilePanel : UserControl
 
     // ---------- 权限 ----------
 
+    /// <summary>行级规则（公开静态，便于无 UI 直测；spec 2026-09-19 §8）。
+    /// 必须用 is { ... } 属性模式：未选中时 vm 为 null，属性模式不匹配 → 保持禁用。</summary>
+    public static bool CanDownloadRow(FilePanelItemVm? vm) => vm is { Domain: not FileDomain.Historical };
+
+    public static bool CanDeleteRow(FilePanelItemVm? vm, bool canManage) =>
+        canManage && vm is { Domain: FileDomain.Managed };
+
+    /// <summary>上传门控：聊天域只读，不允许往聊天根上传（会产生聊天里看不见的孤儿文件）。</summary>
+    public static bool CanUploadHere(bool canManage, FileDomain domain) =>
+        canManage && domain == FileDomain.Managed;
+
     private void ApplyPermission()
     {
-        var can = CanManage;
+        var can = CanUploadHere(CanManage, CurrentDomain);
         UploadFileBtn.IsEnabled = can;
         UploadFolderBtn.IsEnabled = can;
         ApplySelectionPermission();
     }
 
-    /// <summary>下载/删除还取决于选中行：历史条目只读，删除仅管理条目（spec §2）。</summary>
     private void ApplySelectionPermission()
     {
         var vm = FileGrid.GetFocusedRow() as FilePanelItemVm;
-        DownloadBtn.IsEnabled = vm is { IsHistorical: false };
-        DeleteBtn.IsEnabled = CanManage && vm is { IsHistorical: false };
+        DownloadBtn.IsEnabled = CanDownloadRow(vm);
+        DeleteBtn.IsEnabled = CanDeleteRow(vm, CanManage);
     }
 
     // ---------- 导航 ----------
@@ -171,26 +206,44 @@ public partial class ProjectFilePanel : UserControl
     {
         var segments = new List<BreadcrumbSegment> { new("项目根", -1) };
         for (var i = 0; i < _path.Count; i++)
-            segments.Add(new BreadcrumbSegment(_path[i], i));
+            segments.Add(new BreadcrumbSegment(_path[i].Name, i));
         Breadcrumb.ItemsSource = segments;
         UpBtn.IsEnabled = _path.Count > 0;
     }
 
-    private void UpBtn_Click(object sender, RoutedEventArgs e)
+    /// <summary>下钻一层（双击文件夹行的逻辑，抽为公开方法以便无窗口直测，spec §11.1 T4/T5）。</summary>
+    public async Task NavigateIntoAsync(FilePanelItemVm vm)
+    {
+        if (!vm.IsFolder) return;
+        _path.Add(new NavLevel(vm.Name, vm.Domain));   // 子层继承父层域
+        RenderBreadcrumb();
+        await RefreshAsync();
+    }
+
+    /// <summary>返回上级。</summary>
+    public async Task GoUpAsync()
     {
         if (_path.Count == 0) return;
         _path.RemoveAt(_path.Count - 1);
         RenderBreadcrumb();
-        _ = RefreshAsync();
+        await RefreshAsync();
     }
+
+    /// <summary>跳回面包屑第 index 段（-1 = 项目根）。</summary>
+    public async Task GoToAsync(int index)
+    {
+        if (index < 0) _path.Clear();
+        else if (index < _path.Count) _path.RemoveRange(index + 1, _path.Count - index - 1);
+        RenderBreadcrumb();
+        await RefreshAsync();
+    }
+
+    private void UpBtn_Click(object sender, RoutedEventArgs e) => _ = GoUpAsync();
 
     private void BreadcrumbSegment_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as Button)?.Tag is not int index) return;
-        if (index < 0) _path.Clear();
-        else if (index < _path.Count) _path.RemoveRange(index + 1, _path.Count - index - 1);
-        RenderBreadcrumb();
-        _ = RefreshAsync();
+        _ = GoToAsync(index);
     }
 
     private void FileGrid_SelectionChanged(object sender, RoutedEventArgs e) => ApplySelectionPermission();
@@ -200,17 +253,15 @@ public partial class ProjectFilePanel : UserControl
         if (FileGrid.SelectedItem is not FilePanelItemVm vm) return;
         if (vm.IsFolder)
         {
-            _path.Add(vm.Name);
-            RenderBreadcrumb();
-            _ = RefreshAsync();
+            _ = NavigateIntoAsync(vm);
         }
-        else if (vm.IsHistorical)
+        else if (vm.Domain == FileDomain.Historical)
         {
             OpenHistorical(vm);
         }
         else
         {
-            _ = DownloadManagedAsync(vm);
+            _ = DownloadSingleAsync(vm);   // 管理与聊天都走单文件下载，内部按行的域选服务
         }
     }
 
@@ -488,14 +539,18 @@ public partial class ProjectFilePanel : UserControl
 
     private async void DownloadBtn_Click(object sender, RoutedEventArgs e)
     {
-        if (FileGrid.SelectedItem is not FilePanelItemVm vm || vm.IsHistorical) return;
+        if (FileGrid.SelectedItem is not FilePanelItemVm vm) return;
+        if (vm.Domain == FileDomain.Historical) return;   // 历史条目只读（按钮已禁用，防御）
         if (vm.IsFolder) await DownloadFolderAsync(vm);
-        else await DownloadManagedAsync(vm);
+        else await DownloadSingleAsync(vm);
     }
 
-    /// <summary>单文件：.part + Range 续传，长度与清单校验一致后原子改名就位（spec §4）。</summary>
-    private async Task DownloadManagedAsync(FilePanelItemVm vm)
+    /// <summary>单文件：.part + Range 续传，长度与清单校验一致后原子改名就位（spec 2026-09-16 §4）。
+    /// 服务按**行的域**选，而不是当前浏览域——根层点一个聊天文件时两者不同（spec 2026-09-19 §8）。</summary>
+    private async Task DownloadSingleAsync(FilePanelItemVm vm)
     {
+        var svc = vm.Domain == FileDomain.Chat ? _chatFile : _file;
+
         var dlg = new SaveFileDialog { FileName = vm.Name };
         if (dlg.ShowDialog() != true) return;
 
@@ -512,7 +567,7 @@ public partial class ProjectFilePanel : UserControl
         try
         {
             var part = dlg.FileName + ChatFolderDownloader.PartSuffix;
-            var n = await _file.DownloadToFileAsync(_projectId, vm.RelativePath, part, progress, _downloadCts.Token);
+            var n = await svc.DownloadToFileAsync(_projectId, vm.RelativePath, part, progress, _downloadCts.Token);
             if (n != vm.FileSize)
             {
                 TryDelete(part);
@@ -558,7 +613,8 @@ public partial class ProjectFilePanel : UserControl
 
         try
         {
-            var res = await _downloader.RunAsync(_projectId, vm.RelativePath, targetRoot, progress, _downloadCts.Token);
+            var downloader = vm.Domain == FileDomain.Chat ? _chatDownloader : _downloader;
+            var res = await downloader.RunAsync(_projectId, vm.RelativePath, targetRoot, progress, _downloadCts.Token);
             var summary = $"「{vm.Name}」下载完成：新下载 {res.Downloaded} 个，已存在跳过 {res.Skipped} 个";
             if (res.FailedPaths.Count > 0)
                 summary += $"，失败 {res.FailedPaths.Count} 个（{string.Join("、", res.FailedPaths.Take(3))}" +
@@ -592,7 +648,7 @@ public partial class ProjectFilePanel : UserControl
     private async void DeleteBtn_Click(object sender, RoutedEventArgs e)
     {
         if (FileGrid.SelectedItem is not FilePanelItemVm vm) return;
-        if (vm.IsHistorical) return;   // 历史条目只读（按钮已禁用，防御）
+        if (vm.Domain != FileDomain.Managed) return;   // 历史与聊天行只读（按钮已禁用，防御）
         var kind = vm.IsFolder ? "文件夹（含全部子内容）" : "文件";
         var result = MessageBox.Show($"确认删除{kind} \"{vm.Name}\"？", "确认删除",
             MessageBoxButton.YesNo, MessageBoxImage.Question);
@@ -611,15 +667,19 @@ public partial class ProjectFilePanel : UserControl
 
     // ---------- VM 构造与状态条 ----------
 
-    private static FilePanelItemVm VmFromEntry(FolderLevelEntry e) => new()
+    private FilePanelItemVm VmFromEntry(FolderLevelEntry e) => new()
     {
         Name = e.Name,
         IsFolder = e.IsFolder,
         Icon = e.IsFolder ? "📁" : "📄",
+        // 聊天域下钻层的来源统一显示「群聊」（spec §7.1）：文件级归属在数据模型里不存在
+        // （Proj_ChatMessage 只记文件夹消息的发送人），不臆造人名。
+        SourceLabel = CurrentDomain == FileDomain.Chat ? "群聊" : "",
         SizeText = SizeText.Format(e.Size),
         MtimeText = e.Mtime?.ToLocalTime().ToString("MM-dd HH:mm") ?? "",
         RelativePath = e.RelativePath,
         FileSize = e.Size,
+        Domain = CurrentDomain,
     };
 
     private static FilePanelItemVm VmFromHistorical(HistoricalFileItem h) => new()
@@ -630,7 +690,7 @@ public partial class ProjectFilePanel : UserControl
         SizeText = SizeText.Format(h.FileSize),
         MtimeText = h.CreateTime.ToString("MM-dd"),
         FullPath = h.FullPath,
-        IsHistorical = true,
+        Domain = FileDomain.Historical,
     };
 
     private static void TryDelete(string path)
