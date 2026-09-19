@@ -138,7 +138,8 @@ public partial class ProjectFilePanel : UserControl
         catch (Exception ex)
         {
             _items.Clear();
-            // 历史行与聊天行都来自本机 DB（不经文件服务），服务停机时仍要显示（spec §11.1 T8）
+            // 历史行与聊天行都来自本机 DB（不经文件服务），服务停机时仍要显示
+            // （spec 2026-09-19 §14 第 1 条 Δ：两个分支都加「本机 DB 行」，停机只清空管理行）
             AddRootLocalRows();
             EmptyHint.Visibility = _items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             ShowStatus("文件服务未连接，点击「刷新」重试（" + ChatFileErrorText.ToDisplay(ex) + "）");
