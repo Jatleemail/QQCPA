@@ -30,11 +30,20 @@ public class ChatService
     /// <summary>重连成功并已重新入组后触发。</summary>
     public event Action? Reconnected;
 
-    public ChatService()
+    /// <summary>直测用只读视图：本面板**意图**所在的组（0 = 无）。
+    /// 必须是 public：本仓没有 InternalsVisibleTo，internal 在测试程序集里编译不过
+    /// （既有 ProjectChatPanel.CurrentProjectIdForTest 也是 public）。</summary>
+    public int CurrentProjectIdForTest => _currentProjectId;
+
+    public ChatService() : this(null) { }
+
+    /// <summary>可注入服务地址：直测需要「确定性地连不上」以观察断线路径（spec 2026-09-19B §7.2），
+    /// 与 <see cref="ChatFileService(string?)"/> 同一路数。</summary>
+    public ChatService(string? serverUrl)
     {
-        var serverUrl = ConfigurationManager.AppSettings["ChatServerUrl"] ?? "http://localhost:5000";
+        var url = serverUrl ?? ConfigurationManager.AppSettings["ChatServerUrl"] ?? "http://localhost:5000";
         _hub = new HubConnectionBuilder()
-            .WithUrl(serverUrl + "/chatHub")
+            .WithUrl(url + "/chatHub")
             .WithAutomaticReconnect(new InfiniteRetryPolicy())
             .Build();
         _hub.On<int, int>("MessageAdded", (projectId, messageId) => MessageReceived?.Invoke(projectId, messageId));
@@ -63,21 +72,26 @@ public class ChatService
 
     public async Task JoinProjectAsync(int projectId)
     {
+        // 先记意图：断线也要记住「本面板想要在 projectId 这个组」，
+        // 否则 Reconnected 处理器会按过期的 _currentProjectId 加入旧组（spec 2026-09-19B §7.2）。
+        var previous = _currentProjectId;
+        _currentProjectId = projectId;
+
         await ConnectAsync();
         if (!IsConnected) return;
-        if (_currentProjectId > 0 && _currentProjectId != projectId)
-            await LeaveProjectAsync(_currentProjectId);
+        if (previous > 0 && previous != projectId)
+            await LeaveProjectAsync(previous);
         await _hub.InvokeAsync("JoinProject", projectId);
-        _currentProjectId = projectId;
     }
 
     /// <summary>virtual 只为直测可观察：测试注入录制替身，与是否连上 hub 无关（spec 2026-09-19 §5.2）。</summary>
     public virtual async Task LeaveProjectAsync(int projectId)
     {
+        // 先清意图：未连接也要清，否则已关闭的群会在重连时复活（spec 2026-09-19B §7.2）。
+        if (_currentProjectId == projectId) _currentProjectId = 0;
         if (!IsConnected) return;
         try { await _hub.InvokeAsync("LeaveProject", projectId); }
         catch { }
-        if (_currentProjectId == projectId) _currentProjectId = 0;
     }
 
     public async Task LeaveCurrentProjectAsync()
@@ -208,8 +222,9 @@ public class ChatService
         _db.ProjChatMessages.AsNoTracking()
             .Any(m => m.GroupId == projectId && m.MessageType == 2 && m.FilePath == relativePrefix);
 
-    /// <summary>把本项目内他人发来的消息记入已读表（去重，幂等）。</summary>
-    public async Task MarkReadAsync(int projectId)
+    /// <summary>把本项目内他人发来的消息记入已读表（去重，幂等）。
+    /// virtual 只为直测可观察：测试注入录制替身（spec 2026-09-19B §7.1）。</summary>
+    public virtual async Task MarkReadAsync(int projectId)
     {
         var userId = Session.CurrentUser?.UserId;
         if (userId == null) return;
