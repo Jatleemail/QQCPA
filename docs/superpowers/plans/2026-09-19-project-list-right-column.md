@@ -1335,8 +1335,10 @@ public partial class ProjectRightColumn : UserControl
     {
         InitializeComponent();
 
+        // 不要设 Grid.SetRow：ChatHostGrid 自身没有 RowDefinitions（只有一行隐式的 row 0），
+        // 把子元素放到 row 1 会落进不存在的行 → 面板高度塌成 0。行位置由外层 Grid 的
+        // Grid.Row="1" 决定，那是 ChatHostGrid 自己的属性。
         _chatPanel = chatPanel ?? new ProjectChatPanel();
-        Grid.SetRow(_chatPanel, 1);
         ChatHostGrid.Children.Add(_chatPanel);
 
         _filePanel = filePanel ?? new ProjectFilePanel();

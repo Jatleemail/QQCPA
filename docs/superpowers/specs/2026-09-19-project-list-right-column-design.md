@@ -225,7 +225,9 @@ public virtual async Task LeaveProjectAsync(int projectId)
 }
 ```
 
-**可测性**：`ChatService` 加 `public int CurrentProjectIdForTest => _currentProjectId;` 与 `ChatService(string? serverUrl = null)` 重载（F10 的既有习惯）——后者让测试指向死端口，**确定性地**处于断线态，从而不依赖 `FileServer` 是否在跑。
+**可测性**：`ChatService` 加 `public int CurrentProjectIdForTest => _currentProjectId;`，以及承接 `serverUrl` 的构造重载（F10 的既有习惯）——后者让测试指向死端口，**确定性地**处于断线态，从而不依赖 `FileServer` 是否在跑。
+
+> **实施期修正（Δ）**：实际落地为**两个**构造器——`ChatService() : this(null) { }` 转发给 `ChatService(string? serverUrl)`——而不是单构造器 + 默认参数。两者在一切调用点等价（无参形式照常解析），功能无差；此处以实际发布的形状为准。
 
 > **必须是 `public` 而非 `internal`**：本仓**没有** `InternalsVisibleTo`（`RequireNoAppProcess` 虽标 `internal`，但它声明在测试程序集内部，不是跨程序集可见性的证据）。`internal` 的 seam 在 `QQCPA.UITests` 里根本编译不过。既有 `ProjectChatPanel.CurrentProjectIdForTest` 也正是 `public`。
 
@@ -247,7 +249,7 @@ public virtual async Task LeaveProjectAsync(int projectId)
 - `QQCPA/Services/ProjectContextSwitcher.cs`：`SelectAsync(int)` / `CloseAsync()` / `CurrentProjectId` / `Generation`；构造器吃 `Func<int,Task> activate, Func<int,Task> deactivate`。
 - `QQCPA/Services/ProjectFilePermission.cs`：`bool CanManage(SageLightDbContext, short? status, string moduleCode)` / `bool IsSuperUser(SageLightDbContext)` / `bool IsProjectChangeUser(SageLightDbContext)`。
 - `ProjectChatPanel`：`Task<bool> PrepareProjectAsync(int, string)` / `Task MarkReadCurrentAsync()`（`OpenProjectAsync` 保留原签名）。
-- `ChatService`：`ChatService(string? serverUrl = null)`；`public int CurrentProjectIdForTest`。
+- `ChatService`：`ChatService()` 与 `ChatService(string? serverUrl)`（前者转发给后者；实施期修正见 §7.2 的 Δ）；`public int CurrentProjectIdForTest`。
 
 ### 9.2 修改
 
