@@ -34,6 +34,9 @@ public class ChatServiceIntentTests
 
         await chat.JoinProjectAsync(ProjectB);
 
+        // 前置的后半段才有意义：证明这次 Join 是在**断线态**下跑的
+        // （新建的连接对象本来就是 Disconnected，Join 之前断言说明不了死端口）。
+        Assert.False(chat.IsConnected);
         Assert.Equal(ProjectB, chat.CurrentProjectIdForTest);
     }
 
@@ -55,6 +58,22 @@ public class ChatServiceIntentTests
         await chat.JoinProjectAsync(ProjectA);
 
         await chat.JoinProjectAsync(ProjectB);
+
+        Assert.Equal(ProjectB, chat.CurrentProjectIdForTest);
+    }
+
+    [Fact(DisplayName = "TC-CHAT-04 断线时 Leave 一个「不是当前意图」的项目，不得清掉意图")]
+    public async Task LeaveOtherProject_KeepsIntent()
+    {
+        // 修前的守卫是 `if (_currentProjectId == projectId) _currentProjectId = 0;`。
+        // 若它被简化成无条件 `_currentProjectId = 0`，本用例会红：
+        // 因为 Leave(A) 时当前意图是 B，正确实现必须保留 B
+        //（否则重连不回 B，正是本次要修的缺陷）。
+        var chat = new ChatService(DeadServer);
+        await chat.JoinProjectAsync(ProjectA);
+        await chat.JoinProjectAsync(ProjectB);
+
+        await chat.LeaveProjectAsync(ProjectA);   // 退的不是当前所在的项目
 
         Assert.Equal(ProjectB, chat.CurrentProjectIdForTest);
     }
