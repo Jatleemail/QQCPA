@@ -4,7 +4,6 @@
     xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
     xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
     xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
-    xmlns:controls="clr-namespace:QQCPA.Controls"
     Loaded="Page_Loaded">
     <UserControl.Resources>
         <Style x:Key="SearchLabelStyle" TargetType="TextBlock">
@@ -25,13 +24,11 @@
             <Setter Property="AutoComplete" Value="True"/>
         </Style>
     </UserControl.Resources>
-    <Grid>
+    <Grid x:Name="RootGrid">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto"/>
             <ColumnDefinition Width="Auto"/>
             <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="4"/>          <!-- GridSplitter -->
-            <ColumnDefinition Width="380" MinWidth="300" MaxWidth="700"/>
         </Grid.ColumnDefinitions>
 
         <!-- Left search panel -->
@@ -413,10 +410,6 @@
                 </dxg:GridControl.View>
             </dxg:GridControl>
         </Grid>
-
-        <!-- 右侧项目群聊面板 -->
-        <GridSplitter Grid.Column="3" Width="4" VerticalAlignment="Stretch" Background="#FFD0D0D0"/>
-        <controls:ProjectChatPanel x:Name="ChatPanel" Grid.Column="4" Visibility="Collapsed"/>
 
         <!-- Busy indicator overlay with toggle -->
         <StackPanel Grid.Column="0" Grid.ColumnSpan="3"

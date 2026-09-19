@@ -281,7 +281,7 @@ public class ProjectChatPanelRenderTests
 
             for (var i = 0; i < 5; i++)
             {
-                var panel = new ProjectChatPanel();   // 每次导航都会 new 一个（MainWindow / OverviewPage）
+                var panel = new ProjectChatPanel();   // 每开一次项目编辑窗口都会 new 一个（唯一宿主 ProjectWindow）
 
                 // 构造器一个都不许订阅：否则「构造器订阅 + Unloaded 退订」的回归会溜过本用例
                 // （那种写法下 Loaded 后的计数同样是基线+1，峰值也不涨，只有这里能发现）

@@ -67,7 +67,7 @@ public partial class ProjectChatPanel : UserControl
     }
 
     /// <summary>订阅 Manager 事件要跟着**加载生命周期**走，不能放在构造器里：
-    /// 面板每次导航都会 new 一个（MainWindow / OverviewPage），而 Manager 是进程级单例——
+    /// 面板每开一次项目编辑窗口都会 new 一个（唯一宿主 ProjectWindow），而 Manager 是进程级单例——
     /// 构造器订阅 + 从不退订会让每个被丢弃的页面（连同 DevExpress 网格）永久挂在单例的事件表上，
     /// 且每个残留面板都会对每次 ProgressChanged 做一次 UI 线程上的 GetTasksFor 查库。
     /// 先退订再订阅，保证重复 Loaded 也不会重复挂接（幂等）。</summary>

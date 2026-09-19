@@ -195,6 +195,30 @@ public class ProjectWindowFilePanelTests
             $"关窗未退群：AfterClose={state.AfterClose}，ClosedRaised={state.ClosedRaised}");
     }
 
+    [Fact(DisplayName = "TC-PFWIN-06 项目列表页不再挂群聊面板，表格占据原右列宽度")]
+    public void ProjectListPage_NoChatPanel()
+    {
+        // 未登录/登录都行：列表页 SetToolbar 有「未登录 → 全部显示」分支，本用例只做 XAML 结构断言。
+        BackendSession.LoginAsTestUser();
+
+        var state = RunOnSta(() =>
+        {
+            TestConfigBootstrap.Ensure();
+            var page = new ProjectListPage();
+            return new
+            {
+                ChatPanel = page.FindName("ChatPanel"),
+                RootColumns = ((System.Windows.Controls.Grid)page.FindName("RootGrid"))
+                    .ColumnDefinitions.Count,
+            };
+        });
+
+        // 群聊唯一入口在项目编辑窗口（spec §2）：列表页残留面板会让第二个 ChatService 永久留在群组里，
+        // 每个广播都被投递进一个已丢弃的消息集合（spec §5.4）。
+        Assert.Null(state.ChatPanel);
+        Assert.Equal(3, state.RootColumns);   // 原 5 列（含 GridSplitter 列与 380 宽右列）→ 3 列
+    }
+
     private sealed record WindowState(bool HasPanel, bool NoFileListBox,
         bool NoReportFileListBox, bool NoUploadReportBtn);
 
