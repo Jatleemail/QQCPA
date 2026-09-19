@@ -561,7 +561,24 @@
             </dx:DXTabControl>
             <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Width="3" VerticalAlignment="Stretch"
                           Background="#FFD0D0D0" ResizeBehavior="PreviousAndNext"/>
-            <local:ProjectFilePanel Grid.Column="2" x:Name="FilePanel"/>
+            <dx:DXTabControl Grid.Column="2" x:Name="RightTabControl"
+                             SelectionChanged="RightTabControl_SelectionChanged">
+                <dx:DXTabItem Header="群聊">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" x:Name="ChatNotSavedHint" Margin="8"
+                                   Text="保存项目后可用" Foreground="#FF808080"
+                                   Visibility="Collapsed"/>
+                        <local:ProjectChatPanel Grid.Row="1" x:Name="ChatPanel"/>
+                    </Grid>
+                </dx:DXTabItem>
+                <dx:DXTabItem Header="文件管理" x:Name="FileTabItem">
+                    <local:ProjectFilePanel x:Name="FilePanel"/>
+                </dx:DXTabItem>
+            </dx:DXTabControl>
         </Grid>
 
         <!-- Busy indicator -->

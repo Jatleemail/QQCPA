@@ -92,6 +92,54 @@ public class ProjectWindowFilePanelTests
         });
     }
 
+    [Fact(DisplayName = "TC-PFWIN-02 右列为双页签：群聊 + 文件管理，且默认停在文件管理")]
+    public void Window_RightColumn_HasTwoTabs()
+    {
+        BackendSession.LoginAsTestUser();
+        ProjBaseInfo project;
+        using (var db = new SageLightDbContext())
+            project = db.ProjBaseInfos.AsNoTracking().First(p => p.ProjectId == ProjectId);
+
+        var state = RunOnSta(() =>
+        {
+            TestConfigBootstrap.Ensure();
+            var window = new ProjectWindow(project);
+            var tabs = (DevExpress.Xpf.Core.DXTabControl)window.FindName("RightTabControl");
+            var headers = tabs.Items.OfType<DevExpress.Xpf.Core.DXTabItem>()
+                .Select(t => t.Header?.ToString()).ToArray();
+            return new
+            {
+                Headers = headers,
+                Selected = (tabs.SelectedItem as DevExpress.Xpf.Core.DXTabItem)?.Header?.ToString(),
+                ChatPanel = window.FindName("ChatPanel") is ProjectChatPanel,
+                FilePanel = window.FindName("FilePanel") is ProjectFilePanel,
+            };
+        });
+
+        Assert.Equal(new[] { "群聊", "文件管理" }, state.Headers);
+        Assert.Equal("文件管理", state.Selected);
+        Assert.True(state.ChatPanel, "窗口未挂载 ProjectChatPanel");
+        Assert.True(state.FilePanel, "窗口未挂载 ProjectFilePanel");
+    }
+
+    [Fact(DisplayName = "TC-PFWIN-03 新建未保存项目：群聊页签显示提示且面板折叠")]
+    public void Window_NewProject_ShowsChatNotSavedHint()
+    {
+        var state = RunOnSta(() =>
+        {
+            TestConfigBootstrap.Ensure();
+            var window = new ProjectWindow();          // 无参构造 = 新建
+            return new
+            {
+                Hint = ((FrameworkElement)window.FindName("ChatNotSavedHint")).Visibility,
+                Panel = ((FrameworkElement)window.FindName("ChatPanel")).Visibility,
+            };
+        });
+
+        Assert.Equal(Visibility.Visible, state.Hint);
+        Assert.Equal(Visibility.Collapsed, state.Panel);
+    }
+
     private sealed record WindowState(bool HasPanel, bool NoFileListBox,
         bool NoReportFileListBox, bool NoUploadReportBtn);
 

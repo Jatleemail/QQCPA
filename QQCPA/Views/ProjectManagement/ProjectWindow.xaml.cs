@@ -12,6 +12,7 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Data;
 using System.Windows.Input;
@@ -93,6 +94,7 @@ public partial class ProjectWindow : DXWindow
         _isNew = true;
         _project = new ProjBaseInfo();
         InitializeComponent();
+        InitRightColumn();
     }
 
     public ProjectWindow(ProjBaseInfo project)
@@ -100,6 +102,18 @@ public partial class ProjectWindow : DXWindow
         _isNew = false;
         _project = project;
         InitializeComponent();
+        InitRightColumn();
+    }
+
+    /// <summary>右列的纯视图默认态（不碰数据库，故放构造器而非 Window_Loaded，spec §11.1 T10）。
+    /// 默认停在「文件管理」：打开窗口不碰聊天（spec §5.1）；未保存项目折叠群聊并提示（spec §5.3）。</summary>
+    private void InitRightColumn()
+    {
+        RightTabControl.SelectedItem = FileTabItem;
+
+        var canOpenChat = !_isNew && _project.ProjectId > 0;
+        ChatPanel.Visibility = canOpenChat ? Visibility.Visible : Visibility.Collapsed;
+        ChatNotSavedHint.Visibility = canOpenChat ? Visibility.Collapsed : Visibility.Visible;
     }
 
     #region 窗口加载
@@ -109,7 +123,7 @@ public partial class ProjectWindow : DXWindow
         BindForm();
         LoadReports();
         LoadRelatedProjects();
-        MountFilePanel();
+        MountRightColumn();
         LoadFlowProgress();
         LoadFlowDetails();
 
@@ -132,6 +146,8 @@ public partial class ProjectWindow : DXWindow
 
         UpdateTitle();
         SetToolbarState();
+
+        Closed += Window_Closed;   // 窗口关闭时才退群（spec §5.2）
     }
     #endregion
 
@@ -594,8 +610,9 @@ public partial class ProjectWindow : DXWindow
         }
     }
 
-    /// <summary>挂载/刷新文件面板上下文：权限回调 + 项目加载或未保存提示。</summary>
-    private void MountFilePanel()
+    /// <summary>挂载/刷新文件面板上下文：权限回调 + 项目加载或未保存提示。
+    /// 群聊保持**未加载**（惰性，spec §5.1）——它的可见性由 InitRightColumn 定。</summary>
+    private void MountRightColumn()
     {
         FilePanel.CanManageResolver = () => CanManageProjectFiles;
         if (!_isNew && _project.ProjectId > 0)
@@ -1352,6 +1369,33 @@ public partial class ProjectWindow : DXWindow
             SetToolbarState();
         }
     }
+
+    private void RightTabControl_SelectionChanged(object sender, DevExpress.Xpf.Core.TabControlSelectionChangedEventArgs e)
+    {
+        // 解析期首选同样不是用户行为（与 ProjectTabControl 同一坑），直接忽略
+        if (!IsInitialized) return;
+        if (RightTabControl.SelectedItem is not DXTabItem tab) return;
+        if (tab.Header?.ToString() != "群聊") return;
+        if (_isNew || _project.ProjectId <= 0) return;
+
+        _ = OpenChatAsync();
+    }
+
+    /// <summary>惰性打开群聊：首次切到「群聊」页签才 Join + 拉消息 + 标已读（spec §5.1）。
+    /// 面板内已有同项目幂等守卫，重复切换不会重复加载。</summary>
+    private async Task OpenChatAsync()
+    {
+        try
+        {
+            await ChatPanel.OpenProjectAsync(_project.ProjectId, _project.Name);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("打开群聊失败: " + ex.Message, "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void Window_Closed(object? sender, EventArgs e) => _ = ChatPanel.CloseProjectAsync();
     #endregion
 
     #region 报告信息辅助
