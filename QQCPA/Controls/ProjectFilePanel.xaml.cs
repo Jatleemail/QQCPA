@@ -131,7 +131,10 @@ public partial class ProjectFilePanel : UserControl
             foreach (var e in FolderLevelBuilder.Build(listing.Files, CurrentPrefix))
                 _items.Add(VmFromEntry(e));
             AddRootLocalRows();
-            EmptyHint.Text = CanManage ? "暂无文件。拖拽文件/文件夹到此处上传" : "暂无文件";
+            // 空清单提示与写入口共用同一谓词（spec §8）：聊天域内不能一边说「只读」一边邀请拖拽
+            EmptyHint.Text = CanUploadHere(CanManage, CurrentDomain)
+                ? "暂无文件。拖拽文件/文件夹到此处上传"
+                : "暂无文件";
             EmptyHint.Visibility = _items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             // 聊天域常驻只读提示（spec 2026-09-19 §8）：比改面包屑更能说明「上传按钮为何是灰的」
             var hint = listing.Truncated
