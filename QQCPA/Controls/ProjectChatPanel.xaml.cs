@@ -42,6 +42,15 @@ public partial class ProjectChatPanel : UserControl
     private bool _downloading;
     private int _activeTaskId;
     private bool _renderQueued;
+    private int _openedProjectId;      // 幂等守卫：同一项目二次打开直接返回
+    private long _loadStamp;           // 每次真正重载自增，供直测判定「是否重载过」
+
+    /// <summary>直测用只读视图：当前挂着的项目（CloseProjectAsync 后为 0）。</summary>
+    public int CurrentProjectIdForTest => _projectId;
+    /// <summary>直测用只读视图：本次加载的消息条数。</summary>
+    public int LoadedMessageCountForTest => _messages.Count;
+    /// <summary>直测用只读视图：加载序号（幂等命中时不增长）。</summary>
+    public long LoadStampForTest => _loadStamp;
 
     public ProjectChatPanel()
     {
@@ -67,17 +76,24 @@ public partial class ProjectChatPanel : UserControl
         RenderUploadArea();   // 重开面板能接上后台任务
     }
 
+    /// <summary>只退订 Manager 事件。**不退群**：切页签（DXTabControl 可能卸载内容）不应断掉群组，
+    /// 退群移交 CloseProjectAsync（spec 2026-09-19 §5.2）。</summary>
     private void Panel_Unloaded(object sender, RoutedEventArgs e)
     {
         _uploads.ProgressChanged -= OnUploadProgressChanged;
         _uploads.TaskStateChanged -= OnUploadTaskStateChanged;
-        _ = _chat.LeaveProjectAsync(_projectId);
     }
 
-    /// <summary>打开某项目群聊（页面选中行时调用）。</summary>
+    /// <summary>打开某项目群聊（窗口切到「群聊」页签时调用）。同项目重复调用是幂等的（spec §5.2）。</summary>
     public async Task OpenProjectAsync(int projectId, string projectName)
     {
+        // 幂等守卫：同一项目已打开且有权 → 直接返回，不清空消息、不重置滚动、不重复标已读（spec §5.2）
+        if (_openedProjectId == projectId && _projectId == projectId && _canChat) return;
+
         _projectId = projectId;
+        _openedProjectId = projectId;
+        _loadStamp++;
+
         TitleText.Text = projectName;
         _messages.Clear();
         StatusBar.Visibility = Visibility.Collapsed;
@@ -101,6 +117,22 @@ public partial class ProjectChatPanel : UserControl
 
         LoadInitial();
         RenderUploadArea();   // 重开面板能接上后台任务
+    }
+
+    /// <summary>窗口关闭时调用：退订本面板挂在单例/服务上的全部事件并退出群组（spec §5.2）。</summary>
+    public async Task CloseProjectAsync()
+    {
+        _uploads.ProgressChanged -= OnUploadProgressChanged;
+        _uploads.TaskStateChanged -= OnUploadTaskStateChanged;
+        _chat.MessageReceived -= OnMessageReceived;
+        _chat.ConnectionLost -= OnConnectionLost;
+        _chat.Reconnected -= OnReconnected;
+
+        var id = _projectId;
+        _projectId = 0;
+        _openedProjectId = 0;
+        _messages.Clear();
+        if (id > 0) await _chat.LeaveProjectAsync(id);
     }
 
     private void LoadInitial()
