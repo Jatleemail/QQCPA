@@ -133,7 +133,11 @@ public partial class ProjectFilePanel : UserControl
             AddRootLocalRows();
             EmptyHint.Text = CanManage ? "暂无文件。拖拽文件/文件夹到此处上传" : "暂无文件";
             EmptyHint.Visibility = _items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            ShowStatus(listing.Truncated ? "文件超过 5 万个，仅显示前 5 万个" : "");
+            // 聊天域常驻只读提示（spec 2026-09-19 §8）：比改面包屑更能说明「上传按钮为何是灰的」
+            var hint = listing.Truncated
+                ? "文件超过 5 万个，仅显示前 5 万个"
+                : CurrentDomain == FileDomain.Chat ? "群聊文件（只读）" : "";
+            ShowStatus(hint);
         }
         catch (Exception ex)
         {
@@ -234,7 +238,9 @@ public partial class ProjectFilePanel : UserControl
     public static bool CanDeleteRow(FilePanelItemVm? vm, bool canManage) =>
         canManage && vm is { Domain: FileDomain.Managed };
 
-    /// <summary>上传门控：聊天域只读，不允许往聊天根上传（会产生聊天里看不见的孤儿文件）。</summary>
+    /// <summary>上传门控：聊天域只读，不允许往聊天根上传（会产生聊天里看不见的孤儿文件）。
+    /// 全部写入口共用此谓词（spec §8）：ApplyPermission（按钮）、Panel_DragEnter（拖拽光标）、
+    /// UploadPathsAsync（三个入口的公共落点，含防御拖拽旁路）。</summary>
     public static bool CanUploadHere(bool canManage, FileDomain domain) =>
         canManage && domain == FileDomain.Managed;
 
@@ -340,9 +346,14 @@ public partial class ProjectFilePanel : UserControl
 
     // ---------- 拖拽上传（spec §3） ----------
 
+    /// <summary>拖拽提示与落点门控（spec 2026-09-19 §8）：聊天域内不给「可复制」光标。
+    /// DragEventArgs 无法在本环境合成，故此处刻意复用与上传入口同一谓词 CanUploadHere——
+    /// 拖拽路径没有测试证据，只有「与可测路径同规则」这一条保障。</summary>
     private void Panel_DragEnter(object sender, DragEventArgs e)
     {
-        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+        var allowed = e.Data.GetDataPresent(DataFormats.FileDrop)
+                      && CanUploadHere(CanManage, CurrentDomain);
+        e.Effects = allowed ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
     }
 
@@ -377,9 +388,11 @@ public partial class ProjectFilePanel : UserControl
     {
         if (paths.Count == 0) return;
         if (_projectId <= 0 || !_projectLoaded) return;
-        if (!CanManage)
+        // 写入口的唯一闸门（spec 2026-09-19 §8）：三个入口（拖拽 / 上传文件 / 上传文件夹）
+        // 都汇到这里，故门控只此一处；拖拽无法被测试合成，靠共享同一谓词 CanUploadHere 兜底。
+        if (!CanUploadHere(CanManage, CurrentDomain))
         {
-            ShowStatus("无编辑权限，不能上传");
+            ShowStatus(CurrentDomain == FileDomain.Chat ? "群聊文件只读，不能在此上传" : "无编辑权限，不能上传");
             return;
         }
         var files = new List<string>();

@@ -406,6 +406,54 @@ public class ProjectChatFileRowsTests
         }
     }
 
+    [Fact(DisplayName = "TC-PCRO-01 聊天域内：上传按钮禁用、状态栏提示只读")]
+    public async Task ChatDomain_ReadOnlyGating()
+    {
+        RequireServer();
+        var user = BackendSession.LoginAsTestUser();
+        var tag = "pfro" + Guid.NewGuid().ToString("N").Substring(0, 6);
+        var folder = tag + "-ro";
+
+        var chat = new ChatFileService(null, "chat");
+        var tmp = Path.Combine(Path.GetTempPath(), tag + "-src");
+        Directory.CreateDirectory(tmp);
+        try
+        {
+            var local = Path.Combine(tmp, "a.txt");
+            await File.WriteAllTextAsync(local, "a");
+            await chat.UploadFileAsync(ProjectId, $"{folder}/a.txt", local);
+            InsertChat(ProjectId, folder, 2, user, 1, 1);
+
+            var state = RunOnSta(async () =>
+            {
+                var panel = new ProjectFilePanel { CanManageResolver = () => true };   // 有权限
+                await panel.LoadAsync(ProjectId);
+                var rootUploadEnabled = ((System.Windows.Controls.Button)panel.FindName("UploadFileBtn")).IsEnabled;
+
+                var row = Items(panel).First(x => x.Name == folder);
+                await panel.NavigateIntoAsync(row);
+
+                return new
+                {
+                    RootUploadEnabled = rootUploadEnabled,
+                    UploadEnabled = ((System.Windows.Controls.Button)panel.FindName("UploadFileBtn")).IsEnabled,
+                    UploadFolderEnabled = ((System.Windows.Controls.Button)panel.FindName("UploadFolderBtn")).IsEnabled,
+                    Status = ((System.Windows.Controls.TextBlock)panel.FindName("StatusText")).Text,
+                };
+            });
+
+            Assert.True(state.RootUploadEnabled, "根层（管理域）仍应可上传");
+            Assert.False(state.UploadEnabled);
+            Assert.False(state.UploadFolderEnabled);
+            Assert.Contains("群聊文件（只读）", state.Status);
+        }
+        finally
+        {
+            CleanupChat(ProjectId, tag);
+            try { Directory.Delete(tmp, true); } catch { }
+        }
+    }
+
     // ---------- 辅助 ----------
 
     /// <summary>前置：FileServer 必须在跑（本任务的用例真上传）。应用不会自动拉起它。</summary>
