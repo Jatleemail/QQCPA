@@ -147,7 +147,10 @@ public partial class ProjectWindow : DXWindow
         UpdateTitle();
         SetToolbarState();
 
-        Closed += Window_Closed;   // 窗口关闭时才退群（spec §5.2）
+        // 退订再订阅：Loaded 可多次触发（窗口隐藏后重显），避免重复挂同一个 handler。
+        // 与两个面板内部的事件挂接同一路数；窗口关闭时才退群（spec §5.2）。
+        Closed -= Window_Closed;
+        Closed += Window_Closed;
     }
     #endregion
 

@@ -92,7 +92,7 @@ public class ProjectWindowFilePanelTests
         });
     }
 
-    [Fact(DisplayName = "TC-PFWIN-02 右列为双页签：群聊 + 文件管理，且默认停在文件管理")]
+    [Fact(DisplayName = "TC-PFWIN-03 右列为双页签：群聊 + 文件管理，且默认停在文件管理")]
     public void Window_RightColumn_HasTwoTabs()
     {
         BackendSession.LoginAsTestUser();
@@ -122,7 +122,7 @@ public class ProjectWindowFilePanelTests
         Assert.True(state.FilePanel, "窗口未挂载 ProjectFilePanel");
     }
 
-    [Fact(DisplayName = "TC-PFWIN-03 新建未保存项目：群聊页签显示提示且面板折叠")]
+    [Fact(DisplayName = "TC-PFWIN-04 新建未保存项目：群聊页签显示提示且面板折叠")]
     public void Window_NewProject_ShowsChatNotSavedHint()
     {
         var state = RunOnSta(() =>
