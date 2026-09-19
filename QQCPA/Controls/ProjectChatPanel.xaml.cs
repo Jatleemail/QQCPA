@@ -88,11 +88,22 @@ public partial class ProjectChatPanel : UserControl
         _uploads.TaskStateChanged -= OnUploadTaskStateChanged;
     }
 
-    /// <summary>打开某项目群聊（窗口切到「群聊」页签时调用）。同项目重复调用是幂等的（spec §5.2）。</summary>
+    /// <summary>打开某项目群聊（窗口切到「群聊」页签时调用）。签名与净语义不变（spec 2026-09-19B §7.1）：
+    /// 先 Prepare（内含 Join），再标已读。Prepare 返回 false 的两条路径（已打开 / 无权）都不标已读，
+    /// 与拆分前那道守卫「不重复标已读」的行为一致。</summary>
     public async Task OpenProjectAsync(int projectId, string projectName)
     {
+        if (await PrepareProjectAsync(projectId, projectName))
+            await MarkReadCurrentAsync();
+    }
+
+    /// <summary>准备某项目群聊：幂等守卫 → 置上下文 → 补成员表 → 权限判定 → 入群 → 拉消息。
+    /// **不标已读**（spec 2026-09-19B §7.1，决策 D2：点开页签才标）。
+    /// 返回 true 表示「本次真的打开且用户有权」。</summary>
+    public async Task<bool> PrepareProjectAsync(int projectId, string projectName)
+    {
         // 幂等守卫：同一项目已打开且有权 → 直接返回，不清空消息、不重置滚动、不重复标已读（spec §5.2）
-        if (_openedProjectId == projectId && _projectId == projectId && _canChat) return;
+        if (_openedProjectId == projectId && _projectId == projectId && _canChat) return false;
 
         _projectId = projectId;
         _openedProjectId = projectId;
@@ -110,17 +121,24 @@ public partial class ProjectChatPanel : UserControl
             SetInputEnabled(false);
             await _chat.LeaveCurrentProjectAsync();
             RenderUploadArea();   // 必须重渲染：否则会残留上一个项目的进度区，按钮还连着别人的任务
-            return;
+            return false;
         }
         SetInputEnabled(true);
         MemberCountText.Text = $"成员 {_chat.MemberCount(projectId)}";
-        await _chat.MarkReadAsync(projectId);
         await _chat.JoinProjectAsync(projectId);
         if (!_chat.IsConnected)
             ShowStatus("聊天服务未连接，仅查看历史消息");
 
         LoadInitial();
         RenderUploadArea();   // 重开面板能接上后台任务
+        return true;
+    }
+
+    /// <summary>把当前项目标记为已读（spec 2026-09-19B §7.1，决策 D2）。未打开或无权时什么都不做。</summary>
+    public async Task MarkReadCurrentAsync()
+    {
+        if (_projectId <= 0 || !_canChat) return;
+        await _chat.MarkReadAsync(_projectId);
     }
 
     /// <summary>窗口关闭时调用：退订本面板挂在单例/服务上的全部事件并退出群组（spec §5.2）。</summary>

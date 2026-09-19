@@ -24,14 +24,22 @@ public class ProjectChatPanelLifecycleTests
 
     public ProjectChatPanelLifecycleTests() => TestConfigBootstrap.Ensure();
 
-    /// <summary>录制「被请求退群」的次数，与是否连上 hub 无关。</summary>
+    /// <summary>录制「被请求退群」与「被请求标已读」的次数，与是否连上 hub 无关。</summary>
     private sealed class RecordingChatService : ChatService
     {
         public List<int> LeaveRequests { get; } = new();
+        public List<int> MarkReadRequests { get; } = new();
+
         public override async Task LeaveProjectAsync(int projectId)
         {
             LeaveRequests.Add(projectId);
             await base.LeaveProjectAsync(projectId);
+        }
+
+        public override async Task MarkReadAsync(int projectId)
+        {
+            MarkReadRequests.Add(projectId);
+            await base.MarkReadAsync(projectId);
         }
     }
 
@@ -99,6 +107,64 @@ public class ProjectChatPanelLifecycleTests
         });
 
         Assert.Equal(0, after);
+    }
+
+    [Fact(DisplayName = "TC-PCLIFE-04 PrepareProjectAsync 只入群拉消息，不标已读（D2：点开页签才标）")]
+    public void Prepare_DoesNotMarkRead()
+    {
+        BackendSession.LoginAsTestUser();
+        var observed = RunOnSta(async () =>
+        {
+            var chat = new RecordingChatService();
+            var panel = new ProjectChatPanel(chat);
+
+            var prepared = await panel.PrepareProjectAsync(52987, "生命周期探针");
+            return (prepared, projectId: panel.CurrentProjectIdForTest,
+                    loads: panel.LoadStampForTest, markReads: chat.MarkReadRequests.ToArray());
+        });
+
+        Assert.True(observed.prepared);
+        Assert.Equal(52987, observed.projectId);
+        Assert.Equal(1, observed.loads);                        // 真的加载了
+        Assert.Empty(observed.markReads);                       // 但一次都没标
+    }
+
+    [Fact(DisplayName = "TC-PCLIFE-05 MarkReadCurrentAsync 在已打开且有权时标一次")]
+    public void MarkReadCurrent_MarksOpenProject()
+    {
+        BackendSession.LoginAsTestUser();
+        var observed = RunOnSta(async () =>
+        {
+            var chat = new RecordingChatService();
+            var panel = new ProjectChatPanel(chat);
+            await panel.PrepareProjectAsync(52987, "生命周期探针");
+
+            await panel.MarkReadCurrentAsync();
+            return chat.MarkReadRequests.ToArray();
+        });
+
+        Assert.Equal(new[] { 52987 }, observed);
+    }
+
+    [Fact(DisplayName = "TC-PCLIFE-06 OpenProjectAsync 净语义不变：有权 → 标了已读")]
+    public void OpenProject_StillMarksRead()
+    {
+        BackendSession.LoginAsTestUser();
+        var observed = RunOnSta(async () =>
+        {
+            var chat = new RecordingChatService();
+            var panel = new ProjectChatPanel(chat);
+
+            await panel.OpenProjectAsync(52987, "生命周期探针");   // 编辑窗路径
+            var afterFirst = chat.MarkReadRequests.Count;
+            await panel.OpenProjectAsync(52987, "生命周期探针");   // 幂等命中
+            return (afterFirst, afterSecond: chat.MarkReadRequests.Count);
+        });
+
+        // 有权 → 标一次
+        Assert.Equal(1, observed.afterFirst);
+        // 幂等命中（Prepare 返回 false）→ 不再标第二次，与拆分前的守卫语义一致
+        Assert.Equal(1, observed.afterSecond);
     }
 
     private T RunOnSta<T>(Func<Task<T>> action)
