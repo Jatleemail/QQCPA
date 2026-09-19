@@ -25,6 +25,7 @@ public class ProjectChatFileRowsTests
 {
     private const int ProjectId = 52987;
     private const string ChatRoot = @"C:\QQCPA_ChatFiles";
+    private const string ProjectFilesRoot = @"C:\QQCPA_ProjectFiles";
     private static readonly TimeSpan StaTimeout = TimeSpan.FromSeconds(120);
 
     public ProjectChatFileRowsTests()
@@ -262,7 +263,175 @@ public class ProjectChatFileRowsTests
         }
     }
 
+    [Fact(DisplayName = "TC-PCNAV-01 下钻聊天文件夹：走 /api/chat 清单，返回上级回根层")]
+    public async Task DrillIntoChatFolder_UsesChatRoute()
+    {
+        RequireServer();
+        var user = BackendSession.LoginAsTestUser();
+        var tag = "pfnav" + Guid.NewGuid().ToString("N").Substring(0, 6);
+        var folder = tag + "-folder";
+
+        // 真上传两个文件到聊天根的该前缀下（下钻才有内容可断言）
+        var chat = new ChatFileService(null, "chat");
+        var tmp = Path.Combine(Path.GetTempPath(), tag + "-src");
+        Directory.CreateDirectory(tmp);
+        try
+        {
+            for (var i = 1; i <= 2; i++)
+            {
+                var local = Path.Combine(tmp, $"f{i}.bin");
+                await File.WriteAllBytesAsync(local, new byte[1024 * i]);
+                await chat.UploadFileAsync(ProjectId, $"{folder}/f{i}.bin", local);
+            }
+            InsertChat(ProjectId, folder, 2, user, 3072, 2);
+
+            var state = RunOnSta(async () =>
+            {
+                var panel = new ProjectFilePanel { CanManageResolver = () => true };
+                await panel.LoadAsync(ProjectId);
+                var row = Items(panel).FirstOrDefault(x => x.Name == folder);
+                Assert.NotNull(row);
+
+                await panel.NavigateIntoAsync(row!);
+                var inside = Items(panel).Select(x => x.Name).OrderBy(x => x).ToArray();
+                var domainInside = panel.CurrentDomain;
+
+                await panel.GoUpAsync();
+                var backToRoot = panel.CurrentDomain;
+                var rowStillThere = Items(panel).Any(x => x.Name == folder);
+
+                return (inside, domainInside, backToRoot, rowStillThere);
+            });
+
+            // 下钻层只有服务端清单：聊天行来自 /api/chat/upload/folder?prefix=<folder>（spec §6.1）
+            Assert.Equal(new[] { "f1.bin", "f2.bin" }, state.inside);
+            Assert.Equal(FileDomain.Chat, state.domainInside);      // 子层继承聊天域
+            Assert.Equal(FileDomain.Managed, state.backToRoot);     // 返回上级回管理域（根层）
+            Assert.True(state.rowStillThere);
+        }
+        finally
+        {
+            CleanupChat(ProjectId, tag);
+            try { Directory.Delete(tmp, true); } catch { }
+        }
+    }
+
+    [Fact(DisplayName = "TC-PCNAV-02 同名跨域：管理 Photos 与聊天 Photos 各自下钻互不串")]
+    public async Task SameNameAcrossDomains_DoNotCross()
+    {
+        RequireServer();
+        var user = BackendSession.LoginAsTestUser();
+        var tag = "pfnav" + Guid.NewGuid().ToString("N").Substring(0, 6);
+        var shared = tag + "-Photos";
+
+        var managed = new ChatFileService(null, "projectfiles");
+        var chat = new ChatFileService(null, "chat");
+        var tmp = Path.Combine(Path.GetTempPath(), tag + "-src");
+        Directory.CreateDirectory(tmp);
+        try
+        {
+            var managedFile = Path.Combine(tmp, "managed.txt");
+            var chatFile = Path.Combine(tmp, "chat.txt");
+            await File.WriteAllTextAsync(managedFile, "managed");
+            await File.WriteAllTextAsync(chatFile, "chat");
+
+            // 同名、同前缀，但分别落在两个物理隔离的根（spec §6.1：域由栈顶决定，不靠前缀区分）
+            await managed.UploadFileAsync(ProjectId, $"{shared}/managed.txt", managedFile);
+            await chat.UploadFileAsync(ProjectId, $"{shared}/chat.txt", chatFile);
+            InsertChat(ProjectId, shared, 2, user, new FileInfo(chatFile).Length, 1);
+
+            var state = RunOnSta(async () =>
+            {
+                var panel = new ProjectFilePanel { CanManageResolver = () => true };
+                await panel.LoadAsync(ProjectId);
+                var sameName = Items(panel).Where(x => x.Name == shared).ToList();
+
+                var managedRow = sameName.First(x => x.Domain == FileDomain.Managed);
+                await panel.NavigateIntoAsync(managedRow);
+                var managedInside = Items(panel).Select(x => x.Name).ToArray();
+
+                await panel.GoUpAsync();
+                var chatRow = Items(panel).First(x => x.Name == shared && x.Domain == FileDomain.Chat);
+                await panel.NavigateIntoAsync(chatRow);
+                var chatInside = Items(panel).Select(x => x.Name).ToArray();
+
+                return (sameNameCount: sameName.Count, managedInside, chatInside);
+            });
+
+            Assert.Equal(2, state.sameNameCount);                        // 两行同名，一行一域
+            Assert.Equal(new[] { "managed.txt" }, state.managedInside);   // ActiveFile 按栈顶域选服务
+            Assert.Equal(new[] { "chat.txt" }, state.chatInside);
+        }
+        finally
+        {
+            CleanupChat(ProjectId, tag);
+            CleanupProjectFiles(tag);
+            try { Directory.Delete(tmp, true); } catch { }
+        }
+    }
+
+    [Fact(DisplayName = "TC-PCNAV-03 聊天消息还在但服务端文件已被删：行保留、下钻为空且不抛")]
+    public async Task ChatFileMissingOnServer_RowKeptDrillEmpty()
+    {
+        RequireServer();
+        var user = BackendSession.LoginAsTestUser();
+        var tag = "pfnav" + Guid.NewGuid().ToString("N").Substring(0, 6);
+        var folder = tag + "-gone";
+
+        InsertChat(ProjectId, folder, 2, user, 100, 1);   // 只写消息，故意不落任何服务端文件
+
+        try
+        {
+            var state = RunOnSta(async () =>
+            {
+                var panel = new ProjectFilePanel { CanManageResolver = () => true };
+                await panel.LoadAsync(ProjectId);
+                var row = Items(panel).FirstOrDefault(x => x.Name == folder);
+                Assert.NotNull(row);   // 根层聊天行来自 DB，与服务端文件是否存在无关（spec §6.2）
+
+                await panel.NavigateIntoAsync(row!);          // 清单为空，但不抛
+                var inside = Items(panel).Count;
+                var status = ((TextBlock)panel.FindName("StatusText")).Text;
+                return (inside, status);
+            });
+
+            Assert.Equal(0, state.inside);
+            // 断言「没掉进服务停机分支」而非状态栏文案：正常空清单的状态栏是空的，
+            // 只有 catch(Exception) 分支才会写「文件服务未连接」（Task 6 引入只读提示后才另有文案）
+            Assert.DoesNotContain("文件服务未连接", state.status);
+        }
+        finally
+        {
+            CleanupChat(ProjectId, tag);
+        }
+    }
+
     // ---------- 辅助 ----------
+
+    /// <summary>前置：FileServer 必须在跑（本任务的用例真上传）。应用不会自动拉起它。</summary>
+    private static void RequireServer()
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+        try
+        {
+            var r = http.GetAsync("http://localhost:5000/healthz").GetAwaiter().GetResult();
+            if (!r.IsSuccessStatusCode)
+                throw new InvalidOperationException($"FileServer 健康检查返回 {r.StatusCode}");
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException(
+                "FileServer 未就绪（测试前置：先手动启动 QQCPA.FileServer，应用不会自动拉起）", ex);
+        }
+    }
+
+    private static void CleanupProjectFiles(string tag)
+    {
+        var dir = Path.Combine(ProjectFilesRoot, ProjectId.ToString());
+        if (Directory.Exists(dir))
+            foreach (var d in Directory.GetDirectories(dir, tag + "*"))
+                try { Directory.Delete(d, true); } catch { }
+    }
 
     private static ObservableCollection<FilePanelItemVm> Items(ProjectFilePanel panel) =>
         (ObservableCollection<FilePanelItemVm>)
