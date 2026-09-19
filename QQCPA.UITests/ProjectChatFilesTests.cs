@@ -63,16 +63,20 @@ public class ProjectChatFilesTests
     [Fact(DisplayName = "TC-PCFILE-03 单段文件消息 → 文件行；同 FilePath 多条取 MessageId 最大")]
     public void LoadRootRows_SingleSegmentFile()
     {
+        // 后一条是「重传修正」：大小与发送人都不同，胜出值因此可区分。
+        // 若两条各字段相同，则换成 First() 也会通过，本条对「取 MessageId 最大」毫无约束力——
+        // 真实要挡的失败是重传后仍显示旧的大小/发送人。
         var rows = ProjectChatFiles.LoadRootRows(new List<ProjChatMessage>
         {
             M(1, 1, "说明.docx", "李四", 20_000),
-            M(7, 1, "说明.docx", "李四", 20_000),
+            M(7, 1, "说明.docx", "王五", 700_000, time: new DateTime(2026, 9, 18, 10, 0, 0)),
         });
 
-        var r = Assert.Single(rows);
+        var r = Assert.Single(rows);          // 同 FilePath 仍只成一行
         Assert.Equal("说明.docx", r.Name);
         Assert.False(r.IsFolder);
-        Assert.Equal(20_000, r.Size);
+        Assert.Equal(700_000, r.Size);        // 胜出的是 MessageId 更大的一条
+        Assert.Equal("王五", r.SenderName);
         Assert.Equal("说明.docx", r.RelativePath);
     }
 
