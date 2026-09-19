@@ -119,6 +119,11 @@ public partial class ProjectWindow : DXWindow
     #region 窗口加载
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
+        // 退订再订阅（Loaded 可多次触发）。**放在初始化最前面**：下面这一长串加载步骤任何一个抛异常，
+        // 窗口依旧显示、用户依旧能切到群聊页签，但若订阅没挂上，聊天会话在关窗时永远不退群（spec §5.2）。
+        Closed -= Window_Closed;
+        Closed += Window_Closed;
+
         LoadLookupData();
         BindForm();
         LoadReports();
@@ -146,11 +151,6 @@ public partial class ProjectWindow : DXWindow
 
         UpdateTitle();
         SetToolbarState();
-
-        // 退订再订阅：Loaded 可多次触发（窗口隐藏后重显），避免重复挂同一个 handler。
-        // 与两个面板内部的事件挂接同一路数；窗口关闭时才退群（spec §5.2）。
-        Closed -= Window_Closed;
-        Closed += Window_Closed;
     }
     #endregion
 

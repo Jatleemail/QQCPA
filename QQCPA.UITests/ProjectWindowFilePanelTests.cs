@@ -113,6 +113,10 @@ public class ProjectWindowFilePanelTests
                 Selected = (tabs.SelectedItem as DevExpress.Xpf.Core.DXTabItem)?.Header?.ToString(),
                 ChatPanel = window.FindName("ChatPanel") is ProjectChatPanel,
                 FilePanel = window.FindName("FilePanel") is ProjectFilePanel,
+                // 已存项目（ProjectId > 0）的可见性分支：群聊可用 → 面板可见、提示折叠。
+                // 不钉这一对，把 InitRightColumn 的可见性写死成未保存态也能全绿（评审 Important 1）。
+                ChatPanelVis = ((FrameworkElement)window.FindName("ChatPanel")).Visibility,
+                HintVis = ((FrameworkElement)window.FindName("ChatNotSavedHint")).Visibility,
             };
         });
 
@@ -120,6 +124,8 @@ public class ProjectWindowFilePanelTests
         Assert.Equal("文件管理", state.Selected);
         Assert.True(state.ChatPanel, "窗口未挂载 ProjectChatPanel");
         Assert.True(state.FilePanel, "窗口未挂载 ProjectFilePanel");
+        Assert.Equal(Visibility.Visible, state.ChatPanelVis);
+        Assert.Equal(Visibility.Collapsed, state.HintVis);
     }
 
     [Fact(DisplayName = "TC-PFWIN-04 新建未保存项目：群聊页签显示提示且面板折叠")]
@@ -138,6 +144,59 @@ public class ProjectWindowFilePanelTests
 
         Assert.Equal(Visibility.Visible, state.Hint);
         Assert.Equal(Visibility.Collapsed, state.Panel);
+    }
+
+    [Fact(DisplayName = "TC-PFWIN-05 群聊惰性打开：构造窗口不 Join，切到「群聊」页签才打开，关窗退群")]
+    public void Window_ChatOpensLazily_OnTabSelection_AndClosesWithWindow()
+    {
+        BackendSession.LoginAsTestUser();
+        ProjBaseInfo project;
+        using (var db = new SageLightDbContext())
+            project = db.ProjBaseInfos.AsNoTracking().First(p => p.ProjectId == ProjectId);
+
+        var state = RunOnSta(() =>
+        {
+            TestConfigBootstrap.Ensure();
+            var window = new ProjectWindow(project);
+            var panel = (ProjectChatPanel)window.FindName("ChatPanel");
+            var tabs = (DevExpress.Xpf.Core.DXTabControl)window.FindName("RightTabControl");
+
+            // 1) 仅构造窗口不得打开群聊（spec §5.1）——若把打开逻辑误接进 InitRightColumn 或加载流程，这里非 0
+            var onCtor = panel.CurrentProjectIdForTest;
+
+            // 2) 本套件只构造不 Show()，而 Loaded 是 dispatcher 排队投递的，故 Window_Loaded 从不执行
+            //    → 生产代码里那句 Closed 订阅也不存在。显式同步引发 Loaded，让**生产**的订阅真正生效
+            //    （不是把订阅搬进测试），否则第 3 步无从观察。
+            window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+
+            // 3) 切到「群聊」页签才是打开的触发点。OpenProjectAsync 在首个 await 前同步写入 _projectId，
+            //    故同步断言即可（无需 DispatcherFrame 泵）。
+            tabs.SelectedItem = tabs.Items.OfType<DevExpress.Xpf.Core.DXTabItem>()
+                .First(t => t.Header?.ToString() == "群聊");
+            var afterSelect = panel.CurrentProjectIdForTest;
+            var loadStamp = panel.LoadStampForTest;
+
+            // 4) 关窗即退群（spec §5.2）。ClosedRaised 单独探测 WPF 对「从未 Show() 的窗口」是否真的引发 Closed，
+            //    以便区分「事件没触发」与「订阅没挂上」两种失败原因。
+            var closedRaised = false;
+            window.Closed += (_, _) => closedRaised = true;
+            window.Close();
+
+            return new
+            {
+                OnCtor = onCtor,
+                AfterSelect = afterSelect,
+                LoadStamp = loadStamp,
+                ClosedRaised = closedRaised,
+                AfterClose = panel.CurrentProjectIdForTest,
+            };
+        });
+
+        Assert.Equal(0, state.OnCtor);
+        Assert.Equal(ProjectId, state.AfterSelect);
+        Assert.True(state.LoadStamp > 0, "切页签未触发真实加载");
+        Assert.True(state.AfterClose == 0,
+            $"关窗未退群：AfterClose={state.AfterClose}，ClosedRaised={state.ClosedRaised}");
     }
 
     private sealed record WindowState(bool HasPanel, bool NoFileListBox,
