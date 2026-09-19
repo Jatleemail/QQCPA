@@ -106,7 +106,9 @@ public partial class ProjectWindow : DXWindow
     }
 
     /// <summary>右列的纯视图默认态（不碰数据库，故放构造器而非 Window_Loaded，spec §11.1 T10）。
-    /// 默认停在「文件管理」：打开窗口不碰聊天（spec §5.1）；未保存项目折叠群聊并提示（spec §5.3）。</summary>
+    /// 默认停在「文件管理」：打开窗口不碰聊天（spec §5.1）；未保存项目折叠群聊并提示（spec §5.3）。
+    /// 关窗退群（spec §5.2）的订阅也在这里挂：与「不碰数据库」同理，不依赖 Window_Loaded 那一长串
+    /// 可失败的加载——那段任一步抛异常都会让订阅漏挂，窗口却照常显示、用户照常切群聊页签。</summary>
     private void InitRightColumn()
     {
         RightTabControl.SelectedItem = FileTabItem;
@@ -114,16 +116,15 @@ public partial class ProjectWindow : DXWindow
         var canOpenChat = !_isNew && _project.ProjectId > 0;
         ChatPanel.Visibility = canOpenChat ? Visibility.Visible : Visibility.Collapsed;
         ChatNotSavedHint.Visibility = canOpenChat ? Visibility.Collapsed : Visibility.Visible;
+
+        // 退订再订阅：本方法在窗口生命周期内只跑一次，但保持与面板内部事件挂接同一路数（幂等）。
+        Closed -= Window_Closed;
+        Closed += Window_Closed;
     }
 
     #region 窗口加载
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
-        // 退订再订阅（Loaded 可多次触发）。**放在初始化最前面**：下面这一长串加载步骤任何一个抛异常，
-        // 窗口依旧显示、用户依旧能切到群聊页签，但若订阅没挂上，聊天会话在关窗时永远不退群（spec §5.2）。
-        Closed -= Window_Closed;
-        Closed += Window_Closed;
-
         LoadLookupData();
         BindForm();
         LoadReports();
