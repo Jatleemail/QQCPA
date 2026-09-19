@@ -28,25 +28,33 @@ public class ProjectFilePermissionTests
 
     public ProjectFilePermissionTests() => TestConfigBootstrap.Ensure();
 
-    /// <summary>库里某个超级角色成员的用户 ID；库里没有则让用例明确失败，而不是静默通过。</summary>
-    private static int ExistingSuperUserId(SageLightDbContext db)
+    /// <summary>借用「同时属于 SupperRole ∩ ProjectChangeRoles」的用户：TC-PFP-06 要同时断言
+    /// isSuper 与 isChange。只取 SupperRole 的成员会选到「是超管但无项目修改特权」的人 →
+    /// isChange 为假 → 用例以令人困惑的方式变红；只取 ProjectChangeRoles 亦然（反向）。</summary>
+    private static int ExistingPrivilegedUserId(SageLightDbContext db)
     {
-        var superRoleIds = DataConfigModel.Instance.SupperRole.Values.ToArray();
-        Assert.NotEmpty(superRoleIds);
+        var both = DataConfigModel.Instance.SupperRole.Values
+            .Intersect(DataConfigModel.Instance.ProjectChangeRoles.Values)
+            .ToArray();
+        Assert.NotEmpty(both);
         var uid = db.SysUserRoles.AsNoTracking()
-            .Where(ur => superRoleIds.Contains(ur.RoleId))
+            .Where(ur => both.Contains(ur.RoleId))
+            .OrderBy(ur => ur.UserId)
             .Select(ur => ur.UserId)
             .FirstOrDefault();
-        Assert.True(uid != 0, "库里没有任何 SupperRole 成员，本用例前置不成立");
+        Assert.True(uid != 0, "库里没有任何同时属于 SupperRole ∩ ProjectChangeRoles 的成员，本用例前置不成立");
         return uid;
     }
 
-    /// <summary>借来的前置自检：InProgressStatus 不得撞上任何已配置状态。</summary>
+    /// <summary>借来的前置自检：配置键必须存在、且 InProgressStatus 不得撞上任何已配置状态。
+    /// 键缺失时 StatusOf 返回 null，而实现把 null 读作「无项目上下文」——不先钉住键存在的话，
+    /// 相关断言会静默退化成假绿。</summary>
     private static void CheckPreconditions()
     {
         var ps = DataConfigModel.Instance.ProjectStatus;
         foreach (var key in new[] { "NotStart", "Complete", "Finish", "Abort" })
         {
+            Assert.NotNull(ps.GetValueOrDefault(key));
             var v = ps.GetValueOrDefault(key)?.DatabaseValue;
             Assert.NotEqual(InProgressStatus, v);
         }
@@ -90,6 +98,7 @@ public class ProjectFilePermissionTests
     [Fact(DisplayName = "TC-PFP-01 未登录（调试/离线）→ 允许，且不受项目状态影响")]
     public void NotLoggedIn_Allowed()
     {
+        CheckPreconditions();
         var result = WithSession(null, new Dictionary<string, ModuleAccess>(), () =>
         {
             using var db = new SageLightDbContext();
@@ -174,7 +183,7 @@ public class ProjectFilePermissionTests
     public void InProgress_WithPrivilege_BypassesLock()
     {
         using var probe = new SageLightDbContext();
-        var superUserId = ExistingSuperUserId(probe);
+        var superUserId = ExistingPrivilegedUserId(probe);
 
         var result = WithSession(new SysUser { UserId = superUserId }, WithModify(canModify: true), () =>
         {
@@ -200,5 +209,21 @@ public class ProjectFilePermissionTests
         });
 
         Assert.True(allowed);
+    }
+
+    [Fact(DisplayName = "TC-PFP-08 moduleCode 参数真的被用上：传入与 CurrentModuleId+001 不同的码 → 拒绝")]
+    public void ModuleCode_ParameterIsHonored()
+    {
+        // WithSession 把 CurrentModuleId 设为 "003"，故 "003001" 正是旧实现内部硬拼出来的那个码；
+        // 本用例传 "003002"，而 RolePermissions 里只给 "003001" 配了记录：
+        //   用了参数 → 键不存在 → false（本断言成立）
+        //   偷回内部硬拼 → 拿到 003001 的 CanModify=true → true（本用例必须因此变红）
+        var allowed = WithSession(new SysUser { UserId = -1 }, WithModify(canModify: true), () =>
+        {
+            using var db = new SageLightDbContext();
+            return ProjectFilePermission.CanManage(db, StatusOf("NotStart"), "003002");
+        });
+
+        Assert.False(allowed);
     }
 }
