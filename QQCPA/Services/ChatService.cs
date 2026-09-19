@@ -71,7 +71,8 @@ public class ChatService
         _currentProjectId = projectId;
     }
 
-    public async Task LeaveProjectAsync(int projectId)
+    /// <summary>virtual 只为直测可观察：测试注入录制替身，与是否连上 hub 无关（spec 2026-09-19 §5.2）。</summary>
+    public virtual async Task LeaveProjectAsync(int projectId)
     {
         if (!IsConnected) return;
         try { await _hub.InvokeAsync("LeaveProject", projectId); }

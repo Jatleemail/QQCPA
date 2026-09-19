@@ -30,7 +30,7 @@ public class MessageTemplateSelector : DataTemplateSelector
 /// <summary>项目群聊面板：消息列表、文字发送、文件/文件夹上传（拖拽）、断点续传、实时推送。</summary>
 public partial class ProjectChatPanel : UserControl
 {
-    private readonly ChatService _chat = new();
+    private readonly ChatService _chat;
     private readonly ChatFileService _file = new();
     private readonly ObservableCollection<ChatMessageVm> _messages = new();
     private int _projectId;
@@ -52,9 +52,13 @@ public partial class ProjectChatPanel : UserControl
     /// <summary>直测用只读视图：加载序号（幂等命中时不增长）。</summary>
     public long LoadStampForTest => _loadStamp;
 
-    public ProjectChatPanel()
+    public ProjectChatPanel() : this(null) { }
+
+    /// <summary>可注入 ChatService：直测需要观察「是否请求退群」，不能依赖真实 hub 连接（spec 2026-09-19 §5.2）。</summary>
+    public ProjectChatPanel(ChatService? chat)
     {
         InitializeComponent();
+        _chat = chat ?? new ChatService();
         _downloader = new ChatFolderDownloader(_file);
         MsgList.ItemsSource = _messages;
         _chat.MessageReceived += OnMessageReceived;
@@ -132,6 +136,10 @@ public partial class ProjectChatPanel : UserControl
         _projectId = 0;
         _openedProjectId = 0;
         _messages.Clear();
+        // 必须同步清掉进度区与 _activeTaskId：否则关闭后残留上一个项目的进度区，
+        // 而四个按钮的处理器只判 `_activeTaskId > 0`，会去操作别的项目的任务（同 :108 的不变量）。
+        _activeTaskId = 0;
+        RenderUploadArea();
         if (id > 0) await _chat.LeaveProjectAsync(id);
     }
 
@@ -165,6 +173,9 @@ public partial class ProjectChatPanel : UserControl
 
     private async void SendBtn_Click(object sender, RoutedEventArgs e)
     {
+        // 项目上下文已被 CloseProjectAsync 清空（或本就无权限）时不得发送：
+        // 否则会以 GroupId = 0 写一条无主的消息行（同 UploadPathsAsync 的守卫）。
+        if (_projectId <= 0 || !_canChat) return;
         var text = MsgInput.Text?.Trim();
         if (string.IsNullOrEmpty(text)) return;
         MsgInput.Clear();
