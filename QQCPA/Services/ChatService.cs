@@ -92,57 +92,11 @@ public class ChatService
         catch { }
     }
 
-    /// <summary>双重校验：admin 或（模块 003 权限 且 在成员表中）。</summary>
-    public bool CanAccessProjectChat(int projectId)
-    {
-        var user = Session.CurrentUser;
-        if (user == null) return false;
-        if (user.LoginName == "admin") return true;
-        if (!Session.HasPermission("003")) return false;
-        return _db.ProjGroupMembers.AsNoTracking()
-            .Any(m => m.ProjectId == projectId && m.UserId == user.UserId);
-    }
+    /// <summary>双重校验：admin 或（模块 003 权限 且 在成员表中）。规则见 ProjectChatAccess（spec 2026-09-19 §3.1）。</summary>
+    public bool CanAccessProjectChat(int projectId) => ProjectChatAccess.CanAccess(_db, projectId);
 
-    /// <summary>把项目关联人（业务员/项目经理/助理/读者/编辑）同步进成员表（不存在才插入）。</summary>
-    public async Task EnsureMembersAsync(int projectId)
-    {
-        var project = await _db.ProjBaseInfos.AsNoTracking().FirstOrDefaultAsync(p => p.ProjectId == projectId);
-        if (project == null) return;
-
-        var userIds = new HashSet<int>();
-        void AddUser(int? id) { if (id is > 0) userIds.Add(id.Value); }
-        void AddUsers(string? csv)
-        {
-            if (string.IsNullOrWhiteSpace(csv)) return;
-            foreach (var part in csv.Split(',', StringSplitOptions.RemoveEmptyEntries))
-                if (int.TryParse(part.Trim(), out var id) && id > 0) userIds.Add(id);
-        }
-        AddUser(project.SalesUserId);
-        AddUser(project.PmuserId);
-        AddUsers(project.AssistantUserIds);
-        AddUsers(project.ReaderId);
-        AddUsers(project.EditorId);
-
-        if (userIds.Count == 0) return;
-        var existing = await _db.ProjGroupMembers
-            .Where(m => m.ProjectId == projectId && userIds.Contains(m.UserId ?? 0))
-            .Select(m => m.UserId)
-            .ToListAsync();
-        var existingSet = existing.Where(x => x.HasValue).Select(x => x!.Value).ToHashSet();
-
-        foreach (var uid in userIds)
-        {
-            if (existingSet.Contains(uid)) continue;
-            _db.ProjGroupMembers.Add(new ProjGroupMember
-            {
-                ProjectId = projectId,
-                UserId = uid,
-                IsRead = true,
-                IsEdit = false
-            });
-        }
-        await _db.SaveChangesAsync();
-    }
+    /// <summary>把项目关联人同步进成员表（不存在才插入）。规则见 ProjectChatAccess（spec 2026-09-19 §3.1）。</summary>
+    public Task EnsureMembersAsync(int projectId) => ProjectChatAccess.EnsureMembersAsync(_db, projectId);
 
     public int MemberCount(int projectId) =>
         _db.ProjGroupMembers.AsNoTracking().Count(m => m.ProjectId == projectId);
