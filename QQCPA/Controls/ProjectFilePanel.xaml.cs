@@ -65,6 +65,8 @@ public partial class ProjectFilePanel : UserControl
     private bool _renderQueued;
     private bool _refreshQueued;
     private bool _inlineUploading;
+    /// <summary>群聊可见性缓存：EnsureMembers 是写库，只在 LoadAsync 算一次（spec 2026-09-19 §6.3）。</summary>
+    private bool _canSeeChatRows;
     private int _activeTaskId;
 
     /// <summary>一层导航：名称 + 所属存储域（spec 2026-09-19 §6.1）。</summary>
@@ -111,6 +113,7 @@ public partial class ProjectFilePanel : UserControl
         _projectLoaded = projectId > 0;
         _path.Clear();
         LoadHistorical();
+        await LoadChatAccessAsync();
         RenderBreadcrumb();
         await RefreshAsync();
         RenderUploadArea();   // 直测路径无 Loaded 事件，这里补渲染；挂进可视树后 Manager 事件接管
@@ -127,9 +130,7 @@ public partial class ProjectFilePanel : UserControl
             _items.Clear();
             foreach (var e in FolderLevelBuilder.Build(listing.Files, CurrentPrefix))
                 _items.Add(VmFromEntry(e));
-            if (_path.Count == 0)
-                foreach (var h in _historical)
-                    _items.Add(VmFromHistorical(h));
+            AddRootLocalRows();
             EmptyHint.Text = CanManage ? "暂无文件。拖拽文件/文件夹到此处上传" : "暂无文件";
             EmptyHint.Visibility = _items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             ShowStatus(listing.Truncated ? "文件超过 5 万个，仅显示前 5 万个" : "");
@@ -137,7 +138,9 @@ public partial class ProjectFilePanel : UserControl
         catch (Exception ex)
         {
             _items.Clear();
-            EmptyHint.Visibility = Visibility.Visible;
+            // 历史行与聊天行都来自本机 DB（不经文件服务），服务停机时仍要显示（spec §11.1 T8）
+            AddRootLocalRows();
+            EmptyHint.Visibility = _items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             ShowStatus("文件服务未连接，点击「刷新」重试（" + ChatFileErrorText.ToDisplay(ex) + "）");
         }
     }
@@ -170,6 +173,55 @@ public partial class ProjectFilePanel : UserControl
         {
             Debug.WriteLine($"加载历史文件失败: {ex.Message}");
         }
+    }
+
+    /// <summary>群聊可见性判定：先幂等补齐成员表再查（spec 2026-09-19 §6.3）。
+    /// EnsureMembers 是写库，故只在 LoadAsync 跑一次，RefreshAsync 只读这个缓存布尔。</summary>
+    private async Task LoadChatAccessAsync()
+    {
+        _canSeeChatRows = false;
+        if (_projectId <= 0) return;
+        try
+        {
+            using var db = new SageLightDbContext();
+            await ProjectChatAccess.EnsureMembersAsync(db, _projectId);
+            _canSeeChatRows = ProjectChatAccess.CanAccess(db, _projectId);
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"加载群聊文件权限失败: {ex.Message}");
+        }
+    }
+
+    /// <summary>根层聊天行：每次根层刷新重查 DB（别人刚在群里传的文件点刷新即可见），
+    /// 与 _historical 的「只在 LoadAsync 查一次」有意不同（spec §6.2）。</summary>
+    private List<ChatFileRowItem> LoadChatRows()
+    {
+        try
+        {
+            using var db = new SageLightDbContext();
+            var msgs = db.ProjChatMessages.AsNoTracking()
+                .Where(m => m.GroupId == _projectId && (m.MessageType == 1 || m.MessageType == 2))
+                .ToList();
+            return ProjectChatFiles.LoadRootRows(msgs).ToList();
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"加载群聊文件失败: {ex.Message}");
+            return new List<ChatFileRowItem>();
+        }
+    }
+
+    /// <summary>根层独有、且不依赖文件服务的本机 DB 行（历史行 + 聊天行）。
+    /// 下钻层只有服务端清单，所以非根层直接返回。</summary>
+    private void AddRootLocalRows()
+    {
+        if (_path.Count != 0) return;
+        foreach (var h in _historical)
+            _items.Add(VmFromHistorical(h));
+        if (_canSeeChatRows)
+            foreach (var c in LoadChatRows())
+                _items.Add(VmFromChat(c));
     }
 
     // ---------- 权限 ----------
@@ -442,9 +494,9 @@ public partial class ProjectFilePanel : UserControl
     private void OnUploadEvent(int taskId)
     {
         var snap = _uploads.GetSnapshot(taskId);
-        // 文件管理域的本项目任务完成 → 重拉清单（新文件要出现）
-        if (snap is { Domain: UploadTaskDomain.ProjectFiles, Status: UploadTaskStatus.Completed }
-            && snap.ProjectId == _projectId)
+        // 任一域的本项目任务完成 → 重拉清单：
+        // 文件管理域完成要出现新文件；聊天域完成会产生新的 MessageType=2 消息，根层要多出一行（spec §8.1）
+        if (snap is { Status: UploadTaskStatus.Completed } && snap.ProjectId == _projectId)
             QueueRefresh();
         QueueRender();
     }
@@ -691,6 +743,19 @@ public partial class ProjectFilePanel : UserControl
         MtimeText = h.CreateTime.ToString("MM-dd"),
         FullPath = h.FullPath,
         Domain = FileDomain.Historical,
+    };
+
+    private static FilePanelItemVm VmFromChat(ChatFileRowItem c) => new()
+    {
+        Name = c.Name,
+        IsFolder = c.IsFolder,
+        Icon = c.IsFolder ? "📁" : "📄",
+        SourceLabel = ProjectChatFiles.SourceLabel(c.SenderName),
+        SizeText = c.Size.HasValue ? SizeText.Format(c.Size) : "",
+        MtimeText = c.Time?.ToString("MM-dd HH:mm") ?? "",
+        RelativePath = c.RelativePath,
+        FileSize = c.Size ?? 0,
+        Domain = FileDomain.Chat,
     };
 
     private static void TryDelete(string path)
