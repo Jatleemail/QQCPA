@@ -293,7 +293,8 @@ public class ProjectChatFileRowsTests
                 Assert.NotNull(row);
 
                 await panel.NavigateIntoAsync(row!);
-                var inside = Items(panel).Select(x => x.Name).OrderBy(x => x).ToArray();
+                // 连同行对象一起带出：域断言必须落在 VmFromEntry 造的行上，而不是栈顶的 CurrentDomain
+                var inside = Items(panel).OrderBy(x => x.Name).ToArray();
                 var domainInside = panel.CurrentDomain;
 
                 await panel.GoUpAsync();
@@ -304,8 +305,11 @@ public class ProjectChatFileRowsTests
             });
 
             // 下钻层只有服务端清单：聊天行来自 /api/chat/upload/folder?prefix=<folder>（spec §6.1）
-            Assert.Equal(new[] { "f1.bin", "f2.bin" }, state.inside);
+            Assert.Equal(new[] { "f1.bin", "f2.bin" }, state.inside.Select(x => x.Name).ToArray());
             Assert.Equal(FileDomain.Chat, state.domainInside);      // 子层继承聊天域
+            // 下钻层每一行的 Domain 也必须由栈顶域派生（VmFromEntry 的 Domain = CurrentDomain）：
+            // 硬编码成 Managed 时本层会照旧列名正确、却改走 /api/projectfiles/*（spec §6.1 的两域路由）
+            Assert.All(state.inside, x => Assert.Equal(FileDomain.Chat, x.Domain));
             Assert.Equal(FileDomain.Managed, state.backToRoot);     // 返回上级回管理域（根层）
             Assert.True(state.rowStillThere);
         }
@@ -348,19 +352,23 @@ public class ProjectChatFileRowsTests
 
                 var managedRow = sameName.First(x => x.Domain == FileDomain.Managed);
                 await panel.NavigateIntoAsync(managedRow);
-                var managedInside = Items(panel).Select(x => x.Name).ToArray();
+                var managedInside = Items(panel).ToArray();
 
                 await panel.GoUpAsync();
                 var chatRow = Items(panel).First(x => x.Name == shared && x.Domain == FileDomain.Chat);
                 await panel.NavigateIntoAsync(chatRow);
-                var chatInside = Items(panel).Select(x => x.Name).ToArray();
+                var chatInside = Items(panel).ToArray();
 
                 return (sameNameCount: sameName.Count, managedInside, chatInside);
             });
 
             Assert.Equal(2, state.sameNameCount);                        // 两行同名，一行一域
-            Assert.Equal(new[] { "managed.txt" }, state.managedInside);   // ActiveFile 按栈顶域选服务
-            Assert.Equal(new[] { "chat.txt" }, state.chatInside);
+            Assert.Equal(new[] { "managed.txt" }, state.managedInside.Select(x => x.Name).ToArray());   // ActiveFile 按栈顶域选服务
+            Assert.Equal(new[] { "chat.txt" }, state.chatInside.Select(x => x.Name).ToArray());
+            // 下钻层的行域必须由栈顶域派生（VmFromEntry），而非清单来源的常量：
+            // 两域都钉住，否则聊天侧被硬编码成 Managed 时仍照旧列名正确（spec §6.1 的两域路由）
+            Assert.All(state.managedInside, x => Assert.Equal(FileDomain.Managed, x.Domain));
+            Assert.All(state.chatInside, x => Assert.Equal(FileDomain.Chat, x.Domain));
         }
         finally
         {

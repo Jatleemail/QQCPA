@@ -205,11 +205,13 @@ public class ProjectWindowFilePanelTests
         {
             TestConfigBootstrap.Ensure();
             var page = new ProjectListPage();
+            var rootGrid = (System.Windows.Controls.Grid)page.FindName("RootGrid");
             return new
             {
                 ChatPanel = page.FindName("ChatPanel"),
-                RootColumns = ((System.Windows.Controls.Grid)page.FindName("RootGrid"))
-                    .ColumnDefinitions.Count,
+                RootColumns = rootGrid.ColumnDefinitions.Count,
+                // 只数列数看不出 * → Auto 的回归：表格要让出原右列宽度就必须是星号列（spec §2）
+                LastColumnIsStar = rootGrid.ColumnDefinitions[2].Width.IsStar,
             };
         });
 
@@ -217,6 +219,7 @@ public class ProjectWindowFilePanelTests
         // 每个广播都被投递进一个已丢弃的消息集合（spec §5.4）。
         Assert.Null(state.ChatPanel);
         Assert.Equal(3, state.RootColumns);   // 原 5 列（含 GridSplitter 列与 380 宽右列）→ 3 列
+        Assert.True(state.LastColumnIsStar, "第 3 列必须是 *：否则表格填不满原右列腾出的宽度");
     }
 
     [Fact(DisplayName = "TC-PFWIN-07 群聊页签内挂载面板与未保存提示；已保存项目面板可见（渲染层）")]

@@ -131,10 +131,7 @@ public partial class ProjectFilePanel : UserControl
             foreach (var e in FolderLevelBuilder.Build(listing.Files, CurrentPrefix))
                 _items.Add(VmFromEntry(e));
             AddRootLocalRows();
-            // 空清单提示与写入口共用同一谓词（spec §8）：聊天域内不能一边说「只读」一边邀请拖拽
-            EmptyHint.Text = CanUploadHere(CanManage, CurrentDomain)
-                ? "暂无文件。拖拽文件/文件夹到此处上传"
-                : "暂无文件";
+            RenderEmptyHintText();
             EmptyHint.Visibility = _items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             // 聊天域常驻只读提示（spec 2026-09-19 §8）：比改面包屑更能说明「上传按钮为何是灰的」
             var hint = listing.Truncated
@@ -148,6 +145,9 @@ public partial class ProjectFilePanel : UserControl
             // 历史行与聊天行都来自本机 DB（不经文件服务），服务停机时仍要显示
             // （spec 2026-09-19 §14 第 1 条 Δ：两个分支都加「本机 DB 行」，停机只清空管理行）
             AddRootLocalRows();
+            // 停机分支也要重设文案（spec §8）：此前 try 分支可能已渲染「拖拽上传」的邀请，
+            // 而此刻闸门（CanUploadHere → UploadPathsAsync）会拒绝，留着就是邀请一次注定失败的写操作
+            RenderEmptyHintText();
             EmptyHint.Visibility = _items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             ShowStatus("文件服务未连接，点击「刷新」重试（" + ChatFileErrorText.ToDisplay(ex) + "）");
         }
@@ -779,6 +779,14 @@ public partial class ProjectFilePanel : UserControl
     {
         try { File.Delete(path); } catch { }
     }
+
+    /// <summary>空清单提示文案：与写入口共用 CanUploadHere（spec §8），
+    /// 聊天域 / 无权限 / 服务停机时不得邀请一次注定被 UploadPathsAsync 拦掉的拖拽上传。
+    /// try 分支与 catch 分支都要调，否则停机后会残留上一次的「拖拽上传」邀请。</summary>
+    private void RenderEmptyHintText() =>
+        EmptyHint.Text = CanUploadHere(CanManage, CurrentDomain)
+            ? "暂无文件。拖拽文件/文件夹到此处上传"
+            : "暂无文件";
 
     private void ShowStatus(string text)
     {

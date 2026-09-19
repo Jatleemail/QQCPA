@@ -127,15 +127,18 @@ public class ProjectChatFilesTests
     [Fact(DisplayName = "TC-PCFILE-07 排序：文件夹在前、名称忽略大小写升序")]
     public void LoadRootRows_FoldersFirstThenNameAsc()
     {
+        // 样本必须能分辨 Ordinal 与 OrdinalIgnoreCase：小写 "alpha" vs 大写 "Beta" 在
+        // OrdinalIgnoreCase 下是 ["alpha", "Beta", …]，在 Ordinal 下是 ["Beta", "alpha", …]
+        // （原样本 "beta"/"Alpha" 两者同序，比较器改回大小写敏感也照样绿）
         var rows = ProjectChatFiles.LoadRootRows(new List<ProjChatMessage>
         {
             M(1, 1, "zeta.txt", "张三", 1),
-            M(2, 2, "beta", "张三", 1, 1),
+            M(2, 2, "alpha", "张三", 1, 1),
             M(3, 1, "alpha.txt", "张三", 1),
-            M(4, 2, "Alpha", "张三", 1, 1),
+            M(4, 2, "Beta", "张三", 1, 1),
         });
 
-        Assert.Equal(new[] { "Alpha", "beta", "alpha.txt", "zeta.txt" },
+        Assert.Equal(new[] { "alpha", "Beta", "alpha.txt", "zeta.txt" },
             rows.Select(r => r.Name).ToArray());
     }
 
