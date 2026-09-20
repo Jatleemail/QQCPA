@@ -4,6 +4,7 @@
     xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
     xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
     xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
+    xmlns:local="clr-namespace:QQCPA.Controls"
     Loaded="Page_Loaded">
     <UserControl.Resources>
         <Style x:Key="SearchLabelStyle" TargetType="TextBlock">
@@ -29,6 +30,8 @@
             <ColumnDefinition Width="Auto"/>
             <ColumnDefinition Width="Auto"/>
             <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
 
         <!-- Left search panel -->
@@ -184,6 +187,12 @@
 
         <!-- Grid splitter -->
         <GridSplitter Grid.Column="1" x:Name="SearchSplitter" Width="3" Visibility="Collapsed" VerticalAlignment="Stretch" Background="#FFD0D0D0"/>
+
+        <!-- 右侧：选中项目的群聊 / 文件管理（spec 2026-09-19B §6.1）。未选中行时整列折叠 -->
+        <GridSplitter Grid.Column="3" x:Name="RightSplitter" Width="3" Visibility="Collapsed"
+                      VerticalAlignment="Stretch" Background="#FFD0D0D0" ResizeBehavior="PreviousAndNext"/>
+        <local:ProjectRightColumn Grid.Column="4" x:Name="RightColumn"
+                                  Width="300" MinWidth="220" Visibility="Collapsed"/>
 
         <!-- Right data panel -->
         <Grid Grid.Column="2">
@@ -397,6 +406,7 @@
                 </dxg:GridControl.Columns>
                 <dxg:GridControl.View>
                     <dxg:TableView x:Name="ProjectGridView"
+                                   FocusedRowChanged="ProjectGridView_FocusedRowChanged"
                                    AutoWidth="False"
                                    ShowGroupPanel="False"
                                    ShowSearchPanelMode="Always"
@@ -412,7 +422,7 @@
         </Grid>
 
         <!-- Busy indicator overlay with toggle -->
-        <StackPanel Grid.Column="0" Grid.ColumnSpan="3"
+        <StackPanel Grid.Column="0" Grid.ColumnSpan="5"
                     VerticalAlignment="Bottom" HorizontalAlignment="Right"
                     Margin="0,0,10,6" Panel.ZIndex="100">
             <dx:SimpleButton x:Name="ToggleIndicatorBtn" Content="加载状态 ▼"

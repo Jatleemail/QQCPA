@@ -217,8 +217,14 @@ public class ProjectWindowFilePanelTests
             $"关窗未退群：AfterClose={state.AfterClose}，ClosedRaised={state.ClosedRaised}");
     }
 
-    [Fact(DisplayName = "TC-PFWIN-06 项目列表页不再挂群聊面板，表格占据原右列宽度")]
-    public void ProjectListPage_NoChatPanel()
+    // 本用例由 Task 7（spec 2026-09-19B §6.1）**supersede**：它的旧断言（`RootColumns == 3`、
+    // 列表页 `FindName("ChatPanel") == null`）是上一份 spec §5.4「列表页不放群聊」的钉子，
+    // 而 2026-09-19B **明文取代**了那条决策（列表页现在就是群聊 + 文件管理的宿主）。
+    // 旧断言因此按其设计失效，**不**保留（保留就只能靠删掉右列来换绿），也**不**改成空壳：
+    // 这里改钉新结构——5 列、右列在末列且初始折叠、群聊模式为 EagerOnSelect。
+    // 行为面由 `TC-PLIST-01`（构造期状态）与 `TC-PLIST-02`（选中行 → 右列指向该项目）承接。
+    [Fact(DisplayName = "TC-PFWIN-06 项目列表页：5 列布局，右列挂在末列且初始折叠、EagerOnSelect")]
+    public void ProjectListPage_HostsRightColumn()
     {
         // 未登录/登录都行：列表页 SetToolbar 有「未登录 → 全部显示」分支，本用例只做 XAML 结构断言。
         BackendSession.LoginAsTestUser();
@@ -228,20 +234,40 @@ public class ProjectWindowFilePanelTests
             TestConfigBootstrap.Ensure();
             var page = new ProjectListPage();
             var rootGrid = (System.Windows.Controls.Grid)page.FindName("RootGrid");
+            var column = page.FindName("RightColumn") as ProjectRightColumn;
+            var splitter = page.FindName("RightSplitter") as System.Windows.FrameworkElement;
             return new
             {
-                ChatPanel = page.FindName("ChatPanel"),
                 RootColumns = rootGrid.ColumnDefinitions.Count,
-                // 只数列数看不出 * → Auto 的回归：表格要让出原右列宽度就必须是星号列（spec §2）
-                LastColumnIsStar = rootGrid.ColumnDefinitions[2].Width.IsStar,
+                // 只数列数看不出 * → Auto 的回归：右列是 Auto（300 宽），表格要把剩余宽度全吃掉（spec §2）
+                TableColumnIsStar = rootGrid.ColumnDefinitions[2].Width.IsStar,
+                // 别写成 `column is ProjectRightColumn`：那是声明类型，恒真（Task 6 评审四次点名）。
+                // 取不到（x:Name 被删/改名）时这里是 false。
+                RightColumnMounted = column is not null,
+                // 右列必须在**末列**（第 5 列）：放到第 2 列会压在表格上
+                RightColumnAtLastColumn = column is not null
+                    && System.Windows.Controls.Grid.GetColumn(column) == 4,
+                // 分隔条在第 4 列（表格与右列之间）
+                SplitterAtColumn3 = splitter is not null
+                    && System.Windows.Controls.Grid.GetColumn(splitter) == 3,
+                // 初始折叠：本 RunOnSta **不**泵消息（`Task.FromResult(action())` 恒已完成 → 从不 PushFrame），
+                // LoadData 的续体不跑 → ItemsSource 未回填、无焦点行，故读到的是「XAML 默认 + 构造器同步部分」。
+                // 边界：加载落地后 DXGrid 会隐式聚焦首行、右列随之展开（TC-PLIST-02 的诊断输出实测），
+                // 本用例**不**声称那是初始态。
+                ColumnVisibility = column?.Visibility,
+                // 列表页是「选中即加载」（spec §4.3 / 决策 D1），与编辑窗的 LazyOnTab 相反：
+                // 若两处共用一个默认值，这里红。
+                ChatMode = column?.ChatLoadMode,
             };
         });
 
-        // 群聊唯一入口在项目编辑窗口（spec §2）：列表页残留面板会让第二个 ChatService 永久留在群组里，
-        // 每个广播都被投递进一个已丢弃的消息集合（spec §5.4）。
-        Assert.Null(state.ChatPanel);
-        Assert.Equal(3, state.RootColumns);   // 原 5 列（含 GridSplitter 列与 380 宽右列）→ 3 列
-        Assert.True(state.LastColumnIsStar, "第 3 列必须是 *：否则表格填不满原右列腾出的宽度");
+        Assert.Equal(5, state.RootColumns);   // 3 列（搜索面板|分隔条|表格）→ 5 列（+分隔条+右列）
+        Assert.True(state.TableColumnIsStar, "第 3 列必须是 *：右列是 Auto，剩余宽度只能由这一列吃掉");
+        Assert.True(state.RightColumnMounted, "列表页未挂载 ProjectRightColumn");
+        Assert.True(state.RightColumnAtLastColumn, "右列不在第 5 列（末列）");
+        Assert.True(state.SplitterAtColumn3, "右列分隔条不在第 4 列");
+        Assert.Equal(Visibility.Collapsed, state.ColumnVisibility);
+        Assert.Equal(ChatLoadMode.EagerOnSelect, state.ChatMode);
     }
 
     [Fact(DisplayName = "TC-PFWIN-07 群聊页签内挂载面板与未保存提示；已保存项目面板可见（渲染层）")]

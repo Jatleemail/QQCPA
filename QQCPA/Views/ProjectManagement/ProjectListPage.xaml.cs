@@ -1,7 +1,9 @@
 using DevExpress.Xpf.Grid.Printing;
 using Microsoft.EntityFrameworkCore;
+using QQCPA.Controls;
 using QQCPA.Data;
 using QQCPA.Helpers;
+using QQCPA.Services;
 using OfficeOpenXml;
 using QQCPA.Models;
 using System;
@@ -39,16 +41,59 @@ public partial class ProjectListPage : UserControl
     private Dictionary<int, string> _customerLookup = new();          // CustId → Name
     private Dictionary<short, string> _statusLookup = new();          // ProjectDictionaryId → Name
 
+    private ProjectContextSwitcher? _switcher;
+    private int _selectedProjectId;   // 右列当前显示的项目（0 = 无）
+
+    /// <summary>直测用只读视图（必须是 public：本仓没有 InternalsVisibleTo）。</summary>
+    public ProjectRightColumn RightColumnForTest => RightColumn;
+
+    /// <summary>直测用只读视图（同上）：直测要能设置焦点行，从而驱动 FocusedRowChanged 这条真实路径。</summary>
+    public DevExpress.Xpf.Grid.GridControl ProjectGridForTest => ProjectGrid;
+
     public ProjectListPage()
     {
         InitializeComponent();
         InitializeSearchControls();
+        // 先接好右列再接数据。顺序理由（spec §6）：LoadData 回填 ItemsSource 会引发焦点事件，
+        // 其 handler 直接解引用切换器。**实测这个顺序不是可观测的失败点**：LoadData 在赋值
+        // ItemsSource 之前就 await，续体总在构造器返回之后才跑，故两种顺序都绿——保留它是因为
+        // 语义上「右列先就绪」才对，而不是因为有一个现在能红的测试。
+        InitRightColumn();
         LoadData();
+    }
+
+    /// <summary>右列接线（spec 2026-09-19B §6）。切换到某项目由宿主注入：
+    /// activate 走共用控件，deactivate 释放当前项目。两者都在 UI 线程上被调用
+    /// （FocusedRowChanged / Page_Loaded 本就在 UI 线程），切换器因此把整条链留在 UI 上下文（§4.5）。</summary>
+    private void InitRightColumn()
+    {
+        RightColumn.SetChatAvailable(true, "");
+        RightColumn.ChatLoadMode = ChatLoadMode.EagerOnSelect;   // 决策 D1：选中即加载
+        RightColumn.CanManageResolver = () => CanManageProjectFiles;
+        _switcher = new ProjectContextSwitcher(
+            activate: ActivateProjectAsync,
+            deactivate: _ => RightColumn.CloseAsync());
+    }
+
+    /// <summary>文件面板写权限：用行上已有的 Status（无需为右列触发 Model 懒加载，spec §6.5）。</summary>
+    private bool CanManageProjectFiles =>
+        ProjectGrid.GetFocusedRow() is ProjectListRow row
+        && ProjectFilePermission.CanManage(_db, row.Status, Session.CurrentModuleId + "001");
+
+    private Task ActivateProjectAsync(int projectId)
+    {
+        var name = (ProjectGrid.ItemsSource as IEnumerable<ProjectListRow>)
+            ?.FirstOrDefault(r => r.ProjectId == projectId)?.Name ?? "";
+        return RightColumn.SelectProjectAsync(projectId, name);
     }
 
     private void Page_Loaded(object sender, RoutedEventArgs e)
     {
         SetToolbar();
+        // spec 2026-09-19B §6.6：页面被卸载又重新可见时保持一致。
+        // 刻意不挂 Unloaded 退群：DXTabControl 切页签会卸载内容，挂上去会反复入退群。
+        if (_selectedProjectId > 0)
+            _ = _switcher!.SelectAsync(_selectedProjectId);   // 同项目被去重吸收，不重载
     }
 
     #region 工具栏权限控制
@@ -301,6 +346,41 @@ public partial class ProjectListPage : UserControl
             BusyIndicator.Visibility = Visibility.Collapsed;
             MessageBox.Show($"加载项目列表失败: {ex.Message}\n{ex.InnerException?.Message}",
                 "数据加载错误", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            RestoreRightColumnAfterReload();
+        }
+    }
+
+    /// <summary>重载后恢复右列（spec 2026-09-19B §6.4）：行仍在则重新聚焦
+    /// （同项目被切换器去重 → 零重载、不闪，§6.3），行已消失则关闭右列。
+    /// 额外重拉一次文件清单：页面级「刷新」/搜索/从编辑窗返回都走这里，
+    /// 否则用户按下「刷新」而右列纹丝不动，是明显的期望落差。</summary>
+    private void RestoreRightColumnAfterReload()
+    {
+        var rows = (ProjectGrid.ItemsSource as IEnumerable<ProjectListRow>)?.ToList();
+        var index = _selectedProjectId > 0 && rows != null
+            ? rows.FindIndex(r => r.ProjectId == _selectedProjectId)
+            : -1;
+
+        if (index >= 0)
+        {
+            // 「列表索引 → 行句柄」后聚焦。**本仓此前没有任何按行聚焦的先例**，故此处只能靠编译期确认：
+            // DevExpress 26.1 上 ProjectGridView（TableView）与 ProjectGridView.DataControl
+            // （DataControlBase）都**没有** GetRowHandleByListIndex（两者均实测 CS1061），
+            // 可用的只有 GridControl 上的同名方法。
+            // 注意不能用「行句柄 == 列表索引」代替：用户对列排序后二者不再相同。
+            ProjectGridView.FocusedRowHandle = ProjectGrid.GetRowHandleByListIndex(index);
+            _ = RightColumn.FilePanel.RefreshAsync();
+        }
+        else
+        {
+            ProjectGridView.FocusedRowHandle = -1;
+            _selectedProjectId = 0;
+            RightSplitter.Visibility = Visibility.Collapsed;
+            RightColumn.Visibility = Visibility.Collapsed;
+            _ = _switcher!.CloseAsync();
         }
     }
 
@@ -713,6 +793,27 @@ public partial class ProjectListPage : UserControl
     private void ProjectGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         OpenEditWindow();
+    }
+
+    /// <summary>选中行 → 右列显示该项目的群聊与文件管理（spec 2026-09-19B §6.2）。
+    /// 跟随**焦点行**，不跟 IsSelected 复选框列。IsInitialized 守卫是解析期陷阱（§4.4）。</summary>
+    private void ProjectGridView_FocusedRowChanged(object sender, DevExpress.Xpf.Grid.FocusedRowChangedEventArgs e)
+    {
+        if (!IsInitialized) return;
+
+        if (ProjectGrid.GetFocusedRow() is not ProjectListRow row)
+        {
+            _selectedProjectId = 0;
+            RightSplitter.Visibility = Visibility.Collapsed;
+            RightColumn.Visibility = Visibility.Collapsed;
+            _ = _switcher!.CloseAsync();
+            return;
+        }
+
+        _selectedProjectId = row.ProjectId;
+        RightSplitter.Visibility = Visibility.Visible;
+        RightColumn.Visibility = Visibility.Visible;
+        _ = _switcher!.SelectAsync(row.ProjectId);
     }
 
     private void OpenEditWindow()
