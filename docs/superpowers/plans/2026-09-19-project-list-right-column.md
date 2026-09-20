@@ -1057,7 +1057,8 @@ EOF
   - `Task ProjectRightColumn.SelectProjectAsync(int projectId, string projectName)`
   - `Task ProjectRightColumn.CloseAsync()`
   - `void ProjectRightColumn.ShowNotSavedHint()`
-  - `bool ProjectRightColumn.IsChatTabPresentForTest { get; }` / `string ProjectRightColumn.ChatHintTextForTest { get; }` / `Task ProjectRightColumn.OpenChatTabForTestAsync()`
+  - `string ProjectRightColumn.ChatHintTextForTest { get; }` / `Visibility ProjectRightColumn.ChatTabVisibilityForTest { get; }` / `Task ProjectRightColumn.OpenChatTabForTestAsync()`
+    （**实施期修正**：本行原列 `bool IsChatTabPresentForTest`，它恒真、钉不住任何东西，已删除；替换为可失败的 `ChatTabVisibilityForTest`。详见 Step 4 的 Δ 第 3 条）
 
 - [ ] **Step 1: 写失败测试**
 
@@ -1655,6 +1656,11 @@ EOF
 **Interfaces:**
 - Consumes: Task 1 的 `ProjectFilePermission.CanManage`；Task 5 的 `ProjectRightColumn`；Task 4 的 `ProjectContextSwitcher`；既有 `ProjectListRow`（`ProjectId` / `Name` / `Status`）。
 - Produces: 无（终点任务）。
+
+> **实施期修正（Δ，Task 6 执行期间发现）：本任务必须**supersede** `TC-PFWIN-06`。**
+> `QQCPA.UITests/ProjectWindowFilePanelTests.cs:198-223` 的 `TC-PFWIN-06`（`ProjectListPage_NoChatPanel`）断言列表页 **`RootColumns == 3` 且 `FindName("ChatPanel") == null`** —— 那是**上一份 spec §5.4「列表页不放群聊」那条决定**的钉子。而本计划 §1.2 **明文取代**了那条决定（列表页重新有右列）。
+> 我的预检扫描把 T6↔T7 判成「不同文件、无冲突」，**漏掉了这条跨任务断言冲突**：Task 6 时列表页未动、它仍绿；Task 7 一改列表页它必红——**而且它本来就该红**（它钉的行为已被本次设计作废）。
+> 故 Task 7 加一步：把 `TC-PFWIN-06` **改写为新结构的断言**（5 列、右列存在且初始折叠、群聊模式为 `EagerOnSelect`）**或删除并说明由 `TC-PLIST-01` 承接**；**不得**为让它变绿而保留旧断言，也不得改成钉不住新结构的空壳。改/删都要在报告里写明理由，并同步 spec §10 的 TC 清单。
 
 - [ ] **Step 1: 写失败测试**
 
