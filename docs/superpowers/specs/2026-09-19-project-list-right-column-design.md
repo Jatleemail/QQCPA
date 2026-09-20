@@ -155,7 +155,7 @@ ProjectWindow  ──┘                     └─→ ProjectFilePanel ─→ P
 |---|---|
 | 严格串行 | 同一时刻只有一个项目的加载在飞。杜绝 `Leave(A)/Join(B)/Join(C)` 交叉 |
 | 末次胜 + 合并 | 飞行中到来的选择**不排队**，只覆盖待办槽 → 方向键扫 10 行只落 1 次加载 |
-| 同项目去重 | `projectId == CurrentProjectId` → 直接返回：不重连群、不重拉清单 |
+| 同项目去重 | `projectId == CurrentProjectId` **且** `projectId == _desired` → 直接返回：不重连群、不重拉清单。**两个条件都必须有**（实施期修正）：只判 `CurrentProjectId` 是错的——当用户选了 B 又立刻选回 A 时，`CurrentProjectId` 仍是 A 而 `_desired` 已是 B，此时必须放行，否则挂起的 B 会照常生效、用户明明选了 A 却停在 B。反过来只判 `_desired` 会连「飞行中重选同一项目」也一并吞掉，从而失去一条「激活失败后可重选重试」的路。**「重选飞行中的同一项目」是本表唯一由泵的 `if (target == from) return;` 兜底的场景**（`SelectAsync` 的去重此时不生效），由 `TC-PSWITCH-07` 钉住 |
 | 顺序显式化 | `deactivate(旧)` 先于 `activate(新)`，不再只靠 `ChatService` 内部顺手 leave |
 | 关窗清 0 | `CloseAsync` → `deactivate(当前)` 且 `CurrentProjectId = 0` |
 
