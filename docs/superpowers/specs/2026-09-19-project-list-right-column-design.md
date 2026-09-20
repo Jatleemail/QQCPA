@@ -307,7 +307,8 @@ public virtual async Task LeaveProjectAsync(int projectId)
 | `TC-PCLIFE-05` | `MarkReadCurrentAsync`：有权且已打开 → 标一次。**实施期修正**：本文早先在此追加的「无权 → 不标」当时**无用例覆盖**——无权时 `MarkReadCurrentAsync` 自身的 `_canChat` 守卫会静默返回，断言不到任何东西 |
 | `TC-PCLIFE-0N`（编号按自适应策略取下一个空闲号） | `PrepareProjectAsync` 对**无权**项目返回 `false` 且不标已读 —— **实施期补的用例**。原先 `return false` 的**第二个**分支（无权）无任何覆盖：把它变异成 `return true` 全套装仍绿；而 Task 5 会消费这个 bool（`chatOk`），故必须钉住 |
 | `TC-PCLIFE-06` | `OpenProjectAsync` 净语义不变：有权 → 标了已读 |
-| `TC-PLIST-01` | 列表页构造烟测（离线）不抛、右列初始折叠 |
+| `TC-PLIST-01` | 列表页构造不抛；**等待 `LoadData` 跑完后的稳态**：右列折叠、`CurrentProjectId == 0`、**群聊未被 prepare**（第三项才是「自动展开」的真正代价所在，前两项各自都可能因瞬时状态而假绿）。**实施期修正**：原写「构造烟测」——那时的断言在构造器返回时就执行，早于 `LoadData` 的续体，故对隐式聚焦首行**结构上失明**；改用会泵消息的 runner 并在断言前等一拍 |
+| `TC-PLIST-02` | 驱动真实的焦点行变化 → 右列指向该行项目并显示（移除 XAML 事件接线即转红）。**实施期修正**：原计划无此用例——没有它，本任务真正的行为无任何可失败断言 |
 
 ### 10.3 回归（D3 的验收证据）
 
