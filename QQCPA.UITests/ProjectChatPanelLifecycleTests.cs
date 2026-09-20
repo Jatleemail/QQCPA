@@ -1,4 +1,6 @@
 using QQCPA.Controls;
+using QQCPA.Helpers;
+using QQCPA.Models;
 using QQCPA.Services;
 using System;
 using System.Collections.Generic;
@@ -36,10 +38,14 @@ public class ProjectChatPanelLifecycleTests
             await base.LeaveProjectAsync(projectId);
         }
 
-        public override async Task MarkReadAsync(int projectId)
+        /// <summary>只录制、不调 base：base 的唯一副作用是往 Proj_MessageReadStatus 写真行，
+        /// 而被测行为是「面板有没有请求标已读」，录制已经完整覆盖。
+        /// 与 LeaveProjectAsync 那个 override（录制后再调 base）不同是刻意的：
+        /// 后者在断线时 base 会立刻返回，本来就不写任何东西。</summary>
+        public override Task MarkReadAsync(int projectId)
         {
             MarkReadRequests.Add(projectId);
-            await base.MarkReadAsync(projectId);
+            return Task.CompletedTask;
         }
     }
 
@@ -165,6 +171,34 @@ public class ProjectChatPanelLifecycleTests
         Assert.Equal(1, observed.afterFirst);
         // 幂等命中（Prepare 返回 false）→ 不再标第二次，与拆分前的守卫语义一致
         Assert.Equal(1, observed.afterSecond);
+    }
+
+    [Fact(DisplayName = "TC-PCLIFE-07 无权项目的 PrepareProjectAsync 返回 false 且不标已读")]
+    public void Prepare_NoPermission_ReturnsFalse()
+    {
+        BackendSession.LoginAsTestUser();
+        var observed = RunOnSta(async () =>
+        {
+            var previous = Session.CurrentUser;
+            try
+            {
+                // 内存对象、不落库，用真实项目号走**无权**分支。
+                // ProjectChatAccess.CanAccess 的三道闸门都不放行：LoginName 为 null ≠ "admin"（无直通）；
+                // 成员表里查 UserId = -1 必然没有行（EnsureMembersAsync 只收 id > 0 的项目关联人）。
+                // 故这里否定它的是**成员表**这一道，与登录用户真实的 003 模块权限无关，结果确定。
+                Session.CurrentUser = new SysUser { UserId = -1, Name = "无权探针" };
+
+                var chat = new RecordingChatService();
+                var panel = new ProjectChatPanel(chat);
+                var prepared = await panel.PrepareProjectAsync(52987, "无权探针");
+                return (prepared, markReads: chat.MarkReadRequests.Count);
+            }
+            finally { Session.CurrentUser = previous; }
+        });
+
+        // 无权 → 必须 false（Task 5 会把这个 bool 当作 chatOk 消费）
+        Assert.False(observed.prepared);
+        Assert.Equal(0, observed.markReads);
     }
 
     private T RunOnSta<T>(Func<Task<T>> action)

@@ -102,7 +102,9 @@ public partial class ProjectChatPanel : UserControl
     /// 返回 true 表示「本次真的打开且用户有权」。</summary>
     public async Task<bool> PrepareProjectAsync(int projectId, string projectName)
     {
-        // 幂等守卫：同一项目已打开且有权 → 直接返回，不清空消息、不重置滚动、不重复标已读（spec §5.2）
+        // 幂等守卫：同一项目已打开且有权 → 直接返回（不清空消息、不重置滚动）。
+        // 返回 false 也是 OpenProjectAsync「不重复标已读」的依据（spec 2026-09-19 §5.2）——
+        // 本方法自身不标已读，那是 MarkReadCurrentAsync 的事。
         if (_openedProjectId == projectId && _projectId == projectId && _canChat) return false;
 
         _projectId = projectId;
