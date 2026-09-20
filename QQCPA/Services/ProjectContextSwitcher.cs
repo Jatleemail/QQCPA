@@ -33,7 +33,12 @@ public sealed class ProjectContextSwitcher
     /// <summary>已生效的项目（0 = 无）。</summary>
     public int CurrentProjectId { get { lock (_gate) return _current; } }
 
-    /// <summary>请求切到 projectId（0 = 关闭）。同项目已生效则直接返回；
+    /// <summary>请求切到 projectId（0 = 关闭）。仅当 projectId **同时**等于期望值与已生效值时才直接返回
+    /// ——两个合取项都不可少，否则早退所隐含的「目标状态已达成」就是假的：
+    /// 只看 _current 会漏掉「先点 B 又立刻切回 A」：此刻 A 仍是 CurrentProjectId，
+    /// 但待办槽里已是 B，直接返回等于把 B 留作最终结果，与用户要求相反；
+    /// 只看 _desired 会漏掉「项目还在飞行中」：它尚未生效，返回 Task.CompletedTask
+    /// 等于谎报「已经在那儿了」——await 的调用方会以为加载已完成（激活失败时也无从重选重试）。
     /// 飞行中到来的请求互相覆盖而不排队，故连点 N 次只多落一次激活。</summary>
     public Task SelectAsync(int projectId)
     {

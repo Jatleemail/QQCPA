@@ -127,4 +127,30 @@ public class ProjectContextSwitcherTests
         Assert.Empty(rec.Calls);
         Assert.Equal(0, switcher.CurrentProjectId);
     }
+
+    [Fact(DisplayName = "TC-PSWITCH-07 重选「已在飞行中的」项目不得产生多余的退/激对")]
+    public async Task ReselectInFlightProject_NoExtraPair()
+    {
+        var rec = new Recorder();
+        var switcher = new ProjectContextSwitcher(rec.ActivateAsync, rec.DeactivateAsync);
+
+        rec.Gate = new TaskCompletionSource();
+        var first = switcher.SelectAsync(101);
+        await Task.Delay(50);                       // 101 已在飞
+        Assert.Equal(new[] { "activate(101)" }, rec.Calls);
+
+        // 同一个项目再选一次：此时 _desired == 101 但 _current == 0，
+        // 故 SelectAsync 的去重**不**生效（它要求两者都等于 projectId），会追加一条链。
+        // 这条链的泵必须被 `if (target == from) return;` 拦下——
+        // 那是本场景唯一的防线（_dirty 管不了它）。
+        var second = switcher.SelectAsync(101);
+
+        rec.Gate.SetResult();
+        await first;
+        await second;
+
+        // 若泵的守卫被删，这里会多出 deactivate(101)/activate(101) 一对
+        Assert.Equal(new[] { "activate(101)" }, rec.Calls);
+        Assert.Equal(101, switcher.CurrentProjectId);
+    }
 }
