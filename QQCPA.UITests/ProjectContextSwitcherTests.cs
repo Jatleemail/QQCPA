@@ -17,9 +17,14 @@ public class ProjectContextSwitcherTests
         public List<string> Calls { get; } = new();
         public TaskCompletionSource? Gate { get; set; }
 
+        /// <summary>activate 一被**进入**就置位：用它替代 Task.Delay 同步，去掉整份用例对线程池调度的墙钟假设。
+        /// 用 TrySetResult 而非 SetResult —— 飞行窗口结束后还会有 activate（如 TC-03 的 404），二次置位不该抛。</summary>
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         public async Task ActivateAsync(int projectId)
         {
             Calls.Add($"activate({projectId})");
+            Entered.TrySetResult();
             if (Gate != null) await Gate.Task;
         }
 
@@ -65,7 +70,7 @@ public class ProjectContextSwitcherTests
 
         rec.Gate = new TaskCompletionSource();          // 让 activate(101) 卡住
         var first = switcher.SelectAsync(101);
-        await Task.Delay(50);                            // 确保 101 已在飞
+        await rec.Entered.Task;                          // 确保 101 已在飞
         Assert.Equal(new[] { "activate(101)" }, rec.Calls);
 
         _ = switcher.SelectAsync(202);                   // B、C、D 都在飞行中到来
@@ -89,17 +94,21 @@ public class ProjectContextSwitcherTests
 
         rec.Gate = new TaskCompletionSource();
         var first = switcher.SelectAsync(101);
-        await Task.Delay(50);
+        await rec.Entered.Task;
         var second = switcher.SelectAsync(202);
-
-        await Task.Delay(50);
-        // 101 还没放行，202 的 activate 绝不许已经开始
-        Assert.Equal(new[] { "activate(101)" }, rec.Calls);
 
         rec.Gate.SetResult();
         await first;
         await second;
 
+        // 串行性的判据放在**顺序**上，而不是「某时刻它还没开始」：
+        // 若 RelayAsync 丢掉了 `await previous`，chain2 的泵不再等 chain1，会在 _current 仍是 0 时抢跑，
+        // 于是 `from == 0` → 不发 deactivate，记录变成 ["activate(101)", "activate(202)"]，与期望序列不同。
+        // 反之，真正串行的实现序列是确定的：deactivate(101) 必然出现在 activate(202) 之前。
+        // 保留一句实话：本用例对该变异的检出**不是 100%**——它要求 chain2 的泵在 chain1 完成前被调度到；
+        // 若被排到其后，它会读到 _current == 101，补出的序列与正确实现一字不差（该调度下两者行为等价），
+        // 任何断言都判不出来。实测检出率约 6/10（详见 task-4-report.md）。
+        Assert.Equal(new[] { "activate(101)", "deactivate(101)", "activate(202)" }, rec.Calls);
         Assert.Equal(202, switcher.CurrentProjectId);
     }
 
@@ -136,7 +145,7 @@ public class ProjectContextSwitcherTests
 
         rec.Gate = new TaskCompletionSource();
         var first = switcher.SelectAsync(101);
-        await Task.Delay(50);                       // 101 已在飞
+        await rec.Entered.Task;                     // 101 已在飞
         Assert.Equal(new[] { "activate(101)" }, rec.Calls);
 
         // 同一个项目再选一次：此时 _desired == 101 但 _current == 0，
