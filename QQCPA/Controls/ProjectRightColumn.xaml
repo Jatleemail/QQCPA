@@ -1,0 +1,23 @@
+<UserControl x:Class="QQCPA.Controls.ProjectRightColumn"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core">
+    <dx:DXTabControl x:Name="RightTabControl" SelectionChanged="RightTabControl_SelectionChanged">
+        <dx:DXTabItem x:Name="ChatTabItem" Header="群聊">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <TextBlock Grid.Row="0" x:Name="ChatNotSavedHint" Margin="8"
+                           Text="保存项目后可用" Foreground="#FF808080"
+                           Visibility="Collapsed"/>
+                <!-- 面板由构造器程序化加入（可注入替身，见 .xaml.cs 的构造重载） -->
+                <Grid Grid.Row="1" x:Name="ChatHostGrid"/>
+            </Grid>
+        </dx:DXTabItem>
+        <dx:DXTabItem Header="文件管理" x:Name="FileTabItem">
+            <Grid x:Name="FileHostGrid"/>
+        </dx:DXTabItem>
+    </dx:DXTabControl>
+</UserControl>
