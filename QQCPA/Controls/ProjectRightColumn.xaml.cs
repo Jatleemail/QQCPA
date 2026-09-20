@@ -68,8 +68,11 @@ public partial class ProjectRightColumn : UserControl
     /// <summary>群聊当前是否是选中的页签。</summary>
     public bool IsChatTabSelected => ReferenceEquals(RightTabControl.SelectedItem, ChatTabItem);
 
-    /// <summary>直测锚点：群聊页签是否仍然存在（不可用时只折叠面板，页签保留）。</summary>
-    public bool IsChatTabPresentForTest => ChatTabItem != null;
+    /// <summary>直测锚点：群聊**页签**的可见性。与 ChatPanel 的可见性刻意分开——
+    /// 规格要的是「不可用时折叠页签**内的面板**、页签本身保留」（spec §5 第 2 条）。
+    /// 别改回 `ChatTabItem != null`：XAML 生成的字段永不为 null，那种断言恒真、钉不住任何东西。
+    /// 而「把页签整个折叠」正是本设计起草阶段差点写错的那一处。</summary>
+    public Visibility ChatTabVisibilityForTest => ChatTabItem.Visibility;
 
     /// <summary>直测锚点：提示文案。</summary>
     public string ChatHintTextForTest => ChatNotSavedHint.Text;

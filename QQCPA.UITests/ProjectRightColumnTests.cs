@@ -111,12 +111,12 @@ public class ProjectRightColumnTests
             var column = new ProjectRightColumn();
             column.SetChatAvailable(false, "保存项目后可用");
             return (chatVisible: column.ChatPanel.Visibility,
-                    tabVisible: column.IsChatTabPresentForTest,
+                    tabVisible: column.ChatTabVisibilityForTest,
                     hint: column.ChatHintTextForTest);
         });
 
         Assert.Equal(Visibility.Collapsed, observed.chatVisible);
-        Assert.True(observed.tabVisible);              // 页签仍在（与现状逐字一致）
+        Assert.Equal(Visibility.Visible, observed.tabVisible);   // 页签仍在：不可用时只折叠面板
         Assert.Equal("保存项目后可用", observed.hint);
     }
 
