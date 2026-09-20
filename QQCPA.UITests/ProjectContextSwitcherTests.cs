@@ -94,20 +94,29 @@ public class ProjectContextSwitcherTests
 
         rec.Gate = new TaskCompletionSource();
         var first = switcher.SelectAsync(101);
-        await rec.Entered.Task;
+        await rec.Entered.Task;                     // 前置：activate(101) 已进入且卡在门上，故 _current 仍是 0
         var second = switcher.SelectAsync(202);
+
+        // 无时钟的调度排空：串行实现下 chain2 的泵被 `await previous` 挡住，让出多少拍都不新增记录；
+        // 非串行实现下它正好在这段时间里抢跑，被下面的负向断言逮住。
+        for (int i = 0; i < 8; i++) await Task.Yield();
+
+        // 负向判据（本用例存在的理由）：101 还卡在门上，202 的 activate 绝不许已经开始。
+        // 实话：检出率**不是 100%**，实测 19/20（本用例单跑 20 次，1 次漏检）。
+        // 漏检**不是假绿**——按机制（属我的机制解释，**非**实测所得）：漏检对应 chain2 的泵被排到
+        // chain1 写完 `_current = 101` 之后才跑的调度，此时它会读到 _current == 101 并补出
+        // deactivate(101)/activate(202)，调用序列与正确实现一字不差，即该调度下变异体与正确实现
+        // 行为等价，本就判别不了。
+        // 根因：检出「不再等待前序」的变异只能靠它抢跑，而抢跑与否取决于调度——门控窗口方案下
+        // 不存在确定性判据（除非引入墙钟，本项目明确不引）。故这里是**明知**用 100% 换掉了无时钟。
+        Assert.Equal(new[] { "activate(101)" }, rec.Calls);
 
         rec.Gate.SetResult();
         await first;
         await second;
 
-        // 串行性的判据放在**顺序**上，而不是「某时刻它还没开始」：
-        // 若 RelayAsync 丢掉了 `await previous`，chain2 的泵不再等 chain1，会在 _current 仍是 0 时抢跑，
-        // 于是 `from == 0` → 不发 deactivate，记录变成 ["activate(101)", "activate(202)"]，与期望序列不同。
-        // 反之，真正串行的实现序列是确定的：deactivate(101) 必然出现在 activate(202) 之前。
-        // 保留一句实话：本用例对该变异的检出**不是 100%**——它要求 chain2 的泵在 chain1 完成前被调度到；
-        // 若被排到其后，它会读到 _current == 101，补出的序列与正确实现一字不差（该调度下两者行为等价），
-        // 任何断言都判不出来。实测检出率约 6/10（详见 task-4-report.md）。
+        // 放行后的顺序断言：一为复钉「先离旧、再激新」的顺序语义；二为兜住「排空结束 → 放行」
+        // 之间那一小段窗口——chain2 的泵若恰好落在其中，上面的负向断言已放行，这里仍能判红。
         Assert.Equal(new[] { "activate(101)", "deactivate(101)", "activate(202)" }, rec.Calls);
         Assert.Equal(202, switcher.CurrentProjectId);
     }
