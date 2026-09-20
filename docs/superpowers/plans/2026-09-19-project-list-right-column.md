@@ -1008,10 +1008,14 @@ Expected: PASS，6 个用例全绿。
 
 - [ ] **Step 5: 变异检验（两条都要咬）**
 
-1. 把 `PumpAsync` 的 `if (!_dirty) return;` 与 `_dirty = false;` 删掉（等于「排队全部执行」）→ 重跑 → `TC-PSWITCH-03` 必须失败。
-2. 把 `if (from != 0) await _deactivate(from);` 移到 `await _activate(target);` **之后** → 重跑 → `TC-PSWITCH-01` 必须失败。
+> **实施期修正（Δ）：本步原先给的变异 1（删 `_dirty`）是无效杠杆，已换掉。**
+> 我在派发前先论证了「该行能否影响返回值/副作用」，发现 `_dirty` **行为上完全惰性**：`PumpAsync` 末尾的 `if (target == from) return;` 已经提供了幂等——每次 Pump 都从 `_desired` 现读目标、并在结束时把 `_current` 置为它，所以任何多余的 Pump 都会在 `target == from` 处直接返回。删掉 `_dirty` 只会让若干 Pump 空跑，调用序列一字不差，任何断言都不会变红。
+> 结论：`_dirty` 是**纯优化**（省掉无意义的 Pump 执行），保留它但**不得为它要求测试**；评审也不得把它当缺陷。同时这也排除了原先那个变异作为证据的资格。
 
-两处都改回来，重跑确认全绿。
+1. **把 `PumpAsync` 里的 `if (target == from) return;` 删掉** → 重跑 → `TC-PSWITCH-02` 必须失败（连选同一项目三次时，后续 Pump 会各自多发一对 `deactivate(101)`/`activate(101)`，而该用例断言 `Calls == ["activate(101)"]`）。**这一条是可观测的**：删除该行会让「同项目去重」不再由它兜底。
+2. 把 `if (from != 0) await _deactivate(from);` 移到 `await _activate(target);` **之后** → 重跑 → `TC-PSWITCH-01` 必须失败（它断言精确序列 `["activate(101)", "deactivate(101)", "activate(202)"]`，换序即不匹配）。
+
+两条都改回来，重跑确认全绿。若任一条实测不咬，按既有规矩**如实上报并换一条先论证过可观测的**，不许改断言去凑红。
 
 - [ ] **Step 6: 提交**
 

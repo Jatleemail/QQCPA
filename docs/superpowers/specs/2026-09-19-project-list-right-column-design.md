@@ -127,7 +127,7 @@ ProjectWindow  ──┘                     └─→ ProjectFilePanel ─→ P
 ### 5.1 三处有意变化（净行为不变）
 
 - **接线搬家**：`InitRightColumn` / `MountRightColumn` / `RightTabControl_SelectionChanged` / `Window_Closed` 的方法体改调用共用控件接口，语义不变。
-- **面板拆分**：`ProjectChatPanel.OpenProjectAsync` 拆为 `PrepareProjectAsync`（不标已读）+ `MarkReadCurrentAsync`，再由前者组合回原语义 → **`ProjectWindow` 调用点零改动**，净行为相同（先 Join 后 MarkRead 的既有顺序保持不变，见 §7.1）。
+- **面板拆分**：`ProjectChatPanel.OpenProjectAsync` 拆为 `PrepareProjectAsync`（不标已读）+ `MarkReadCurrentAsync`，再由前者组合回原语义 → **`ProjectWindow` 调用点零改动**（签名与成功路径的净结果都不变）。**但这不是纯粹的「净行为相同」**：mark-read 由 Join **之前**移到 Join **之后**，失败路径（Join 抛异常）上两者有别——详见 §7.1 的实施期修正（Δ）。这是本节清单里**唯一**一处有意的边界行为变化，且经判定新行为更正确。
 - **权限规则外提**：`ProjectWindow` 的 `IsSuperUser` / `IsProjectChangeUser` / `CanManageProjectFiles` 三个私有属性改为委托 `ProjectFilePermission`，表达式逐字保留。这是 D3「不重复」的直接后果：列表页要用同一条规则，不能复制第二份。
 
 ## 6. 列表页接线
@@ -197,7 +197,13 @@ ProjectWindow  ──┘                     └─→ ProjectFilePanel ─→ P
 | `Task MarkReadCurrentAsync()` | 仅当 `_projectId > 0 && _canChat` 时 `_chat.MarkReadAsync(_projectId)` |
 | `Task OpenProjectAsync(int projectId, string projectName)` | `if (await PrepareProjectAsync(...)) await MarkReadCurrentAsync();` —— 保留原签名与净语义，**旧调用点零改动** |
 
-**顺序**：既有实现是 `MarkReadAsync`（`:117`）在 `JoinProjectAsync`（`:118`）**之前**。`OpenProjectAsync` 的组合把 `MarkReadCurrentAsync` 放到 `PrepareProjectAsync` 之后，即 MarkRead 从 Join 前移到 Join 后。两者都是「本机写 `Proj_MessageReadStatus` 表」，与 hub 连接状态无关，无因果依赖；此顺序变化在 §5.1 记为有意变化，并由 `TC-PCLIFE-06` 钉住「净结果：有权 → 标了已读；无权 → 没标」。
+**顺序**：既有实现是 `MarkReadAsync`（`:117`）在 `JoinProjectAsync`（`:118`）**之前**。`OpenProjectAsync` 的组合把 `MarkReadCurrentAsync` 放到 `PrepareProjectAsync` 之后，即 MarkRead 从 Join 前移到 Join 后。两者都是「本机写 `Proj_MessageReadStatus` 表」；此顺序变化在 §5.1 记为有意变化。钉住的范围仅限**成功路径**：`TC-PCLIFE-06` 断言「有权 → 标了已读、且重复打开不重复标」。（早先此处曾声称也钉住「无权 → 没标」——**那句是错的**，无权路径的返回值当时无测试覆盖，见 §10.2 的更正。）
+
+> **实施期修正（Δ）：`JoinProjectAsync` 抛异常时两者不等价——新行为更好，接受并记录。**
+> 前文曾断言两者「与 hub 连接状态无关、无因果依赖」，**这句是错的**：`ChatService.JoinProjectAsync` 末尾的 `_hub.InvokeAsync("JoinProject", …)` **没有 try/catch**（`ChatService.cs:84`），连接中途断开或服务端方法抛错时它会向外抛。
+> - **旧顺序**：Join 抛之前已标已读 → 群聊打开失败，未读却被消费掉了。
+> - **新顺序**：Join 抛 → `PrepareProjectAsync` 向外抛 → `MarkReadCurrentAsync` 根本不执行 → 未读保留。
+> 新行为**在失败路径上更正确**（打开失败不该消耗未读），且是 §7.1 拆分契约的必然结果（Prepare 不得标已读）。代价：这一失败路径**无测试**——要让 Join 确定性地抛，得把 `JoinProjectAsync` 也改成 `virtual` 再注入替身，属为边缘路径扩接口，本轮不做；记为已知遗留（§12）。
 
 ### 7.2 `ChatService` 意图记录修复（F5 的缺陷）
 
@@ -291,8 +297,9 @@ public virtual async Task LeaveProjectAsync(int projectId)
 | `TC-PRCOL-04` | `SetChatAvailable(false, hint)` → 群聊**面板**折叠 + 提示可见 + **页签仍在**；且 `EagerOnSelect` 下不为项目 prepare |
 | `TC-PRCOL-05` | 构造控件（解析期陷阱）**不**触发 prepare |
 | `TC-PRCOL-06` | `CloseAsync` → 面板 `_projectId` 归零 + 退群被调用 |
-| `TC-PCLIFE-04` | `PrepareProjectAsync` 不标已读（`RecordingChatService.MarkReadCalls.Count == 0`） |
-| `TC-PCLIFE-05` | `MarkReadCurrentAsync`：有权且已打开 → 标一次；无权 → 不标 |
+| `TC-PCLIFE-04` | `PrepareProjectAsync` 不标已读（`RecordingChatService.MarkReadRequests.Count == 0`）——**实施期修正**：属性实际名为 `MarkReadRequests`，本文早先误写作 `MarkReadCalls` |
+| `TC-PCLIFE-05` | `MarkReadCurrentAsync`：有权且已打开 → 标一次。**实施期修正**：本文早先在此追加的「无权 → 不标」当时**无用例覆盖**——无权时 `MarkReadCurrentAsync` 自身的 `_canChat` 守卫会静默返回，断言不到任何东西 |
+| `TC-PCLIFE-0N`（编号按自适应策略取下一个空闲号） | `PrepareProjectAsync` 对**无权**项目返回 `false` 且不标已读 —— **实施期补的用例**。原先 `return false` 的**第二个**分支（无权）无任何覆盖：把它变异成 `return true` 全套装仍绿；而 Task 5 会消费这个 bool（`chatOk`），故必须钉住 |
 | `TC-PCLIFE-06` | `OpenProjectAsync` 净语义不变：有权 → 标了已读 |
 | `TC-PLIST-01` | 列表页构造烟测（离线）不抛、右列初始折叠 |
 
