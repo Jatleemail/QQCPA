@@ -245,6 +245,12 @@ public virtual async Task LeaveProjectAsync(int projectId)
 | 群聊服务未连接 | 沿用「聊天服务未连接，仅查看历史消息」横幅；`PrepareProjectAsync` 不抛 |
 | 无该项目群聊权限 | 面板内提示「您没有该项目的群聊权限」并禁用输入（既有 `:107-114`），右列与页签**不**折叠——与编辑窗行为一致 |
 | `SelectProjectAsync` 期间抛异常 | 控件内吞并落 `Debug.WriteLine`（与 `LoadAsync`/`RefreshAsync` 既有风格一致），**不得**让列表页的选中流程炸掉 |
+
+> **实施期修正（Δ）：本表的「吞进 Debug.WriteLine」对**项目编辑窗**是一次**用户可观察的行为变化**——计划已授权，但必须记账。**
+> 改造前，窗口的 `OpenChatAsync`（`ProjectWindow.xaml.cs`，本次删除）在 `OpenProjectAsync` 抛异常时会 `MessageBox.Show("打开群聊失败: …")`；改造后，异常在共用控件内被吞成 `Debug.WriteLine`（`ProjectRightColumn.OpenChatOnTabAsync` 的 catch），**窗口不再有任何错误提示**。
+> - **授权依据**：本表的原则是「控件内吞、不让宿主流程炸掉」，而列表页每次换行都弹窗显然更糟，故异常处理统一收进控件。
+> - **代价**：`PrepareProjectAsync` 里 `JoinProjectAsync` 的 `_hub.InvokeAsync` 无 try/catch（§7.1 的 Δ），**已连接但该调用失败时**用户会看到一个空白群聊面板且**没有任何解释**——改造前会弹窗。这是「行为不变」清单里**唯一**未覆盖的用户可见差异。
+> - **若判断错误**（即产品要求保留窗口的错误提示）：修法很小——控件把失败以事件形式抛给宿主（`public event Action<Exception>? ChatOpenFailed;`），窗口订阅后弹窗、列表页忽略，双方各取所需。已记入 §12 遗留，交终审与用户决定。
 | 重载后行消失 | `CloseAsync()`（§6.4 第 3 条） |
 
 ## 9. 契约面
