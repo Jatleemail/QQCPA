@@ -1479,6 +1479,14 @@ public partial class ProjectRightColumn : UserControl
 
 - [ ] **Step 4: 运行测试确认通过**
 
+> **实施期修正（Δ，三条——都是本计划的错，不是实现者的）**
+>
+> **(1) 本步原写「6 个用例全绿」，按 Step 3 的代码达不到。** `OpenChatTabForTestAsync` 既设 `SelectedItem`（**真的会**触发 `SelectionChanged`）**又**直接调 `OpenChatOnTabAsync`，于是第一次模拟点击标了两次已读（实测 `afterOpen == 2`，而用例断言 1）。修法：锚点改为**返回真实 handler 的飞行任务**（`_openOnTabTask`），不再多调一次——生产语义不变，且用例改为验证真实 `SelectionChanged` 路径。**不要**改为「每个项目只标一次」的产品语义：新消息到达后重选页签**必须**重新标记。
+>
+> **(2) Step 5 原第 3 条是恒等变换，不是有效杠杆。** 「把 `ChatNotSavedHint.Visibility` 与 `_chatPanel.Visibility` 两行对调」= 两条对**不同目标**的独立赋值换序，结果一字不变。应表达为**把三元表达式的两个分支对调**（极性反转）。这与 Task 4 的 `_dirty` 同型：**写变异前先确认它真的改变了行为。**
+>
+> **(3) Step 1 里的 `IsChatTabPresentForTest` 恒真，钉不住任何东西**（`ChatTabItem` 是 XAML 生成字段，永不为 null）。它本该守的失败恰恰是本设计起草时差点写错的那处——**把页签整个折叠**（正确行为是「页签保留、只折叠页签内的面板」，`ProjectWindow.xaml.cs:116-118`）。已改为断言 `ChatTabItem.Visibility == Visible`，并配一条变异（把页签真折叠 → `TC-PRCOL-04` 必红）。
+
 Run: `dotnet test QQCPA.UITests/QQCPA.UITests.csproj --filter "FullyQualifiedName~ProjectRightColumnTests"`
 Expected: PASS，6 个用例全绿。
 
@@ -1486,7 +1494,8 @@ Expected: PASS，6 个用例全绿。
 
 1. 把 `ShouldPrepareOn()` 里的 `_chatAvailable &&` 删掉 → `TC-PRCOL-05` 必须失败。
 2. 把 `OpenChatOnTabAsync` 里的 `await _chatPanel.MarkReadCurrentAsync();` 删掉 → `TC-PRCOL-03` 必须失败。
-3. 把 `SetChatAvailable` 里的 `ChatNotSavedHint.Visibility` 与 `_chatPanel.Visibility` 两行对调（比例写反）→ `TC-PRCOL-04` 必须失败。
+3. 把 `SetChatAvailable` 里两个三元的**分支对调**（极性反转；**不是**把两行换序——那是恒等变换）→ `TC-PRCOL-04` 必须失败。
+4. 在 `SetChatAvailable` 里加 `ChatTabItem.Visibility = Visibility.Collapsed;`（把「折叠页签」这个真实误写做成变异）→ `TC-PRCOL-04` 必须失败，且只有它失败。
 
 三处都改回来，重跑确认全绿。
 
