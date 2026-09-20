@@ -114,7 +114,7 @@ ProjectWindow  ──┘                     └─→ ProjectFilePanel ─→ P
 
 ## 5. 项目编辑窗：行为不变清单
 
-本次把 `ProjectWindow` 的右列改成走共用控件。下面 7 条**一律保留**，逐条进测试（验收证据 = 既有 `TC-PFWIN-01..07` 继续全绿）：
+本次把 `ProjectWindow` 的右列改成走共用控件。下面 7 条**一律保留**，逐条进测试（验收证据 = 既有 `TC-PFWIN-01..05` 与 `TC-PFWIN-07` 继续全绿——**不含 `TC-PFWIN-06`**：它在实施期被改写为列表页结构断言，见 §10.3 的 Δ）：
 
 1. 构造期 `InitRightColumn`：默认页签 = 文件管理（`ProjectWindow.xaml.cs:112-123`）。
 2. `_isNew` → 群聊**面板**折叠 + 「保存项目后可用」提示（同上 `:116-118`；页签本身仍在）。
@@ -258,7 +258,11 @@ public virtual async Task LeaveProjectAsync(int projectId)
 ### 9.1 新增
 
 - `QQCPA/Controls/ProjectRightColumn.xaml(.cs)`：§4.2 全部成员。
-- `QQCPA/Services/ProjectContextSwitcher.cs`：`SelectAsync(int)` / `CloseAsync()` / `CurrentProjectId` / `Generation`；构造器吃 `Func<int,Task> activate, Func<int,Task> deactivate`。
+- `QQCPA/Services/ProjectContextSwitcher.cs`：`SelectAsync(int)` / `CloseAsync()` / `CurrentProjectId`；构造器吃 `Func<int,Task> activate, Func<int,Task> deactivate`。
+
+> **实施期修正（Δ）**：本行原先还列了一个 `Generation` 成员——**计划与实现里都没有它**（`grep Generation` 只命中本行），
+> 实现也不需要它：串行与末次胜由 `_desired` / `_current` 两个字段加「泵尾守卫」完成（§6.3），没有版本号可言。
+> 契约面以代码为准，此处删去该成员。
 - `QQCPA/Services/ProjectFilePermission.cs`：`bool CanManage(SageLightDbContext, short? status, string moduleCode)` / `bool IsSuperUser(SageLightDbContext)` / `bool IsProjectChangeUser(SageLightDbContext)`。
 - `ProjectChatPanel`：`Task<bool> PrepareProjectAsync(int, string)` / `Task MarkReadCurrentAsync()`（`OpenProjectAsync` 保留原签名）。
 - `ChatService`：`ChatService()` 与 `ChatService(string? serverUrl)`（前者转发给后者；实施期修正见 §7.2 的 Δ）；`public int CurrentProjectIdForTest`。
@@ -279,19 +283,40 @@ public virtual async Task LeaveProjectAsync(int projectId)
 
 ### 10.1 直测（无 WPF）
 
+**实施期修正（Δ）：本表已按实施后的实际编号逐条回填**（§10 前言要求的那个动作）。原表有两处系统性偏差：
+
+- **编号互换**：原 `TC-PSWITCH-01..04` 四条与实现的实际编号两两互换（原 01↔04、02↔03）；断言内容本身一字未改。
+- **未落地号**：`TC-CHAT-07/08/09` 三个号并未存在——两个意图用例实际落在 `TC-CHAT-01/02`，
+  而「把 §7.2 的赋值挪回连通性判断之后」是**变异指令**而非用例（其证据见 §14）。
+  实施期按自适应策略在该前缀下取空闲号，落到 `TC-CHAT-01..05`。
+
 | TC | 断言 |
 |---|---|
-| `TC-PSWITCH-01` | 串行：加载在飞时再来选择，**不并发** |
-| `TC-PSWITCH-02` | 合并末次胜：飞行中连来 B/C/D → `activate` 只多调 1 次且入参是 D |
-| `TC-PSWITCH-03` | 同项目去重：连选 A→A→A，`activate` 只 1 次 |
-| `TC-PSWITCH-04` | 顺序：A→B 时 `deactivate(A)` 先于 `activate(B)` |
+| `TC-PSWITCH-01` | 顺序：A→B 时 `deactivate(A)` 先于 `activate(B)` |
+| `TC-PSWITCH-02` | 同项目去重：连选 A→A→A，`activate` 只 1 次 |
+| `TC-PSWITCH-03` | 合并末次胜：飞行中连来 B/C/D → `activate` 只多调 1 次且入参是 D |
+| `TC-PSWITCH-04` | 严格串行：加载在飞时再来选择，**不并发** |
 | `TC-PSWITCH-05` | `CloseAsync`：`deactivate(当前)` 且 `CurrentProjectId == 0` |
-| `TC-PSWITCH-06` | 变异检验：把「末次胜」改成「排队全部执行」→ `TC-PSWITCH-02` 必须失败 |
-| `TC-CHAT-07` | 断线 `JoinProjectAsync(B)` 后 `CurrentProjectIdForTest == B` |
-| `TC-CHAT-08` | 断线 `LeaveProjectAsync(B)` 后 `CurrentProjectIdForTest == 0` |
-| `TC-CHAT-09` | 变异检验：把 §7.2 的赋值挪回连通性判断之后 → 07/08 必须失败 |
-| `TC-PFP-01` | `ProjectFilePermission` 真值表：未登录（调试）→ `true`；无模块记录 → `false`；Complete/Finish/Abort → `false`；非 NotStart 且无特权 → `false`；未启动 → 看 `CanModify` |
-| `TC-PFP-02` | 特权用户绕过状态锁定（`IsProjectChangeUser` 为真 → 上述两条状态拒绝失效） |
+| `TC-PSWITCH-06` | 未选任何项目时 `CloseAsync` 是空操作（原表此号写的是变异指令，实施期改用作真实用例） |
+| `TC-PSWITCH-07` | 重选「已在飞行中的」项目不产生多余的退/激对（**实施期补的用例**；§6.3 唯一由泵尾守卫兜底的路径） |
+| `TC-CHAT-01` | 断线 `JoinProjectAsync(B)` 后 `CurrentProjectIdForTest == B`（原表写作 `TC-CHAT-07`） |
+| `TC-CHAT-02` | 断线 `LeaveProjectAsync(B)` 后 `CurrentProjectIdForTest == 0`（原表写作 `TC-CHAT-08`） |
+| `TC-CHAT-03` | 断线 A→B：意图是 B（重连时加入的是 B 而不是 A） |
+| `TC-CHAT-04` | 断线 `Leave` 一个**不是**当前意图的项目：意图不得被清掉 |
+| `TC-CHAT-05` | 已连接 A→B：先离开 A（`previous` 快照不可省） |
+| `TC-PFP-01` | 未登录（调试/离线）→ `true`，且不受项目状态影响 |
+| `TC-PFP-02` | 已登录但无该模块权限记录 → `false` |
+| `TC-PFP-03` | Complete/Finish/Abort → `false`（连特权用户也拦：这一条排在特权绕过之前；Theory 3 行） |
+| `TC-PFP-04` | 未启动 → 看模块 `CanModify`（真则 `true`、假则 `false`） |
+| `TC-PFP-05` | 已启动 + 无项目修改特权 → 状态锁定 `false` |
+| `TC-PFP-06` | 已启动 + 有项目修改特权 → 绕过状态锁定，回到 `CanModify` |
+| `TC-PFP-07` | 无项目上下文（`status == null`）→ 直接看 `CanModify` |
+| `TC-PFP-08` | `moduleCode` 参数真的被用上（传与 `CurrentModuleId + "001"` 不同的码 → `false`） |
+
+`TC-PFP-*` 同样按实施形态展开：原表 `TC-PFP-01` 一行写的是整张真值表、`TC-PFP-02` 一行写的是特权绕过，
+实施期拆成每分支一例——01/02/04/05/07 各一条，`03` 覆盖三条终态，`06` 是特权绕过，`08` 钉住 `moduleCode` 参数——
+共 8 条、10 个 xUnit 行（`03` 是 3 行 Theory）。实施期另补三条：`TC-PSWITCH-07`（Task 4 评审暴露的覆盖缺口，
+见 §14 #10/#12）与 `TC-CHAT-04/05`（Task 2 修复轮：后者钉住 `previous` 快照，前者钉住 `Leave` 的意图守卫）。
 
 ### 10.2 控件级（`RunOnSta`，沿用既有 `ProjectFilePanel` 渲染测试的做法）
 
@@ -300,20 +325,41 @@ public virtual async Task LeaveProjectAsync(int projectId)
 | `TC-PRCOL-01` | `LazyOnTab`：`SelectProjectAsync` 后群聊**未** prepare |
 | `TC-PRCOL-02` | `EagerOnSelect`：`SelectProjectAsync` 后群聊**已** prepare，且**未**标已读 |
 | `TC-PRCOL-03` | 点开群聊页签 → 标已读，且仅一次 |
-| `TC-PRCOL-04` | `SetChatAvailable(false, hint)` → 群聊**面板**折叠 + 提示可见 + **页签仍在**；且 `EagerOnSelect` 下不为项目 prepare |
-| `TC-PRCOL-05` | 构造控件（解析期陷阱）**不**触发 prepare |
-| `TC-PRCOL-06` | `CloseAsync` → 面板 `_projectId` 归零 + 退群被调用 |
+| `TC-PRCOL-04` | `SetChatAvailable(false, hint)` → 群聊**面板**折叠 + 提示可见 + **页签仍在**（不注入面板，纯构造期断言，不涉及项目） |
+| `TC-PRCOL-05` | 群聊不可用 + `EagerOnSelect`：`SelectProjectAsync` 后**仍不** prepare（原表此号写的是另一件事，见下方 Δ） |
+| `TC-PRCOL-06` | `CloseAsync` → `CurrentProjectId == 0` 且群聊面板 `_projectId` 归零（退群**调用**不在此断言，由 `TC-PCLIFE-01` 的 `LeaveRequests == [52987]` 钉住） |
 | `TC-PCLIFE-04` | `PrepareProjectAsync` 不标已读（`RecordingChatService.MarkReadRequests.Count == 0`）——**实施期修正**：属性实际名为 `MarkReadRequests`，本文早先误写作 `MarkReadCalls` |
 | `TC-PCLIFE-05` | `MarkReadCurrentAsync`：有权且已打开 → 标一次。**实施期修正**：本文早先在此追加的「无权 → 不标」当时**无用例覆盖**——无权时 `MarkReadCurrentAsync` 自身的 `_canChat` 守卫会静默返回，断言不到任何东西 |
-| `TC-PCLIFE-0N`（编号按自适应策略取下一个空闲号） | `PrepareProjectAsync` 对**无权**项目返回 `false` 且不标已读 —— **实施期补的用例**。原先 `return false` 的**第二个**分支（无权）无任何覆盖：把它变异成 `return true` 全套装仍绿；而 Task 5 会消费这个 bool（`chatOk`），故必须钉住 |
+| `TC-PCLIFE-07` | `PrepareProjectAsync` 对**无权**项目返回 `false` 且不标已读 —— **实施期补的用例**（原计划只留空号 `TC-PCLIFE-0N`，实施期按自适应策略取到 `07`）。原先 `return false` 的**第二个**分支（无权）无任何覆盖：把它变异成 `return true` 全套装仍绿；而 Task 5 会消费这个 bool（`chatOk`），故必须钉住 |
 | `TC-PCLIFE-06` | `OpenProjectAsync` 净语义不变：有权 → 标了已读 |
 | `TC-PLIST-01` | 列表页构造不抛；**等待 `LoadData` 跑完后的稳态**：右列折叠、`CurrentProjectId == 0`、**群聊未被 prepare**（第三项才是「自动展开」的真正代价所在，前两项各自都可能因瞬时状态而假绿）。**实施期修正**：原写「构造烟测」——那时的断言在构造器返回时就执行，早于 `LoadData` 的续体，故对隐式聚焦首行**结构上失明**；改用会泵消息的 runner 并在断言前等一拍 |
 | `TC-PLIST-02` | 驱动真实的焦点行变化 → 右列指向该行项目并显示（移除 XAML 事件接线即转红）。**实施期修正**：原计划无此用例——没有它，本任务真正的行为无任何可失败断言 |
 
+> **实施期修正（Δ）**：原表的 `TC-PRCOL-04` 把两件事写在一行（不可用时的折叠 + `EagerOnSelect` 下不 prepare），
+> 实施期拆成 04（折叠/提示/页签仍在）与 05（不可用即不 prepare）两条；而原表 `TC-PRCOL-05` 的
+> 「构造控件（解析期陷阱）**不**触发 prepare」**没有**对应用例——与 §4.4 的 Δ 一致（该守卫是纵深防御：解析期
+> `_pendingProjectId` 必为 0，失败态被第二道判断掩盖）。那条意图里**可测**的一半由 `TC-PRCOL-01` 的
+> `defaultIsFileTab` 承担——XAML 里群聊页签声明在前，构造器不显式改回 `FileTabItem` 就会红。
+
 ### 10.3 回归（D3 的验收证据）
 
-- 既有 `TC-PFWIN-01..07` **必须继续全绿** —— 这是「`ProjectWindow` 右列行为不变」的硬证据。
+**实施期修正（Δ）：`TC-PFWIN-06` 已被改写，不再是「编辑窗右列不变」的证据。**
+它原本（`ProjectListPage_NoChatPanel`）钉的是**上一份 spec §5.4** 的决定（列表页不放群聊：`RootColumns == 3`、
+页面 NameScope 里查不到 `ChatPanel`），而本 spec §1.2 **明文取代**了那条决定，故原断言在新结构下必红。
+改写后的 `TC-PFWIN-06` 断言**列表页**的新结构 7 项（5 列 / 第 3 列是 `*` / 右列挂在末列 / 分隔条在第 4 列 /
+初始 `Collapsed` / `ChatLoadMode == EagerOnSelect` / 右列已挂载），其中「第 3 列是 `*`」一项已用变异实测咬住（§14）。
+不得为让它变绿而保留旧断言。
+
+- 因此「编辑窗右列行为不变」的硬证据是 `TC-PFWIN-01..05` + `TC-PFWIN-07`（6 条，均经 `ColumnOf(window)` 取到共用控件后断言）。
 - 既有 `TC-PCACC-*` / `TC-PCFILE-*` / `TC-PFDOM-*` / `TC-PCROWS-*` / `TC-PCNAV-*` / `TC-PCRO-*` / `TC-PCO-*` 全绿。
+
+**基线失败的构成（Task 8 实测，供后续跑套件者对账）**：全量套件在**本机当前环境**下恒定有 37 个失败，
+而**净基线**（计划前一步 `3660108`）与**分支**（`627c986`）的失败**逐条相同**——35 条来自共享 `AppFixture`
+的登录前置（`前置登录失败：Operation timed out. (0x80131505)`；`QQCPA App` collection 一次登录失败即级联，
+单独跑 `TC-LOGIN-01/02` 时 3 次里有 2 次通过，属环境/时序问题），另 2 条是既有库侧缺陷
+（`TC-CONFLT-01/02`：`The required column 'IsEditor' was not present in the results of a 'FromSql' operation.`）。
+两者都与本计划无关（净基线里同样存在），故本节的验收判据是**净基线与分支的失败集完全一致**，
+而**不是**「失败数为 6」：Task 7 报告的 286/6/6/298 与 288/6/6/300 是在更早、未退化的环境里测得的。
 
 ### 10.4 环境前置（沿用既有三条）
 
@@ -346,6 +392,83 @@ public virtual async Task LeaveProjectAsync(int projectId)
 
 **已知遗留**
 
-4. §5.1 的权限规则外提会改动 `ProjectWindow` 已验收代码；风险由 `TC-PFWIN-01..07` 回归承接。
+4. §5.1 的权限规则外提会改动 `ProjectWindow` 已验收代码；风险由 `TC-PFWIN-01..05` + `TC-PFWIN-07` 的回归承接（`TC-PFWIN-06` 已被改写为列表页断言，不再覆盖编辑窗——§10.3 的 Δ）。
 5. 前一份 spec §13 的遗留项（`EmptyHint.Text` 停机分支文案无测试）保持不变，本次不处理。
 6. `ChatService` 的 `_currentProjectId` 语义变更（§7.2）波及两处读它的既有代码：`LeaveCurrentProjectAsync`（`:83-87`）的早退判断与 `Reconnected` 处理器（`:43-50`）的重新入组。两处在新语义下都是**期望行为**（前者此时会真正清一次意图，后者加入的是用户最后选中的项目），故本次一并按新语义审查，但**不**改其代码。
+7. **列表页「把谁都没选变成确定状态」的那行复位没有被钉住（Task 7 评审 P10，Minor）**：`ProjectListPage.xaml.cs` 的
+   `RestoreRightColumnAfterReload` 在「没有记住的项目」分支里写 `ProjectGridView.FocusedRowHandle = -1`，
+   其注释宣称这一步把「谁都没选」变成确定状态（§6.1 的原意）。实测删掉这一行，`TC-PLIST-01/02` 与 `TC-PFWIN-06`
+   **全绿**——右列折叠与否只由 `_selectedProjectId` 与可见性决定，网格停在第 0 行并不会翻转任何一条断言。
+   危害被 `TC-PLIST-01` 的第三条断言（群聊未被 prepare）挡住，但**本修复的声明目的本身**没有可失败断言。
+   补法很小：加一条 `FocusedRowHandle != 0` 的断言。本任务按派发边界**不动代码**，仅记账。
+8. **焦点事件的抑制是「页面级窗口」（Task 7 评审 P11）**：`_suppressFocusEvents` 在 `LoadData` 开头自增、`finally` 自减，
+   而 `LoadData` 覆盖**整段项目表查询**（含全表投影）。窗口期内 `ProjectGridView_FocusedRowChanged` 一律早退，
+   因此**刷新途中用户点的行会被忽略**，随后被 `RestoreRightColumnAfterReload` 的恢复覆盖。这是
+   「用显式复位替代 DXGrid 隐式聚焦首行」这一方案的固有代价（抑制边界 = 加载边界），
+   **本 spec 没有任何条款覆盖它**，也没有对应用例。
+9. **两条缺席式断言在修复后的构建里没有阳性对照（Task 7 评审 P12，覆盖脆弱性）**：`TC-PLIST-01` 的
+   「`CurrentProjectId == 0`」与「群聊未被 prepare」是**缺席**断言——继电器链**还没跑到**时它们同样为 0/为假，
+   故通过不等于「链跑完且结果正确」。用例靠「门 + 一拍 `await Task.Delay(50)`」的有序性保证与变异运行下的
+   非 0 值来补阳性对照；但若 `ProjectContextSwitcher.RelayAsync` 将来在 `activate` **之前**新增 `await`，
+   失败形态会是**静默空过**而不是变红。
+10. **错误提示的用户可见收窄（Task 6 评审 P16，待用户决断）**：编辑窗不再弹「打开群聊失败」——异常处置统一收进
+    共用控件（见 §8 的 Δ，本项即那一处 Δ 声称「已记入 §12」的那条：**Task 8 复核时发现 §12 此前并未真的记入，
+    本项是补记**）。它是「行为不变」清单里唯一未覆盖的用户可见差异，且失败路径
+    （`JoinProjectAsync` 的 `_hub.InvokeAsync` 无 try/catch，§7.1 的 Δ）**无测试**。
+    修法与判错代价见 §8 Δ（控件加 `ChatOpenFailed` 事件，窗口订阅弹窗、列表页忽略）。
+
+## 13. 实施期修正（Δ）：条目分散记于各自章节
+
+本 spec 的实施期修正**不集中成篇**，而是就地记在它所修正的那一节里（沿用本文件既有做法：
+§5.1 / §7.1 / §7.2 / §8 / §9.1 / §10.1 / §10.2 / §10.3 各有一处 `Δ`）。集中列一次会与那些就地记录重复，
+故本节只做索引——**每一条都在，只是不在同一处**：
+
+| 修正 | 位置 |
+|---|---|
+| `ProjectChatPanel` 拆分后 mark-read 由 Join **之前**移到**之后**（失败路径上不等价，新行为更好） | §5.1 与 §7.1 的 Δ |
+| `ChatService` 实际发布的是**两个构造器**（无参转发），不是单构造器 + 默认参数 | §7.2 的 Δ |
+| 「吞进 `Debug.WriteLine`」对编辑窗是**用户可观察**的行为变化（不再弹「打开群聊失败」） | §8 的 Δ（遗留登记见 §12 第 10 条） |
+| `ProjectContextSwitcher` 的 `Generation` 成员**未实现**（计划与实现都没有，契约面以代码为准） | §9.1 的 Δ |
+| §10 的 TC 编号按实施后的实际号回填（`TC-PSWITCH-01..04` 互换、`TC-CHAT-07/08/09` 未落地、`TC-PFP` 由 2 行展为 8 条） | §10.1 的 Δ |
+| `TC-PRCOL-04/05` 的断言按实施形态拆分；原 `TC-PRCOL-05`（构造期不 prepare）无对应用例 | §10.2 的 Δ |
+| `TC-PFWIN-06` 由「列表页无群聊」改写为「列表页新结构」；回归基线里恒有 35+2 个既有失败 | §10.3 的 Δ |
+
+## 14. 变异检验证据汇总（Task 8 汇集；**未重跑**，逐条摘自各任务报告）
+
+本轮「测试真能失败」的全部证据集中于此（Task 1–7 各自实测、还原后复跑绿；本表只做汇集，不重跑）。
+「咬」= 变异下**至少一个**用例翻红。四条「不咬」均在各自报告里如实上报，**没有**任何一条断言被弱化去凑红。
+
+| # | 任务 | 变异（改哪一行） | 结果 | 翻红的用例（实测） |
+|---|---|---|---|---|
+| 1 | T1 | `CanManage` 删掉 `if (!Session.RolePermissions.ContainsKey(moduleCode)) return false;`（brief 规定） | **不咬——等价变异** | 无（9/9 全绿）。根因：`Session.CanModify` 自身就要求该 key 存在（`Session.cs:31-32`），两条路径结果恒等 |
+| 2 | T1 | 同一行守卫极性翻成 `return true`（任务补做的可观测变异） | 咬，恰好 1 例 | `TC-PFP-02` |
+| 3 | T1 | 删三条状态规则（登录豁免 / 终态块 / 非未启动锁定） | 咬，恰好 5 例 | `TC-PFP-01`、`TC-PFP-03`×3、`TC-PFP-05`（与被删规则一一对应） |
+| 4 | T1 | `CanManage` 把 `moduleCode` 参数换回内部硬拼 `CurrentModuleId + "001"` | 咬，恰好 1 例 | `TC-PFP-08` |
+| 5 | T2 | `JoinProjectAsync` 把 `_currentProjectId = projectId` 挪回连通性判断之后 | 咬，2 例 | `TC-CHAT-01`、`TC-CHAT-03` |
+| 6 | T2 | `LeaveProjectAsync` 的清 0 挪回连通性判断之后 | 咬，恰好 1 例 | `TC-CHAT-02` |
+| 7 | T2 | `LeaveProjectAsync` 无条件 `_currentProjectId = 0`（丢掉「仅当是自己意图」守卫） | 咬，2 例 | `TC-CHAT-04`；**另有** `TC-CHAT-05`（`:43` 的意图断言） |
+| 8 | T2 | `previous` 内联（丢掉离开旧组的快照） | 咬，恰好 1 例 | `TC-CHAT-05` |
+| 9 | T3 | `OpenProjectAsync` 丢掉幂等 `if` → 重复打开重复标已读 | 咬，恰好 1 例 | `TC-PCLIFE-06`（`afterSecond` 1→2） |
+| 10 | T4 | 删泵尾 `if (target == from) return;`（brief 规定） | **不咬** | 无（6/6 全绿）。该守卫与 `SelectAsync` 早退对当时 6 例互为冗余 → 由 #12 闭合 |
+| 11 | T4 | 整体删除同项目去重（早退 + 泵尾守卫） | 咬，恰好 1 例 | `TC-PSWITCH-02` |
+| 12 | T4 | 删泵尾守卫（**补了 `TC-PSWITCH-07` 之后复跑**） | 咬，恰好 1 例 | `TC-PSWITCH-07`——这正是补该用例的全部意义 |
+| 13 | T4 | `deactivate(from)` 移到 `activate(target)` 之后 | 咬，2 例（多于 brief 预期） | `TC-PSWITCH-01`、`TC-PSWITCH-03` |
+| 14 | T4 | `RelayAsync` 删 `await previous`（串行性） | **非确定性**：对已提交版本单跑 20 次 = 19 红 1 绿；整类连跑 5 次里有 1 次变异体完全存活 | `TC-PSWITCH-04`（负向断言命中）与 `TC-PSWITCH-07`（整类时的兜底） |
+| 15 | T5 | `ShouldPrepareOn()` 去掉 `_chatAvailable &&` | 咬，恰好 1 例 | `TC-PRCOL-05` |
+| 16 | T5 | 删 `OpenChatOnTabAsync` 里的 `await _chatPanel.MarkReadCurrentAsync();` | 咬，恰好 1 例 | `TC-PRCOL-03` |
+| 17 | T5 | `SetChatAvailable` 的两个三元分支写反 | 咬，恰好 1 例 | `TC-PRCOL-04`。（逐字照 brief 的「两行对调」**不构成变异**：两个赋值互相独立，全绿） |
+| 18 | T6 | 删 `FileHostGrid.Children.Add(_filePanel);` | 咬，2 例 | `TC-PFWIN-01`、`TC-PFWIN-03` |
+| 19 | T6 | `SetChatAvailable(!hasProject, …)`（可用性取反） | 咬，4 例 | `TC-PFWIN-03`、`04`、`05`、`07` |
+| 20 | T6 | 删 `ChatHostGrid.Children.Add(_chatPanel);` | 咬，2 例 | `TC-PFWIN-03`、`TC-PFWIN-07` |
+| 21 | T7 | 构造器顺序改成 `LoadData(); InitRightColumn();`（brief 的陷阱 1） | **不咬——本仓不可观测** | 无。`LoadData` 在赋值 `ItemsSource` 之前就 `await`，续体总在构造器返回之后才跑 |
+| 22 | T7 | XAML 删掉 `FocusedRowChanged="ProjectGridView_FocusedRowChanged"` | 咬 | `TC-PLIST-02` |
+| 23 | T7 | 列表页第 3 列 `*` → `Auto` | 咬 | 改写后的 `TC-PFWIN-06` |
+| 24 | T7 | 删 `LoadData` 里的 `_suppressFocusEvents++` | 咬，恰好 1 例 | `TC-PLIST-01`（稳态三项全部变成会咬的值） |
+
+**对四条「不咬」的裁定**：均未用「改断言」去凑红。#1 是语义冗余行（不可观测）；#21 是 brief 把
+「异步续体里的赋值」误当成「构造器内的赋值」；#14 在机制上不可确定性检出（无墙钟方案的最优是 19/20，
+本项目明确选择不引墙钟），其漏检那一次对应「变异体与正确实现行为等价」的调度，属**正确的通过**而非假绿；
+#10 已由 #12 在修复轮补用例闭合。**未发现**任何一条声称咬了却与代码对不上的情形：
+本表 #1/#10/#21/#14 四条「不咬」的根因已逐条回代码复核（`Session.CanModify` 确要求 key 存在；
+`ProjectContextSwitcher` 的泵尾守卫与 `SelectAsync` 早退确实并存，且泵尾守卫确有 `TC-PSWITCH-07` 钉住；
+`LoadData` 的 `await` 确实早于 `ItemsSource` 赋值；`RelayAsync:61` 的 `await previous` 确实是唯一串行点）。
