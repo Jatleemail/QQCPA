@@ -43,6 +43,7 @@ public partial class ProjectListPage : UserControl
 
     private ProjectContextSwitcher? _switcher;
     private int _selectedProjectId;   // 右列当前显示的项目（0 = 无）
+    private int _suppressFocusEvents;  // >0：忽略焦点事件（LoadData 赋值 ItemsSource 期间 DXGrid 的隐式聚焦首行）
 
     /// <summary>直测用只读视图（必须是 public：本仓没有 InternalsVisibleTo）。</summary>
     public ProjectRightColumn RightColumnForTest => RightColumn;
@@ -268,6 +269,12 @@ public partial class ProjectListPage : UserControl
     {
         try
         {
+            // 加载期间屏蔽焦点事件：赋值 ItemsSource 会让 DXGrid **隐式聚焦首行**（实测），
+            // 若不屏蔽，首行的焦点事件会把右列直接打开并（EagerOnSelect 下）替首行项目入群——
+            // 与 spec §6.1「初始不自动选中任何行 → 右列折叠，不依赖 DXGrid 是否隐式聚焦首行」相反，
+            // 也让 §6.4 的 `FocusedRowHandle = -1` 复位永远轮不到（_selectedProjectId 已被写成首行）。
+            // 用计数而非 bool：LoadData 可重入（连点两次「刷新」），第二次的赋值不能被第一次的恢复放开屏蔽。
+            _suppressFocusEvents++;
             BusyIndicator.Visibility = Visibility.Visible;
 
             // 节点名称 + 报告修改状态：全量小表读取，与主查询并行（独立 DbContext 安全并行）
@@ -349,6 +356,10 @@ public partial class ProjectListPage : UserControl
         }
         finally
         {
+            // 先解开屏蔽、再恢复（顺序要紧）：恢复路径**自己**要按记住的项目聚焦，
+            // 那次显式聚焦必须照常驱动右列，故屏蔽不能带进 RestoreRightColumnAfterReload。
+            // 与 try 开头的 `_suppressFocusEvents++` 严格配对（RestoreRightColumnAfterReload 仅此一个调用点）。
+            _suppressFocusEvents = Math.Max(0, _suppressFocusEvents - 1);
             RestoreRightColumnAfterReload();
         }
     }
@@ -376,6 +387,10 @@ public partial class ProjectListPage : UserControl
         }
         else
         {
+            // 首次加载走的就是这一支：加载期的隐式聚焦被 _suppressFocusEvents 屏蔽，故
+            // `_selectedProjectId` 此刻仍是 0 → 这行复位**真的会执行**，把「谁都没选」变成确定状态
+            // （spec §6.1 的原意：不依赖 DXGrid 是否隐式聚焦首行）。
+            // 行已消失（被删除/被搜索滤掉）时同样走这里 → 关闭右列（spec §6.4 第 3 条）。
             ProjectGridView.FocusedRowHandle = -1;
             _selectedProjectId = 0;
             RightSplitter.Visibility = Visibility.Collapsed;
@@ -796,10 +811,12 @@ public partial class ProjectListPage : UserControl
     }
 
     /// <summary>选中行 → 右列显示该项目的群聊与文件管理（spec 2026-09-19B §6.2）。
-    /// 跟随**焦点行**，不跟 IsSelected 复选框列。IsInitialized 守卫是解析期陷阱（§4.4）。</summary>
+    /// 跟随**焦点行**，不跟 IsSelected 复选框列。IsInitialized 守卫是解析期陷阱（§4.4）；
+    /// `_suppressFocusEvents` 守卫的是另一件事：加载期 DXGrid 的隐式聚焦首行不是用户行为（§6.1）。</summary>
     private void ProjectGridView_FocusedRowChanged(object sender, DevExpress.Xpf.Grid.FocusedRowChangedEventArgs e)
     {
         if (!IsInitialized) return;
+        if (_suppressFocusEvents > 0) return;
 
         if (ProjectGrid.GetFocusedRow() is not ProjectListRow row)
         {
