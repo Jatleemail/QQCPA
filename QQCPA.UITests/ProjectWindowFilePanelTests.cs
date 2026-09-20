@@ -17,7 +17,11 @@ using Xunit.Abstractions;
 namespace QQCPA.UITests;
 
 /// <summary>ProjectWindow 集成直测：构造即建树（不触发 Loaded 的 DB 流程），
-/// 用 FindName 断言面板挂载与旧控件移除。spec 2026-09-16 §3。</summary>
+/// 用 FindName 断言面板挂载与旧控件移除。spec 2026-09-16 §3。
+/// 「右列」自 Task 6 起是共用控件 <see cref="ProjectRightColumn"/>：窗口 NameScope 里只有它本身，
+/// 其内部 XAML 名（RightTabControl / ChatNotSavedHint）与程序化加入的面板都在**控件自己的**
+/// NameScope 里（UserControl 有独立 NameScope，且程序化加入的元素不进任何 NameScope），
+/// 故取值一律经 <see cref="ColumnOf"/> 下沉一层。</summary>
 [Collection("QQCPA Backend")]
 public class ProjectWindowFilePanelTests
 {
@@ -76,16 +80,24 @@ public class ProjectWindowFilePanelTests
             TestConfigBootstrap.Ensure();
             // 只构造不 Show：InitializeComponent 已填好 NameScope，FindName 可用且不触发 Loaded 的 DB 加载
             var window = new ProjectWindow(project);
+            var column = ColumnOf(window);
             return new WindowState(
-                window.FindName("FilePanel") is ProjectFilePanel,
-                window.FindName("FileListBox") is null,
-                window.FindName("ReportFileListBox") is null,
-                window.FindName("UploadReportFileBtn") is null);
+                // 「窗口挂载了右列控件」：名字不在窗口的 NameScope 里（例如把 Step 2 退回内联双页签
+                // 并去掉 x:Name="RightColumn"）时 FindName 返回 null，本项即红。
+                // 别写成 `column.FilePanel is ProjectFilePanel`——那是属性声明类型，恒真。
+                MountsRightColumn: column is not null,
+                // 「右列里真的挂了文件面板」：控件构造器删掉 FileHostGrid.Children.Add(_filePanel) 即红（M1 实测）。
+                FilePanelInRightColumn: column is not null
+                    && IsLogicalDescendant(column, column.FilePanel),
+                NoFileListBox: window.FindName("FileListBox") is null,
+                NoReportFileListBox: window.FindName("ReportFileListBox") is null,
+                NoUploadReportBtn: window.FindName("UploadReportFileBtn") is null);
         });
 
         Assert.Multiple(() =>
         {
-            Assert.True(ok.HasPanel, "窗口未挂载 ProjectFilePanel");
+            Assert.True(ok.MountsRightColumn, "窗口未挂载 ProjectRightColumn");
+            Assert.True(ok.FilePanelInRightColumn, "右列未挂载 ProjectFilePanel");
             Assert.True(ok.NoFileListBox, "FileListBox 仍存在");
             Assert.True(ok.NoReportFileListBox, "ReportFileListBox 仍存在");
             Assert.True(ok.NoUploadReportBtn, "UploadReportFileBtn 仍存在");
@@ -104,26 +116,29 @@ public class ProjectWindowFilePanelTests
         {
             TestConfigBootstrap.Ensure();
             var window = new ProjectWindow(project);
-            var tabs = (DevExpress.Xpf.Core.DXTabControl)window.FindName("RightTabControl");
+            var column = ColumnOf(window)!;
+            var tabs = RightTabsOf(column);
             var headers = tabs.Items.OfType<DevExpress.Xpf.Core.DXTabItem>()
                 .Select(t => t.Header?.ToString()).ToArray();
             return new
             {
                 Headers = headers,
                 Selected = (tabs.SelectedItem as DevExpress.Xpf.Core.DXTabItem)?.Header?.ToString(),
-                ChatPanel = window.FindName("ChatPanel") is ProjectChatPanel,
-                FilePanel = window.FindName("FilePanel") is ProjectFilePanel,
+                // 两个面板必须真的在右列的**可视树里**才算挂上：控件构造器删掉任一行
+                // Children.Add(...) 即红（M1 / M3 两次实测）。别写成 `column.ChatPanel is ProjectChatPanel`——恒真。
+                ChatPanelInColumn = IsLogicalDescendant(column, column.ChatPanel),
+                FilePanelInColumn = IsLogicalDescendant(column, column.FilePanel),
                 // 已存项目（ProjectId > 0）的可见性分支：群聊可用 → 面板可见、提示折叠。
                 // 不钉这一对，把 InitRightColumn 的可见性写死成未保存态也能全绿（评审 Important 1）。
-                ChatPanelVis = ((FrameworkElement)window.FindName("ChatPanel")).Visibility,
-                HintVis = ((FrameworkElement)window.FindName("ChatNotSavedHint")).Visibility,
+                ChatPanelVis = column.ChatPanel.Visibility,
+                HintVis = ChatHintOf(column).Visibility,
             };
         });
 
         Assert.Equal(new[] { "群聊", "文件管理" }, state.Headers);
         Assert.Equal("文件管理", state.Selected);
-        Assert.True(state.ChatPanel, "窗口未挂载 ProjectChatPanel");
-        Assert.True(state.FilePanel, "窗口未挂载 ProjectFilePanel");
+        Assert.True(state.ChatPanelInColumn, "群聊面板不在右列内");
+        Assert.True(state.FilePanelInColumn, "文件面板不在右列内");
         Assert.Equal(Visibility.Visible, state.ChatPanelVis);
         Assert.Equal(Visibility.Collapsed, state.HintVis);
     }
@@ -135,10 +150,11 @@ public class ProjectWindowFilePanelTests
         {
             TestConfigBootstrap.Ensure();
             var window = new ProjectWindow();          // 无参构造 = 新建
+            var column = ColumnOf(window)!;
             return new
             {
-                Hint = ((FrameworkElement)window.FindName("ChatNotSavedHint")).Visibility,
-                Panel = ((FrameworkElement)window.FindName("ChatPanel")).Visibility,
+                Hint = ChatHintOf(column).Visibility,
+                Panel = column.ChatPanel.Visibility,
             };
         });
 
@@ -158,14 +174,20 @@ public class ProjectWindowFilePanelTests
         {
             TestConfigBootstrap.Ensure();
             var window = new ProjectWindow(project);
-            var panel = (ProjectChatPanel)window.FindName("ChatPanel");
-            var tabs = (DevExpress.Xpf.Core.DXTabControl)window.FindName("RightTabControl");
+            var column = ColumnOf(window)!;
+            var panel = column.ChatPanel;
+            var tabs = RightTabsOf(column);
 
-            // 1) 仅构造窗口不得打开群聊（spec §5.1）——若把打开逻辑误接进 InitRightColumn 或加载流程，这里非 0
+            // 1) 仅构造窗口不得打开群聊（spec §5.1）——若把打开逻辑误接进 InitRightColumn 或加载流程，这里非 0。
+            //    注意本断言的边界：InitRightColumn 自 Task 6 起还会写「项目身份」（SetProjectIdentity），
+            //    那是只记身份、不入群的，LazyOnTab 下也不会顺带 prepare，故本项钉的是「构造期不打开群聊」，
+            //    而不是「构造期不写身份」——后者没有可观察量。
             var onCtor = panel.CurrentProjectIdForTest;
 
             // 2) 切到「群聊」页签才是打开的触发点。OpenProjectAsync 在首个 await 前同步写入 _projectId，
             //    故同步断言即可（无需 DispatcherFrame 泵）。
+            //    本套件「只构造不 Show」→ Window_Loaded / MountRightColumn 不跑，故身份必须由构造期的
+            //    InitRightColumn 供给；改回「等 MountRightColumn 再给」的话这里 AfterSelect 会是 0（实测）。
             tabs.SelectedItem = tabs.Items.OfType<DevExpress.Xpf.Core.DXTabItem>()
                 .First(t => t.Header?.ToString() == "群聊");
             var afterSelect = panel.CurrentProjectIdForTest;
@@ -234,26 +256,26 @@ public class ProjectWindowFilePanelTests
         {
             TestConfigBootstrap.Ensure();
             var window = new ProjectWindow(project);
-            var chatTab = ((DevExpress.Xpf.Core.DXTabControl)window.FindName("RightTabControl"))
+            var column = ColumnOf(window)!;
+            var chatTab = RightTabsOf(column)
                 .Items.OfType<DevExpress.Xpf.Core.DXTabItem>()
                 .First(t => t.Header?.ToString() == "群聊");
-            var panel = window.FindName("ChatPanel");
-            var hint = window.FindName("ChatNotSavedHint");
+            var hint = ChatHintOf(column);
             return new
             {
-                Panel = panel is ProjectChatPanel,
                 Hint = hint is System.Windows.Controls.TextBlock,
-                PanelVis = ((FrameworkElement)panel!).Visibility,
+                PanelVis = column.ChatPanel.Visibility,
                 // 群聊唯一入口在项目编辑窗口（spec §2）：两个控件都必须落在「群聊」页签的子树上，
                 // 散落窗口别处（例如误留列表页）会让它们永远不被用户看到。
-                PanelInChatTab = IsLogicalDescendant(chatTab, panel),
+                // 这条同时承担了「面板真的挂在右列里」：控件构造器不把面板加进可视树（M3 实测）
+                // 或加错页签，本项即红。
+                PanelInChatTab = IsLogicalDescendant(chatTab, column.ChatPanel),
                 HintInChatTab = IsLogicalDescendant(chatTab, hint),
                 // 反向对照：FilePanel 在「文件管理」页签下，若上面的查找函数恒真（断言形同虚设），本项会失败
-                FilePanelNotInChatTab = !IsLogicalDescendant(chatTab, window.FindName("FilePanel")),
+                FilePanelNotInChatTab = !IsLogicalDescendant(chatTab, column.FilePanel),
             };
         });
 
-        Assert.True(state.Panel);
         Assert.True(state.Hint);
         Assert.Equal(Visibility.Visible, state.PanelVis);   // 已保存项目：面板可见（spec §5.3）
         Assert.True(state.PanelInChatTab, "ChatPanel 不在「群聊」页签子树内");
@@ -277,6 +299,20 @@ public class ProjectWindowFilePanelTests
           DisplayName = "TC-PFWIN-UI3 聊天域内拖拽被拒绝且状态栏提示「群聊文件只读」")]
     public void UI3_DragRejectedInChatDomain() { }
 
+    /// <summary>窗口挂载的右列控件。用 `as` 而非强制转换：TC-PFWIN-01 据此断言「窗口挂载了右列」，
+    /// 取不到时呈现为断言失败而不是 NRE；其余用例直接解引用，取不到即为 NRE → 同样变红。</summary>
+    private static ProjectRightColumn? ColumnOf(Window window) =>
+        window.FindName("RightColumn") as ProjectRightColumn;
+
+    /// <summary>右列内的页签控件：名字注册在控件的 NameScope 里，宿主的 FindName 查不到
+    /// （Task 6 抽共用控件后的固有代价，见类注释）。</summary>
+    private static DevExpress.Xpf.Core.DXTabControl RightTabsOf(ProjectRightColumn column) =>
+        (DevExpress.Xpf.Core.DXTabControl)column.FindName("RightTabControl");
+
+    /// <summary>右列内的未保存提示：同上，须经控件自己的 NameScope 取。</summary>
+    private static FrameworkElement ChatHintOf(ProjectRightColumn column) =>
+        (FrameworkElement)column.FindName("ChatNotSavedHint");
+
     /// <summary>逻辑树向下查找（含 root 自身）。不 Show() 也能用：折叠容器的视觉树可能未构建，
     /// 但 XAML 解析出的逻辑树始终完整，故这是「挂载在哪个页签下」唯一可靠的断言方式。</summary>
     private static bool IsLogicalDescendant(DependencyObject root, object? candidate)
@@ -290,8 +326,8 @@ public class ProjectWindowFilePanelTests
         return false;
     }
 
-    private sealed record WindowState(bool HasPanel, bool NoFileListBox,
-        bool NoReportFileListBox, bool NoUploadReportBtn);
+    private sealed record WindowState(bool MountsRightColumn, bool FilePanelInRightColumn,
+        bool NoFileListBox, bool NoReportFileListBox, bool NoUploadReportBtn);
 
     private T RunOnSta<T>(Func<T> action)
     {

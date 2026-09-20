@@ -91,6 +91,16 @@ public partial class ProjectRightColumn : UserControl
         return _openOnTabTask;
     }
 
+    /// <summary>只记录「本列在看哪个项目」这个身份，不加载、不联网、不落库——故可在构造期调用
+    /// （与 InitRightColumn「纯视图默认态」同一原则）。群聊页签的打开路径依赖这个身份，
+    /// 因此它必须在构造期就绪，而不能等 Window_Loaded 的加载流程（spec 2026-09-19B §5 第 5 条）。
+    /// SelectProjectAsync 之后会用同样的值再写一次，两者不冲突。</summary>
+    public void SetProjectIdentity(int projectId, string projectName)
+    {
+        _pendingProjectId = projectId;
+        _pendingProjectName = projectName ?? "";
+    }
+
     /// <summary>群聊可用性（项目编辑窗的新建态传 false）。
     /// false 时**页签仍在**，只折叠页签内的面板并显示提示（spec §4.2 / §5 第 2 条）。</summary>
     public void SetChatAvailable(bool available, string hint)

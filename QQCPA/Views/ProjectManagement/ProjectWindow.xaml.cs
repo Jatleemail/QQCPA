@@ -5,6 +5,7 @@ using QQCPA.Config;
 using QQCPA.Data;
 using QQCPA.Models;
 using QQCPA.Helpers;
+using QQCPA.Services;
 using QQCPA.Views.CustomerManagement;
 using System;
 using System.Collections.Generic;
@@ -51,41 +52,11 @@ public partial class ProjectWindow : DXWindow
 
     #region 权限辅助属性（匹配老系统 WebContext.Current.User 权限体系）
 
-    /// <summary>
-    /// 当前用户是否为超级管理员（匹配老系统 WebContext.Current.User.isSupperUser）
-    /// </summary>
-    private bool IsSuperUser
-    {
-        get
-        {
-            if (!Session.IsLoggedIn || Session.CurrentUser?.UserId == null) return false;
-            var userRoles = _db.SysUserRoles
-                .Where(ur => ur.UserId == Session.CurrentUser.UserId)
-                .Select(ur => ur.RoleId)
-                .ToList();
-            var superRoleIds = DataConfigModel.Instance.SupperRole.Values;
-            return userRoles.Any(r => superRoleIds.Contains(r));
-        }
-    }
+    /// <summary>匹配老系统 WebContext.Current.User.isSupperUser（规则见 ProjectFilePermission，spec 2026-09-19B §6.5）。</summary>
+    private bool IsSuperUser => ProjectFilePermission.IsSuperUser(_db);
 
-    /// <summary>
-    /// 当前用户是否拥有项目修改特权（匹配老系统 WebContext.Current.User.isProjectChangeUser）
-    /// 超级管理员或拥有 ProjectChangeRoles 中任一角色的用户可绕过状态锁定
-    /// </summary>
-    private bool IsProjectChangeUser
-    {
-        get
-        {
-            if (!Session.IsLoggedIn || Session.CurrentUser?.UserId == null) return false;
-            if (IsSuperUser) return true;
-            var userRoles = _db.SysUserRoles
-                .Where(ur => ur.UserId == Session.CurrentUser.UserId)
-                .Select(ur => ur.RoleId)
-                .ToList();
-            var changeRoleIds = DataConfigModel.Instance.ProjectChangeRoles.Values;
-            return userRoles.Any(r => changeRoleIds.Contains(r));
-        }
-    }
+    /// <summary>项目修改特权：超管或拥有 ProjectChangeRoles 中任一角色。</summary>
+    private bool IsProjectChangeUser => ProjectFilePermission.IsProjectChangeUser(_db);
 
     #endregion
 
@@ -106,16 +77,17 @@ public partial class ProjectWindow : DXWindow
     }
 
     /// <summary>右列的纯视图默认态（不碰数据库，故放构造器而非 Window_Loaded，spec §11.1 T10）。
-    /// 默认停在「文件管理」：打开窗口不碰聊天（spec §5.1）；未保存项目折叠群聊并提示（spec §5.3）。
-    /// 关窗退群（spec §5.2）的订阅也在这里挂：与「不碰数据库」同理，不依赖 Window_Loaded 那一长串
-    /// 可失败的加载——那段任一步抛异常都会让订阅漏挂，窗口却照常显示、用户照常切群聊页签。</summary>
+    /// 默认停在「文件管理」（共用控件构造期已设，spec 2026-09-19B §5 第 1 条）；
+    /// 未保存项目折叠群聊面板并提示（§5 第 2 条）。关窗退群的订阅也在这里挂：
+    /// 与「不碰数据库」同理，不依赖 Window_Loaded 那一长串可失败的加载。
+    /// 项目身份（SetProjectIdentity）也只写不加载，同理放构造期——它是「切群聊页签」这条路的
+    /// 前置，若等 MountRightColumn 才写，则 Window_Loaded 跑完之前切页签打不开群聊。</summary>
     private void InitRightColumn()
     {
-        RightTabControl.SelectedItem = FileTabItem;
-
-        var canOpenChat = !_isNew && _project.ProjectId > 0;
-        ChatPanel.Visibility = canOpenChat ? Visibility.Visible : Visibility.Collapsed;
-        ChatNotSavedHint.Visibility = canOpenChat ? Visibility.Collapsed : Visibility.Visible;
+        var hasProject = !_isNew && _project.ProjectId > 0;
+        RightColumn.SetChatAvailable(hasProject, "保存项目后可用");
+        if (hasProject)
+            RightColumn.SetProjectIdentity(_project.ProjectId, _project.Name ?? "");
 
         // 退订再订阅：本方法在窗口生命周期内只跑一次，但保持与面板内部事件挂接同一路数（幂等）。
         Closed -= Window_Closed;
@@ -591,38 +563,19 @@ public partial class ProjectWindow : DXWindow
 
     /// <summary>文件管理面板权限（spec 2026-09-16 §4）：与 CanEditThisProject 同规则、固定基本信息子模块；
     /// 面板在 tab 外不随选中页切换，上传是后台传输、不要求编辑模式。</summary>
-    private bool CanManageProjectFiles
-    {
-        get
-        {
-            if (!Session.IsLoggedIn) return true;
-            var moduleCode = Session.CurrentModuleId + "001";
-            if (!Session.RolePermissions.ContainsKey(moduleCode)) return false;
-            if (_project != null)
-            {
-                var ps = DataConfigModel.Instance.ProjectStatus;
-                var status = _project.Status;
-                if (status == ps.GetValueOrDefault("Complete")?.DatabaseValue
-                    || status == ps.GetValueOrDefault("Finish")?.DatabaseValue
-                    || status == ps.GetValueOrDefault("Abort")?.DatabaseValue)
-                    return false;
-                var notStartValue = ps.GetValueOrDefault("NotStart")?.DatabaseValue;
-                if (notStartValue != null && status != notStartValue.Value && !IsProjectChangeUser)
-                    return false;
-            }
-            return Session.CanModify(moduleCode);
-        }
-    }
+    private bool CanManageProjectFiles =>
+        ProjectFilePermission.CanManage(_db, _project?.Status, Session.CurrentModuleId + "001");
 
-    /// <summary>挂载/刷新文件面板上下文：权限回调 + 项目加载或未保存提示。
-    /// 群聊保持**未加载**（惰性，spec §5.1）——它的可见性由 InitRightColumn 定。</summary>
+    /// <summary>挂载/刷新右列上下文：权限回调 + 项目加载或未保存提示。
+    /// 编辑窗用 LazyOnTab（§5 第 5 条）：构造期默认停在「文件管理」，故 SelectProjectAsync
+    /// 只加载文件清单，群聊保持**未加载**，等用户切到群聊页签。</summary>
     private void MountRightColumn()
     {
-        FilePanel.CanManageResolver = () => CanManageProjectFiles;
+        RightColumn.CanManageResolver = () => CanManageProjectFiles;
         if (!_isNew && _project.ProjectId > 0)
-            _ = FilePanel.LoadAsync(_project.ProjectId);
+            _ = RightColumn.SelectProjectAsync(_project.ProjectId, _project.Name ?? "");
         else
-            FilePanel.ShowNotSavedHint();
+            RightColumn.ShowNotSavedHint();
     }
 
     /// <summary>
@@ -840,8 +793,8 @@ public partial class ProjectWindow : DXWindow
                 LoadRelatedProjects();
                 LoadFlowProgress();
                 LoadFlowDetails();
-                FilePanel.RefreshPermissions();
-                _ = FilePanel.RefreshAsync();
+                RightColumn.FilePanel.RefreshPermissions();
+                _ = RightColumn.FilePanel.RefreshAsync();
             }
         }
     }
@@ -1374,32 +1327,7 @@ public partial class ProjectWindow : DXWindow
         }
     }
 
-    private void RightTabControl_SelectionChanged(object sender, DevExpress.Xpf.Core.TabControlSelectionChangedEventArgs e)
-    {
-        // 解析期首选同样不是用户行为（与 ProjectTabControl 同一坑），直接忽略
-        if (!IsInitialized) return;
-        if (RightTabControl.SelectedItem is not DXTabItem tab) return;
-        if (tab.Header?.ToString() != "群聊") return;
-        if (_isNew || _project.ProjectId <= 0) return;
-
-        _ = OpenChatAsync();
-    }
-
-    /// <summary>惰性打开群聊：首次切到「群聊」页签才 Join + 拉消息 + 标已读（spec §5.1）。
-    /// 面板内已有同项目幂等守卫，重复切换不会重复加载。</summary>
-    private async Task OpenChatAsync()
-    {
-        try
-        {
-            await ChatPanel.OpenProjectAsync(_project.ProjectId, _project.Name);
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show("打开群聊失败: " + ex.Message, "错误", MessageBoxButton.OK, MessageBoxImage.Error);
-        }
-    }
-
-    private void Window_Closed(object? sender, EventArgs e) => _ = ChatPanel.CloseProjectAsync();
+    private void Window_Closed(object? sender, EventArgs e) => _ = RightColumn.CloseAsync();
     #endregion
 
     #region 报告信息辅助
@@ -2078,7 +2006,7 @@ public partial class ProjectWindow : DXWindow
             }
 
             // 流程状态影响文件面板权限（spec 2026-09-16 §4：状态锁定 + 特权用户绕过）
-            FilePanel.RefreshPermissions();
+            RightColumn.FilePanel.RefreshPermissions();
         }
         catch (Exception ex)
         {
@@ -2290,8 +2218,8 @@ public partial class ProjectWindow : DXWindow
                 BindForm();
                 LoadReports();
                 LoadRelatedProjects();
-                FilePanel.RefreshPermissions();
-                _ = FilePanel.RefreshAsync();
+                RightColumn.FilePanel.RefreshPermissions();
+                _ = RightColumn.FilePanel.RefreshAsync();
             }
         }
     }
