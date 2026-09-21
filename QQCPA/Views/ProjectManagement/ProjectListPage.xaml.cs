@@ -359,6 +359,9 @@ public partial class ProjectListPage : UserControl
             // 先解开屏蔽、再恢复（顺序要紧）：恢复路径**自己**要按记住的项目聚焦，
             // 那次显式聚焦必须照常驱动右列，故屏蔽不能带进 RestoreRightColumnAfterReload。
             // 与 try 开头的 `_suppressFocusEvents++` 严格配对（RestoreRightColumnAfterReload 仅此一个调用点）。
+            // 严格地说，「恢复路径不被抑制」只对**最后完成的那一次**调用成立：`LoadData` 可重入
+            //（连点两次「刷新」），被取代的那次会在计数仍 ≥ 1 时跑到这里 —— 它的显式聚焦会被屏蔽。
+            // 最终状态仍总是由那次未被抑制的恢复确立，故结论不变；这里只是把话说准。
             _suppressFocusEvents = Math.Max(0, _suppressFocusEvents - 1);
             RestoreRightColumnAfterReload();
         }
@@ -393,10 +396,24 @@ public partial class ProjectListPage : UserControl
             // 行已消失（被删除/被搜索滤掉）时同样走这里 → 关闭右列（spec §6.4 第 3 条）。
             ProjectGridView.FocusedRowHandle = -1;
             _selectedProjectId = 0;
-            RightSplitter.Visibility = Visibility.Collapsed;
-            RightColumn.Visibility = Visibility.Collapsed;
+            SetRightColumnVisible(false);
             _ = _switcher!.CloseAsync();
         }
+    }
+
+    /// <summary>右列的显示/隐藏（spec §6.1）。列宽与可见性**一起**切：
+    /// 列宽归宿主（§4.1），而固定列不会因为子元素 Collapsed 而消失——不一起归零的话，
+    /// 未选中行时表格仍被挖走 300px（实测：列宽 1600→1300）。
+    /// 只在**状态真的变化**时写列宽：换行时可见性会被重复设成 Visible，若无条件写回 300，
+    /// 用户拖出来的宽度每换一行就被打回原形。</summary>
+    private void SetRightColumnVisible(bool visible)
+    {
+        var changed = (RightColumn.Visibility == Visibility.Visible) != visible;
+        RightSplitter.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        RightColumn.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        if (!changed) return;
+        RightColumnDefinition.Width = visible ? new GridLength(300) : new GridLength(0);
+        RightColumnDefinition.MinWidth = visible ? 220 : 0;
     }
 
     /// <summary>
@@ -811,8 +828,12 @@ public partial class ProjectListPage : UserControl
     }
 
     /// <summary>选中行 → 右列显示该项目的群聊与文件管理（spec 2026-09-19B §6.2）。
-    /// 跟随**焦点行**，不跟 IsSelected 复选框列。IsInitialized 守卫是解析期陷阱（§4.4）；
-    /// `_suppressFocusEvents` 守卫的是另一件事：加载期 DXGrid 的隐式聚焦首行不是用户行为（§6.1）。</summary>
+    /// 跟随**焦点行**，不跟 IsSelected 复选框列。IsInitialized 守卫是解析期陷阱（§4.4）。
+    /// `_suppressFocusEvents` 守卫的是另一件事：加载期 DXGrid 的隐式聚焦首行不是用户行为（§6.1）。
+    /// **这条守卫是「页面级窗口」**（窗口 = `LoadData` 的整段查询，见其 finally 的计数配对）：
+    /// 窗口期内用户点的行不是「被忽略」，而是**随后被覆盖** —— `RestoreRightColumnAfterReload`
+    /// 会按 `_selectedProjectId`（窗口期内未被这次点击改写）重新聚焦/关闭右列，把用户那一下**改回去**。
+    /// 这是「用显式复位替代 DXGrid 隐式聚焦首行」这一方案的固有代价，本 spec 无条款覆盖它（§12 第 8 条）。</summary>
     private void ProjectGridView_FocusedRowChanged(object sender, DevExpress.Xpf.Grid.FocusedRowChangedEventArgs e)
     {
         if (!IsInitialized) return;
@@ -821,15 +842,13 @@ public partial class ProjectListPage : UserControl
         if (ProjectGrid.GetFocusedRow() is not ProjectListRow row)
         {
             _selectedProjectId = 0;
-            RightSplitter.Visibility = Visibility.Collapsed;
-            RightColumn.Visibility = Visibility.Collapsed;
+            SetRightColumnVisible(false);
             _ = _switcher!.CloseAsync();
             return;
         }
 
         _selectedProjectId = row.ProjectId;
-        RightSplitter.Visibility = Visibility.Visible;
-        RightColumn.Visibility = Visibility.Visible;
+        SetRightColumnVisible(true);
         _ = _switcher!.SelectAsync(row.ProjectId);
     }
 

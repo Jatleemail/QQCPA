@@ -31,7 +31,12 @@
             <ColumnDefinition Width="Auto"/>
             <ColumnDefinition Width="*"/>
             <ColumnDefinition Width="Auto"/>
-            <ColumnDefinition Width="Auto"/>
+            <!-- 右列（末列）：列宽归**宿主**（spec 2026-09-19B §4.1），故宽度写在这里而不是控件的 Width 上。
+                 两点实测依据（本机测得，见 TC-PLIST-03）：
+                 1) 固定列不会因为子元素 Collapsed 而消失 —— 若这里直接写 300，未选中行时表格也会被挖走 300px；
+                 2) Auto 列在子元素折叠时才归 0（初值必须是可以折叠的 0）。
+                 展开/折叠由 SetRightColumnVisible 同时切可见性与列宽（含 MinWidth 220）。 -->
+            <ColumnDefinition x:Name="RightColumnDefinition" Width="0"/>
         </Grid.ColumnDefinitions>
 
         <!-- Left search panel -->
@@ -191,8 +196,7 @@
         <!-- 右侧：选中项目的群聊 / 文件管理（spec 2026-09-19B §6.1）。未选中行时整列折叠 -->
         <GridSplitter Grid.Column="3" x:Name="RightSplitter" Width="3" Visibility="Collapsed"
                       VerticalAlignment="Stretch" Background="#FFD0D0D0" ResizeBehavior="PreviousAndNext"/>
-        <local:ProjectRightColumn Grid.Column="4" x:Name="RightColumn"
-                                  Width="300" MinWidth="220" Visibility="Collapsed"/>
+        <local:ProjectRightColumn Grid.Column="4" x:Name="RightColumn" Visibility="Collapsed"/>
 
         <!-- Right data panel -->
         <Grid Grid.Column="2">

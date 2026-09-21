@@ -1,6 +1,7 @@
 using DevExpress.Xpf.Core;
 using System;
 using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -91,6 +92,12 @@ public partial class ProjectRightColumn : UserControl
         return _openOnTabTask;
     }
 
+    /// <summary>直测锚点：模拟用户切到「文件管理」页签。与 <see cref="OpenChatTabForTestAsync"/> 配对，
+    /// 用来钉住「切走再切回『群聊』要**重新**标已读」这条产品规则（TC-PRCOL-03）——
+    /// 规则**不是**「每项目一次」：新消息到达后再点开页签必须重新标，否则未读数会一直留着。
+    /// 不提供这个锚点，测试就只能伸手去够控件的私有 XAML 名（`RightTabControl`/`FileTabItem`）。</summary>
+    public void SelectFileTabForTest() => RightTabControl.SelectedItem = FileTabItem;
+
     /// <summary>只记录「本列在看哪个项目」这个身份，不加载、不联网、不落库——故可在构造期调用
     /// （与 InitRightColumn「纯视图默认态」同一原则）。群聊页签的打开路径依赖这个身份，
     /// 因此它必须在构造期就绪，而不能等 Window_Loaded 的加载流程（spec 2026-09-19B §5 第 5 条）。
@@ -125,30 +132,58 @@ public partial class ProjectRightColumn : UserControl
     public void ShowNotSavedHint() => _filePanel.ShowNotSavedHint();
 
     /// <summary>切换到某项目：文件清单与群聊在**同一槽位内并发**，跨槽位由宿主用
-    /// ProjectContextSwitcher 串行（spec §4.5）。projectId &lt;= 0 等价于 CloseAsync。</summary>
+    /// ProjectContextSwitcher 串行（spec §4.5）。projectId &lt;= 0 等价于 CloseAsync。
+    /// 全域 catch（spec §8）：选中流程**不得**因任何一侧抛异常而炸掉——列表页每次点行都会走到这里。</summary>
     public async Task SelectProjectAsync(int projectId, string projectName)
     {
-        if (projectId <= 0)
-        {
-            await CloseAsync();
-            return;
-        }
-
-        _pendingProjectId = projectId;
-        _pendingProjectName = projectName;
-
-        var fileTask = _filePanel.LoadAsync(projectId);   // 先起：与群聊并发
-        var chatOk = false;
         try
         {
-            if (ShouldPrepareOn())
-                chatOk = await _chatPanel.PrepareProjectAsync(projectId, projectName);
+            if (projectId <= 0)
+            {
+                await CloseAsync();
+                return;
+            }
+
+            _pendingProjectId = projectId;
+            _pendingProjectName = projectName;
+
+            var fileTask = _filePanel.LoadAsync(projectId);   // 先起：与群聊并发
+            var chatOk = false;
+            Exception? chatError = null;
+            try
+            {
+                if (ShouldPrepareOn())
+                    chatOk = await _chatPanel.PrepareProjectAsync(projectId, projectName);
+            }
+            catch (Exception ex)
+            {
+                // 先**记下**而不是立刻抛：下面还有 fileTask 要等，若它也炸，
+                // 抛出者会变成文件侧的异常，把这里的真实原因掩盖掉（M4）。
+                chatError = ex;
+            }
+
+            try
+            {
+                await fileTask;   // 无论群聊成败都等文件清单落地（也避免未观察的异常）
+            }
+            catch when (chatError is not null)
+            {
+                // 文件侧也失败了：群聊异常优先上报（它是用户动作的直接后果）。
+                // 文件侧单独失败（chatError 为 null）不在此拦截，落到外层 catch 记日志。
+            }
+
+            if (chatError is not null)
+                ExceptionDispatchInfo.Capture(chatError).Throw();   // 保留原始堆栈
+            if (chatOk) _preparedProjectId = projectId;
         }
-        finally
+        catch (Exception ex)
         {
-            await fileTask;   // 无论群聊成败都等文件清单落地（也避免未观察的异常）
+            // spec §8：控件内吞、仅落 Debug.WriteLine（与 LoadAsync/RefreshAsync 既有风格一致）。
+            // 注意：这条**不**对宿主表现为失败 —— 调用方 await 到的是正常完成的任务。
+            // 与 `ProjectContextSwitcher.RelayAsync` 吞掉前序链故障合起来是**两条防线**：
+            // 本方法让 activate 不抛（正常路径），切换器保证即使抛了链也不会被永久毒死（兜底）。
+            Debug.WriteLine($"切换项目失败: {ex.Message}");
         }
-        if (chatOk) _preparedProjectId = projectId;
     }
 
     /// <summary>释放当前项目：退群 + 退订 + 面板清空（spec §4.2 / §6.6）。</summary>
@@ -187,7 +222,10 @@ public partial class ProjectRightColumn : UserControl
                 if (!await _chatPanel.PrepareProjectAsync(projectId, projectName)) return;
                 _preparedProjectId = projectId;
             }
-            await _chatPanel.MarkReadCurrentAsync();
+            // 传捕获的 projectId，而不是让面板读「当前值」：本调用可能与被切行交叠，
+            // 读当前值会把**新选中**的项目标成已读，而它的页签从未被点开过（I1）。
+            // 面板侧还会核对 projectId 仍是它的当前项目，两道一起挡住。
+            await _chatPanel.MarkReadCurrentAsync(projectId);
         }
         catch (Exception ex)
         {

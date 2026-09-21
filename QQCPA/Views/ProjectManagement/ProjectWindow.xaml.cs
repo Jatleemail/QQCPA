@@ -1292,7 +1292,8 @@ public partial class ProjectWindow : DXWindow
     private void ProjectTabControl_SelectionChanged(object sender, DevExpress.Xpf.Core.TabControlSelectionChangedEventArgs e)
     {
         // DXTabControl 在 InitializeComponent 解析期就会因首个 Tab 被选中而同步触发本事件，
-        // 此时文档顺序位于其后的元素（如 FilePanel）尚未创建（曾致 SetCurrentUserControl 空引用）；
+        // 此时文档顺序位于其后的元素尚未创建（曾致 SetCurrentUserControl 空引用）；
+        // 该元素现在是本项目页的 `RightColumn`（`FilePanel` 已随共用控件搬走，不再是本窗口的元素）。
         // 解析期的首选不是用户行为，直接忽略，等 Window_Loaded 走完整初始化。
         if (!IsInitialized) return;
 

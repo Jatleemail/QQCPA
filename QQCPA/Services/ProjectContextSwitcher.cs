@@ -58,7 +58,16 @@ public sealed class ProjectContextSwitcher
 
     private async Task RelayAsync(Task previous)
     {
-        await previous;      // 严格串行：同一时刻只有一个泵在跑
+        // 严格串行：同一时刻只有一个泵在跑。
+        // 前序故障**必须吞掉**，否则本类是一次性的：`_chain` 是单条接力链，任何一次
+        // activate/deactivate 抛异常都会让链带着异常完成，于是下一次 SelectAsync 的
+        // `await previous` 立刻同步抛、泵再也跑不到 —— 列表页右列从此永久不响应选行，
+        // CloseAsync 也再退不了群。宿主侧的 activate 是真实会抛的
+        // （`ProjectRightColumn.SelectProjectAsync` → `ChatService.JoinProjectAsync`
+        //  的 `_hub.InvokeAsync` 无 try/catch），故这不是假设路径。
+        // 吞掉它不改变调用方看到的错误：异常已在那一次 SelectAsync 返回的任务上如实浮出，
+        // 这里只是不让它毒死后续的链（TC-PSWITCH-08 钉住）。
+        try { await previous; } catch { }
         // 刻意让出一拍：避免在 SelectAsync 的锁内同步续跑，从而杜绝
         // activate 重入 SelectAsync 时把新链覆盖掉的窗口；也保证 _chain 已赋值。
         await Task.Yield();

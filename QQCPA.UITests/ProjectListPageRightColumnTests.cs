@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Threading;
 using Xunit;
 using Xunit.Abstractions;
@@ -72,6 +73,12 @@ public class ProjectListPageRightColumnTests
         Assert.Equal(0, observed.current);
         // 会红的情形：同上（实测：稳态下群聊已准备 = 首行项目的 ProjectId）。
         Assert.Equal(0, observed.chatPrepared);
+        // 复位被真的执行了：`RestoreRightColumnAfterReload` 的 else 支路把焦点行设成 -1，
+        // 而不是留在 DXGrid 隐式聚焦的第 0 行（spec §6.1 的原意：把「谁都没选」变成确定状态）。
+        // 用 `!= 0` 而**不是** `== -1`：-1 是 DevExpress 的内部哨兵取值，本仓没有别处依赖它，
+        // 钉住「不是首行」这个语义即可。会红的情形：删掉 `ProjectGridView.FocusedRowHandle = -1;`
+        //（实测：句柄变成 0，即行看着被选中而右列是折叠的）。
+        Assert.NotEqual(0, observed.focusedHandle);
         // 前置（非本用例的主张）：库里确有行，否则上面三项是「没东西可选」换来的，说明不了问题。
         Assert.True(observed.hasRows, "库里没有项目行，本用例的折叠断言失去意义");
     }
@@ -155,6 +162,79 @@ public class ProjectListPageRightColumnTests
         // 或漏了 CloseAsync（后者由下一项 current==0 钉住）。
         Assert.Equal(Visibility.Collapsed, observed.afterClear.visibility);
         Assert.Equal(0, observed.afterClear.current);
+    }
+
+    [Fact(DisplayName = "TC-PLIST-03 右列列宽归宿主：折叠时列宽 0（表格拿满），选中后 300")]
+    public void RightColumn_ColumnWidth_FollowsVisibility()
+    {
+        BackendSession.LoginAsTestUser();
+        // 本用例测的是**布局**（列宽），不是渲染：本机 RDP 不渲染，但 WPF 的
+        // Measure/Arrange 在未 Show 的树上照常跑（实测可行），故列宽可判。
+        // 仍**不可**验证的部分：分隔条的拖拽本身（需合成鼠标输入）—— 留给人工验收。
+        var observed = RunOnSta(async () =>
+        {
+            // (1) 折叠态 = XAML 初值。列宽必须是 0：固定列不会因子元素 Collapsed 而消失，
+            //     若把 300 写在列上而不随可见性归零，未选中行时表格也会被挖走 300px（实测 1300）。
+            var collapsedPage = new ProjectListPage();
+            var collapsedGrid = (Grid)collapsedPage.FindName("RootGrid")!;
+            collapsedPage.Measure(new Size(1600, 900));
+            collapsedPage.Arrange(new Rect(0, 0, 1600, 900));
+
+            // (2) 展开态：走**真实路径**（等 LoadData 落地 → 设焦点行 → 等切换器落地），
+            //     不是直接把 Visibility 设成 Visible —— 后者绕开 SetRightColumnVisible，
+            //     列宽仍会是 0，测不到「列宽与可见性一起切」这条产品行为。
+            var page = new ProjectListPage();
+            var grid = page.ProjectGridForTest;
+            for (var i = 0; i < 300 && grid.ItemsSource is null; i++)
+                await Task.Delay(50);
+            if (grid.ItemsSource is not IEnumerable<ProjectListRow> source)
+                throw new InvalidOperationException("LoadData 未在 15 秒内落地，无法驱动选中");
+
+            var rows = source.ToList();
+            var beforeHandle = grid.View.FocusedRowHandle;
+            var before = page.RightColumnForTest.CurrentProjectId;
+            var targetIndex = -1;
+            for (var i = 0; i < rows.Count; i++)
+            {
+                if (grid.GetRowHandleByListIndex(i) == beforeHandle) continue;
+                if (rows[i].ProjectId == before) continue;
+                targetIndex = i; break;
+            }
+            if (targetIndex < 0)
+                throw new InvalidOperationException("找不到「句柄与当前不同、项目也不同的行」，无法驱动选中");
+
+            grid.View.FocusedRowHandle = grid.GetRowHandleByListIndex(targetIndex);
+            var focused = grid.GetFocusedRow() as ProjectListRow;
+            for (var i = 0; i < 300
+                    && page.RightColumnForTest.CurrentProjectId != focused!.ProjectId; i++)
+                await Task.Delay(50);
+
+            page.Measure(new Size(1600, 900));
+            page.Arrange(new Rect(0, 0, 1600, 900));
+            var shownGrid = (Grid)page.FindName("RootGrid")!;
+
+            return (collapsedRight: collapsedGrid.ColumnDefinitions[4].ActualWidth,
+                    collapsedTable: collapsedGrid.ColumnDefinitions[2].ActualWidth,
+                    shownRight: shownGrid.ColumnDefinitions[4].ActualWidth,
+                    shownTable: shownGrid.ColumnDefinitions[2].ActualWidth,
+                    current: page.RightColumnForTest.CurrentProjectId,
+                    visibility: page.RightColumnForTest.Visibility);
+        });
+
+        _out.WriteLine($"折叠：右列={observed.collapsedRight} 表格={observed.collapsedTable}；" +
+                       $"展开：右列={observed.shownRight} 表格={observed.shownTable} " +
+                       $"current={observed.current} vis={observed.visibility}");
+
+        // 折叠：列宽 0，表格拿满（1600 = 我传入的测量宽度）。
+        // 会红的情形：把 XAML 的列宽写成 300（实测：折叠时表格变 1300）。
+        Assert.Equal(0, observed.collapsedRight);
+        Assert.Equal(1600, observed.collapsedTable);
+        // 展开：列宽 300（spec §4.1 的取值），表格让出 300 + 3px 分隔条。
+        // 会红的情形：删掉 SetRightColumnVisible 里的列宽赋值（实测：列宽仍是 0、表格仍是 1600），
+        // 或把宽度写回控件自己的 Width（无 Width 时 Auto 列取内容宽度 = 407，实测）。
+        Assert.Equal(Visibility.Visible, observed.visibility);
+        Assert.Equal(300, observed.shownRight);
+        Assert.Equal(1297, observed.shownTable);
     }
 
     private T RunOnSta<T>(Func<T> action)

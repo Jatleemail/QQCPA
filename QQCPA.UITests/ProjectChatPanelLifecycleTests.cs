@@ -145,11 +145,37 @@ public class ProjectChatPanelLifecycleTests
             var panel = new ProjectChatPanel(chat);
             await panel.PrepareProjectAsync(52987, "生命周期探针");
 
-            await panel.MarkReadCurrentAsync();
+            await panel.MarkReadCurrentAsync(52987);
             return chat.MarkReadRequests.ToArray();
         });
 
         Assert.Equal(new[] { 52987 }, observed);
+    }
+
+    [Fact(DisplayName = "TC-PCLIFE-08 标记已读只认「仍是当前项目」的 id：交叠的页签打开不得把新选中的项目标已读")]
+    public void MarkReadCurrent_IgnoresProjectThatIsNotCurrent()
+    {
+        BackendSession.LoginAsTestUser();
+        var observed = RunOnSta(async () =>
+        {
+            var chat = new RecordingChatService();
+            var panel = new ProjectChatPanel(chat);
+            await panel.PrepareProjectAsync(52987, "生命周期探针");
+
+            // 模拟「切行与点页签交叠」：一个为**别的**项目发起的标记已读请求追了上来。
+            // 52988 不必是真实项目——本用例断言的是控件**根本没向服务发出请求**
+            // （RecordingChatService 在调 base 之前就记账），故与库里有几条消息无关。
+            await panel.MarkReadCurrentAsync(52988);
+            var afterStale = chat.MarkReadRequests.ToArray();
+
+            await panel.MarkReadCurrentAsync(52987);   // 当前项目：照常标
+            return (afterStale, after: chat.MarkReadRequests.ToArray());
+        });
+
+        // 会红的情形：MarkReadCurrentAsync 丢掉 `projectId != _projectId` 这一项守卫
+        //（实测：去掉后这里变成 [52988]，即把用户从未点开的项目标成已读）。
+        Assert.Empty(observed.afterStale);
+        Assert.Equal(new[] { 52987 }, observed.after);
     }
 
     [Fact(DisplayName = "TC-PCLIFE-06 OpenProjectAsync 净语义不变：有权 → 标了已读")]

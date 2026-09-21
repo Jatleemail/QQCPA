@@ -17,7 +17,8 @@ using Xunit.Abstractions;
 namespace QQCPA.UITests;
 
 /// <summary>ProjectWindow 集成直测：构造即建树（不触发 Loaded 的 DB 流程），
-/// 用 FindName 断言面板挂载与旧控件移除。spec 2026-09-16 §3。
+/// 用 FindName 断言**旧控件已移除**，用 <see cref="ColumnOf"/> + <see cref="IsLogicalDescendant"/>
+/// 断言**面板挂载**（FindName 查不到程序化加入可视树的面板，见下）。spec 2026-09-16 §3。
 /// 「右列」自 Task 6 起是共用控件 <see cref="ProjectRightColumn"/>：窗口 NameScope 里只有它本身，
 /// 其内部 XAML 名（RightTabControl / ChatNotSavedHint）与程序化加入的面板都在**控件自己的**
 /// NameScope 里（UserControl 有独立 NameScope，且程序化加入的元素不进任何 NameScope），
@@ -89,6 +90,9 @@ public class ProjectWindowFilePanelTests
                 // 「右列里真的挂了文件面板」：控件构造器删掉 FileHostGrid.Children.Add(_filePanel) 即红（M1 实测）。
                 FilePanelInRightColumn: column is not null
                     && IsLogicalDescendant(column, column.FilePanel),
+                // 下面三项是**缺席**断言：它们没有阳性对照——若 FindName 本身失效（例如 NameScope
+                // 查询被改坏），三项会一起「通过」。补阳性对照只能靠再造一个同名元素，
+                // 那是为了测试而改产品结构，不做；这里只如实记下这条覆盖脆弱性（见 spec §12 第 9 条同类）。
                 NoFileListBox: window.FindName("FileListBox") is null,
                 NoReportFileListBox: window.FindName("ReportFileListBox") is null,
                 NoUploadReportBtn: window.FindName("UploadReportFileBtn") is null);
@@ -252,8 +256,10 @@ public class ProjectWindowFilePanelTests
                     && System.Windows.Controls.Grid.GetColumn(splitter) == 3,
                 // 初始折叠：本 RunOnSta **不**泵消息（`Task.FromResult(action())` 恒已完成 → 从不 PushFrame），
                 // LoadData 的续体不跑 → ItemsSource 未回填、无焦点行，故读到的是「XAML 默认 + 构造器同步部分」。
-                // 边界：加载落地后 DXGrid 会隐式聚焦首行、右列随之展开（TC-PLIST-02 的诊断输出实测），
-                // 本用例**不**声称那是初始态。
+                // 边界：本用例**不**声称这就是加载落地后的稳态 —— 那由 TC-PLIST-01 断言。
+                // 旧注释曾在这里说「加载落地后 DXGrid 会隐式聚焦首行、右列随之展开」，那句**已被本分支的
+                // `_suppressFocusEvents` 修复证伪**：加载期的隐式聚焦被屏蔽、复位把焦点行设成 -1，
+                // 故稳态仍是折叠的（TC-PLIST-01 实测：visibility=Collapsed、FocusedRowHandle=int.MinValue）。
                 ColumnVisibility = column?.Visibility,
                 // 列表页是「选中即加载」（spec §4.3 / 决策 D1），与编辑窗的 LazyOnTab 相反：
                 // 若两处共用一个默认值，这里红。
@@ -331,15 +337,22 @@ public class ProjectWindowFilePanelTests
         window.FindName("RightColumn") as ProjectRightColumn;
 
     /// <summary>右列内的页签控件：名字注册在控件的 NameScope 里，宿主的 FindName 查不到
-    /// （Task 6 抽共用控件后的固有代价，见类注释）。</summary>
+    /// （Task 6 抽共用控件后的固有代价，见类注释）。
+    /// **耦合提醒**：这里绑的是 `ProjectRightColumn` 的**私有 XAML 名** `RightTabControl` ——
+    /// 在控件内部改名（或把页签换成别种控件）会**连带打断本套件**：`FindName` 返回 null，
+    /// 强转抛 NRE，TC-PFWIN-03/05/07 一起红。这是「控件不暴露访问器」的既有代价；
+    /// 改控件内部名字时，请同步搜本仓测试里的这两个字符串。</summary>
     private static DevExpress.Xpf.Core.DXTabControl RightTabsOf(ProjectRightColumn column) =>
         (DevExpress.Xpf.Core.DXTabControl)column.FindName("RightTabControl");
 
-    /// <summary>右列内的未保存提示：同上，须经控件自己的 NameScope 取。</summary>
+    /// <summary>右列内的未保存提示：同上，须经控件自己的 NameScope 取。
+    /// **耦合提醒**：绑的是控件的私有 XAML 名 `ChatNotSavedHint`，控件内改名会打断本套件（见上）。</summary>
     private static FrameworkElement ChatHintOf(ProjectRightColumn column) =>
         (FrameworkElement)column.FindName("ChatNotSavedHint");
 
-    /// <summary>逻辑树向下查找（含 root 自身）。不 Show() 也能用：折叠容器的视觉树可能未构建，
+    /// <summary>逻辑树向下查找：判定 candidate 是否是 root 的**后代**（**不含** root 自身——
+    /// 循环从 root 的子节点开始，故 candidate == root 时返回 false）。
+    /// 不 Show() 也能用：折叠容器的视觉树可能未构建，
     /// 但 XAML 解析出的逻辑树始终完整，故这是「挂载在哪个页签下」唯一可靠的断言方式。</summary>
     private static bool IsLogicalDescendant(DependencyObject root, object? candidate)
     {

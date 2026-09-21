@@ -21,9 +21,17 @@ public class ProjectContextSwitcherTests
         /// 用 TrySetResult 而非 SetResult —— 飞行窗口结束后还会有 activate（如 TC-03 的 404），二次置位不该抛。</summary>
         public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        /// <summary>故障注入：第 N 次 activate 一进入就抛（1 = 首次）。0 = 不抛（默认）。
+        /// 用于 TC-PSWITCH-08：宿主侧的 activate 是 `ProjectRightColumn.SelectProjectAsync`，
+        /// 其内部的 `_hub.InvokeAsync` 无 try/catch，抛异常是真实路径而非构造。</summary>
+        public int ThrowOnActivateNumber { get; set; }
+        private int _activateCount;
+
         public async Task ActivateAsync(int projectId)
         {
             Calls.Add($"activate({projectId})");
+            if (++_activateCount == ThrowOnActivateNumber)
+                throw new InvalidOperationException("activate 故障注入");
             Entered.TrySetResult();
             if (Gate != null) await Gate.Task;
         }
@@ -101,14 +109,18 @@ public class ProjectContextSwitcherTests
         // 非串行实现下它正好在这段时间里抢跑，被下面的负向断言逮住。
         for (int i = 0; i < 8; i++) await Task.Yield();
 
-        // 负向判据（本用例存在的理由）：101 还卡在门上，202 的 activate 绝不许已经开始。
+        // 负向判据：101 还卡在门上，202 的 activate 绝不许已经开始。
+        // 覆盖关系要说清：`Calls` 是只追加的，下面那条**有序序列**断言（含 deactivate(101) 与
+        // activate(202)）是这条的**超集**——它单独存在时序列断言同样会红。故本断言唯一独有的性质
+        // 只是**更早失败**（在这一拍就能定位「抢跑了」，不用等放行后看整条序列）。
         // 实话：检出率**不是 100%**，实测 19/20（本用例单跑 20 次，1 次漏检）。
         // 漏检**不是假绿**——按机制（属我的机制解释，**非**实测所得）：漏检对应 chain2 的泵被排到
         // chain1 写完 `_current = 101` 之后才跑的调度，此时它会读到 _current == 101 并补出
         // deactivate(101)/activate(202)，调用序列与正确实现一字不差，即该调度下变异体与正确实现
         // 行为等价，本就判别不了。
         // 根因：检出「不再等待前序」的变异只能靠它抢跑，而抢跑与否取决于调度——门控窗口方案下
-        // 不存在确定性判据（除非引入墙钟，本项目明确不引）。故这里是**明知**用 100% 换掉了无时钟。
+        // 不存在确定性判据（除非引入墙钟，本项目明确不引）。故这里的取舍是**明知**放弃 100% 检出
+        // 来换取「不引墙钟」。
         Assert.Equal(new[] { "activate(101)" }, rec.Calls);
 
         rec.Gate.SetResult();
@@ -170,5 +182,25 @@ public class ProjectContextSwitcherTests
         // 若泵的守卫被删，这里会多出 deactivate(101)/activate(101) 一对
         Assert.Equal(new[] { "activate(101)" }, rec.Calls);
         Assert.Equal(101, switcher.CurrentProjectId);
+    }
+
+    [Fact(DisplayName = "TC-PSWITCH-08 activate 抛异常：异常浮出，但切换器不得被永久毒死")]
+    public async Task ActivateFaults_SurfacesOnce_ThenSwitcherStillWorks()
+    {
+        var rec = new Recorder { ThrowOnActivateNumber = 1 };
+        var switcher = new ProjectContextSwitcher(rec.ActivateAsync, rec.DeactivateAsync);
+
+        // 第一次：异常必须浮出（宿主据此吞进 Debug.WriteLine，spec §8）。
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => switcher.SelectAsync(101));
+        Assert.Equal("activate 故障注入", ex.Message);
+        Assert.Equal(new[] { "activate(101)" }, rec.Calls);
+
+        // 第二次（关键）：链已在上面故障过。若 RelayAsync 的 `await previous` 不吞前序故障，
+        // 新链会在 `await previous` 处**同步**抛，泵从此再也跑不到 —— 切换器变成一次性的，
+        // 列表页右列永久不响应选行、CloseAsync 再也退不了群。
+        await switcher.SelectAsync(202);
+
+        Assert.Equal(new[] { "activate(101)", "activate(202)" }, rec.Calls);
+        Assert.Equal(202, switcher.CurrentProjectId);
     }
 }

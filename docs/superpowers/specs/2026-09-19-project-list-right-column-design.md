@@ -76,6 +76,13 @@ ProjectWindow  ──┘                     └─→ ProjectFilePanel ─→ P
 
 宽度**不由控件决定**：宿主给列宽（编辑窗 300 固定；列表页 300 + `MinWidth 220` + 可拖拽分隔条）。
 
+> **实施期修正（Δ）：列表页的列宽改由页面的 `ColumnDefinition` 拥有（`SetRightColumnVisible` 一起切可见性与列宽）。**
+> 初版把 `Width="300" MinWidth="220"` 写在**控件**上、列定义留 `Auto`，违背本节原则；而简单地把宽度搬到列上会**破坏 §6.1**：
+> 固定列不因子元素 `Collapsed` 而消失（实测：折叠时列宽仍占 300、表格由 1600 缩到 1300）。
+> 故落地形态是「列定义初值 0，展开时置 300/220、折叠时归 0/0」，只在**状态真变化**时写（否则每次换行都会把用户拖出的宽度打回 300）。
+> 另一条实测：把控件上的 `Width` 直接删掉（留下 `MinWidth`）并不可行 —— `Auto` 列会取内容宽度 = 407，不是本节要的 300。
+> 由 `TC-PLIST-03` 以 `Measure/Arrange` 钉住（本机 RDP 不渲染，但布局可算）；**分隔条的拖拽本身仍不可自动化验证**（需合成鼠标输入），留人工验收。
+
 ### 4.2 对外契约
 
 | 成员 | 说明 |
@@ -87,6 +94,8 @@ ProjectWindow  ──┘                     └─→ ProjectFilePanel ─→ P
 | `Task SelectProjectAsync(int projectId, string projectName)` | 序列化、末次胜、同项目去重（§6.3） |
 | `Task CloseAsync()` | 退群 + 退订 + 面板清空 + `CurrentProjectId = 0` |
 | `int CurrentProjectId` | 直测锚点（沿用既有 `...ForTest` 命名习惯） |
+| `void SetProjectIdentity(int projectId, string projectName)` | **终审波次补记**：只记「本列在看哪个项目」这一身份，不加载、不联网、不落库。编辑窗的群聊打开路径依赖这个身份，而它必须在**构造期**就绪（`Window_Loaded` 的加载流程之外），故单独开口（§5 第 5 条）。实施期新增，此前**本节与 §9.1 都没有它** |
+| `void SelectFileTabForTest()` | 直测锚点：模拟切到「文件管理」页签。与 `OpenChatTabForTestAsync` 配对，钉住「切走再切回『群聊』要重新标已读」（`TC-PRCOL-03`）；不给这个口，测试只能伸手够控件的私有 XAML 名 |
 
 ### 4.3 `ChatLoadMode`：唯一的策略开关
 
@@ -127,7 +136,8 @@ ProjectWindow  ──┘                     └─→ ProjectFilePanel ─→ P
 ### 5.1 三处有意变化（净行为不变）
 
 - **接线搬家**：`InitRightColumn` / `MountRightColumn` / `RightTabControl_SelectionChanged` / `Window_Closed` 的方法体改调用共用控件接口，语义不变。
-- **面板拆分**：`ProjectChatPanel.OpenProjectAsync` 拆为 `PrepareProjectAsync`（不标已读）+ `MarkReadCurrentAsync`，再由前者组合回原语义 → **`ProjectWindow` 调用点零改动**（签名与成功路径的净结果都不变）。**但这不是纯粹的「净行为相同」**：mark-read 由 Join **之前**移到 Join **之后**，失败路径（Join 抛异常）上两者有别——详见 §7.1 的实施期修正（Δ）。这是本节清单里**唯一**一处有意的边界行为变化，且经判定新行为更正确。
+- **面板拆分**：`ProjectChatPanel.OpenProjectAsync` 拆为 `PrepareProjectAsync`（不标已读）+ `MarkReadCurrentAsync`，再由前者组合回原语义 → **`ProjectWindow` 调用点零改动**（签名与成功路径的净结果都不变）。**但这不是纯粹的「净行为相同」**：mark-read 由 Join **之前**移到 Join **之后**，失败路径（Join 抛异常）上两者有别——详见 §7.1 的实施期修正（Δ），且经判定新行为更正确。
+- **页签切换现在会重新标已读**（终审波次的 Δ）：改造前 `OpenProjectAsync` 由「本面板是否已打开过该项目」的幂等守卫拦下，同一个项目**再点开页签不会重标**；拆分后「已 prepared」与「已标已读」解耦，切走再切回「群聊」**每次都会重新标一次**已读。这是**有意的**（用户离开页签期间来了新消息，回来时必须重标，否则未读数永远留着），但确实是**第二处**边界行为变化——本节此前声称上述失败路径差异是「**唯一**一处有意的边界行为变化」，**那句是错的**。由 `TC-PRCOL-03` 钉住（切到文件管理再切回 → `MarkReadRequests` 由 1 变 2）。
 - **权限规则外提**：`ProjectWindow` 的 `IsSuperUser` / `IsProjectChangeUser` / `CanManageProjectFiles` 三个私有属性改为委托 `ProjectFilePermission`，表达式逐字保留。这是 D3「不重复」的直接后果：列表页要用同一条规则，不能复制第二份。
 
 ## 6. 列表页接线
@@ -136,7 +146,16 @@ ProjectWindow  ──┘                     └─→ ProjectFilePanel ─→ P
 
 `RootGrid` 3 列 → 5 列：`搜索面板(Auto) | 分隔条(Auto) | 表格(*) | 分隔条(Auto) | 右列(Auto=300, MinWidth=220)`。
 
-**初始不自动选中任何行 → 右列折叠**（需求原文是「点击一行…右边也要出现」，故不另造空态文案）；`LoadData()` 完成后显式 `FocusedRowHandle = -1`，把「谁都没选」变成确定状态，不依赖 `DXGrid` 是否隐式聚焦首行。
+**初始不自动选中任何行 → 右列折叠**（需求原文是「点击一行…右边也要出现」，故不另造空态文案）。
+
+**实施期修正（Δ）：这里的机制句原先只写了「`LoadData()` 完成后显式 `FocusedRowHandle = -1`」——那句把**
+**后果当成了机制，实施期实测证伪。** 真正的机制是 `LoadData` 全程把 `ProjectGridView_FocusedRowChanged`
+**抑制**掉（`_suppressFocusEvents` 计数自增/自减，窗口 = 整段查询；因为赋值 `ItemsSource` 会让 `DXGrid`
+**隐式聚焦首行**，那是加载行为不是用户行为）；`RestoreRightColumnAfterReload` 里的
+`FocusedRowHandle = -1` 只是**在抑制窗口之后**把状态**显式**落实的那一步，不是防线本身。删掉抑制、
+只留复位，首行的焦点事件在复位之前就已经跑过（实测：稳态下右列直接展开、EagerOnSelect 还会替首行项目入群）；
+两者都删则连「谁都没选」也不再是确定状态（实测：句柄停在 0，行看着被选中而右列是折叠的，
+由 `TC-PLIST-01` 的 `FocusedRowHandle != 0` 钉住）。
 
 ### 6.2 选中信号
 
@@ -158,6 +177,7 @@ ProjectWindow  ──┘                     └─→ ProjectFilePanel ─→ P
 | 同项目去重 | `projectId == CurrentProjectId` **且** `projectId == _desired` → 直接返回：不重连群、不重拉清单。**两个条件都必须有**（实施期修正）：只判 `CurrentProjectId` 是错的——当用户选了 B 又立刻选回 A 时，`CurrentProjectId` 仍是 A 而 `_desired` 已是 B，此时必须放行，否则挂起的 B 会照常生效、用户明明选了 A 却停在 B。反过来只判 `_desired` 会连「飞行中重选同一项目」也一并吞掉，从而失去一条「激活失败后可重选重试」的路。**「重选飞行中的同一项目」是本表唯一由泵的 `if (target == from) return;` 兜底的场景**（`SelectAsync` 的去重此时不生效），由 `TC-PSWITCH-07` 钉住 |
 | 顺序显式化 | `deactivate(旧)` 先于 `activate(新)`，不再只靠 `ChatService` 内部顺手 leave |
 | 关窗清 0 | `CloseAsync` → `deactivate(当前)` 且 `CurrentProjectId = 0` |
+| **链不可杀**（终审波次补） | `RelayAsync` 必须吞掉前序链的故障（`try { await previous; } catch { }`）。`_chain` 是**单条**接力链：任一次 activate/deactivate 抛异常都会让链带着异常完成，而链上后续的 `await previous` 会**同步**抛出 —— 泵再也跑不到，切换器变成**一次性**的（列表页右列永久不响应选行、`CloseAsync` 也再退不了群）。宿主侧的 activate 是真实会抛的（§7.1 的 Δ：`JoinProjectAsync` 的 `_hub.InvokeAsync` 无 try/catch，且 `IsConnected` 与 invoke 之间不是原子的）。吞掉前序故障不改变调用方看到的错误：异常已在那一次 `SelectAsync` 返回的任务上如实浮出。由 `TC-PSWITCH-08` 钉住（首次 activate 抛异常 → 异常浮出，且后续 `SelectAsync(202)` 仍能到达 `activate(202)`） |
 
 **关于「离组」的边界**：切换器只保证**顺序**；真正把连接从旧组挪走仍由 `ChatService.JoinProjectAsync` 的内部 leave 完成（F3）。显式 `deactivate` 负责面板侧状态（清消息、清进度区、断事件），不负责 hub 协议。
 
@@ -194,8 +214,22 @@ ProjectWindow  ──┘                     └─→ ProjectFilePanel ─→ P
 | 方法 | 语义 |
 |---|---|
 | `Task<bool> PrepareProjectAsync(int projectId, string projectName)` | 幂等守卫 → 置 `_projectId` → `EnsureMembersAsync` → 权限判定（无权则提示并返回 `false`）→ `JoinProjectAsync` → 断线横幅 → `LoadInitial` → `RenderUploadArea`。**不标已读** |
-| `Task MarkReadCurrentAsync()` | 仅当 `_projectId > 0 && _canChat` 时 `_chat.MarkReadAsync(_projectId)` |
-| `Task OpenProjectAsync(int projectId, string projectName)` | `if (await PrepareProjectAsync(...)) await MarkReadCurrentAsync();` —— 保留原签名与净语义，**旧调用点零改动** |
+| `Task MarkReadCurrentAsync(int projectId)` | 仅当 `projectId > 0 && projectId == _projectId && _canChat` 时 `_chat.MarkReadAsync(projectId)`。**签名为终审波次修正**：原为无参、读 `_projectId`，见下方 Δ |
+| `Task OpenProjectAsync(int projectId, string projectName)` | `if (await PrepareProjectAsync(...)) await MarkReadCurrentAsync(projectId);` —— 保留原签名与净语义，**旧调用点零改动** |
+
+> **实施期修正（Δ）：`PrepareProjectAsync` 加了世代守卫，`MarkReadCurrentAsync` 改为显式接收 `projectId`（终审波次）。**
+> §7.1 原表只写了幂等守卫（同项目），那只能挡住**同项目**的重入。而本面板有**三条**入口：列表页切行（`SelectProjectAsync`）、
+> 点开群聊页签（`OpenChatOnTabAsync`）、关面板；后两条**不经过切换器**，故可以交叠。交叠的后果正是本分支要修的缺陷：
+> 切行 A 的调用挂在 `EnsureMembersAsync`（真库查询）里，此时点开页签又发起一次（此刻 `_pendingProjectId` 仍是 A），
+> 用户再点行 B → 泵跑完 `activate(B)` 并入组 B；随后最早那次续跑，`JoinProjectAsync(旧项目)` 把 hub 的**意图改回**旧项目，
+> `LoadInitial()` 再渲染旧项目的消息 —— **面板显示 B、连接却在 A**。
+> 落地修法（不新增控件↔切换器耦合）：`PrepareProjectAsync` 用既有的 `_loadStamp` 作世代号（`var stamp = ++_loadStamp`），
+> **每个 await 之后**核对，过时即 `return false` 并丢弃后续动作（不再入群、不渲染消息）；`CloseProjectAsync` 也自增世代号，
+> 使 in-flight 的 prepare 不会在关闭后复活群组。同时 `MarkReadCurrentAsync` 改为接收 `projectId` 并核对它**仍是**面板当前项目 ——
+> 否则与切行交叠的点页签调用会把**新选中**的项目标成已读，而它的页签从未被点开过。
+> **未验证**：交叠本身**没有确定性用例**——要让 `EnsureMembersAsync` 停在指定时刻，得把它也改成 `virtual` 再注入替身，
+> 与本轮对（同为 `ChatService` 的）`JoinProjectAsync` 的裁定一致，属为边缘路径扩接口，故不做；`MarkReadCurrentAsync`
+> 的显式 `projectId` 这一半有确定性用例（`TC-PCLIFE-08`）。
 
 **顺序**：既有实现是 `MarkReadAsync`（`:117`）在 `JoinProjectAsync`（`:118`）**之前**。`OpenProjectAsync` 的组合把 `MarkReadCurrentAsync` 放到 `PrepareProjectAsync` 之后，即 MarkRead 从 Join 前移到 Join 后。两者都是「本机写 `Proj_MessageReadStatus` 表」；此顺序变化在 §5.1 记为有意变化。钉住的范围仅限**成功路径**：`TC-PCLIFE-06` 断言「有权 → 标了已读、且重复打开不重复标」。（早先此处曾声称也钉住「无权 → 没标」——**那句是错的**，无权路径的返回值当时无测试覆盖，见 §10.2 的更正。）
 
@@ -258,13 +292,16 @@ public virtual async Task LeaveProjectAsync(int projectId)
 ### 9.1 新增
 
 - `QQCPA/Controls/ProjectRightColumn.xaml(.cs)`：§4.2 全部成员。
+  - **实施期修正（Δ）**：`SetProjectIdentity(int, string)` 与直测锚点 `SelectFileTabForTest()` 是实施期新增的
+    公开成员（前者见 §4.2 的补记，后者为 `TC-PRCOL-03` 的页签往返所需），本行原先的「§4.2 全部成员」并未涵盖它们
+    ——回填后已涵盖。
 - `QQCPA/Services/ProjectContextSwitcher.cs`：`SelectAsync(int)` / `CloseAsync()` / `CurrentProjectId`；构造器吃 `Func<int,Task> activate, Func<int,Task> deactivate`。
 
 > **实施期修正（Δ）**：本行原先还列了一个 `Generation` 成员——**计划与实现里都没有它**（`grep Generation` 只命中本行），
 > 实现也不需要它：串行与末次胜由 `_desired` / `_current` 两个字段加「泵尾守卫」完成（§6.3），没有版本号可言。
 > 契约面以代码为准，此处删去该成员。
 - `QQCPA/Services/ProjectFilePermission.cs`：`bool CanManage(SageLightDbContext, short? status, string moduleCode)` / `bool IsSuperUser(SageLightDbContext)` / `bool IsProjectChangeUser(SageLightDbContext)`。
-- `ProjectChatPanel`：`Task<bool> PrepareProjectAsync(int, string)` / `Task MarkReadCurrentAsync()`（`OpenProjectAsync` 保留原签名）。
+- `ProjectChatPanel`：`Task<bool> PrepareProjectAsync(int, string)` / `Task MarkReadCurrentAsync(int projectId)`（`OpenProjectAsync` 保留原签名）。**签名与世代守卫的实施期修正见 §7.1 的 Δ**（原为无参 `MarkReadCurrentAsync()`）。
 - `ChatService`：`ChatService()` 与 `ChatService(string? serverUrl)`（前者转发给后者；实施期修正见 §7.2 的 Δ）；`public int CurrentProjectIdForTest`。
 
 ### 9.2 修改
@@ -299,6 +336,7 @@ public virtual async Task LeaveProjectAsync(int projectId)
 | `TC-PSWITCH-05` | `CloseAsync`：`deactivate(当前)` 且 `CurrentProjectId == 0` |
 | `TC-PSWITCH-06` | 未选任何项目时 `CloseAsync` 是空操作（原表此号写的是变异指令，实施期改用作真实用例） |
 | `TC-PSWITCH-07` | 重选「已在飞行中的」项目不产生多余的退/激对（**实施期补的用例**；§6.3 唯一由泵尾守卫兜底的路径） |
+| `TC-PSWITCH-08` | activate 首次抛异常：异常浮出，**但切换器不得被永久毒死**（后续 `SelectAsync(202)` 仍须到达 `activate(202)`）。**终审波次补的用例**，钉住 §6.3 新记的「链不可杀」；它对未修复的代码**是会失败的**（实测红：`RelayAsync` 的 `await previous` 同步抛出，泵再也跑不到） |
 | `TC-CHAT-01` | 断线 `JoinProjectAsync(B)` 后 `CurrentProjectIdForTest == B`（原表写作 `TC-CHAT-07`） |
 | `TC-CHAT-02` | 断线 `LeaveProjectAsync(B)` 后 `CurrentProjectIdForTest == 0`（原表写作 `TC-CHAT-08`） |
 | `TC-CHAT-03` | 断线 A→B：意图是 B（重连时加入的是 B 而不是 A） |
@@ -324,16 +362,18 @@ public virtual async Task LeaveProjectAsync(int projectId)
 |---|---|
 | `TC-PRCOL-01` | `LazyOnTab`：`SelectProjectAsync` 后群聊**未** prepare |
 | `TC-PRCOL-02` | `EagerOnSelect`：`SelectProjectAsync` 后群聊**已** prepare，且**未**标已读 |
-| `TC-PRCOL-03` | 点开群聊页签 → 标已读，且仅一次 |
+| `TC-PRCOL-03` | 点开群聊页签 → 标已读；**切到「文件管理」再切回 → 再标一次**（**终审波次改写**：原为「再点一次幂等 → 仍为 1」，那条断言**无法因生产代码而失败**——`OpenChatTabForTestAsync` 把 `SelectedItem` 设成已选中的页签（不触发事件）并返回已完成的任务，唯一能让它变红的是改这个测试助手本身；且「每项目一次」本来就**不是**产品规则，见 §5.1 的 Δ。现断言 `MarkReadRequests` 由 1 变 2） |
 | `TC-PRCOL-04` | `SetChatAvailable(false, hint)` → 群聊**面板**折叠 + 提示可见 + **页签仍在**（不注入面板，纯构造期断言，不涉及项目） |
 | `TC-PRCOL-05` | 群聊不可用 + `EagerOnSelect`：`SelectProjectAsync` 后**仍不** prepare（原表此号写的是另一件事，见下方 Δ） |
 | `TC-PRCOL-06` | `CloseAsync` → `CurrentProjectId == 0` 且群聊面板 `_projectId` 归零（退群**调用**不在此断言，由 `TC-PCLIFE-01` 的 `LeaveRequests == [52987]` 钉住） |
 | `TC-PCLIFE-04` | `PrepareProjectAsync` 不标已读（`RecordingChatService.MarkReadRequests.Count == 0`）——**实施期修正**：属性实际名为 `MarkReadRequests`，本文早先误写作 `MarkReadCalls` |
 | `TC-PCLIFE-05` | `MarkReadCurrentAsync`：有权且已打开 → 标一次。**实施期修正**：本文早先在此追加的「无权 → 不标」当时**无用例覆盖**——无权时 `MarkReadCurrentAsync` 自身的 `_canChat` 守卫会静默返回，断言不到任何东西 |
 | `TC-PCLIFE-07` | `PrepareProjectAsync` 对**无权**项目返回 `false` 且不标已读 —— **实施期补的用例**（原计划只留空号 `TC-PCLIFE-0N`，实施期按自适应策略取到 `07`）。原先 `return false` 的**第二个**分支（无权）无任何覆盖：把它变异成 `return true` 全套装仍绿；而 Task 5 会消费这个 bool（`chatOk`），故必须钉住 |
+| `TC-PCLIFE-08` | 标记已读只认「仍是当前项目」的 id：交叠的页签打开不得把新选中的项目标已读。**终审波次补的用例**（§7.1 的 Δ）；会让它红的情形：删掉 `MarkReadCurrentAsync` 里 `projectId != _projectId` 那一项（实测：请求列表变成 `[52988]`） |
 | `TC-PCLIFE-06` | `OpenProjectAsync` 净语义不变：有权 → 标了已读 |
-| `TC-PLIST-01` | 列表页构造不抛；**等待 `LoadData` 跑完后的稳态**：右列折叠、`CurrentProjectId == 0`、**群聊未被 prepare**（第三项才是「自动展开」的真正代价所在，前两项各自都可能因瞬时状态而假绿）。**实施期修正**：原写「构造烟测」——那时的断言在构造器返回时就执行，早于 `LoadData` 的续体，故对隐式聚焦首行**结构上失明**；改用会泵消息的 runner 并在断言前等一拍 |
+| `TC-PLIST-01` | 列表页构造不抛；**等待 `LoadData` 跑完后的稳态**：右列折叠、`CurrentProjectId == 0`、**群聊未被 prepare**（第三项才是「自动展开」的真正代价所在，前两项各自都可能因瞬时状态而假绿）。**实施期修正**：原写「构造烟测」——那时的断言在构造器返回时就执行，早于 `LoadData` 的续体，故对隐式聚焦首行**结构上失明**；改用会泵消息的 runner 并在断言前等一拍。**终审波次补第四项**：`Assert.NotEqual(0, FocusedRowHandle)`——原先删掉 `RestoreRightColumnAfterReload` 里的 `FocusedRowHandle = -1` 一行，全部用例仍绿，「把谁都没选变成确定状态」这个**声明目的本身**无人守（实测：删掉后句柄变 0，本项红；而同一打印里的 `visibility`/`current`/`群聊已准备` 三项不变，正说明危害只被这一项逮住） |
 | `TC-PLIST-02` | 驱动真实的焦点行变化 → 右列指向该行项目并显示（移除 XAML 事件接线即转红）。**实施期修正**：原计划无此用例——没有它，本任务真正的行为无任何可失败断言 |
+| `TC-PLIST-03` | 右列**列宽**归宿主：折叠时列宽 0（表格拿满 1600），走真实选中路径后列宽 300（表格让出 300 + 3px 分隔条）。**终审波次补的用例**（§4.1 的 Δ）。用 `Measure/Arrange` 在未 Show 的树上取 `ColumnDefinition.ActualWidth`（本机 RDP 不渲染，但布局可算）：把 XAML 列宽写成 300 → 折叠项红（实测 0→300）；删掉 `SetRightColumnVisible` 的列宽赋值 → 展开项红（实测 300→220）。**分隔条拖拽本身仍不可自动化验证** |
 
 > **实施期修正（Δ）**：原表的 `TC-PRCOL-04` 把两件事写在一行（不可用时的折叠 + `EagerOnSelect` 下不 prepare），
 > 实施期拆成 04（折叠/提示/页签仍在）与 05（不可用即不 prepare）两条；而原表 `TC-PRCOL-05` 的

@@ -8,7 +8,7 @@ namespace QQCPA.UITests;
 /// <summary>spec 2026-09-19B §7.2 / TC-CHAT-*：`_currentProjectId` 的语义是
 /// 「本面板**意图**所在的组」，不是「已成功加入的组」。
 ///
-/// 断线期间的 Join 早退若不记录意图，Reconnected 处理器（ChatService.cs:43-50）会按过期的
+/// 断线期间的 Join 早退若不记录意图，Reconnected 处理器（ChatService.cs:52-59）会按过期的
 /// `_currentProjectId` 重新入组——面板显示项目 B、连接却加入项目 A，静默接错群。
 ///
 /// 观察手段：把服务指向死端口（127.0.0.1:1）→ 确定性地断线，无需 FileServer。
@@ -65,7 +65,8 @@ public class ChatServiceIntentTests
     [Fact(DisplayName = "TC-CHAT-04 断线时 Leave 一个「不是当前意图」的项目，不得清掉意图")]
     public async Task LeaveOtherProject_KeepsIntent()
     {
-        // 修前的守卫是 `if (_currentProjectId == projectId) _currentProjectId = 0;`。
+        // `if (_currentProjectId == projectId) _currentProjectId = 0;` 这一行**本身就是**本次的修复
+        //（39f0012 引入），不是「修前的守卫」——修前 `LeaveProjectAsync` 根本没有清意图的动作。
         // 若它被简化成无条件 `_currentProjectId = 0`，本用例会红：
         // 因为 Leave(A) 时当前意图是 B，正确实现必须保留 B
         //（否则重连不回 B，正是本次要修的缺陷）。

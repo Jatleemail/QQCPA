@@ -5,7 +5,7 @@ using Xunit;
 namespace QQCPA.UITests;
 
 /// <summary>spec 2026-09-19B §7.2 的切换路径：**已连接**时 A→B 必须真的先离开 A。
-/// 与 ChatServiceIntentTests 分文件是刻意的：那三个用例不需要 FileServer，本文件需要。
+/// 与 ChatServiceIntentTests 分文件是刻意的：那四个用例不需要 FileServer，本文件需要。
 /// 前置：FileServer 在线（本仓既有约定，见 ProjectFilesEndpointTests.RequireServer）。</summary>
 [Collection("QQCPA Backend")]
 public class ChatServiceSwitchTests

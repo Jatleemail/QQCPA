@@ -43,7 +43,8 @@ public partial class ProjectChatPanel : UserControl
     private int _activeTaskId;
     private bool _renderQueued;
     private int _openedProjectId;      // 幂等守卫：同一项目二次打开直接返回
-    private long _loadStamp;           // 每次真正重载自增，供直测判定「是否重载过」
+    private long _loadStamp;           // 加载世代号：每次 Prepare/Close 自增。既供直测判定「是否重载过」，
+                                       // 也是 PrepareProjectAsync 丢弃过时续跑的依据（I1）
 
     /// <summary>直测用只读视图：当前挂着的项目（CloseProjectAsync 后为 0）。</summary>
     public int CurrentProjectIdForTest => _projectId;
@@ -94,12 +95,15 @@ public partial class ProjectChatPanel : UserControl
     public async Task OpenProjectAsync(int projectId, string projectName)
     {
         if (await PrepareProjectAsync(projectId, projectName))
-            await MarkReadCurrentAsync();
+            await MarkReadCurrentAsync(projectId);
     }
 
     /// <summary>准备某项目群聊：幂等守卫 → 置上下文 → 补成员表 → 权限判定 → 入群 → 拉消息。
     /// **不标已读**（spec 2026-09-19B §7.1，决策 D2：点开页签才标）。
-    /// 返回 true 表示「本次真的打开且用户有权」。</summary>
+    /// 返回 true 表示「本次真的打开且用户有权」；返回 false 也包括「本次已被更新的一次调用取代」。
+    /// **本方法可被重入**（宿主的调用路径：列表页切行 `SelectProjectAsync`、点开群聊页签
+    /// `OpenChatOnTabAsync`、编辑窗 `OpenProjectAsync`；此外关面板会自增世代号），
+    /// 故每个 await 之后都要核对世代号。</summary>
     public async Task<bool> PrepareProjectAsync(int projectId, string projectName)
     {
         // 幂等守卫：同一项目已打开且有权 → 直接返回（不清空消息、不重置滚动）。
@@ -109,13 +113,21 @@ public partial class ProjectChatPanel : UserControl
 
         _projectId = projectId;
         _openedProjectId = projectId;
-        _loadStamp++;
+        // 本次调用的世代号（I1）。`_loadStamp` 原本只供直测判定「是否重载过」，这里兼任世代号：
+        // 每次真正重载自增一次，任何更晚的调用都会让更早的调用变成「过时」。
+        var stamp = ++_loadStamp;
 
         TitleText.Text = projectName;
         _messages.Clear();
         StatusBar.Visibility = Visibility.Collapsed;
 
         await _chat.EnsureMembersAsync(projectId);
+        // 世代守卫（I1）：本次调用挂在 EnsureMembersAsync（真库查询）期间，宿主完全可能又发起了
+        // 另一次 prepare（切到别的行 / 点开页签 / 关面板），那才是用户的最新意图。没有这道守卫，
+        // 本次续跑会执行 `JoinProjectAsync(旧项目)`，把 hub 的**意图改回旧项目**，再 LoadInitial()
+        // 渲染旧项目的消息 —— 面板显示 B、连接却加入 A，正是本分支要修的缺陷从另一扇门重新进来。
+        if (stamp != _loadStamp) return false;
+
         _canChat = _chat.CanAccessProjectChat(projectId);
         if (!_canChat)
         {
@@ -128,6 +140,10 @@ public partial class ProjectChatPanel : UserControl
         SetInputEnabled(true);
         MemberCountText.Text = $"成员 {_chat.MemberCount(projectId)}";
         await _chat.JoinProjectAsync(projectId);
+        // Join 期间被取代：入群这一步来不及撤回（它已经发生），但**不得**再往下写面板状态——
+        // 尤其是 LoadInitial()，那会把被取代项目的消息渲染成当前项目的消息。
+        if (stamp != _loadStamp) return false;
+
         if (!_chat.IsConnected)
             ShowStatus("聊天服务未连接，仅查看历史消息");
 
@@ -136,11 +152,14 @@ public partial class ProjectChatPanel : UserControl
         return true;
     }
 
-    /// <summary>把当前项目标记为已读（spec 2026-09-19B §7.1，决策 D2）。未打开或无权时什么都不做。</summary>
-    public async Task MarkReadCurrentAsync()
+    /// <summary>把 projectId 标记为已读（spec 2026-09-19B §7.1，决策 D2）。
+    /// 未打开、无权、或 projectId 已不是本面板当前项目时什么都不做。
+    /// **显式接收 projectId 而不再读 `_projectId`**（I1）：点页签与切行可能交叠，读「当前值」
+    /// 会把**新选中**的项目标成已读，而它的群聊页签从未被点开过。</summary>
+    public async Task MarkReadCurrentAsync(int projectId)
     {
-        if (_projectId <= 0 || !_canChat) return;
-        await _chat.MarkReadAsync(_projectId);
+        if (projectId <= 0 || projectId != _projectId || !_canChat) return;
+        await _chat.MarkReadAsync(projectId);
     }
 
     /// <summary>窗口关闭时调用：退订本面板挂在单例/服务上的全部事件并退出群组（spec §5.2）。</summary>
@@ -154,6 +173,9 @@ public partial class ProjectChatPanel : UserControl
 
         var id = _projectId;
         _projectId = 0;
+        // 世代号递增（I1）：关闭同样是一次「更新的调用」。否则一个挂在 EnsureMembersAsync 里的
+        // in-flight prepare 会在关闭之后续跑，重新入群并把消息渲染回已释放的面板。
+        _loadStamp++;
         _openedProjectId = 0;
         _messages.Clear();
         // 必须同步清掉进度区与 _activeTaskId：否则关闭后残留上一个项目的进度区，

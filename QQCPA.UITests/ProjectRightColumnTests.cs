@@ -56,7 +56,7 @@ public class ProjectRightColumnTests
         Assert.Equal(0, observed.chatProject);       // 但群聊一次都没碰
     }
 
-    [Fact(DisplayName = "TC-PRCOL-02 EagerOnSelect：选中即 prepare 群聊，但不标已读（D1 + D2）")]
+    [Fact(DisplayName = "TC-PRCOL-02 EagerOnSelect：选中即进入 prepare 群聊，但不标已读（D1 + D2）")]
     public void EagerOnSelect_PreparesWithoutMarkingRead()
     {
         BackendSession.LoginAsTestUser();
@@ -72,12 +72,17 @@ public class ProjectRightColumnTests
             return (chatProject: column.ChatPanel.CurrentProjectIdForTest, markReads: chat.MarkReadRequests.Count);
         });
 
-        Assert.Equal(52987, observed.chatProject);   // 已 prepare（已入群、消息已就绪）
+        // 本项钉的是「prepare 被**进入**」，不是「prepare 成功」：`PrepareProjectAsync` 在权限判定
+        // **之前**就写 `_projectId`（`_loadStamp` 也在那之前自增），故无权返回 false 时这两个值同样满足。
+        // 能区分成功/失败的只有 `PrepareProjectAsync` 的返回值，而它在 `SelectProjectAsync` 内部
+        //（spec §8 吞异常，不向直测暴露）；「真的入了群、消息真的就绪」由 TC-PCLIFE-04
+        //（prepared == true）与 TC-CHAT-05（Join 真的发出）钉住。
+        Assert.Equal(52987, observed.chatProject);
         Assert.Equal(0, observed.markReads);         // 但没标已读
     }
 
-    [Fact(DisplayName = "TC-PRCOL-03 点开「群聊」页签 → 标已读，且只标一次")]
-    public void ChatTabSelected_MarksReadOnce()
+    [Fact(DisplayName = "TC-PRCOL-03 点开「群聊」页签 → 标已读；切走再切回 → 再标一次")]
+    public void ChatTabSelected_MarksReadOnEachOpen()
     {
         BackendSession.LoginAsTestUser();
         var observed = RunOnSta(async () =>
@@ -94,13 +99,23 @@ public class ProjectRightColumnTests
             await column.OpenChatTabForTestAsync();      // 模拟用户点开群聊页签
             var afterOpen = chat.MarkReadRequests.Count;
 
-            await column.OpenChatTabForTestAsync();      // 再点一次（幂等）
-            return (afterSelect, afterOpen, afterSecondOpen: chat.MarkReadRequests.Count);
+            // 切到「文件管理」再切回「群聊」：这是产品规则本身，**不是**「每项目只标一次」——
+            // 用户离开页签期间来了新消息，回来时必须重新标已读，否则未读数永远留着（计划的 Δ）。
+            // 本项替换掉的旧断言（`Assert.Equal(1, afterSecondOpen)`，DisplayName「再点幂等」）
+            // **无法因生产代码而失败**：`OpenChatTabForTestAsync` 把 SelectedItem 设成**已选中**的
+            // 页签（不触发 SelectionChanged）并返回**已完成**的 `_openOnTabTask`，唯一能让它变红的
+            // 编辑是改这个测试助手本身——而它自己的文档禁止那样改。
+            column.SelectFileTabForTest();
+            await column.OpenChatTabForTestAsync();
+            return (afterSelect, afterOpen, afterToggleBack: chat.MarkReadRequests.Count);
         });
 
         Assert.Equal(0, observed.afterSelect);        // D2：选中时不标
-        Assert.Equal(1, observed.afterOpen);          // 点开页签才标，且只标一次
-        Assert.Equal(1, observed.afterSecondOpen);    // 再点幂等
+        // 会红的情形：删掉 OpenChatOnTabAsync 里的 MarkReadCurrentAsync 调用（实测 0）。
+        Assert.Equal(1, observed.afterOpen);
+        // 会红的情形：把标已读做成「每项目一次」（给 MarkReadCurrentAsync 加一个 _markedReadProjectId
+        // 之类的幂等守卫）——那正是这条产品规则的反面，此时这里会是 1。
+        Assert.Equal(2, observed.afterToggleBack);
     }
 
     [Fact(DisplayName = "TC-PRCOL-04 SetChatAvailable(false) 折叠群聊面板、显示提示，且页签仍在")]
