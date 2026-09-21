@@ -24,6 +24,17 @@ public class ProjectChatPanelLifecycleTests
 {
     private static readonly TimeSpan StaTimeout = TimeSpan.FromSeconds(60);
 
+    /// <summary>死端口：确定性地断线（连接被拒是即时的）。世代守卫的观察不依赖 hub 是否连上
+    /// （`JoinProjectAsync` 的第一行就记意图），而连上真实 hub 反而更差：那会把面板真正加进该项目组，
+    /// 其它用例往 52987 发消息时的实时广播会在断言中途改 `_messages`。</summary>
+    private const string DeadServer = "http://127.0.0.1:1";
+
+    /// <summary>探针项目：liujw（UserId=211）在 `Proj_GroupMembers` 里有行，故有权；库里有 2 条消息。</summary>
+    private const int ProjectA = 52987;
+
+    /// <summary>第二个项目：同样有权；库里 0 条消息 —— 与 A 的条数刻意不同，使「面板换没换项目」可观测。</summary>
+    private const int ProjectB = 52986;
+
     public ProjectChatPanelLifecycleTests() => TestConfigBootstrap.Ensure();
 
     /// <summary>录制「被请求退群」与「被请求标已读」的次数，与是否连上 hub 无关。</summary>
@@ -46,6 +57,34 @@ public class ProjectChatPanelLifecycleTests
         {
             MarkReadRequests.Add(projectId);
             return Task.CompletedTask;
+        }
+    }
+
+    /// <summary>可拦截 `EnsureMembersAsync` 的 ChatService：对指定项目的调用会停在闸门上，直到 `Release()`。
+    ///
+    /// **为什么需要它**：`PrepareProjectAsync` 的世代守卫（spec 2026-09-19B §7.1 的 Δ）的两行都紧跟在一个
+    /// await 之后，而「一次 prepare 被另一次调用取代」这件事只有在那个 await 的**中途**才发生得出来。
+    /// 本机没有合成输入、也不引墙钟，故只能把那个 await 停顿住 —— 这正是 `EnsureMembersAsync` 开
+    /// `virtual` 的全部理由（与既有的 `LeaveProjectAsync`、`MarkReadAsync` 同一路数）。
+    ///
+    /// 断线（死端口）使 `JoinProjectAsync` 只记意图、不发协议也不真正连上 hub，故本类既不需要 FileServer
+    /// 的 chatHub，也不会被别人的实时广播干扰。`base.EnsureMembersAsync` 照常调（真库查询是那次停顿的
+    /// 对象本身，跳过它就把要测的窗口一起删了）。</summary>
+    private sealed class GatedChatService : ChatService
+    {
+        private readonly TaskCompletionSource _gate =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly int _gatedProject;
+
+        public GatedChatService(int gatedProject) : base(DeadServer) => _gatedProject = gatedProject;
+
+        /// <summary>放行：此刻那次 prepare 的续体才被排进 dispatcher 队列（不会同步续跑）。</summary>
+        public void Release() => _gate.TrySetResult();
+
+        public override async Task EnsureMembersAsync(int projectId)
+        {
+            if (projectId == _gatedProject) await _gate.Task;
+            await base.EnsureMembersAsync(projectId);
         }
     }
 
@@ -225,6 +264,136 @@ public class ProjectChatPanelLifecycleTests
         // 无权 → 必须 false（Task 5 会把这个 bool 当作 chatOk 消费）
         Assert.False(observed.prepared);
         Assert.Equal(0, observed.markReads);
+    }
+
+    [Fact(DisplayName = "TC-PCLIFE-09 被取代的 prepare 不得入群：世代守卫的第一个检查点必须在入群之前")]
+    public void Prepare_Superseded_DoesNotJoin()
+    {
+        BackendSession.LoginAsTestUser();
+        var observed = RunOnSta(async () =>
+        {
+            var chat = new GatedChatService(ProjectA);
+            var panel = new ProjectChatPanel(chat);
+
+            // 1) 起一次对 A 的 prepare，把它按在 EnsureMembersAsync（真库查询）上 —— 这就是生产里的窗口：
+            //    切行 A 挂在查询里，而宿主的另一条入口（点开群聊页签 / 关面板 / 再切行）又发起了一次。
+            var superseded = panel.PrepareProjectAsync(ProjectA, "A");
+            // 2) 用户改选 B：这次一路跑完（入群 + 渲染）。
+            await panel.PrepareProjectAsync(ProjectB, "B");
+            // 3) 放行 A 的续跑（这一步只是把它的续体排进 dispatcher 队列；`await` 才真的泵它）。
+            chat.Release();
+            var preparedSuperseded = await superseded;
+
+            return (preparedSuperseded, intent: chat.CurrentProjectIdForTest);
+        });
+
+        // 主张 1：被取代的那次自报「已被更新的一次调用取代」（spec §7.1 的 Δ：返回 false 也包括这一种）。
+        // 变异（实测）：两个检查点都删 → 变 True（它一路跑完）。
+        Assert.False(observed.preparedSuperseded);
+        // 主张 2：hub 的意图仍是 B —— 陈旧的那次从未向 `JoinProjectAsync` 请求过 A。
+        // 变异（实测）：**只删第一个检查点**（第二个仍在）→ 变 52987：`JoinProjectAsync` 的第一行
+        // `_currentProjectId = projectId` 已经把意图改成 A，而面板渲染的是 B —— 「面板显示 B、连接却在 A」，
+        // 正是本分支要修的缺陷从页签/切行这扇门重新进来。第二个检查点在入群之后，挡不住这一行。
+        Assert.Equal(ProjectB, observed.intent);
+    }
+
+    [Fact(DisplayName = "TC-PCLIFE-10 同项目重入不得杀掉在飞的那次：幂等早退必须在世代号自增之前")]
+    public void Prepare_RedundantSameProject_DoesNotKillInFlight()
+    {
+        BackendSession.LoginAsTestUser();
+        var observed = RunOnSta(async () =>
+        {
+            // 期望值由另一个面板实例独立测得，不写死库里的条数（给探针项目发消息的用例会让它变）。
+            // 角色分配要紧：**在飞的那个用有条数的项目**（当前库：A = 52987 有 2 条），先把 0 条的那个
+            //（B = 52986）打开。
+            // 理由：一次被丢弃的 prepare 在自增之前就已经跑过 `_messages.Clear()`，面板会停在**空**面板；
+            // 若在飞的那个本身就是 0 条，「渲染过」与「清空后没再渲染」同值，主张 5 就恒真了（实测踩过）。
+            var probe = new ProjectChatPanel(new ChatService(DeadServer));
+            await probe.PrepareProjectAsync(ProjectA, "A");
+            var expectedInFlight = probe.LoadedMessageCountForTest;
+
+            var chat = new GatedChatService(ProjectA);
+            var panel = new ProjectChatPanel(chat);
+
+            // 先打开 B：这让 `_canChat` 为 true —— 幂等守卫第三个合取项要的前置。
+            await panel.PrepareProjectAsync(ProjectB, "B");
+            var loadedBefore = panel.LoadedMessageCountForTest;
+
+            // A 在飞（停在 EnsureMembersAsync 上）：此刻 `_projectId`/`_openedProjectId` 已是 A
+            //（都在 await 之前写），而 `_canChat` 还是上一步留下的 true。
+            var inFlight = panel.PrepareProjectAsync(ProjectA, "A");
+            var stampAfterStart = panel.LoadStampForTest;
+
+            // 用户在 A 的加载期间又选了 A（同一行重复点选）。应当被幂等守卫**当场**吞掉。
+            var redundant = panel.PrepareProjectAsync(ProjectA, "A");
+            var redundantReturnedImmediately = redundant.IsCompleted;
+            var stampAfterRedundant = panel.LoadStampForTest;
+
+            chat.Release();
+            var preparedInFlight = await inFlight;
+            var redundantResult = await redundant;
+
+            return (expectedInFlight, loadedBefore, stampAfterStart, stampAfterRedundant,
+                    redundantReturnedImmediately, redundantResult, preparedInFlight,
+                    intent: chat.CurrentProjectIdForTest,
+                    loadedAfter: panel.LoadedMessageCountForTest);
+        });
+
+        // 主张 1：同项目重入**同步**返回（幂等守卫在第一个 await 之前，那条路径上没有 await）。
+        // 变异（实测）：删掉幂等早退那一行 → 本用例变红，但**不是**红在这一行上：重入的那次也去 await
+        // `EnsureMembersAsync`，闸门放行后两次真库查询撞在同一个 DbContext 上，lambda 里直接抛
+        // InvalidOperationException（"A second operation was started on this context instance …"），
+        // `RunOnSta` 原样抛出。即该变异的失败形态是**崩溃**（比断言更响），而不是返回 true。
+        // 这一行钉的是「早退路径同步」这个取值本身（变异体里它为 false，但那次运行跑不到断言）。
+        Assert.True(observed.redundantReturnedImmediately);
+        // 主张 2：重入没有自增世代号 —— 即早退发生在 `var stamp = ++_loadStamp;` **之前**。
+        // 变异（实测）：把 `var stamp = ++_loadStamp;` 挪到幂等守卫之前 → 红在本行（Expected: 2 / Actual: 3）。
+        Assert.Equal(observed.stampAfterStart, observed.stampAfterRedundant);
+        // 主张 3：在飞的那次没被杀掉，照常跑完。
+        // 变异（实测）：同上（挪到守卫之前）→ 取值变 False（由一次只打值的诊断运行实测）。
+        Assert.True(observed.preparedInFlight);
+        // 主张 4：hub 的意图是在飞的那个项目 A。
+        // 变异（实测）：同上 → 变 52986（A 从未入群，那个意图是先打开 B 时留下的）。
+        Assert.Equal(ProjectA, observed.intent);
+        // 主张 5：面板上渲染的是 A 的消息（2 条），而不是「清空后没再渲染」的空面板。
+        // 变异（实测）：同上 → 变 0。注意缺陷形态是**空白群聊**而不是「停在旧项目」：
+        // 被丢弃的那次在自增之前就已经 `_messages.Clear()` 过了。
+        // 上面那行是这一项的前提（两者必须不等）—— 它自己也能失败（真库条数变了会红），
+        // 但本次修复的任何变异都翻不动它，故它是前置、不是主张。
+        Assert.NotEqual(observed.loadedBefore, observed.expectedInFlight);
+        Assert.Equal(observed.expectedInFlight, observed.loadedAfter);
+        // 主张 6：重入自报 false（幂等命中）。
+        // 变异（实测）：把早退的 `return false;` 改成 `return true;` → **本行**变红
+        //（Assert.False() Failure，Expected: False / Actual: True）。删掉整条早退则更早崩（见主张 1）。
+        Assert.False(observed.redundantResult);
+    }
+
+    [Fact(DisplayName = "TC-PCLIFE-11 关面板后飞行中的 prepare 不得复活群组：CloseProjectAsync 也自增世代号")]
+    public void Close_WhilePrepareInFlight_DoesNotResurrect()
+    {
+        BackendSession.LoginAsTestUser();
+        var observed = RunOnSta(async () =>
+        {
+            var chat = new GatedChatService(ProjectA);
+            var panel = new ProjectChatPanel(chat);
+
+            var inFlight = panel.PrepareProjectAsync(ProjectA, "A");
+            // 先 Release 再关：这是**最紧**的那种交叠 —— 续跑已经排在 dispatcher 队列里了。
+            // 关闭仍然赢，因为它的 `_loadStamp++` 与 `_projectId = 0` 都同步跑在第一个 await 之前，
+            // 而那一次 await（断线 → `LeaveProjectAsync` 同步返回）不会让出，故整段关闭不会被打断。
+            chat.Release();
+            await panel.CloseProjectAsync();
+            var preparedInFlight = await inFlight;
+
+            return (preparedInFlight, intent: chat.CurrentProjectIdForTest);
+        });
+
+        // 主张 1：关闭之后续跑的那次自报被取代。
+        // 变异（实测）：删掉 `CloseProjectAsync` 里的 `_loadStamp++;` → 变 True（它一路跑到入群那一步）。
+        Assert.False(observed.preparedInFlight);
+        // 主张 2：hub 的意图仍是「无项目」—— 已释放的面板没有被重新入群。
+        // 变异（实测）：同上 → 变 52987（`JoinProjectAsync(A)` 的第一行把意图改成 A：面板已关、连接却加入 A）。
+        Assert.Equal(0, observed.intent);
     }
 
     private T RunOnSta<T>(Func<Task<T>> action)

@@ -110,8 +110,11 @@ public class ChatService
     /// <summary>双重校验：admin 或（模块 003 权限 且 在成员表中）。规则见 ProjectChatAccess（spec 2026-09-19 §3.1）。</summary>
     public bool CanAccessProjectChat(int projectId) => ProjectChatAccess.CanAccess(_db, projectId);
 
-    /// <summary>把项目关联人同步进成员表（不存在才插入）。规则见 ProjectChatAccess（spec 2026-09-19 §3.1）。</summary>
-    public Task EnsureMembersAsync(int projectId) => ProjectChatAccess.EnsureMembersAsync(_db, projectId);
+    /// <summary>把项目关联人同步进成员表（不存在才插入）。规则见 ProjectChatAccess（spec 2026-09-19 §3.1）。
+    /// virtual 只为直测可观察：`PrepareProjectAsync` 的世代守卫（spec 2026-09-19B §7.1 的 Δ）落在本方法的
+    /// await 之后，测试注入替身把它停在指定时刻，才能确定性地造出「一次 prepare 被另一次取代」的交叠
+    /// （TC-PCLIFE-09/10/11）。与既有的 `LeaveProjectAsync`、`MarkReadAsync` 同一路数。</summary>
+    public virtual Task EnsureMembersAsync(int projectId) => ProjectChatAccess.EnsureMembersAsync(_db, projectId);
 
     public int MemberCount(int projectId) =>
         _db.ProjGroupMembers.AsNoTracking().Count(m => m.ProjectId == projectId);

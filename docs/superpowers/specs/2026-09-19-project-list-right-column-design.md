@@ -144,7 +144,9 @@ ProjectWindow  ──┘                     └─→ ProjectFilePanel ─→ P
 
 ### 6.1 布局与空态
 
-`RootGrid` 3 列 → 5 列：`搜索面板(Auto) | 分隔条(Auto) | 表格(*) | 分隔条(Auto) | 右列(Auto=300, MinWidth=220)`。
+`RootGrid` 3 列 → 5 列：`搜索面板(Auto) | 分隔条(Auto) | 表格(*) | 分隔条(Auto) | 右列(固定，初值 0)`。
+末列的列宽归**宿主**（§4.1 的 Δ）：列定义初值 0，由 `SetRightColumnVisible` 只在状态真变化时写成
+展开 `300` / `MinWidth 220`、折叠 `0` / `0`——**不是** `Auto` 列，**也不**把宽度写在控件上。
 
 **初始不自动选中任何行 → 右列折叠**（需求原文是「点击一行…右边也要出现」，故不另造空态文案）。
 
@@ -174,12 +176,24 @@ ProjectWindow  ──┘                     └─→ ProjectFilePanel ─→ P
 |---|---|
 | 严格串行 | 同一时刻只有一个项目的加载在飞。杜绝 `Leave(A)/Join(B)/Join(C)` 交叉 |
 | 末次胜 + 合并 | 飞行中到来的选择**不排队**，只覆盖待办槽 → 方向键扫 10 行只落 1 次加载 |
-| 同项目去重 | `projectId == CurrentProjectId` **且** `projectId == _desired` → 直接返回：不重连群、不重拉清单。**两个条件都必须有**（实施期修正）：只判 `CurrentProjectId` 是错的——当用户选了 B 又立刻选回 A 时，`CurrentProjectId` 仍是 A 而 `_desired` 已是 B，此时必须放行，否则挂起的 B 会照常生效、用户明明选了 A 却停在 B。反过来只判 `_desired` 会连「飞行中重选同一项目」也一并吞掉，从而失去一条「激活失败后可重选重试」的路。**「重选飞行中的同一项目」是本表唯一由泵的 `if (target == from) return;` 兜底的场景**（`SelectAsync` 的去重此时不生效），由 `TC-PSWITCH-07` 钉住 |
+| 同项目去重 | `projectId == CurrentProjectId` **且** `projectId == _desired` → 直接返回：不重连群、不重拉清单。**两个条件都必须有**（实施期修正）：只判 `CurrentProjectId` 是错的——当用户选了 B 又立刻选回 A 时，`CurrentProjectId` 仍是 A 而 `_desired` 已是 B，此时必须放行，否则挂起的 B 会照常生效、用户明明选了 A 却停在 B。反过来只判 `_desired` 会连「飞行中重选同一项目」也一并吞掉（该句给出的理由「会失去一条『激活失败后可重选重试』的路」**已被本表下方的 Δ 推翻**：§8 落地后，那条路对同一项目本就不可达）。**「重选飞行中的同一项目」是本表唯一由泵的 `if (target == from) return;` 兜底的场景**（`SelectAsync` 的去重此时不生效），由 `TC-PSWITCH-07` 钉住 |
 | 顺序显式化 | `deactivate(旧)` 先于 `activate(新)`，不再只靠 `ChatService` 内部顺手 leave |
 | 关窗清 0 | `CloseAsync` → `deactivate(当前)` 且 `CurrentProjectId = 0` |
 | **链不可杀**（终审波次补） | `RelayAsync` 必须吞掉前序链的故障（`try { await previous; } catch { }`）。`_chain` 是**单条**接力链：任一次 activate/deactivate 抛异常都会让链带着异常完成，而链上后续的 `await previous` 会**同步**抛出 —— 泵再也跑不到，切换器变成**一次性**的（列表页右列永久不响应选行、`CloseAsync` 也再退不了群）。宿主侧的 activate 是真实会抛的（§7.1 的 Δ：`JoinProjectAsync` 的 `_hub.InvokeAsync` 无 try/catch，且 `IsConnected` 与 invoke 之间不是原子的）。吞掉前序故障不改变调用方看到的错误：异常已在那一次 `SelectAsync` 返回的任务上如实浮出。由 `TC-PSWITCH-08` 钉住（首次 activate 抛异常 → 异常浮出，且后续 `SelectAsync(202)` 仍能到达 `activate(202)`） |
 
 **关于「离组」的边界**：切换器只保证**顺序**；真正把连接从旧组挪走仍由 `ChatService.JoinProjectAsync` 的内部 leave 完成（F3）。显式 `deactivate` 负责面板侧状态（清消息、清进度区、断事件），不负责 hub 协议。
+
+> **实施期修正（Δ，终审波次）：「同项目去重」那一行的后半句（「反过来只判 `_desired` 会失去一条『激活失败后可重选重试』的路」）已不成立——那条路在 §8 的吞异常落地之后是死的。**
+> §8 的 Δ 把异常收进共用控件（`ProjectRightColumn.SelectProjectAsync` 是全域 catch），于是**即使里面的
+> `PrepareProjectAsync` 抛了**，`activate` 交给切换器的仍是一个**正常完成**的任务，`PumpAsync` 照常执行
+> `_current = target`：`_current` 被推进到一个**从未成功加入**的项目上。此后用户再选同一行，
+> `SelectAsync` 的 `projectId == _desired && projectId == _current` 直接命中早退，**不会重试**。
+> 即：对**同一项目**而言「激活失败 → 重选 → 重试」这条路已经死了；上面那句描述的是「只判 `_desired` 时反而
+> **还能**重试」，与现实相反。**该表其余结论不变**：只判 `CurrentProjectId` 仍会选错项目（这是两个合取项
+> 真正的理由，也是本行的主句）；「重选飞行中的同一项目由泵尾守卫兜底」仍由 `TC-PSWITCH-07` 钉住。
+> **代价**：这条失败路径对用户是静默的（一张空白群聊面板、没有任何提示），已记在 §8 的 Δ 与 §12 第 10 条
+> ——§7.1 的 Δ 记的是同一失败路径本身（`JoinProjectAsync` 的 `_hub.InvokeAsync` 无 try/catch），此处不重复记账。
+> 让失败可重试（或至少可见）属产品决断，本轮不动代码，只把账改准。
 
 ### 6.4 重载恢复
 
@@ -227,9 +241,16 @@ ProjectWindow  ──┘                     └─→ ProjectFilePanel ─→ P
 > **每个 await 之后**核对，过时即 `return false` 并丢弃后续动作（不再入群、不渲染消息）；`CloseProjectAsync` 也自增世代号，
 > 使 in-flight 的 prepare 不会在关闭后复活群组。同时 `MarkReadCurrentAsync` 改为接收 `projectId` 并核对它**仍是**面板当前项目 ——
 > 否则与切行交叠的点页签调用会把**新选中**的项目标成已读，而它的页签从未被点开过。
-> **未验证**：交叠本身**没有确定性用例**——要让 `EnsureMembersAsync` 停在指定时刻，得把它也改成 `virtual` 再注入替身，
-> 与本轮对（同为 `ChatService` 的）`JoinProjectAsync` 的裁定一致，属为边缘路径扩接口，故不做；`MarkReadCurrentAsync`
-> 的显式 `projectId` 这一半有确定性用例（`TC-PCLIFE-08`）。
+> **已补测（终审波次，Δ）**：交叠本身原先**没有确定性用例**——要让 `EnsureMembersAsync` 停在指定时刻，得注入替身；
+> 当时的裁定是「属为边缘路径扩接口，故不做」，**该裁定已被推翻**：这是**正常用户动作**（加载期间点开群聊页签 / 关面板 /
+> 再切行）的失败路径，其失败形态正是本 spec 要杀的缺陷，不是边缘错误路径。故 `EnsureMembersAsync` 已开 `virtual`
+> （与既有的 `LeaveProjectAsync`、`MarkReadAsync` 同一路数），并补了三条直测：
+> `TC-PCLIFE-09`（切行挂在真库查询里、用户改选另一个项目 → 被取代的那次不得入群，钉住**第一个检查点在入群之前**）、
+> `TC-PCLIFE-11`（关面板 → in-flight 的那次不得复活群组，钉住 `CloseProjectAsync` 的世代号自增）、
+> 以及 `TC-PCLIFE-10`（同项目重入不得杀掉在飞的那次，钉住幂等早退在世代号自增**之前**）。
+> **仍未钉住**：**第二个检查点**（`JoinProjectAsync` 之后、`LoadInitial` 之前那行）——它两侧之间只有 `JoinProjectAsync`
+> 一个 await，而那一个仍不是 `virtual`，造不出「Join 中途被取代」的确定性交叠；实测**单独**删掉那一行，全部用例仍绿。
+> `MarkReadCurrentAsync` 的显式 `projectId` 这一半有确定性用例（`TC-PCLIFE-08`）。
 
 **顺序**：既有实现是 `MarkReadAsync`（`:117`）在 `JoinProjectAsync`（`:118`）**之前**。`OpenProjectAsync` 的组合把 `MarkReadCurrentAsync` 放到 `PrepareProjectAsync` 之后，即 MarkRead 从 Join 前移到 Join 后。两者都是「本机写 `Proj_MessageReadStatus` 表」；此顺序变化在 §5.1 记为有意变化。钉住的范围仅限**成功路径**：`TC-PCLIFE-06` 断言「有权 → 标了已读、且重复打开不重复标」。（早先此处曾声称也钉住「无权 → 没标」——**那句是错的**，无权路径的返回值当时无测试覆盖，见 §10.2 的更正。）
 
@@ -307,6 +328,9 @@ public virtual async Task LeaveProjectAsync(int projectId)
 ### 9.2 修改
 
 - `ChatService.MarkReadAsync` → `virtual`（直测需要；`LeaveProjectAsync` 已开此先例 F7）。
+- `ChatService.EnsureMembersAsync` → `virtual`（**终审波次追加**，理由同上一行：§7.1 的 Δ 里那两行世代守卫
+  **都**紧跟在这个 await 之后，「一次 prepare 被另一次调用取代」只能在它的中途发生，故要注入替身把它停住；
+  由 `TC-PCLIFE-09` / `TC-PCLIFE-11` 使用）。
 
 ### 9.3 零改动
 
@@ -371,6 +395,9 @@ public virtual async Task LeaveProjectAsync(int projectId)
 | `TC-PCLIFE-07` | `PrepareProjectAsync` 对**无权**项目返回 `false` 且不标已读 —— **实施期补的用例**（原计划只留空号 `TC-PCLIFE-0N`，实施期按自适应策略取到 `07`）。原先 `return false` 的**第二个**分支（无权）无任何覆盖：把它变异成 `return true` 全套装仍绿；而 Task 5 会消费这个 bool（`chatOk`），故必须钉住 |
 | `TC-PCLIFE-08` | 标记已读只认「仍是当前项目」的 id：交叠的页签打开不得把新选中的项目标已读。**终审波次补的用例**（§7.1 的 Δ）；会让它红的情形：删掉 `MarkReadCurrentAsync` 里 `projectId != _projectId` 那一项（实测：请求列表变成 `[52988]`） |
 | `TC-PCLIFE-06` | `OpenProjectAsync` 净语义不变：有权 → 标了已读 |
+| `TC-PCLIFE-09` | 交叠的两次 prepare：一次挂 `EnsureMembersAsync`（真库查询）期间用户改选另一个项目 → 被取代的那次**不得入群**（观察「hub 意图」，`ChatService.CurrentProjectIdForTest`：没请求过 `JoinProjectAsync(旧项目)`）。**终审波次补的用例**（§7.1 的 Δ）。会让它红的情形：**只**删第一个检查点 → 意图被改写回旧项目（实测 `Expected: 52986 / Actual: 52987`）；两个检查点都删 → 它还自报 `true`（实测）。本条同时说明「入群之前必须有一个检查点」：**第二个检查点在也挡不住**意图被改写 |
+| `TC-PCLIFE-10` | 飞行中的同项目重入：幂等早退必须在 `var stamp = ++_loadStamp;` **之前**（早退在自增之后，一次多余的同项目重入就会杀掉在飞的那次——它自增后返回，在飞那次核对世代号即作废）。**终审波次补的用例**（评审指出的未钉点）。会让它红的情形：把自增挪到守卫之前 → 四处一起变（实测世代号 2→3、在飞那次被丢弃、hub 意图停在旧项目 52986、面板停在空态 0 条）；把早退的 `return false;` 改成 `return true;` → 红在 `Assert.False(redundantResult)`（实测） |
+| `TC-PCLIFE-11` | 关面板时正挂着一次 prepare：`CloseProjectAsync` 的世代号自增必须让那次续跑作废——否则它会在关闭之后重新入群（面板已释放、连接却加入旧项目）。**终审波次补的用例**（§7.1 的 Δ）。会让它红的情形：删掉 `CloseProjectAsync` 里的 `_loadStamp++;` → 实测 `Assert.False(preparedInFlight)` 红（它一路跑到入群），且 hub 意图由 0 变 52987 |
 | `TC-PLIST-01` | 列表页构造不抛；**等待 `LoadData` 跑完后的稳态**：右列折叠、`CurrentProjectId == 0`、**群聊未被 prepare**（第三项才是「自动展开」的真正代价所在，前两项各自都可能因瞬时状态而假绿）。**实施期修正**：原写「构造烟测」——那时的断言在构造器返回时就执行，早于 `LoadData` 的续体，故对隐式聚焦首行**结构上失明**；改用会泵消息的 runner 并在断言前等一拍。**终审波次补第四项**：`Assert.NotEqual(0, FocusedRowHandle)`——原先删掉 `RestoreRightColumnAfterReload` 里的 `FocusedRowHandle = -1` 一行，全部用例仍绿，「把谁都没选变成确定状态」这个**声明目的本身**无人守（实测：删掉后句柄变 0，本项红；而同一打印里的 `visibility`/`current`/`群聊已准备` 三项不变，正说明危害只被这一项逮住） |
 | `TC-PLIST-02` | 驱动真实的焦点行变化 → 右列指向该行项目并显示（移除 XAML 事件接线即转红）。**实施期修正**：原计划无此用例——没有它，本任务真正的行为无任何可失败断言 |
 | `TC-PLIST-03` | 右列**列宽**归宿主：折叠时列宽 0（表格拿满 1600），走真实选中路径后列宽 300（表格让出 300 + 3px 分隔条）。**终审波次补的用例**（§4.1 的 Δ）。用 `Measure/Arrange` 在未 Show 的树上取 `ColumnDefinition.ActualWidth`（本机 RDP 不渲染，但布局可算）：把 XAML 列宽写成 300 → 折叠项红（实测 0→300）；删掉 `SetRightColumnVisible` 的列宽赋值 → 展开项红（实测 300→220）。**分隔条拖拽本身仍不可自动化验证** |
@@ -435,16 +462,21 @@ public virtual async Task LeaveProjectAsync(int projectId)
 4. §5.1 的权限规则外提会改动 `ProjectWindow` 已验收代码；风险由 `TC-PFWIN-01..05` + `TC-PFWIN-07` 的回归承接（`TC-PFWIN-06` 已被改写为列表页断言，不再覆盖编辑窗——§10.3 的 Δ）。
 5. 前一份 spec §13 的遗留项（`EmptyHint.Text` 停机分支文案无测试）保持不变，本次不处理。
 6. `ChatService` 的 `_currentProjectId` 语义变更（§7.2）波及两处读它的既有代码：`LeaveCurrentProjectAsync`（`:83-87`）的早退判断与 `Reconnected` 处理器（`:43-50`）的重新入组。两处在新语义下都是**期望行为**（前者此时会真正清一次意图，后者加入的是用户最后选中的项目），故本次一并按新语义审查，但**不**改其代码。
-7. **列表页「把谁都没选变成确定状态」的那行复位没有被钉住（Task 7 评审 P10，Minor）**：`ProjectListPage.xaml.cs` 的
+7. **列表页「把谁都没选变成确定状态」的那行复位没有被钉住（Task 7 评审 P10，Minor）——终审波次已闭合**：
+   `ProjectListPage.xaml.cs` 的
    `RestoreRightColumnAfterReload` 在「没有记住的项目」分支里写 `ProjectGridView.FocusedRowHandle = -1`，
-   其注释宣称这一步把「谁都没选」变成确定状态（§6.1 的原意）。实测删掉这一行，`TC-PLIST-01/02` 与 `TC-PFWIN-06`
-   **全绿**——右列折叠与否只由 `_selectedProjectId` 与可见性决定，网格停在第 0 行并不会翻转任何一条断言。
-   危害被 `TC-PLIST-01` 的第三条断言（群聊未被 prepare）挡住，但**本修复的声明目的本身**没有可失败断言。
-   补法很小：加一条 `FocusedRowHandle != 0` 的断言。本任务按派发边界**不动代码**，仅记账。
+   其注释宣称这一步把「谁都没选」变成确定状态（§6.1 的原意）。**原先**的缺口是：删掉这一行，`TC-PLIST-01/02`
+   与 `TC-PFWIN-06` **全绿**——右列折叠与否只由 `_selectedProjectId` 与可见性决定，网格停在第 0 行并不会翻转
+   任何一条断言，于是**本修复的声明目的本身**没有可失败断言。**现已补上**（§10.2 的 `TC-PLIST-01`）：
+   `Assert.NotEqual(0, observed.focusedHandle)`——用 `!= 0` 而非 `== -1`，因为 -1 是 DevExpress 的内部哨兵值，
+   本仓没有别处依赖它，钉住「不是首行」这个语义即可。实测删掉那一行 → 该用例红（句柄变 0），
+   而同一打印里的 `visibility`/`current`/`群聊已准备` 三项不变，正说明危害只被这一项逮住。
 8. **焦点事件的抑制是「页面级窗口」（Task 7 评审 P11）**：`_suppressFocusEvents` 在 `LoadData` 开头自增、`finally` 自减，
    而 `LoadData` 覆盖**整段项目表查询**（含全表投影）。窗口期内 `ProjectGridView_FocusedRowChanged` 一律早退，
-   因此**刷新途中用户点的行会被忽略**，随后被 `RestoreRightColumnAfterReload` 的恢复覆盖。这是
-   「用显式复位替代 DXGrid 隐式聚焦首行」这一方案的固有代价（抑制边界 = 加载边界），
+   因此**刷新途中用户点的行不是「被忽略」，而是随后被覆盖**（`ProjectListPage.xaml.cs` 里该处理器的注释
+   在终审波次已据此改准）：那一下点击能改焦点行，却改不了 `_selectedProjectId`（处理器在早退点之后才写它），
+   于是 `RestoreRightColumnAfterReload` 随后按 `_selectedProjectId` 重新聚焦 / 关闭右列，把用户那一下**改回去**。
+   这是「用显式复位替代 DXGrid 隐式聚焦首行」这一方案的固有代价（抑制边界 = 加载边界），
    **本 spec 没有任何条款覆盖它**，也没有对应用例。
 9. **两条缺席式断言在修复后的构建里没有阳性对照（Task 7 评审 P12，覆盖脆弱性）**：`TC-PLIST-01` 的
    「`CurrentProjectId == 0`」与「群聊未被 prepare」是**缺席**断言——继电器链**还没跑到**时它们同样为 0/为假，
