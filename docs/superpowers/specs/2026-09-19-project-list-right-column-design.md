@@ -330,7 +330,7 @@ public virtual async Task LeaveProjectAsync(int projectId)
 - `ChatService.MarkReadAsync` → `virtual`（直测需要；`LeaveProjectAsync` 已开此先例 F7）。
 - `ChatService.EnsureMembersAsync` → `virtual`（**终审波次追加**，理由同上一行：§7.1 的 Δ 里那两行世代守卫
   **都**紧跟在这个 await 之后，「一次 prepare 被另一次调用取代」只能在它的中途发生，故要注入替身把它停住；
-  由 `TC-PCLIFE-09` / `TC-PCLIFE-11` 使用）。
+  由 `TC-PCLIFE-09` / `TC-PCLIFE-10` / `TC-PCLIFE-11` 使用——**终审修正**：原漏列 `TC-PCLIFE-10`，而它才是最依赖该缝的那个（它的飞行窗口**就是**那道闸门）。
 
 ### 9.3 零改动
 
