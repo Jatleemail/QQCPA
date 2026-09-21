@@ -69,6 +69,7 @@ public partial class ProjectListPage : UserControl
     private void InitRightColumn()
     {
         RightColumn.SetChatAvailable(true, "");
+        RightColumn.SelectChatTab();                             // 需求：点一行项目默认打开「群聊」
         RightColumn.ChatLoadMode = ChatLoadMode.EagerOnSelect;   // 决策 D1：选中即加载
         RightColumn.CanManageResolver = () => CanManageProjectFiles;
         _switcher = new ProjectContextSwitcher(
@@ -616,9 +617,7 @@ public partial class ProjectListPage : UserControl
 
     private void CreateButton_Click(object sender, RoutedEventArgs e)
     {
-        var window = new ProjectWindow();
-        window.Owner = Window.GetWindow(this);
-        if (window.ShowDialog() == true)
+        if (ProjectWindowLauncher.Open(Window.GetWindow(this), null) == true)
             LoadData();
     }
 
@@ -637,9 +636,7 @@ public partial class ProjectListPage : UserControl
     {
         var row = GetSelectedRow();
         if (row == null) return;
-        var window = new ProjectWindow(row.Model);
-        window.Owner = Window.GetWindow(this);
-        window.ShowDialog();
+        ProjectWindowLauncher.Open(Window.GetWindow(this), row.Model);
         LoadData();
     }
 
@@ -647,9 +644,7 @@ public partial class ProjectListPage : UserControl
     {
         var row = GetSelectedRow();
         if (row == null) return;
-        var window = new ProjectWindow(row.Model);
-        window.Owner = Window.GetWindow(this);
-        window.ShowDialog();
+        ProjectWindowLauncher.Open(Window.GetWindow(this), row.Model);
         LoadData();
     }
 
@@ -827,6 +822,20 @@ public partial class ProjectListPage : UserControl
         OpenEditWindow();
     }
 
+    /// <summary>需求：点「项目名称」单元格直接打开项目窗（处理函数挂在名称列模板的 TextBlock 上）。
+    ///
+    /// 用**焦点行**解析被点的是哪个项目，而不是从模板的 DataContext 里取行：模板的 DataContext 是
+    /// DevExpress 的单元格数据对象（模板里 `{Binding Value}` 就是证据），行对象还得再从它身上取一层；
+    /// 而本页其它入口（OpenEditWindow / DeleteButton / GetSelectedRow）一律用焦点行，同一条路
+    /// 才不会出现第二种解析口径。NavigationStyle=Row 下鼠标按下即聚焦该行，故拾起时焦点行就是被点的那行。
+    ///
+    /// 与既有的「双击任意格」是叠加关系，不会开两个窗：双击名称格时第一次点击已进入模态，
+    /// 模态会禁用宿主窗口，第二次点击落在被禁用的表格上不产生任何动作。</summary>
+    private void ProjectName_Click(object sender, MouseButtonEventArgs e)
+    {
+        OpenEditWindow();
+    }
+
     /// <summary>选中行 → 右列显示该项目的群聊与文件管理（spec 2026-09-19B §6.2）。
     /// 跟随**焦点行**，不跟 IsSelected 复选框列。IsInitialized 守卫是解析期陷阱（§4.4）。
     /// `_suppressFocusEvents` 守卫的是另一件事：加载期 DXGrid 的隐式聚焦首行不是用户行为（§6.1）。
@@ -864,9 +873,7 @@ public partial class ProjectListPage : UserControl
         // 懒加载：Model 在首次展示时为 null（优化了列表加载），需要时再查
         row.Model ??= _db.ProjBaseInfos.AsNoTracking().First(p => p.ProjectId == row.ProjectId);
 
-        var window = new ProjectWindow(row.Model);
-        window.Owner = Window.GetWindow(this);
-        if (window.ShowDialog() == true)
+        if (ProjectWindowLauncher.Open(Window.GetWindow(this), row.Model) == true)
             LoadData();
     }
 

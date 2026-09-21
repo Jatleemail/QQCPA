@@ -368,20 +368,29 @@
                     <!-- 3. 节点（匹配老系统 NodeName） -->
                     <dxg:GridColumn FieldName="NodeName" Header="节点" Width="100"/>
 
-                    <!-- 4. 项目编号（匹配老系统 Number） -->
-                    <dxg:GridColumn FieldName="ProjectNumber" Header="项目编号" Width="130"/>
+                    <!-- 4. 项目编号（匹配老系统 Number）。宽度按内容自适应：老系统那一列**没有**写宽度
+                         （Silverlight DataGrid 默认按内容量），本仓原先缩成固定 130 才出现截断——
+                         实测最长值「京建华信工程[工字][2018]0001」需 168.3px。 -->
+                    <dxg:GridColumn FieldName="ProjectNumber" Header="项目编号" Width="Auto"/>
 
-                    <!-- 5. 项目名称 - 超链接样式（匹配老系统 HyperlinkButton） -->
-                    <dxg:GridColumn FieldName="Name" Header="项目名称" Width="200"
+                    <!-- 5. 项目名称 - 超链接样式（匹配老系统 HyperlinkButton）。同上按内容自适应：
+                         原先固定 200，而库内最长名称 71 字需 534.9px（实测）。
+                         老系统对应列是 <sdk:DataGridTextColumn .../>，同样不写宽度（按内容量）。
+                         点击直接打开项目窗（需求）：处理函数挂在这一格模板上，所以只有名称格可点，
+                         同一行的其它格不会开窗。Background 必须是 Transparent 而不是不写：
+                         WPF 里空背景的元素只在文字字形上命中，而需求说的是点这个**单元格**。 -->
+                    <dxg:GridColumn FieldName="Name" Header="项目名称" Width="Auto"
                                     SortFieldName="ProjectNumber">
                         <dxg:GridColumn.DisplayTemplate>
                             <ControlTemplate>
                                 <TextBlock Text="{Binding Value}"
                                            Foreground="#FF0072C6"
                                            TextDecorations="Underline"
+                                           Background="Transparent"
                                            Cursor="Hand"
                                            VerticalAlignment="Center"
-                                           Margin="0"/>
+                                           Margin="0"
+                                           MouseLeftButtonUp="ProjectName_Click"/>
                             </ControlTemplate>
                         </dxg:GridColumn.DisplayTemplate>
                     </dxg:GridColumn>

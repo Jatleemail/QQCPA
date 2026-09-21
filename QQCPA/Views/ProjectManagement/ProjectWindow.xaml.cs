@@ -1748,9 +1748,8 @@ public partial class ProjectWindow : DXWindow
         var row = RelatedProjectGrid.GetFocusedRow() as ProjectListRow;
         if (row?.Model == null) return;
 
-        var projectWindow = new ProjectWindow(row.Model);
-        projectWindow.Owner = this;
-        projectWindow.ShowDialog();
+        // 与列表页同一入口：这边也是同一段慢加载，走同一个等待界面。
+        ProjectWindowLauncher.Open(this, row.Model);
         // 刷新关联项目列表
         LoadRelatedProjects();
     }
