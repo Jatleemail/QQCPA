@@ -1,5 +1,6 @@
 using DevExpress.Xpf.Core;
 using Microsoft.EntityFrameworkCore;
+using QQCPA.Controls;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
@@ -20,6 +21,10 @@ public partial class MainWindow : ThemedWindow
     private readonly SageLightDbContext _db = new();
     private readonly AuthService _auth;
     private readonly string _menuIconPath = "Assets/Icons/MenuIcon/";
+
+    /// <summary>切页等待界面（机制与时机见 <see cref="PageLoadIndicator"/>）。
+    /// 收在宿主这一处：停顿分散在 30+ 个页面的三种装载路径里，逐页加不现实。</summary>
+    private readonly PageLoadIndicator _pageLoading;
 
     /// <summary>
     /// 二级菜单图标映射：模块编码 → DevExpress 内置 SVG 图标路径。
@@ -63,6 +68,7 @@ public partial class MainWindow : ThemedWindow
     {
         InitializeComponent();
         _auth = new AuthService(_db);
+        _pageLoading = new PageLoadIndicator(PageLoadingOverlay);
 
         if (!Session.IsLoggedIn)
         {
@@ -267,19 +273,31 @@ public partial class MainWindow : ThemedWindow
 
         Session.CurrentModuleId = tag.ModuleCode;
 
-        // If this node has a NavigateUri, use it to determine the page
-        if (!string.IsNullOrEmpty(tag.NavigateUri))
+        // 等待界面盖住「ResolvePage 的同步构造 + 内容区首次渲染/Loaded」这一段停顿
+        // （各页构造器与 Loaded 处理器里的同步查库）。收尾排在 Background 优先级，
+        // 故必然晚于上面那两轮；详见 PageLoadIndicator。
+        var stamp = _pageLoading.Begin();
+        try
         {
-            UserControl page = ResolvePage(tag.NavigateUri);
-            if (page != null)
+            // If this node has a NavigateUri, use it to determine the page
+            if (!string.IsNullOrEmpty(tag.NavigateUri))
             {
-                ContentArea.Content = page;
-                return;
+                UserControl page = ResolvePage(tag.NavigateUri);
+                if (page != null)
+                {
+                    ContentArea.Content = page;
+                    return;
+                }
             }
-        }
 
-        // Fall back to showing HomePage
-        ContentArea.Content = new HomePage();
+            // Fall back to showing HomePage
+            ContentArea.Content = new HomePage();
+        }
+        finally
+        {
+            // 构造页面时抛异常也要收尾：否则遮罩会一直挂在内容区上，用户既看不到页面也点不动。
+            _pageLoading.EndWhenRendered(stamp);
+        }
     }
 
     private UserControl ResolvePage(string navigateUri)

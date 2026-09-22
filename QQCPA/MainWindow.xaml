@@ -90,6 +90,18 @@
 
             <!-- Right Content Area -->
             <ContentControl Grid.Column="2" x:Name="ContentArea" Margin="5"/>
+
+            <!-- 切页等待界面：只盖内容区，左侧菜单保持可见（用户看得到自己点的是哪一项）。
+                 停顿来自各页构造器/Loaded 里的同步查库；开关与时机在 PageLoadIndicator。 -->
+            <Border Grid.Column="2" x:Name="PageLoadingOverlay" Background="#CCFFFFFF"
+                    Cursor="Wait" Visibility="Collapsed">
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                    <dx:WaitIndicator DeferedVisibility="False" Width="120" Height="30"
+                                      HorizontalAlignment="Center"/>
+                    <TextBlock Text="正在加载页面…" Foreground="#FF808080" FontSize="12"
+                               HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                </StackPanel>
+            </Border>
         </Grid>
 
         <!-- Status Bar -->
