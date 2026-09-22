@@ -106,9 +106,15 @@ public partial class ProjectFilePanel : UserControl
 
     private bool CanManage => _projectLoaded && _canManage?.Invoke() == true;
 
+    /// <summary>直测锚点：本次 LoadAsync 是否已返回。右列的加载遮罩要钉「两路都落地才收」，
+    /// 就得能区分「文件那路已落地」与「还在飞」——状态栏那句话写在 LoadAsync 返回**之前**
+    /// （后面还有 RenderUploadArea 等几步），拿它当落地信号会读到偏早的状态（实测如此）。</summary>
+    public bool LoadSettledForTest { get; private set; }
+
     /// <summary>加载项目（窗口打开时调用）。历史文件只在根层出现（spec §4）。</summary>
     public async Task LoadAsync(int projectId)
     {
+        LoadSettledForTest = false;
         _projectId = projectId;
         _projectLoaded = projectId > 0;
         _path.Clear();
@@ -117,6 +123,7 @@ public partial class ProjectFilePanel : UserControl
         RenderBreadcrumb();
         await RefreshAsync();
         RenderUploadArea();   // 直测路径无 Loaded 事件，这里补渲染；挂进可视树后 Manager 事件接管
+        LoadSettledForTest = true;
     }
 
     /// <summary>重拉当前层清单（保留导航位置）。</summary>

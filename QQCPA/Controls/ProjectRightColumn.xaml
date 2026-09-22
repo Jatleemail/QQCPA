@@ -14,10 +14,32 @@
                            Visibility="Collapsed"/>
                 <!-- 面板由构造器程序化加入（可注入替身，见 .xaml.cs 的构造重载） -->
                 <Grid Grid.Row="1" x:Name="ChatHostGrid"/>
+                <!-- 加载遮罩：只盖本页签的内容区，页签头照旧可点（故不能盖整个 TabControl）。
+                     半透明背景顺带**吃掉点击**：加载中不会误点到上一个项目的上传按钮。 -->
+                <Border x:Name="ChatLoadingOverlay" Grid.Row="0" Grid.RowSpan="2"
+                        Background="#CCFFFFFF" Cursor="Wait" Visibility="Collapsed">
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <dx:WaitIndicator DeferedVisibility="False" Width="120" Height="30"
+                                          HorizontalAlignment="Center"/>
+                        <TextBlock Text="正在加载…" Foreground="#FF808080" FontSize="12"
+                                   HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                    </StackPanel>
+                </Border>
             </Grid>
         </dx:DXTabItem>
         <dx:DXTabItem Header="文件管理" x:Name="FileTabItem">
-            <Grid x:Name="FileHostGrid"/>
+            <Grid>
+                <Grid x:Name="FileHostGrid"/>
+                <Border x:Name="FileLoadingOverlay"
+                        Background="#CCFFFFFF" Cursor="Wait" Visibility="Collapsed">
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <dx:WaitIndicator DeferedVisibility="False" Width="120" Height="30"
+                                          HorizontalAlignment="Center"/>
+                        <TextBlock Text="正在加载…" Foreground="#FF808080" FontSize="12"
+                                   HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
         </dx:DXTabItem>
     </dx:DXTabControl>
 </UserControl>

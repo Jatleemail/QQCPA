@@ -78,6 +78,13 @@ public partial class ProjectRightColumn : UserControl
     /// <summary>直测锚点：提示文案。</summary>
     public string ChatHintTextForTest => ChatNotSavedHint.Text;
 
+    /// <summary>直测锚点：群聊页内容区遮罩的可见性（与文件页那层同状态驱动）。</summary>
+    public Visibility LoadingOverlayVisibilityForTest => ChatLoadingOverlay.Visibility;
+
+    /// <summary>直测锚点：文件页内容区遮罩的可见性。两层必须同步——只亮一层会让用户
+    /// 在「已经加载完了」的那一页上等。</summary>
+    public Visibility FileLoadingOverlayVisibilityForTest => FileLoadingOverlay.Visibility;
+
     /// <summary>直测锚点：模拟用户点开「群聊」页签。
     /// 只做「切页签」这一件事——打开流程由 <see cref="RightTabControl_SelectionChanged"/> 启动，
     /// 与真实点击完全同路。这里**不能**再直调一次 <see cref="OpenChatOnTabAsync"/>：实测那样
@@ -125,6 +132,14 @@ public partial class ProjectRightColumn : UserControl
         set => _chatMode = value;
     }
 
+    /// <summary>初始页签 = 「群聊」（宿主策略，列表页用）。控件构造期默认停在「文件管理」
+    /// （编辑窗的产品规则，spec §5 第 1 条），故「群聊优先」必须由宿主显式声明——
+    /// 与 <see cref="ChatLoadMode"/> 一样是「策略在宿主、机制在控件」（spec §3.2）。
+    /// 只切页签，不加载、不联网：此刻 `_pendingProjectId` 仍是 0，
+    /// <see cref="RightTabControl_SelectionChanged"/> 的守卫直接放行（同一路数见 spec §4.4）。
+    /// 语义是**初始默认**，不是「每次选中项目都切回群聊」：用户手动切到「文件管理」后不再被拽回。</summary>
+    public void SelectChatTab() => RightTabControl.SelectedItem = ChatTabItem;
+
     /// <summary>当前项目（0 = 无）。</summary>
     public int CurrentProjectId => _pendingProjectId;
 
@@ -147,34 +162,61 @@ public partial class ProjectRightColumn : UserControl
             _pendingProjectId = projectId;
             _pendingProjectName = projectName;
 
-            var fileTask = _filePanel.LoadAsync(projectId);   // 先起：与群聊并发
-            var chatOk = false;
-            Exception? chatError = null;
+            // 加载遮罩只在**选项目那一段**（取消选中/行消失走上面的 CloseAsync 分支：那一拍屏幕是被
+            // 清空而不是被加载，转遮罩会让人以为在加载）。
+            // 用 bool 而非计数：宿主用 ProjectContextSwitcher 把同一槽位串行（spec 2026-09-19B §4.5），
+            // 同一时刻只有一次 SelectProjectAsync 在飞。而整段用一个 try/finally 包住，也就自然保证了
+            // 「文件那路先落地也不会提前收」——收的判据是**整次调用结束**，不是某一路结束。
+            // 若哪天宿主放松了串行，这里要换成计数（本仓 LoadData 的 _suppressFocusEvents 就是那种情形）。
+            SetLoadingVisible(true);
             try
             {
-                if (ShouldPrepareOn())
-                    chatOk = await _chatPanel.PrepareProjectAsync(projectId, projectName);
-            }
-            catch (Exception ex)
-            {
-                // 先**记下**而不是立刻抛：下面还有 fileTask 要等，若它也炸，
-                // 抛出者会变成文件侧的异常，把这里的真实原因掩盖掉（M4）。
-                chatError = ex;
-            }
+                var fileTask = _filePanel.LoadAsync(projectId);   // 先起：与群聊并发
+                var chatOk = false;
+                Exception? chatError = null;
+                try
+                {
+                    if (ShouldPrepareOn())
+                    {
+                        chatOk = await _chatPanel.PrepareProjectAsync(projectId, projectName);
 
-            try
-            {
-                await fileTask;   // 无论群聊成败都等文件清单落地（也避免未观察的异常）
-            }
-            catch when (chatError is not null)
-            {
-                // 文件侧也失败了：群聊异常优先上报（它是用户动作的直接后果）。
-                // 文件侧单独失败（chatError 为 null）不在此拦截，落到外层 catch 记日志。
-            }
+                        // 点行即视为已读（决策 D2 修订）：群聊页签**可见**时，选中一行就等于打开了该项目的群聊。
+                        // 原先只有「切页签」一个触发点，页签默认停在「群聊」后它就永不触发了——未读数会一直留着。
+                        // 判据是「页签可见」，**不是** ShouldPrepareOn：列表页 EagerOnSelect 下即使用户人在
+                        // 「文件管理」，prepare 照跑（D1），但那份内容他没看见，不得消费未读。
+                        // 只在 prepare 成功后才标：失败（无权 / 被世代守卫取代 / 入群抛异常）都不该消耗未读，
+                        // 与 §7.1 的 Δ「打开失败不该消耗未读」同一条。面板侧还会核对 projectId 仍是它的当前项目，
+                        // 挡住了与切行交叠的那次误标（I1）。
+                        if (chatOk && IsChatTabSelected)
+                            await _chatPanel.MarkReadCurrentAsync(projectId);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    // 先**记下**而不是立刻抛：下面还有 fileTask 要等，若它也炸，
+                    // 抛出者会变成文件侧的异常，把这里的真实原因掩盖掉（M4）。
+                    chatError = ex;
+                }
 
-            if (chatError is not null)
-                ExceptionDispatchInfo.Capture(chatError).Throw();   // 保留原始堆栈
-            if (chatOk) _preparedProjectId = projectId;
+                try
+                {
+                    await fileTask;   // 无论群聊成败都等文件清单落地（也避免未观察的异常）
+                }
+                catch when (chatError is not null)
+                {
+                    // 文件侧也失败了：群聊异常优先上报（它是用户动作的直接后果）。
+                    // 文件侧单独失败（chatError 为 null）不在此拦截，落到外层 catch 记日志。
+                }
+
+                if (chatError is not null)
+                    ExceptionDispatchInfo.Capture(chatError).Throw();   // 保留原始堆栈
+                if (chatOk) _preparedProjectId = projectId;
+            }
+            finally
+            {
+                // 失败也要收：本方法自己吞异常（spec §8），`finally` 是「不留一个永远转的遮罩」的唯一保证。
+                SetLoadingVisible(false);
+            }
         }
         catch (Exception ex)
         {
@@ -184,6 +226,15 @@ public partial class ProjectRightColumn : UserControl
             // 本方法让 activate 不抛（正常路径），切换器保证即使抛了链也不会被永久毒死（兜底）。
             Debug.WriteLine($"切换项目失败: {ex.Message}");
         }
+    }
+
+    /// <summary>加载遮罩的开关（两层同开同关——只亮一层会让用户在「已经加载完了」的那一页上干等）。
+    /// 半透明背景顺带吃掉点击：加载中不会误点到上一个项目残留的上传按钮。</summary>
+    private void SetLoadingVisible(bool visible)
+    {
+        var value = visible ? Visibility.Visible : Visibility.Collapsed;
+        ChatLoadingOverlay.Visibility = value;
+        FileLoadingOverlay.Visibility = value;
     }
 
     /// <summary>释放当前项目：退群 + 退订 + 面板清空（spec §4.2 / §6.6）。</summary>
