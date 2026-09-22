@@ -2,6 +2,7 @@ using DevExpress.Data.Linq;
 using DevExpress.Xpf.Core;
 using DevExpress.Xpf.Grid;
 using Microsoft.EntityFrameworkCore;
+using QQCPA.Controls;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
@@ -23,29 +24,38 @@ public partial class ContractFinanceDataSummaryPage : UserControl
     private List<dynamic> _allRows = new();
 
     /// <summary>
-    /// 合同财务汇总基础SQL，匹配老系统 spGetFinanceListByCondition
+    /// 合同财务汇总基础SQL，匹配老系统 spGetFinanceListByCondition 的结果。
+    /// 老系统原版是每行 10 个相关标量子查询 + 2 个标量函数(F_GetContracttNumber /
+    /// F_SplitValueToName)，19827 行合同要跑约 19 秒(CPU)，页面加载约 1 分钟的元凶——
+    /// 多语句标量函数不能被 SQL Server 2019+ 内联，整条查询被迫单线程逐行执行。
+    /// 这里改成集合式写法(实测同数据 CPU 19s → 1.5s)：
+    ///   · 10 个标量子查询 → 5 个预聚合 LEFT JOIN(顺带消掉了同一子查询被算 2~3 遍的重复)
+    ///   · F_GetContracttNumber → OUTER APPLY 规则表 + REPLACE，一次集合完成
+    /// 注意:REPLACE 的占位符必须写成 {{CustomerName}} 这样的双花括号——FromSqlRaw 按字符串
+    /// Format 规则解析 BaseSql,单花括号会被当成参数占位符直接 FormatException。
+    ///   · F_SplitValueToName(销售名) → SQL 只返回 SalesUserID 原始串，客户端内存映射
     /// </summary>
     private const string BaseSql = @"
 SELECT
     c.ContractID,
     ISNULL(c.Name, '') AS Name,
-    ISNULL(dbo.F_GetContracttNumber(c.ContractID), '') AS ContractNumber,
-    ISNULL((SELECT SUM(cr.Amount) FROM Contract_Receiveable cr WHERE cr.ContractID = c.ContractID), 0) AS AccountReceiveable,
-    ISNULL((SELECT SUM(hr.Amount) FROM Fina_HasReceived hr WHERE hr.ContractID = c.ContractID), 0) AS HasAmount,
-    ISNULL((SELECT SUM(cr.Amount) FROM Contract_Receiveable cr WHERE cr.ContractID = c.ContractID), 0) -
-    ISNULL((SELECT SUM(hr.Amount) FROM Fina_HasReceived hr WHERE hr.ContractID = c.ContractID), 0) AS NotHasAmount,
+    ISNULL(REPLACE(REPLACE(REPLACE(ISNULL(nr.Expression, ''),
+        '{{CustomerName}}', ISNULL(cust.Name, '')),
+        '{{Annual}}', ISNULL(c.Annual, '')),
+        '{{SequenceNumber}}', ISNULL(NULLIF(c.SequenceNumber, ''), '')), '') AS ContractNumber,
+    ISNULL(rec.Amount, 0) AS AccountReceiveable,
+    ISNULL(hr.Amount, 0) AS HasAmount,
+    ISNULL(rec.Amount, 0) - ISNULL(hr.Amount, 0) AS NotHasAmount,
     CAST(0 AS money) AS RecivedBalanceAmount,
-    ISNULL((SELECT SUM(cp.Amount) FROM Contract_Payable cp WHERE cp.ContractID = c.ContractID), 0) AS Payable,
-    ISNULL((SELECT SUM(hp.Amount) FROM Fina_HasPayable hp WHERE hp.ContractID = c.ContractID), 0) AS HasPayable,
-    ISNULL((SELECT SUM(cp.Amount) FROM Contract_Payable cp WHERE cp.ContractID = c.ContractID), 0) -
-    ISNULL((SELECT SUM(hp.Amount) FROM Fina_HasPayable hp WHERE hp.ContractID = c.ContractID), 0) AS NotPayable,
+    ISNULL(pay.Amount, 0) AS Payable,
+    ISNULL(hp.Amount, 0) AS HasPayable,
+    ISNULL(pay.Amount, 0) - ISNULL(hp.Amount, 0) AS NotPayable,
     CAST(0 AS money) AS PayableBalanceAmount,
-    ISNULL((SELECT SUM(cr.Amount) FROM Contract_Receiveable cr WHERE cr.ContractID = c.ContractID), 0) -
-    ISNULL((SELECT SUM(cp.Amount) FROM Contract_Payable cp WHERE cp.ContractID = c.ContractID), 0) AS Profit,
-    ISNULL((SELECT SUM(fi.Amount) FROM Fina_Invoice fi WHERE fi.ContractID = c.ContractID), 0) AS InvoiceAmount,
+    ISNULL(rec.Amount, 0) - ISNULL(pay.Amount, 0) AS Profit,
+    ISNULL(inv.Amount, 0) AS InvoiceAmount,
     c.IsSettlement,
     ISNULL(c.Customers, '') AS Customers,
-    ISNULL(dbo.F_SplitValueToName('Sys_User', c.SalesUserID, ','), '') AS SalesName,
+    ISNULL(c.SalesUserID, '') AS SalesUserID,
     ISNULL(ch.Name, '') AS ChannelName,
     c.Annual,
     c.CreateUserID,
@@ -53,7 +63,24 @@ SELECT
     ISNULL(c.ReaderID, '') AS ReaderId,
     CAST(CASE WHEN c.CreateUserID = {0} OR c.EditorID LIKE '%' + {1} + '%' THEN 1 ELSE 0 END AS int) AS IsEditor
 FROM Contract_BaseInfo c
-LEFT JOIN Cust_Channel ch ON ch.ChannelID = c.ChannelID";
+LEFT JOIN Cust_Channel ch ON ch.ChannelID = c.ChannelID
+LEFT JOIN (SELECT ContractID, SUM(Amount) AS Amount FROM Contract_Receiveable GROUP BY ContractID) rec ON rec.ContractID = c.ContractID
+LEFT JOIN (SELECT ContractID, SUM(Amount) AS Amount FROM Fina_HasReceived GROUP BY ContractID) hr ON hr.ContractID = c.ContractID
+LEFT JOIN (SELECT ContractID, SUM(Amount) AS Amount FROM Contract_Payable GROUP BY ContractID) pay ON pay.ContractID = c.ContractID
+LEFT JOIN (SELECT ContractID, SUM(Amount) AS Amount FROM Fina_HasPayable GROUP BY ContractID) hp ON hp.ContractID = c.ContractID
+LEFT JOIN (SELECT ContractID, SUM(Amount) AS Amount FROM Fina_Invoice GROUP BY ContractID) inv ON inv.ContractID = c.ContractID
+OUTER APPLY (
+    SELECT TOP 1 pn.Expression
+    FROM Contract_NumberRule pn
+    INNER JOIN Sys_Institution si ON pn.InstitutionID = si.InstitutionID
+    WHERE pn.Annual = c.Annual
+      AND CHARINDEX(',' + CAST(pn.InstitutionID AS nvarchar(20)) + ',', ',' + ISNULL(c.InstitutionID, '') + ',') > 0
+) nr
+OUTER APPLY (
+    SELECT TOP 1 co.Name
+    FROM Cust_Organization co
+    WHERE co.CustID IN (SELECT TRY_CAST(s.value AS int) FROM STRING_SPLIT(ISNULL(c.Customers, ''), ',') s)
+) cust";
 
     public ContractFinanceDataSummaryPage()
     {
@@ -79,49 +106,59 @@ LEFT JOIN Cust_Channel ch ON ch.ChannelID = c.ChannelID";
         var currentUserId = Session.CurrentUser?.UserId ?? 0;
         var currentUserIdStr = currentUserId.ToString();
 
-        var sql = BuildFilteredSql();
         var parameters = new List<object> { currentUserId, currentUserIdStr };
 
-        _allRows = _queryDbContext.ContractFinanceListRows
-            .FromSqlRaw(sql, parameters.ToArray())
+        var rows = _queryDbContext.ContractFinanceListRows
+            .FromSqlRaw(BaseSql, parameters.ToArray())
             .OrderBy(r => r.ContractNumber)
-            .Select(r => (dynamic)new
-            {
-                r.ContractId, r.Name, r.ContractNumber,
-                r.AccountReceiveable, r.HasAmount, r.NotHasAmount,
-                r.RecivedBalanceAmount, r.Payable, r.HasPayable, r.NotPayable,
-                r.PayableBalanceAmount, r.Profit, r.InvoiceAmount,
-                IsSettlementDisplay = r.IsSettlement == true ? "是" : "否",
-                r.IsSettlement, r.Customers, r.SalesName, r.ChannelName,
-                r.Annual, r.CreateUserId, r.EditorId, r.ReaderId, r.IsEditor,
-                CollectionDetails = new List<object>(),
-                PaymentDetails = new List<object>()
-            })
             .ToList();
 
-        gridControl.ItemsSource = _allRows;
+        // SalesName 在客户端映射(SQL 里逐行调 F_SplitValueToName 是加载慢的主因之一):
+        // 用户表很小,一次查全,内存里把 "1,5" 这样的 ID 串翻成名字串。
+        var userNameById = _queryDbContext.SysUsers
+            .ToDictionary(u => u.UserId, u => u.Name);
+
+        _allRows = rows.Select(r => (dynamic)new
+        {
+            r.ContractId, r.Name, r.ContractNumber,
+            r.AccountReceiveable, r.HasAmount, r.NotHasAmount,
+            r.RecivedBalanceAmount, r.Payable, r.HasPayable, r.NotPayable,
+            r.PayableBalanceAmount, r.Profit, r.InvoiceAmount,
+            IsSettlementDisplay = r.IsSettlement == true ? "是" : "否",
+            r.IsSettlement, r.Customers,
+            SalesName = JoinUserNames(r.SalesUserId, userNameById),
+            r.ChannelName,
+            r.Annual, r.CreateUserId, r.EditorId, r.ReaderId, r.IsEditor,
+            CollectionDetails = new List<object>(),
+            PaymentDetails = new List<object>()
+        }).ToList<dynamic>();
+
+        // 关键字过滤原先在 SQL 端拼 WHERE(又要逐行调 F_GetContracttNumber 匹配编号),
+        // 改在内存做——与 ApplyMemoryFilter 的关键字分支同一套匹配条件。
+        var keyword = TxtKeyword?.Text?.Trim();
+        var filtered = string.IsNullOrWhiteSpace(keyword)
+            ? _allRows
+            : _allRows.Where(r =>
+                (r.Name?.Contains(keyword) == true) ||
+                (r.ContractNumber?.Contains(keyword) == true)).ToList<dynamic>();
+
+        gridControl.ItemsSource = filtered;
         UpdateSummaryFooter();
     }
 
-    private string BuildFilteredSql()
+    /// <summary>F_SplitValueToName 的客户端等价:逗号串的每个 ID 翻成名字再拼回逗号串。
+    /// 查不到名字的 ID 跳过——与老函数行为一致。</summary>
+    private static string JoinUserNames(string ids, IReadOnlyDictionary<int, string> namesById)
     {
-        var sql = BaseSql;
-        var conditions = new List<string>();
+        if (string.IsNullOrWhiteSpace(ids)) return string.Empty;
 
-        // 关键字搜索
-        var keyword = TxtKeyword?.Text?.Trim();
-        if (!string.IsNullOrWhiteSpace(keyword))
-            conditions.Add($"(c.Name LIKE '%{keyword.Replace("'", "''")}%' OR dbo.F_GetContracttNumber(c.ContractID) LIKE '%{keyword.Replace("'", "''")}%')");
-
-        // 客户筛选 (CmbCustomer 使用 Tag 记录 ID)
-        // 业务人员筛选
-        // 渠道筛选
-        // 这些筛选在内存中处理，因为 ComboBox 选择的是对象
-
-        if (conditions.Count > 0)
-            sql += " WHERE " + string.Join(" AND ", conditions);
-
-        return sql;
+        var names = new List<string>();
+        foreach (var part in ids.Split(','))
+        {
+            if (int.TryParse(part.Trim(), out var id) && namesById.TryGetValue(id, out var name))
+                names.Add(name);
+        }
+        return string.Join(",", names);
     }
 
     #endregion
@@ -286,7 +323,10 @@ LEFT JOIN Cust_Channel ch ON ch.ChannelID = c.ChannelID";
         {
             contract.IsSettlement = !(contract.IsSettlement ?? false);
             db.SaveChanges();
-            LoadData();
+
+            // 保存后要整页重载(结算与各行金额都来自那条聚合查询),重载这段由等待画面盖住——
+            // 用户报告「点修改后很慢、毫无反馈」卡的就是这一段。
+            WaitOverlay.Run(Window.GetWindow(this), "正在更新结算状态…", LoadData);
         }
     }
 

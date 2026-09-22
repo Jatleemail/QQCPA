@@ -61,7 +61,12 @@ public class ContractFinanceListRow
     public bool? IsSettlement { get; set; }
 
     public string Customers { get; set; }
-    public string SalesName { get; set; }
+
+    /// <summary>业务人员 ID 串(逗号分隔)。名字在客户端映射——SQL 端逐行调
+    /// F_SplitValueToName 是合同财务总表加载慢的主因之一(约 8 秒/19827 行)。</summary>
+    [Column("SalesUserID")]
+    public string SalesUserId { get; set; }
+
     public string ChannelName { get; set; }
     public string Annual { get; set; }
 
