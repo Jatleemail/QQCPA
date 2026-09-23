@@ -23,6 +23,8 @@ public partial class CustomerListPage : UserControl
     /// WHERE 片段由 BuildListSql(where) 拼接，其中 where 来自 CombinationFilter.BuildWhere
     /// —— 列名经 CustomerFilter.AllowedFields 白名单、值经单引号转义。
     /// 与老系统 spGetCust_OrganizationByCondition(filterStr) 同款。
+    /// 销售名原为逐行调 F_SplitValueToName（标量函数 SQL Server 2022 也不内联，
+    /// 6807 行客户约 3 秒），改为 OUTER APPLY + STRING_AGG 集合化。
     /// </summary>
     private const string CustomerListSqlBase = @"
 SELECT
@@ -30,7 +32,7 @@ SELECT
     c.Name,
     ISNULL(d1.Name, '') AS CustomerTypeName,
     ISNULL(ch.Name, '') AS ChannelName,
-    ISNULL(dbo.F_SplitValueToName('Sys_User', c.Sales, ','), '') AS SalesName,
+    ISNULL(sales.Names, '') AS SalesName,
     ISNULL(cp.ContactNames, '') AS ConnectionPersonNames,
     ISNULL(d2.Name, '') AS OrganizationTypeName,
     ISNULL(d3.Name, '') AS TradeName,
@@ -51,7 +53,12 @@ LEFT JOIN (
     SELECT CustID, STRING_AGG(Name, ', ') AS ContactNames
     FROM Cust_ConnectionPerson
     GROUP BY CustID
-) cp ON cp.CustID = c.CustID";
+) cp ON cp.CustID = c.CustID
+OUTER APPLY (
+    SELECT STRING_AGG(u.Name, ',') AS Names
+    FROM Sys_User u
+    WHERE u.UserID IN (SELECT TRY_CAST(s.value AS int) FROM STRING_SPLIT(ISNULL(c.Sales, ''), ',') s)
+) sales";
 
     /// <summary>
     /// 客户表字段别名前缀映射：FROM Cust_Organization c，故客户字段需以 c. 限定，
