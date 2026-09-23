@@ -8,10 +8,13 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="DevExpress.Images" Version="26.1.*" />
-    <PackageReference Include="DevExpress.Wpf.Grid" Version="26.1.*" />
-    <PackageReference Include="DevExpress.Wpf.Scheduler" Version="26.1.*" />
-    <PackageReference Include="DevExpress.Wpf.ThemesLW" Version="26.1.*" />
+    <!-- DevExpress 精确钉到 26.1.4：原先写的是浮动版本 26.1.*，会漂到 26.1.5，而本机安装并注册的
+         是 26.1.4（C:\Program Files\DevExpress 26.1\Components\DevExpressNETComponentsSetup-26.1.4.exe），
+         两边对不上。精确版本同时也防它再次漂移。 -->
+    <PackageReference Include="DevExpress.Images" Version="26.1.4" />
+    <PackageReference Include="DevExpress.Wpf.Grid" Version="26.1.4" />
+    <PackageReference Include="DevExpress.Wpf.Scheduler" Version="26.1.4" />
+    <PackageReference Include="DevExpress.Wpf.ThemesLW" Version="26.1.4" />
     <PackageReference Include="EPPlus" Version="6.2.*" />
     <PackageReference Include="FlaUI.UIA3" Version="5.0.0" />
     <PackageReference Include="FluentFTP" Version="52.*" />
