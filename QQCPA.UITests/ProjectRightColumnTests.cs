@@ -169,6 +169,45 @@ public class ProjectRightColumnTests
         Assert.Equal(0, observed.chatProject);
     }
 
+    [Fact(DisplayName = "TC-PRCOL-07 群聊页签可见时选中项目即标已读；切到文件管理后选中另一个项目不标")]
+    public void ChatTabVisible_SelectingProjectMarksRead()
+    {
+        BackendSession.LoginAsTestUser();
+        var observed = RunOnSta(async () =>
+        {
+            var chat = new RecordingChatService();
+            var column = new ProjectRightColumn(new ProjectChatPanel(chat), null)
+            {
+                ChatLoadMode = ChatLoadMode.EagerOnSelect
+            };
+
+            column.SelectChatTab();          // 宿主策略：初始停在「群聊」（列表页的新需求）
+            await column.SelectProjectAsync(52987, "右列探针");
+            var afterSelectOnChatTab = chat.MarkReadRequests.Count;
+
+            // 用户手动切到「文件管理」→ 群聊不再可见。这一次**必须换一个项目**：同项目重入会被面板的
+            // 幂等早退挡下并返回 false（`TC-PCLIFE-10` 钉过），chatOk 于是为 false，会把页签条件整个
+            // 掩盖掉——本用例初版正是这样假绿的（实测：去掉页签条件后它仍然全绿）。换项目后 prepare
+            // 真的会跑成功，此时唯一的差别就只剩页签。
+            column.SelectFileTabForTest();
+            await column.SelectProjectAsync(52986, "无权探针B");
+            var afterSelectOnFileTab = chat.MarkReadRequests.Count;
+            // 前置：负向那次 prepare 真的成功了。入群意图落在 52986 即为证据——`JoinProjectAsync` 排在
+            // 权限判定**之后**（§7.1 契约表），意图能落到 B 说明权限判定已过。少了这一项，下面那条
+            // 「没标已读」就可能只是「根本没准备成功」换来的。
+            var negativeCaseIntent = chat.CurrentProjectIdForTest;
+
+            return (afterSelectOnChatTab, afterSelectOnFileTab, negativeCaseIntent);
+        });
+
+        // 会红的情形：删掉 SelectProjectAsync 里那次 MarkReadCurrentAsync 调用（实测 0，即本用例初版）。
+        Assert.Equal(1, observed.afterSelectOnChatTab);
+        Assert.Equal(52986, observed.negativeCaseIntent);   // 前置，非本用例的主张
+        // 会红的情形：把条件放宽成「选中就标」（去掉 IsChatTabSelected 那一项）——用户人在文件管理页签上，
+        // 未读却被消费掉了。（本用例初版没换项目，该变异实测**不咬**，原因见上。）
+        Assert.Equal(1, observed.afterSelectOnFileTab);
+    }
+
     private T RunOnSta<T>(Func<Task<T>> action)
     {
         Exception? error = null;

@@ -237,6 +237,167 @@ public class ProjectListPageRightColumnTests
         Assert.Equal(1297, observed.shownTable);
     }
 
+    [Fact(DisplayName = "TC-PLIST-04 列表页右列默认停在「群聊」：点一行项目看到的就是群聊")]
+    public void ListPage_DefaultsToChatTab()
+    {
+        BackendSession.LoginAsTestUser();
+        var observed = RunOnSta(async () =>
+        {
+            var page = new ProjectListPage();
+            var grid = page.ProjectGridForTest;
+
+            // 接线点就在构造期（InitRightColumn 是宿主声明策略的地方），这一项是那行调用的直接证据。
+            // 会红的情形：删掉 InitRightColumn 里的 SelectChatTab() —— 回落到控件构造器的默认（文件管理）。
+            var chatTabAtConstruct = page.RightColumnForTest.IsChatTabSelected;
+
+            // 稳态再断言一次：XAML 解析期 DXTabControl 会选中**声明在前**的群聊页签，若有人把「默认页签」
+            // 重新交给解析期决定（删掉控件构造器里改回 FileTabItem 的那行），编辑窗会跟着变——那条由
+            // TC-PRCOL-01 钉住；这里钉的是列表页在整段加载流程之后仍是群聊。
+            for (var i = 0; i < 300 && grid.ItemsSource is null; i++)
+                await Task.Delay(50);
+            if (grid.ItemsSource is not IEnumerable<ProjectListRow> source)
+                throw new InvalidOperationException("LoadData 未在 15 秒内落地，读不到稳态");
+            var afterLoad = page.RightColumnForTest.IsChatTabSelected;
+
+            // 走真实路径点一行：焦点行变化 → 右列展开（与 TC-PLIST-02 同一条路径）。用户看得见的那一刻，
+            // 选中的必须是「群聊」——这才是需求原文「点击一行项目时默认打开群聊」的落点。
+            var rows = source.ToList();
+            var beforeHandle = grid.View.FocusedRowHandle;
+            var before = page.RightColumnForTest.CurrentProjectId;
+            var targetIndex = -1;
+            for (var i = 0; i < rows.Count; i++)
+            {
+                if (grid.GetRowHandleByListIndex(i) == beforeHandle) continue;
+                if (rows[i].ProjectId == before) continue;
+                targetIndex = i; break;
+            }
+            if (targetIndex < 0)
+                throw new InvalidOperationException("找不到「句柄与当前不同、项目也不同的行」，无法驱动选中");
+
+            grid.View.FocusedRowHandle = grid.GetRowHandleByListIndex(targetIndex);
+            var focused = grid.GetFocusedRow() as ProjectListRow;
+            for (var i = 0; i < 300
+                    && page.RightColumnForTest.CurrentProjectId != focused!.ProjectId; i++)
+                await Task.Delay(50);
+
+            return (chatTabAtConstruct,
+                    afterLoad,
+                    afterRowClick: page.RightColumnForTest.IsChatTabSelected,
+                    current: page.RightColumnForTest.CurrentProjectId,
+                    focusedId: focused!.ProjectId,
+                    visibility: page.RightColumnForTest.Visibility);
+        });
+
+        _out.WriteLine($"构造期群聊页签={observed.chatTabAtConstruct}；加载后={observed.afterLoad}；" +
+                       $"点行后={observed.afterRowClick}" +
+                       $"（current={observed.current} vis={observed.visibility}）");
+
+        Assert.True(observed.chatTabAtConstruct);   // 默认页签 = 群聊（列表页宿主策略）
+        Assert.True(observed.afterLoad);            // 加载流程不得把它切走
+        // 前置（非本用例的主张）：点行真的生效了，否则最后那条是「什么都没发生」换来的。
+        Assert.Equal(observed.focusedId, observed.current);
+        Assert.Equal(Visibility.Visible, observed.visibility);
+        Assert.True(observed.afterRowClick);        // 点行看到的就是群聊
+    }
+
+    [Fact(DisplayName = "TC-PLIST-05 项目编号/项目名称两列 Width=Auto 按内容自适应，其余九列列宽不动")]
+    public void NumberAndNameColumns_AutoFitContent()
+    {
+        BackendSession.LoginAsTestUser();
+        // 本用例两半，缺一不可：
+        //   ① 结构（无需渲染）：这两列 Width 是 Auto，其余九列仍是各自的固定宽度。
+        //   ② 行为（**需要真渲染**）：滚到最长的那一行，列的实际宽度装得下该行完整文本。
+        // ② 非得建窗不可：DXGrid 是虚拟化网格，未 Show 的树上没有实体行，Auto 列量不到内容——
+        // 实测未渲染时两列都停在 120 兜底值，挂进真窗口后才变成 155/454（同一次实测）。
+        // 因此这是全仓第一个建窗的用例；本机（RDP 会话）实测可渲染，三次运行数值一致。
+        // Auto 列按**已渲染**的行量宽，而不是全量 20524 行——这是选定的机制（见下），
+        // 故必须把最长的那一行滚进视野再量，直接读首屏宽度是量不到它的。
+        var observed = RunOnSta(async () =>
+        {
+            var page = new ProjectListPage();
+            var grid = page.ProjectGridForTest;
+            for (var i = 0; i < 300 && grid.ItemsSource is null; i++)
+                await Task.Delay(50);
+            if (grid.ItemsSource is not IEnumerable<ProjectListRow> source)
+                throw new InvalidOperationException("LoadData 未在 15 秒内落地，量不到列宽");
+
+            var number = grid.Columns.First(c => c.FieldName == "ProjectNumber");
+            var name = grid.Columns.First(c => c.FieldName == "Name");
+            var structure = (numberAuto: number.Width.IsAuto,
+                             nameAuto: name.Width.IsAuto,
+                             others: string.Join("，", grid.Columns
+                                 .Where(c => c != number && c != name)
+                                 .Select(c => $"{c.Header}={c.ActualWidth:0.#}")));
+
+            var rows = source.ToList();
+            var longestNumber = rows.MaxBy(r => r.ProjectNumber.Length)!;
+            var longestName = rows.MaxBy(r => r.Name.Length)!;
+
+            var window = new Window
+            {
+                Width = 1600, Height = 900, ShowActivated = false, Content = page
+            };
+            window.Show();
+            try
+            {
+                await Task.Delay(1000);          // 首屏渲染 + Auto 列的自适应
+                grid.View.FocusedRowHandle = grid.GetRowHandleByListIndex(rows.IndexOf(longestNumber));
+                await Task.Delay(600);
+                page.UpdateLayout();
+                var numberWidth = number.ActualWidth;
+
+                grid.View.FocusedRowHandle = grid.GetRowHandleByListIndex(rows.IndexOf(longestName));
+                await Task.Delay(600);
+                page.UpdateLayout();
+                var nameWidth = name.ActualWidth;
+
+                return (structure, numberWidth, nameWidth,
+                        numberText: longestNumber.ProjectNumber,
+                        numberTextWidth: MeasureTextWidth(longestNumber.ProjectNumber, grid),
+                        nameLen: longestName.Name.Length,
+                        nameTextWidth: MeasureTextWidth(longestName.Name, grid));
+            }
+            finally { window.Close(); }
+        });
+
+        _out.WriteLine($"结构：编号 Width.IsAuto={observed.structure.numberAuto} " +
+                       $"名称 Width.IsAuto={observed.structure.nameAuto}；其余列：{observed.structure.others}");
+        _out.WriteLine($"滚到最长编号行（「{observed.numberText}」需 {observed.numberTextWidth:0.#}px）→ 列宽 " +
+                       $"{observed.numberWidth:0.#}px；滚到最长名称行（{observed.nameLen} 字需 " +
+                       $"{observed.nameTextWidth:0.#}px）→ 列宽 {observed.nameWidth:0.#}px");
+
+        // 会红的情形：把两列写回固定宽 130/200（本用例初版实测：130 < 168.3、200 ≪ 534.9，两列都截断）。
+        Assert.True(observed.structure.numberAuto);
+        Assert.True(observed.structure.nameAuto);
+        // 「其余九列列宽不动」是本需求被批准的边界（只加宽这两列）。写成逐列等值比对而不是「大致不变」：
+        // 会红的情形：打开 TableView.BestFitModeOnSourceChange —— 实测它会把 11 列全部按内容重排
+        //（状态 80→34、项目助理 100→899），那超出授权。
+        Assert.Equal("=40，状态=80，节点=100，报告修改=80，业务人员=90，服务类型=100，开始日期=100，项目经理=80，项目助理=100",
+                     observed.structure.others);
+        // 行为：最长的那一行滚进视野后，列宽要装得下它的完整文本。
+        // 会红的情形：把 Width 写回固定值（列宽不再随内容变）；或把 Auto 列改成不量内容。
+        Assert.True(observed.numberWidth >= observed.numberTextWidth,
+            $"项目编号列 {observed.numberWidth:0.#}px 装不下「{observed.numberText}」的 {observed.numberTextWidth:0.#}px");
+        Assert.True(observed.nameWidth >= observed.nameTextWidth,
+            $"项目名称列 {observed.nameWidth:0.#}px 装不下最长的 {observed.nameLen} 字（{observed.nameTextWidth:0.#}px）");
+    }
+
+    /// <summary>用**网格自己**的字体量文本宽度：DXGrid 的列自适应也拿单元格字体量（实测单元格是
+    /// Microsoft YaHei UI 12），同一把尺子才有可比性——换字体量出来的数会偏大或偏小，断言就成了假的。</summary>
+    private static double MeasureTextWidth(string text, System.Windows.Controls.Control grid)
+    {
+        var probe = new TextBlock
+        {
+            Text = text,
+            FontFamily = grid.FontFamily,
+            FontSize = grid.FontSize,
+            FontStyle = grid.FontStyle,
+            FontWeight = grid.FontWeight
+        };
+        probe.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        return probe.DesiredSize.Width;
+    }
+
     private T RunOnSta<T>(Func<T> action)
     {
         Exception? error = null;

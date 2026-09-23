@@ -40,6 +40,18 @@
 | D2 | **加载但不标已读**：选中只入群 + 拉消息，「标记已读」推迟到真正点开「群聊」页签 | 用户选定 |
 | D3 | **视图 + 调度全抽共用**：把 `ProjectWindow` 右列抽成共用控件，连「何时加载哪个项目」的调度一并进去，`ProjectWindow` 改走共用接口；接受其右列需重新验收 | 用户选定 |
 
+> **第二轮修正（Δ₂，2026-09-21）：D2 修订为「群聊页签**可见**即视为已读」，D1 / D3 不变。**
+> 起因是一条新需求：列表页点一行项目要**默认打开「群聊」**（原先默认停在「文件管理」，§5 第 1 条是编辑窗的规则）。
+> 页签一旦默认停在群聊，D2 原来的**唯一**触发点（`RightTabControl.SelectionChanged`，即「切页签」）就永不触发了
+> ——已经打开过的项目点行不再标已读，未读数会一直留着，看起来像坏了。故把产品规则收敛成一条：
+> **「群聊页签可见」是标已读的唯一条件**。
+> 落地形态：`ProjectRightColumn.SelectProjectAsync` 在 prepare **成功之后**补一次
+> `MarkReadCurrentAsync(projectId)`，判据是 `_chatAvailable && IsChatTabSelected`——**不是** `ShouldPrepareOn()`：
+> 列表页 `EagerOnSelect` 下即使用户人在「文件管理」，prepare 照跑（D1），但那份内容他没看见，不得消费未读。
+> 传**捕获的** `projectId`（与 `OpenChatOnTabAsync` 同款），面板侧「仍是我的当前项目」守卫继续挡住与切行交叠的那次误标。
+> 代价：按住方向键扫行时，扫过的项目也会被标已读——**这正是 D2 当初要避免的那件事**，现已明示接受（用户选定）。
+> 编辑窗净变化为零：它默认停在「文件管理」，该条件不成立；且 `MountRightColumn` 只在 `Window_Loaded` 调一次。
+
 ## 3. 总体架构
 
 ### 3.1 组件改动表
@@ -96,6 +108,7 @@ ProjectWindow  ──┘                     └─→ ProjectFilePanel ─→ P
 | `int CurrentProjectId` | 直测锚点（沿用既有 `...ForTest` 命名习惯） |
 | `void SetProjectIdentity(int projectId, string projectName)` | **终审波次补记**：只记「本列在看哪个项目」这一身份，不加载、不联网、不落库。编辑窗的群聊打开路径依赖这个身份，而它必须在**构造期**就绪（`Window_Loaded` 的加载流程之外），故单独开口（§5 第 5 条）。实施期新增，此前**本节与 §9.1 都没有它** |
 | `void SelectFileTabForTest()` | 直测锚点：模拟切到「文件管理」页签。与 `OpenChatTabForTestAsync` 配对，钉住「切走再切回『群聊』要重新标已读」（`TC-PRCOL-03`）；不给这个口，测试只能伸手够控件的私有 XAML 名 |
+| `void SelectChatTab()` | **Δ₂ 新增**：把初始页签切到「群聊」。控件构造器仍默认「文件管理」（§5 第 1 条是编辑窗的规则），故「群聊优先」必须由宿主显式声明——与 `ChatLoadMode` 一样是「策略在宿主、机制在控件」。只切页签，不加载、不联网（此刻 `_pendingProjectId` 为 0，`SelectionChanged` 的守卫直接放行）。语义是**初始默认**，**不是**「每次选中项目都切回群聊」：用户手动切到「文件管理」后不再被拽回 |
 
 ### 4.3 `ChatLoadMode`：唯一的策略开关
 
@@ -105,6 +118,12 @@ ProjectWindow  ──┘                     └─→ ProjectFilePanel ─→ P
 | `EagerOnSelect`（列表页） | `PrepareProjectAsync` | 仅 `MarkReadCurrentAsync` |
 
 两个取值的差异**只此一处**。`LazyOnTab` 下点页签当且仅当该页签尚未为当前项目 prepare 过才 prepare（已就绪则只标已读，避免重复入群）。
+
+> **Δ₂：本表之外新增一条与页签**可见性**挂钩的标已读规则（§2 的 Δ₂）。** 选中项目时，若群聊页签**此刻可见**
+> （`_chatAvailable && IsChatTabSelected`，与 `ChatLoadMode` 无关），prepare 成功后标一次已读。
+> 与原有的「切页签标已读」取**并集**：页签从「文件管理」切回「群聊」仍标一次（`TC-PRCOL-03` 不变），
+> 而页签**已经**在群聊上时点一行也标（新增，`TC-PRCOL-07`）。列表页默认停在群聊，故常规操作（点行）走的是后者。
+> 两条规则的唯一判据都是「群聊此刻可见」——不存在「看不见群聊却被标已读」的路径。
 
 ### 4.4 解析期陷阱（两条，均有既有先例）
 
@@ -125,7 +144,7 @@ ProjectWindow  ──┘                     └─→ ProjectFilePanel ─→ P
 
 本次把 `ProjectWindow` 的右列改成走共用控件。下面 7 条**一律保留**，逐条进测试（验收证据 = 既有 `TC-PFWIN-01..05` 与 `TC-PFWIN-07` 继续全绿——**不含 `TC-PFWIN-06`**：它在实施期被改写为列表页结构断言，见 §10.3 的 Δ）：
 
-1. 构造期 `InitRightColumn`：默认页签 = 文件管理（`ProjectWindow.xaml.cs:112-123`）。
+1. 构造期 `InitRightColumn`：默认页签 = 文件管理（`ProjectWindow.xaml.cs:112-123`）。**Δ₂：本条不变**——控件构造器仍默认「文件管理」（`TC-PRCOL-01` 钉住）；变的只是**列表页**：`ProjectListPage.InitRightColumn` 显式调 `SelectChatTab()`（§6.7）。
 2. `_isNew` → 群聊**面板**折叠 + 「保存项目后可用」提示（同上 `:116-118`；页签本身仍在）。
 3. 解析期页签选中不触发加载。
 4. `MountRightColumn`：`CanManageResolver` + （有 `ProjectId` 时 `LoadAsync`，否则 `ShowNotSavedHint`）二选一（`:619-626`）。
@@ -220,6 +239,44 @@ ProjectWindow  ──┘                     └─→ ProjectFilePanel ─→ P
 **裁定 R1：不把 `CloseAsync` 挂到 `Page_Unloaded`。** 依据：`DXTabControl` 切页签会卸载内容，把生命周期挂到 `Unloaded` 会在模块内切页签时反复入群退群——前一份 spec §5.2 正是踩过这个坑才把群聊生命周期从 `Loaded/Unloaded` 搬到显式方法。代价与「判断错了怎么改」见 §12 R1。
 
 对应地，`Page_Loaded` 重新按记住的 `ProjectId` 走一次 `SelectAsync`（同项目被去重吸收，不重载、不闪），使「被卸载又重新可见」的页面保持一致。
+
+### 6.7 两列宽度与默认页签（Δ₂ 新增，2026-09-21）
+
+两条新需求：「列表页点一行项目默认打开『群聊』」（见 §2 的 Δ₂ 与 §4.2 的 `SelectChatTab`）与
+「『项目编号』『项目名称』两列要能完全显示所有字符」。
+
+**前一列的诊断**（实测，非推测）：两列原先固定 `Width="130"` / `"200"`，而库里
+最长项目编号 20 字符（`京建华信工程[工字][2018]0001`）需 **168.3px**、最长项目名称 71 字需 **534.9px**
+——固定宽度对任何长于它的值都只是把截断挪个位置。故两列改 `Width="Auto"`。
+老系统那两列**本来就没有**写宽度（`<sdk:DataGridTextColumn Header="项目编号" Binding="{Binding Number}"/>`，
+Silverlight DataGrid 默认按内容量），本次是回到同一条路数。
+
+**选定机制**（用户选定）：只用列级 `Width="Auto"`，其余九列一律不动。实测行为：
+
+| 时刻 | 项目编号 | 项目名称 | 其余九列 |
+|---|---|---|---|
+| 首屏渲染 | 155 | 454 | 不动 |
+| 滚到最长名称那一行（71 字，需 534.9） | 155 | **537** ✓ | 不动 |
+| 滚到最长编号那一行（需 168.3） | **179** ✓ | 480 | 不动 |
+
+即：按**当前已渲染**的行量宽，滚到更长的一行会随之变宽。**代价**：滚动时列宽会随可见内容变宽/变窄
+（454→537→480），即「列宽呼吸」——与老系统同机制。
+
+**被否掉的替代方案**（均实测，留档以免重走）：
+
+| 方案 | 实测结果 | 裁定 |
+|---|---|---|
+| `Width="Auto"` + `view.BestFitColumn(列)`，`BestFitMode.AllRows` | 一次覆盖全量 20524 行（179 / 694）且不随滚动变化；但**耗时 1415–3481ms/次**（UI 线程），且 694 比实际需要的 534.9 多占约 160px | **否**（用户选定） |
+| `TableView.BestFitModeOnSourceChange="AllRows"` | 会把**11 列全部**按内容重排（实测 状态 80→34、项目助理 100→899） | **否**——超出「只动这两列」的授权 |
+| 固定宽度（如 170/545，按当前数据量出来） | 覆盖今天的数据，但数据一长就静默失效 | 否 |
+
+**实测到三个「拦不住」的旋钮**（都拦不住列级 auto best-fit，宽度仍是 179/537）：
+`MaxWidth="130"`、`AllowBestFit="False"`、`TableView.AutoWidth="True"`。写在这里是为了下一个想「顺手夹一下」的人。
+
+**用例 `TC-PLIST-05` 是全仓第一个建窗的用例**：DXGrid 是虚拟化网格，未 Show 的树上没有实体行，
+Auto 列停在 **120 兜底值**（同一批实测：挂进真窗口后才变成 155/454）。故「滚到最长那一行，列宽装得下它」
+这条断言必须真渲染（本机 RDP 会话实测可渲染，三次运行数值一致）。
+该用例的另一半是**结构断言 + 其余九列逐列等值比对**——后者钉住「只动这两列」这条获批边界。
 
 ## 7. `ProjectChatPanel`：Prepare / MarkRead 拆分
 
@@ -390,6 +447,7 @@ public virtual async Task LeaveProjectAsync(int projectId)
 | `TC-PRCOL-04` | `SetChatAvailable(false, hint)` → 群聊**面板**折叠 + 提示可见 + **页签仍在**（不注入面板，纯构造期断言，不涉及项目） |
 | `TC-PRCOL-05` | 群聊不可用 + `EagerOnSelect`：`SelectProjectAsync` 后**仍不** prepare（原表此号写的是另一件事，见下方 Δ） |
 | `TC-PRCOL-06` | `CloseAsync` → `CurrentProjectId == 0` 且群聊面板 `_projectId` 归零（退群**调用**不在此断言，由 `TC-PCLIFE-01` 的 `LeaveRequests == [52987]` 钉住） |
+| `TC-PRCOL-07` | **Δ₂ 新增**：群聊页签可见时选中项目即标已读（`SelectChatTab()` → `SelectProjectAsync(52987)` → `MarkReadRequests` 由 0 变 1）；随后切到「文件管理」再选**另一个项目**（`52986`）→ **仍为 1**。会让它红的情形：删掉 `SelectProjectAsync` 里那次 `MarkReadCurrentAsync` 调用（实测 0）；或把条件放宽成「选中就标」（去掉 `IsChatTabSelected`，实测该变 2）。**实施期修正（Δ）**：负向那一半初版用的是**同一个项目**，被面板的幂等早退（返回 `false`，于是 `chatOk == false`）整个掩盖——实测**去掉页签条件它仍然全绿**（不咬，与 §12 第 9 条的「缺席式断言」同型）。改成换项目（`52986`）后，该变异实测红（`Expected: 1 / Actual: 2`）；同时补了一条前置断言：负向那次 `prepare` 真的成功了（入群意图落到 `52986`——`JoinProjectAsync` 排在权限判定**之后**，意图能落到 B 即证明权限判定已过） |
 | `TC-PCLIFE-04` | `PrepareProjectAsync` 不标已读（`RecordingChatService.MarkReadRequests.Count == 0`）——**实施期修正**：属性实际名为 `MarkReadRequests`，本文早先误写作 `MarkReadCalls` |
 | `TC-PCLIFE-05` | `MarkReadCurrentAsync`：有权且已打开 → 标一次。**实施期修正**：本文早先在此追加的「无权 → 不标」当时**无用例覆盖**——无权时 `MarkReadCurrentAsync` 自身的 `_canChat` 守卫会静默返回，断言不到任何东西 |
 | `TC-PCLIFE-07` | `PrepareProjectAsync` 对**无权**项目返回 `false` 且不标已读 —— **实施期补的用例**（原计划只留空号 `TC-PCLIFE-0N`，实施期按自适应策略取到 `07`）。原先 `return false` 的**第二个**分支（无权）无任何覆盖：把它变异成 `return true` 全套装仍绿；而 Task 5 会消费这个 bool（`chatOk`），故必须钉住 |
@@ -401,6 +459,8 @@ public virtual async Task LeaveProjectAsync(int projectId)
 | `TC-PLIST-01` | 列表页构造不抛；**等待 `LoadData` 跑完后的稳态**：右列折叠、`CurrentProjectId == 0`、**群聊未被 prepare**（第三项才是「自动展开」的真正代价所在，前两项各自都可能因瞬时状态而假绿）。**实施期修正**：原写「构造烟测」——那时的断言在构造器返回时就执行，早于 `LoadData` 的续体，故对隐式聚焦首行**结构上失明**；改用会泵消息的 runner 并在断言前等一拍。**终审波次补第四项**：`Assert.NotEqual(0, FocusedRowHandle)`——原先删掉 `RestoreRightColumnAfterReload` 里的 `FocusedRowHandle = -1` 一行，全部用例仍绿，「把谁都没选变成确定状态」这个**声明目的本身**无人守（实测：删掉后句柄变 0，本项红；而同一打印里的 `visibility`/`current`/`群聊已准备` 三项不变，正说明危害只被这一项逮住） |
 | `TC-PLIST-02` | 驱动真实的焦点行变化 → 右列指向该行项目并显示（移除 XAML 事件接线即转红）。**实施期修正**：原计划无此用例——没有它，本任务真正的行为无任何可失败断言 |
 | `TC-PLIST-03` | 右列**列宽**归宿主：折叠时列宽 0（表格拿满 1600），走真实选中路径后列宽 300（表格让出 300 + 3px 分隔条）。**终审波次补的用例**（§4.1 的 Δ）。用 `Measure/Arrange` 在未 Show 的树上取 `ColumnDefinition.ActualWidth`（本机 RDP 不渲染，但布局可算）：把 XAML 列宽写成 300 → 折叠项红（实测 0→300）；删掉 `SetRightColumnVisible` 的列宽赋值 → 展开项红（实测 300→220）。**分隔条拖拽本身仍不可自动化验证** |
+| `TC-PLIST-04` | **Δ₂ 新增**：列表页右列默认停在「群聊」——构造期即为「群聊」，`LoadData` 落地后仍是，且**走真实路径点一行**（设焦点行 → 右列展开）后看到的仍是「群聊」（同时断言点行真的生效：`current == 焦点行项目`、`Visibility == Visible`）。会让它红的情形：删掉 `InitRightColumn` 里的 `SelectChatTab()`（实测红） |
+| `TC-PLIST-05` | **Δ₂ 新增（全仓第一个建窗用例）**：项目编号/项目名称两列 `Width.IsAuto == true`、**其余九列逐列等值比对**（`=40，状态=80，节点=100，报告修改=80，业务人员=90，服务类型=100，开始日期=100，项目经理=80，项目助理=100`）、且真渲染后滚到最长的那一行时列宽装得下它的完整文本（实测：编号 179 ≥ 168.3、名称 537 ≥ 534.9）。会让它红的情形：两列写回固定宽 130/200（**结构项与行为项都会红**——实测行为项的失败消息为「项目编号列 130px 装不下…168.3px」，只是平时被结构项抢先短路）；或引入 `BestFitModeOnSourceChange`（九列比对项红）。**诚实记账**：行为项无法被「局部的」变异独立打红——`MaxWidth`、`AllowBestFit="False"`、`AutoWidth="True"` 三个旋钮实测都拦不住列级 auto best-fit（§6.7），故它验证的是「选定机制在本机的真实数据上确实够宽」，不是钉住我自己写的某一行 |
 
 > **实施期修正（Δ）**：原表的 `TC-PRCOL-04` 把两件事写在一行（不可用时的折叠 + `EagerOnSelect` 下不 prepare），
 > 实施期拆成 04（折叠/提示/页签仍在）与 05（不可用即不 prepare）两条；而原表 `TC-PRCOL-05` 的
@@ -428,6 +488,18 @@ public virtual async Task LeaveProjectAsync(int projectId)
 两者都与本计划无关（净基线里同样存在），故本节的验收判据是**净基线与分支的失败集完全一致**，
 而**不是**「失败数为 6」：Task 7 报告的 286/6/6/298 与 288/6/6/300 是在更早、未退化的环境里测得的。
 
+> **第二轮修正（Δ₂，2026-09-21）：上面那段对 35 条失败的**根因归因是错的**——不是「环境/时序问题」，是 DevExpress 版本漂移。**
+> `QQCPA/QQCPA.csproj` 的 4 条 DevExpress 引用写的是浮动版本 `26.1.*`，会漂到 **26.1.5**，而本机**安装并注册**的是
+> **26.1.4**（`C:\Program Files\DevExpress 26.1\Components\DevExpressNETComponentsSetup-26.1.4.exe`），许可文件
+> `%AppData%\DevExpress\DevExpress_License.txt` 对 26.1.5 无效 → 构建每次报 `DX1000 / DX1001`「仅供评估、License ID: TRIAL」，
+> 而试用态的弹窗**卡住 UI 线程**，`AppFixture` 的前置登录因此超时并级联——那 35 条就是它。
+> 这也解释了本节引用的 Task 7 数字（286/6/6/298、288/6/6/300）：**在更早、DevExpress 尚未漂移的环境里，基线本来就是 6**。
+> 本次把 4 条引用精确钉到 `26.1.4`（实测 `project.assets.json` 里 **96 条 DevExpress 引用全部落在 26.1.4**，
+> 含传递依赖），DX 告警消失，**全量套件：6 失败 / 297 通过 / 6 跳过（309）**，两次运行同值。
+> 残留的 6 条与原计划无关，但**构成变了**，据此改准：2 条既有库侧缺陷（`TC-CONFLT-01/02`）
+> ＋ **4 条此前被登录级联掩盖的真实缺陷**（`TC-FINNAV-01/02/03`，断言消息为「财务一级页缺少入口按钮『实收管理』」，
+> 而它们在 26.1.5 下的失败原因是「前置登录失败」）——这 4 条**是新露出来的账**，不是本次改动引入的，留给后续单独处理。
+
 ### 10.4 环境前置（沿用既有三条）
 
 1. FileServer 运行时全解决方案构建必失败（锁自身 exe）→ 构建前先停。
@@ -451,6 +523,8 @@ public virtual async Task LeaveProjectAsync(int projectId)
 
 1. 方向键扫列表会实打实地入群/退群各 N 次（切换器只消除**重复**与**并发**，不消除换项目的语义成本）。
 2. 未读小红点保留到真正点开「群聊」页签为止——用户扫过的项目仍显示未读。
+   **Δ₂：本条已被取代**（列表页默认停在「群聊」，点一行即标已读，见 §2 的 Δ₂）。取而代之的**新代价**是它的反面：
+   **按住方向键扫行时，扫过的项目都会被标已读**——用户已明示接受。
 3. 编辑窗与列表页同时显示同一项目时，进程内两条 `HubConnection` 加入同一个 SignalR 组。
 
 **裁定**
@@ -504,6 +578,10 @@ public virtual async Task LeaveProjectAsync(int projectId)
 | §10 的 TC 编号按实施后的实际号回填（`TC-PSWITCH-01..04` 互换、`TC-CHAT-07/08/09` 未落地、`TC-PFP` 由 2 行展为 8 条） | §10.1 的 Δ |
 | `TC-PRCOL-04/05` 的断言按实施形态拆分；原 `TC-PRCOL-05`（构造期不 prepare）无对应用例 | §10.2 的 Δ |
 | `TC-PFWIN-06` 由「列表页无群聊」改写为「列表页新结构」；回归基线里恒有 35+2 个既有失败 | §10.3 的 Δ |
+| **第二轮（Δ₂，2026-09-21）** | |
+| D2 修订为「群聊页签**可见**即视为已读」（列表页默认停在群聊后，原触发点永不触发） | §2 的 Δ₂、§4.3 的 Δ、§12 第 2 条 |
+| 新增 `SelectChatTab()`（宿主声明初始页签；控件构造默认不变） | §4.2 的 Δ₂、§5 第 1 条的 Δ₂ |
+| 列表页两列改 `Width="Auto"`：诊断、选定机制、被否方案、三个拦不住的旋钮、建窗用例 | §6.7（新增）、§10.2 的 `TC-PLIST-04/05` |
 
 ## 14. 变异检验证据汇总（Task 8 汇集；**未重跑**，逐条摘自各任务报告）
 
