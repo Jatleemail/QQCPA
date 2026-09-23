@@ -11,12 +11,16 @@
 
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="310"/>
+            <!-- 搜索面板列：默认折叠（列宽 0），展开/收起由 SearchPanelToggle.Toggle 把
+                 可见性与列宽一起切（拖过 Splitter 的宽度会记在面板上，收起再展开不丢）。 -->
+            <ColumnDefinition x:Name="SearchColumn" Width="0"/>
+            <ColumnDefinition Width="Auto"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
         <!-- ===== 左侧筛选面板（对齐老系统 310px 查询面板）===== -->
-        <Border Grid.Column="0" Background="#FFF7F7F7" Margin="0,0,2,0">
+        <Border Grid.Column="0" x:Name="SearchPanel" Visibility="Collapsed"
+                Background="#FFF7F7F7" Margin="0,0,2,0">
             <StackPanel Margin="10,10,10,10">
                 <TextBlock Text="名称" Margin="0,0,0,4"/>
                 <dxe:TextEdit x:Name="TxtNameSearch" Height="26"
@@ -42,8 +46,12 @@
             </StackPanel>
         </Border>
 
+        <!-- 拖动调宽搜索面板：面板内 * 列按列宽约束回流 -->
+        <GridSplitter Grid.Column="1" x:Name="SearchSplitter" Width="3" Visibility="Collapsed"
+                      VerticalAlignment="Stretch" Background="#FFD0D0D0"/>
+
         <!-- ===== 右侧：工具栏 + 记录数 + 网格 ===== -->
-        <Grid Grid.Column="1">
+        <Grid Grid.Column="2">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
@@ -60,6 +68,7 @@
                             <dxb:BarButtonItemLink BarItemName="btnDelete"/>
                             <dxb:BarButtonItemLink BarItemName="btnRefresh"/>
                             <dxb:BarButtonItemLink BarItemName="btnExport"/>
+                            <dxb:BarButtonItemLink BarItemName="btnSearchPanel"/>
                         </dxb:Bar.ItemLinks>
                     </dxb:Bar>
                 </dxb:BarManager.Bars>
@@ -93,6 +102,12 @@
                                        GlyphSize="Small"
                                        BarItemDisplayMode="ContentAndGlyph"
                                        ItemClick="BtnExport_Click"/>
+                    <dxb:BarButtonItem x:Name="btnSearchPanel"
+                                       Content="搜索面板"
+                                       Glyph="/QQCPA;component/Assets/Icons/ActionIcon/configure.png"
+                                       GlyphSize="Small"
+                                       BarItemDisplayMode="ContentAndGlyph"
+                                       ItemClick="BtnSearchPanel_ItemClick"/>
                 </dxb:BarManager.Items>
                 <Grid/>
             </dxb:BarManager>

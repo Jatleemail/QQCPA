@@ -20,13 +20,17 @@
     </UserControl.Resources>
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="Auto"/>
+            <!-- 搜索面板列：默认折叠（列宽 0）。宽度归宿主列定义而不是面板自己的 Width——
+                 写在 ScrollViewer 的 Width 上时 Auto 列只会跟着那个固定值，拖 Splitter 无效。 -->
+            <ColumnDefinition x:Name="SearchColumn" Width="0"/>
             <ColumnDefinition Width="Auto"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
-        <!-- Left search panel -->
-        <ScrollViewer Grid.Column="0" x:Name="SearchPanel" Width="280" VerticalScrollBarVisibility="Auto">
+        <!-- Left search panel。HorizontalScrollBarVisibility=Disabled 让内容按列宽约束测量，
+             拖 Splitter 时内部 * 列随之回流（默认 Auto 只会裁剪/出横向滚动条）。 -->
+        <ScrollViewer Grid.Column="0" x:Name="SearchPanel" Visibility="Collapsed"
+                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -95,7 +99,8 @@
             </Grid>
         </ScrollViewer>
 
-        <GridSplitter Grid.Column="1" Width="3" VerticalAlignment="Stretch" Background="#FFD0D0D0"/>
+        <GridSplitter Grid.Column="1" x:Name="SearchSplitter" Width="3" Visibility="Collapsed"
+                      VerticalAlignment="Stretch" Background="#FFD0D0D0"/>
 
         <!-- Right data panel -->
         <Grid Grid.Column="2">
@@ -145,6 +150,15 @@
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal"
                                 HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0">
+                        <Button x:Name="SearchToggleBtn" Click="SearchToggleBtn_Click"
+                                Margin="5,0,5,0" Padding="10,3,10,3" Height="28">
+                            <Button.Content>
+                                <StackPanel Orientation="Horizontal">
+                                    <Image Margin="0,0,3,0" Source="/Assets/Icons/ActionIcon/configure.png" Width="16" Height="16"/>
+                                    <TextBlock VerticalAlignment="Center" Text="搜索面板" FontSize="12"/>
+                                </StackPanel>
+                            </Button.Content>
+                        </Button>
                         <TextBlock x:Name="DataCountText" VerticalAlignment="Center"
                                    FontSize="12" Foreground="#555" Margin="10,0,0,0"/>
                     </StackPanel>

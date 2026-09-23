@@ -371,5 +371,28 @@ OUTER APPLY (
         });
     }
 
+    /// <summary>搜索面板展开宽度：维持老系统 310px 查询面板的量级。</summary>
+    private const double SearchPanelDefaultWidth = 310;
+
+    /// <summary>切换搜索面板（面板 + Splitter + 列宽一起切，拖过的宽度记在面板上）。
+    /// 直测也走这里（理由同各列表页的 *ForTest 缝：本仓没有 InternalsVisibleTo）。</summary>
+    public bool ToggleSearchPanel()
+    {
+        var visible = SearchPanelToggle.Toggle(SearchPanel, SearchSplitter, SearchColumn, SearchPanelDefaultWidth);
+        btnSearchPanel.Content = visible ? "收起面板" : "搜索面板";
+        return visible;
+    }
+
+    private void BtnSearchPanel_ItemClick(object sender, DevExpress.Xpf.Bars.ItemClickEventArgs e) => ToggleSearchPanel();
+
+    /// <summary>直测用只读视图（必须是 public：本仓没有 InternalsVisibleTo）。</summary>
+    public FrameworkElement SearchPanelForTest => SearchPanel;
+
+    /// <summary>直测用只读视图（同上）：钉搜索面板列的宽度随显隐切换。</summary>
+    public System.Windows.Controls.ColumnDefinition SearchColumnForTest => SearchColumn;
+
+    /// <summary>直测用只读视图（同上）：钉 BarButtonItem 的 Content 确实随显隐切换。</summary>
+    public DevExpress.Xpf.Bars.BarButtonItem SearchToggleButtonForTest => btnSearchPanel;
+
     #endregion
 }

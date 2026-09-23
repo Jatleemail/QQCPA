@@ -51,6 +51,15 @@ public partial class ProjectListPage : UserControl
     /// <summary>直测用只读视图（同上）：直测要能设置焦点行，从而驱动 FocusedRowChanged 这条真实路径。</summary>
     public DevExpress.Xpf.Grid.GridControl ProjectGridForTest => ProjectGrid;
 
+    /// <summary>搜索面板展开宽度：没拖过 Splitter 时用这个（老系统查询面板的量级）。</summary>
+    private const double SearchPanelDefaultWidth = 300;
+
+    /// <summary>直测用只读视图（必须是 public：本仓没有 InternalsVisibleTo）。</summary>
+    public System.Windows.Controls.ScrollViewer SearchPanelForTest => SearchPanel;
+
+    /// <summary>直测用只读视图（同上）：钉搜索面板列的宽度随显隐切换。</summary>
+    public System.Windows.Controls.ColumnDefinition SearchColumnForTest => SearchColumn;
+
     public ProjectListPage()
     {
         InitializeComponent();
@@ -893,21 +902,17 @@ public partial class ProjectListPage : UserControl
     }
 
 
-    private void SearchToggleBtn_Click(object sender, RoutedEventArgs e)
+    /// <summary>切换搜索面板（面板 + Splitter + 列宽一起切）。列宽必须跟可见性一起切：
+    /// 拖过 Splitter 后列宽已是固定值，只藏子元素会在左侧留一个空列（与右列同一坑）。
+    /// 直测也走这里（理由同 RightColumnForTest）。</summary>
+    public bool ToggleSearchPanel()
     {
-        if (SearchPanel.Visibility == Visibility.Visible)
-        {
-            SearchPanel.Visibility = Visibility.Collapsed;
-            SearchSplitter.Visibility = Visibility.Collapsed;
-            SearchToggleBtn.Content = "搜索面板";
-        }
-        else
-        {
-            SearchPanel.Visibility = Visibility.Visible;
-            SearchSplitter.Visibility = Visibility.Visible;
-            SearchToggleBtn.Content = "收起面板";
-        }
+        var visible = SearchPanelToggle.Toggle(SearchPanel, SearchSplitter, SearchColumn, SearchPanelDefaultWidth);
+        SearchToggleBtn.Content = visible ? "收起面板" : "搜索面板";
+        return visible;
     }
+
+    private void SearchToggleBtn_Click(object sender, RoutedEventArgs e) => ToggleSearchPanel();
         private void ToggleIndicatorBtn_Click(object sender, RoutedEventArgs e)
     {
         if (IndicatorPanel.Visibility == Visibility.Visible)

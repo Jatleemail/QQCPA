@@ -12,12 +12,18 @@
 
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="310"/>
+            <!-- 搜索面板列：默认折叠（列宽 0），展开/收起由 SearchPanelToggle.Toggle 把
+                 可见性与列宽一起切（拖过 Splitter 的宽度会记在面板上，收起再展开不丢）。 -->
+            <ColumnDefinition x:Name="SearchColumn" Width="0"/>
+            <ColumnDefinition Width="Auto"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
-        <!-- ==================== 左侧搜索/筛选面板 ==================== -->
-        <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
+        <!-- ==================== 左侧搜索/筛选面板 ====================
+             HorizontalScrollBarVisibility=Disabled 让内容按列宽约束测量，拖 Splitter 时
+             内部 * 列随之回流（默认 Auto 只会裁剪/出横向滚动条）。 -->
+        <ScrollViewer Grid.Column="0" x:Name="SearchPanel" Visibility="Collapsed"
+                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <Grid Margin="5">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
@@ -84,14 +90,32 @@
         </ScrollViewer>
 
         <!-- ==================== 右侧数据区域 ==================== -->
-        <Grid Grid.Column="1" Margin="15,5,0,0">
+        <!-- 拖动调宽搜索面板：面板内 * 列按列宽约束回流 -->
+        <GridSplitter Grid.Column="1" x:Name="SearchSplitter" Width="3" Visibility="Collapsed"
+                      VerticalAlignment="Stretch" Background="#FFD0D0D0"/>
+
+        <Grid Grid.Column="2" Margin="15,5,0,0">
             <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
+            <!-- 搜索面板开关：本页没有工具栏，放在网格上方右侧 -->
+            <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,3">
+                <Button x:Name="SearchToggleBtn" Click="SearchToggleBtn_Click"
+                        Padding="10,3,10,3" Height="28">
+                    <Button.Content>
+                        <StackPanel Orientation="Horizontal">
+                            <Image Margin="0,0,3,0" Source="/Assets/Icons/ActionIcon/configure.png" Width="16" Height="16"/>
+                            <TextBlock VerticalAlignment="Center" Text="搜索面板" FontSize="12"/>
+                        </StackPanel>
+                    </Button.Content>
+                </Button>
+            </StackPanel>
+
             <!-- 数据网格 (匹配老系统 12 列) -->
-            <Border Grid.Row="0" Margin="0,5,0,0" BorderThickness="0,2,0,0" BorderBrush="{StaticResource LightBlueBrush}">
+            <Border Grid.Row="1" Margin="0,5,0,0" BorderThickness="0,2,0,0" BorderBrush="{StaticResource LightBlueBrush}">
                 <dxg:GridControl x:Name="gridControl"
                                  FontFamily="Microsoft YaHei, SimSun"
                                  FontSize="13"
@@ -211,7 +235,7 @@
             </Border>
 
             <!-- 底部汇总栏 (匹配老系统) -->
-            <Border Grid.Row="1" Background="#FFF5F5F5" BorderBrush="#FFD0D0D0" BorderThickness="0,1,0,0" Padding="5">
+            <Border Grid.Row="2" Background="#FFF5F5F5" BorderBrush="#FFD0D0D0" BorderThickness="0,1,0,0" Padding="5">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>

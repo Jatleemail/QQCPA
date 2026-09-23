@@ -73,7 +73,8 @@ public class CustomerManagementNavTests
         var grid = FindGridIn(win!);
         Assert.NotNull(grid);
 
-        // 销售渠道页含左侧关键字搜索框（TextEdit x:Name=TxtKeyword）
+        // 销售渠道页的搜索面板默认隐藏（2026-09 起可由「搜索面板」按钮切换显隐），
+        // UIA 里找不到 TxtKeyword 是预期行为；这里只做信息性探测，不作断言
         var keyword = win!.FindFirstDescendant(cf => cf.ByAutomationId("TxtKeyword"));
         if (keyword != null)
             _out.WriteLine("销售渠道页关键字搜索框已渲染 ✓");

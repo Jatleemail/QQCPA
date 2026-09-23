@@ -25,6 +25,7 @@
                         <dxb:BarButtonItemLink BarItemName="btnDelete"/>
                         <dxb:BarButtonItemLink BarItemName="btnRefresh"/>
                         <dxb:BarButtonItemLink BarItemName="btnExport"/>
+                        <dxb:BarButtonItemLink BarItemName="btnSearchPanel"/>
                     </dxb:Bar.ItemLinks>
                 </dxb:Bar>
             </dxb:BarManager.Bars>
@@ -49,18 +50,25 @@
                                    Glyph="/QQCPA;component/Assets/Icons/ActionIcon/export.png"
                                    GlyphSize="Small" BarItemDisplayMode="ContentAndGlyph"
                                    ItemClick="BtnExport_Click"/>
+                <dxb:BarButtonItem x:Name="btnSearchPanel" Content="搜索面板"
+                                   Glyph="/QQCPA;component/Assets/Icons/ActionIcon/configure.png"
+                                   GlyphSize="Small" BarItemDisplayMode="ContentAndGlyph"
+                                   ItemClick="BtnSearchPanel_ItemClick"/>
             </dxb:BarManager.Items>
             <Grid/>
         </dxb:BarManager>
 
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="310"/>
+                <!-- 搜索面板列：默认折叠（列宽 0），展开/收起由 SearchPanelToggle.Toggle 把
+                     可见性与列宽一起切（拖过 Splitter 的宽度会记在面板上，收起再展开不丢）。 -->
+                <ColumnDefinition x:Name="SearchColumn" Width="0"/>
+                <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
             <!-- 左侧搜索面板 -->
-            <Grid Grid.Column="0" Margin="0,10,0,0">
+            <Grid Grid.Column="0" x:Name="SearchPanel" Visibility="Collapsed" Margin="0,10,0,0">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
@@ -105,7 +113,11 @@
             </Grid>
 
             <!-- 右侧数据网格 -->
-            <Grid Grid.Column="1" Margin="15,10,0,0">
+            <!-- 拖动调宽搜索面板：面板内 * 列按列宽约束回流 -->
+            <GridSplitter Grid.Column="1" x:Name="SearchSplitter" Width="3" Visibility="Collapsed"
+                          VerticalAlignment="Stretch" Background="#FFD0D0D0"/>
+
+            <Grid Grid.Column="2" Margin="15,10,0,0">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>

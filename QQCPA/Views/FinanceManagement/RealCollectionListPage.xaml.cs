@@ -272,4 +272,20 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rc.AccountID";
     }
 
     #endregion
+
+    #region 搜索面板显隐
+
+    /// <summary>搜索面板展开宽度：维持老系统 310px 查询面板的量级。</summary>
+    private const double SearchPanelDefaultWidth = 310;
+
+    /// <summary>切换搜索面板（面板 + Splitter + 列宽一起切，拖过的宽度记在面板上）。</summary>
+    private void ToggleSearchPanel()
+    {
+        var visible = SearchPanelToggle.Toggle(SearchPanel, SearchSplitter, SearchColumn, SearchPanelDefaultWidth);
+        btnSearchPanel.Content = visible ? "收起面板" : "搜索面板";
+    }
+
+    private void BtnSearchPanel_ItemClick(object sender, DevExpress.Xpf.Bars.ItemClickEventArgs e) => ToggleSearchPanel();
+
+    #endregion
 }

@@ -27,7 +27,9 @@
     </UserControl.Resources>
     <Grid x:Name="RootGrid">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="Auto"/>
+            <!-- 搜索面板列：默认折叠（列宽 0），展开/收起由 SearchPanelToggle.Toggle 把
+                 可见性与列宽一起切（拖过 Splitter 的宽度会记在面板上，收起再展开不丢）。 -->
+            <ColumnDefinition x:Name="SearchColumn" Width="0"/>
             <ColumnDefinition Width="Auto"/>
             <ColumnDefinition Width="*"/>
             <ColumnDefinition Width="Auto"/>
@@ -39,8 +41,12 @@
             <ColumnDefinition x:Name="RightColumnDefinition" Width="0"/>
         </Grid.ColumnDefinitions>
 
-        <!-- Left search panel -->
-        <ScrollViewer Grid.Column="0" x:Name="SearchPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+        <!-- Left search panel。
+             HorizontalScrollBarVisibility=Disabled 是拖 GridSplitter 时内容自适应的关键：
+             Disabled 下 ScrollViewer 按**列宽约束**测内容，内部 * 列随列宽回流；
+             默认 Auto 则按自然宽度测量，拖动只会裁剪内容、出横向滚动条。 -->
+        <ScrollViewer Grid.Column="0" x:Name="SearchPanel" Visibility="Collapsed"
+                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="50"/>

@@ -1,6 +1,7 @@
 using DevExpress.Xpf.Grid;
 using Microsoft.EntityFrameworkCore;
 using QQCPA.Data;
+using QQCPA.Helpers;
 using QQCPA.Models;
 using System;
 using System.Collections.Generic;
@@ -121,6 +122,26 @@ public partial class UserPage : UserControl
     }
 
     private void SearchButton_Click(object sender, RoutedEventArgs e) => ApplyFilters();
+
+    /// <summary>搜索面板展开宽度：维持原先写死在 ScrollViewer 上的 280（宽度现在归宿主列定义）。</summary>
+    private const double SearchPanelDefaultWidth = 280;
+
+    /// <summary>切换搜索面板（面板 + Splitter + 列宽一起切，拖过的宽度记在面板上）。
+    /// 直测也走这里（理由同各列表页的 *ForTest 缝：本仓没有 InternalsVisibleTo）。</summary>
+    public bool ToggleSearchPanel()
+    {
+        var visible = SearchPanelToggle.Toggle(SearchPanel, SearchSplitter, SearchColumn, SearchPanelDefaultWidth);
+        SearchToggleBtn.Content = visible ? "收起面板" : "搜索面板";
+        return visible;
+    }
+
+    private void SearchToggleBtn_Click(object sender, RoutedEventArgs e) => ToggleSearchPanel();
+
+    /// <summary>直测用只读视图（必须是 public：本仓没有 InternalsVisibleTo）。</summary>
+    public System.Windows.Controls.ScrollViewer SearchPanelForTest => SearchPanel;
+
+    /// <summary>直测用只读视图（同上）：钉搜索面板列的宽度随显隐切换。</summary>
+    public System.Windows.Controls.ColumnDefinition SearchColumnForTest => SearchColumn;
 
     private void ResetButton_Click(object sender, RoutedEventArgs e)
     {
