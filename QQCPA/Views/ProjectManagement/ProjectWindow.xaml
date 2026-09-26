@@ -248,9 +248,12 @@
                                     <RowDefinition Height="32"/>
                                     <RowDefinition Height="32"/>
                                     <RowDefinition Height="32"/>
-                                    <RowDefinition Height="32"/>
-                                    <RowDefinition Height="32"/>
-                                    <RowDefinition Height="32"/>
+                                    <!-- 4/5/6 = 外勤开始/外勤结束/工作结束日期。这三个字段已隐藏，
+                                         行高必须是 Auto 才能跟着塌成 0；留 Height="32" 会剩下三条空白带。
+                                         控件本身保留（BindForm/SaveProject 仍原值往返，库里旧值不会被抹空）。 -->
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
                                 </Grid.RowDefinitions>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="85"/>
@@ -289,14 +292,22 @@
                                                   Height="26" IsTextEditable="True" ImmediatePopup="True"
                                                   EditValueChanging="FilterCombo_EditValueChanging" Tag="WorkMethod"/>
 
-                                <TextBlock Grid.Row="4" Grid.Column="0" Text="外勤开始日期" VerticalAlignment="Center" FontSize="12"/>
-                                <dxe:DateEdit Grid.Row="4" Grid.Column="1" x:Name="OutBeginDatePicker" Height="26"/>
+                                <!-- 外勤开始/外勤结束/工作结束日期：无用的字段，隐藏。
+                                     控件保留在树上以便 BindForm/SaveProject 原值往返（见行定义处注释）。 -->
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="外勤开始日期" VerticalAlignment="Center" FontSize="12"
+                                           Visibility="Collapsed"/>
+                                <dxe:DateEdit Grid.Row="4" Grid.Column="1" x:Name="OutBeginDatePicker" Height="26"
+                                              Visibility="Collapsed"/>
 
-                                <TextBlock Grid.Row="5" Grid.Column="0" Text="外勤结束日期" VerticalAlignment="Center" FontSize="12"/>
-                                <dxe:DateEdit Grid.Row="5" Grid.Column="1" x:Name="OutEndDatePicker" Height="26"/>
+                                <TextBlock Grid.Row="5" Grid.Column="0" Text="外勤结束日期" VerticalAlignment="Center" FontSize="12"
+                                           Visibility="Collapsed"/>
+                                <dxe:DateEdit Grid.Row="5" Grid.Column="1" x:Name="OutEndDatePicker" Height="26"
+                                              Visibility="Collapsed"/>
 
-                                <TextBlock Grid.Row="6" Grid.Column="0" Text="工作结束日期" VerticalAlignment="Center" FontSize="12"/>
-                                <dxe:DateEdit Grid.Row="6" Grid.Column="1" x:Name="WorkEndDatePicker" Height="26"/>
+                                <TextBlock Grid.Row="6" Grid.Column="0" Text="工作结束日期" VerticalAlignment="Center" FontSize="12"
+                                           Visibility="Collapsed"/>
+                                <dxe:DateEdit Grid.Row="6" Grid.Column="1" x:Name="WorkEndDatePicker" Height="26"
+                                              Visibility="Collapsed"/>
                             </Grid>
 
                             <!-- Lower Right -->

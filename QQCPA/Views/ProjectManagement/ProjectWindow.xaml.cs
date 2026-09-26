@@ -416,32 +416,28 @@ public partial class ProjectWindow : DXWindow
         if (_project.Status == notStartValue.Value || IsProjectChangeUser)
             return;
 
-        // 项目已启动且用户无特权 → 锁定以下字段（匹配老系统 switch 逻辑）
+        // 项目已启动且用户无特权 → 锁定以下字段（匹配老系统 switch 逻辑）。
+        // 用 IsEnabled 而不是 IsReadOnly：锁住的字段要看起来也是锁住的（灰显），
+        // 否则白底看着能改、实际改不了。外勤/工作结束日期三个字段已隐藏，不再引用。
         // ContractField → 合同选择按钮
         ModifyContractButton.IsEnabled = false;
         // RefField → 文号
-        ReferenceComboBox.IsReadOnly = true;
+        ReferenceComboBox.IsEnabled = false;
         // InstField → 机构
-        InstitutionComboBox.IsReadOnly = true;
+        InstitutionComboBox.IsEnabled = false;
         // ServiceField → 服务类型
-        ServiceTypeComboBox.IsReadOnly = true;
+        ServiceTypeComboBox.IsEnabled = false;
         // AnnualField → 年度
-        AnnualComboBox.IsReadOnly = true;
+        AnnualComboBox.IsEnabled = false;
         // DepartField → 部门
-        OrganizationComboBox.IsReadOnly = true;
+        OrganizationComboBox.IsEnabled = false;
         // PMField → 项目经理
-        PMComboBox.IsReadOnly = true;
+        PMComboBox.IsEnabled = false;
         // AsField → 项目助理选择按钮
         SelectAssistantBtn.IsEnabled = false;
         ClearAssistantBtn.IsEnabled = false;
         // WorkTypeField → 工作方式
-        WorkMethodComboBox.IsReadOnly = true;
-        // OutBeginDateField → 外勤开始日期
-        OutBeginDatePicker.IsReadOnly = true;
-        // OutEndDateField → 外勤结束日期
-        OutEndDatePicker.IsReadOnly = true;
-        // WorkEndDateField → 工作结束日期
-        WorkEndDatePicker.IsReadOnly = true;
+        WorkMethodComboBox.IsEnabled = false;
     }
 
     private void SetReadOnlyMode()
@@ -452,27 +448,36 @@ public partial class ProjectWindow : DXWindow
 
     private void SetFormEnabled(bool enabled)
     {
-        // 基本信息 - 部分字段始终禁用（匹配老系统：状态通过流程修改，不允许手动编辑）
-        StatusComboBox.IsEnabled = false; // 状态通过流程修改，始终灰显禁用
-        SalesTextBox.IsReadOnly = true;   // 由合同绑定
-        ChannelTextBox.IsReadOnly = true; // 由合同绑定
-        ContractTextBox.IsReadOnly = true;
+        // 始终不可编辑的字段（匹配老系统：状态通过流程修改；其余由合同/选择器回填）。
+        // 这些在只读与编辑两种模式下都保持灰显——「点修改才能编辑」的边界才一眼可辨。
+        StatusComboBox.IsEnabled = false;   // 状态通过流程修改
+        SalesTextBox.IsEnabled = false;     // 由合同绑定
+        ChannelTextBox.IsEnabled = false;   // 由合同绑定
+        ContractTextBox.IsEnabled = false;
+        AssistantTextBox.IsEnabled = false; // 由「选择助理」回填
+        CreateDateEdit.IsEnabled = false;   // 系统写入
+        BeginDateEdit.IsEnabled = false;
+        CompleteDateEdit.IsEnabled = false;
+        FinishDateEdit.IsEnabled = false;
 
-        ReferenceComboBox.IsReadOnly = !enabled;
-        InstitutionComboBox.IsReadOnly = !enabled;
-        AnnualComboBox.IsReadOnly = !enabled;
-        ServiceTypeComboBox.IsReadOnly = !enabled;
-        OrganizationComboBox.IsReadOnly = !enabled;
-        PMComboBox.IsReadOnly = !enabled;
-        WorkMethodComboBox.IsReadOnly = !enabled;
-        OutBeginDatePicker.IsReadOnly = !enabled;
-        OutEndDatePicker.IsReadOnly = !enabled;
-        WorkEndDatePicker.IsReadOnly = !enabled;
+        // 可编辑字段：只读时整格灰掉（IsEnabled），而不是仅 IsReadOnly——
+        // IsReadOnly 外观不变，用户看不出当前能不能改，这正是要修的问题。
+        ReferenceComboBox.IsEnabled = enabled;
+        InstitutionComboBox.IsEnabled = enabled;
+        AnnualComboBox.IsEnabled = enabled;
+        ServiceTypeComboBox.IsEnabled = enabled;
+        OrganizationComboBox.IsEnabled = enabled;
+        PMComboBox.IsEnabled = enabled;
+        WorkMethodComboBox.IsEnabled = enabled;
+        // 客户 / 服务对象两个列表此前漏了，只读模式下仍能勾选
+        CustomerListBox.IsEnabled = enabled;
+        ServiceTargetListBox.IsEnabled = enabled;
 
-        // 按钮可见性
+        // 按钮
         ModifyContractButton.IsEnabled = enabled;
-        ViewContractButton.IsEnabled = true;
+        ViewContractButton.IsEnabled = true;   // 查看不是编辑，始终可用
         SelectAssistantBtn.IsEnabled = enabled;
+        ClearAssistantBtn.IsEnabled = enabled; // 此前漏了，只读模式下仍能清除助理
 
         // 报告编辑
         AddReportBtn.IsEnabled = enabled;
