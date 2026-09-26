@@ -53,7 +53,8 @@ public class FlowProgressBuilderTests
         N(139,  "项目终止", "0"),        // 终止哨兵，非真实节点
     };
 
-    /// <summary>真实项目 20493087 的历史：项目提交/项目审核来回走了 8 遍，此处保留少量重复行。</summary>
+    /// <summary>真实项目 20493087 的历史（停在「报告完成」进行中）：
+    /// 项目提交/项目审核来回走了 8 遍，此处保留少量重复行。</summary>
     private static List<FlowDealTransation> RealHistory() => new()
     {
         T(55915, 1262, "2015-08-13 12:58", "2015-08-13 12:58:26"),
@@ -68,18 +69,52 @@ public class FlowProgressBuilderTests
         T(56413, 122,  "2015-09-09 10:54", null, current: true, todoUser: "558"),
     };
 
+    /// <summary>同一项目的另一时刻：全部办结、没有进行中节点。
+    /// 用来单独考察锚点插入顺序（有进行中节点时会隐藏未开始节点，把那批格子挡住看不见）。</summary>
+    private static List<FlowDealTransation> RealHistoryAllCompleted()
+    {
+        var history = RealHistory();
+        var current = history.First(t => t.NodeId == 122);
+        current.IsCurrentDeal = false;
+        current.CompleteTime = DateTime.Parse("2015-09-09 11:30:00");
+        current.ToDoUser = null;
+        return history;
+    }
+
     // ---------- TC-01：模板全量 + 实际主线为骨，未走节点插到前驱之后 ----------
 
     [Fact(DisplayName = "TC-FLOW-01 未开始节点按前驱锚点插入，顺序与设计一致")]
     public void Build_InsertsPendingNodesAfterTheirWalkedPredecessor()
     {
-        var items = FlowProgressBuilder.Build(RealHistory(), Flow1Template());
+        // 用「全部办结」的历史：没有进行中节点，所以未开始节点不会被隐藏，
+        // 四个锚点插入位（二次分配/项目终止/上传工商/项目结束）都看得见。
+        var items = FlowProgressBuilder.Build(RealHistoryAllCompleted(), Flow1Template());
 
         // 用连接字符串比较，失败时能看到完整顺序（数组比较会被 xunit 截断）
         Assert.Equal(
             "项目开始|项目分配|二次分配|项目提交|项目审核|客户确认"
             + "|项目终审|项目终止|出具报告|上传工商|报告完成|项目结束",
             Names(items));
+    }
+
+    // ---------- TC-07：隐藏排在进行中节点之前的未开始节点 ----------
+
+    [Fact(DisplayName = "TC-FLOW-07 隐藏排在进行中节点之前的未开始节点（已被绕过的岔路）")]
+    public void Build_HidesPendingNodesBeforeCurrentNode()
+    {
+        // RealHistory 停在「报告完成」进行中：它前面的 二次分配/项目终止/上传工商
+        // 都是当时选了别的分支、再也走不到的岔路，应当隐藏；进行中之后的项目结束保留。
+        var items = FlowProgressBuilder.Build(RealHistory(), Flow1Template());
+
+        Assert.Equal(
+            "项目开始|项目分配|项目提交|项目审核|客户确认"
+            + "|项目终审|出具报告|报告完成|项目结束",
+            Names(items));
+
+        // 进行中节点之后的那格仍然是未开始，且首格标记跟着左移后重算
+        Assert.True(items[8].IsPending);
+        Assert.True(items[0].IsFirst);
+        Assert.True(items[7].IsCurrent);
     }
 
     // ---------- TC-02：三态判定与格内文本 ----------

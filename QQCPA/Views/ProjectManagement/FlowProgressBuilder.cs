@@ -72,6 +72,16 @@ public static class FlowProgressBuilder
         }
         foreach (var node in unanchored) result.Add(MakeItem(node.NodeId, null, byId));
 
+        // 隐藏排在进行中节点之前的未开始节点：它们是流程当时选了别的分支、
+        // 已经绕过去的岔路（如「二次分配」「项目终止」），标成「未开始」会让人
+        // 误以为还可能绕回去。进行中之后的未开始节点才是真正待走的，保留。
+        // 没有进行中节点（流程已办结）时不隐藏任何东西。
+        var lastCurrentIndex = result.FindLastIndex(item => item.IsCurrent);
+        if (lastCurrentIndex >= 0)
+            result = result
+                .Where((item, index) => !(item.IsPending && index < lastCurrentIndex))
+                .ToList();
+
         if (result.Count > 0) result[0].IsFirst = true;
         return result;
     }
