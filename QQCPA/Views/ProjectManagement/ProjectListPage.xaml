@@ -5,6 +5,7 @@
     xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
     xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
     xmlns:local="clr-namespace:QQCPA.Controls"
+    xmlns:pm="clr-namespace:QQCPA.Views.ProjectManagement"
     Loaded="Page_Loaded">
     <UserControl.Resources>
         <Style x:Key="SearchLabelStyle" TargetType="TextBlock">
@@ -359,13 +360,38 @@
             <dxg:GridControl Grid.Row="1" x:Name="ProjectGrid"
                              MouseDoubleClick="ProjectGrid_MouseDoubleClick">
                 <dxg:GridControl.Columns>
-                    <!-- 1. 全选复选框（匹配老系统 CheckBox column） -->
-                    <dxg:GridColumn FieldName="IsSelected" Header="" Width="40"
-                                    AllowBestFit="False" FixedWidth="True"
-                                    UnboundType="Boolean" ReadOnly="False">
-                        <dxg:GridColumn.EditSettings>
-                            <dxe:CheckEditSettings/>
-                        </dxg:GridColumn.EditSettings>
+                    <!-- 1. 行勾选框（批量删除选行）。老系统语义的现代化复刻（设计 2026-09-24）：
+                         仅「未开始」行可勾（Row.CanSelect 门禁，对应老系统 StatusIsEnable 转换器）；
+                         列头三态全选是老系统注释掉的「全选」的正式补全。
+                         勾选框走 DisplayTemplate 而非 CheckEditSettings 内联编辑——TableView
+                         AllowEditing="False" 是全局开关不能动（10 个展示列都不该进编辑态），
+                         模板交互与「项目名称」超链接列同款手法，该路径已有直测背书。
+                         模板 DataContext 是 GridCellData，行对象经 {Binding Row.*} 取。
+                         表头全选必须用 HeaderTemplate：GridColumn.Header 直接塞 UIElement 实测
+                         不进可视化树（DX 轻量表头只渲染模板，TC-PLIST-CB-03 转储 11 个
+                         GridColumnHeader 而 CheckBox 缺席）。模板内 x:Name 不进页面 namescope，
+                         三态显示由页面 DP SelectAllState 经 OneWay 绑定推送；点击翻转由
+                         Click 处理器状态驱动回收，不走双向绑定（真实点击已翻转的视觉值与
+                         RaiseEvent 未翻转的测试路径都成立）。
+                         AllowSorting=False：点击列头不再排序（否则会与全选点击互抢）。 -->
+                    <dxg:GridColumn FieldName="IsSelected" Width="40"
+                                    AllowBestFit="False" FixedWidth="True" AllowSorting="False">
+                        <dxg:GridColumn.HeaderTemplate>
+                            <DataTemplate>
+                                <CheckBox x:Name="SelectAllCheckBox" HorizontalAlignment="Center"
+                                          IsChecked="{Binding SelectAllState, RelativeSource={RelativeSource AncestorType={x:Type pm:ProjectListPage}}, Mode=OneWay}"
+                                          Click="SelectAllCheckBox_Click"/>
+                            </DataTemplate>
+                        </dxg:GridColumn.HeaderTemplate>
+                        <dxg:GridColumn.DisplayTemplate>
+                            <ControlTemplate>
+                                <CheckBox HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          IsChecked="{Binding Row.IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                          IsEnabled="{Binding Row.CanSelect}"
+                                          Checked="RowCheckBox_StateChanged"
+                                          Unchecked="RowCheckBox_StateChanged"/>
+                            </ControlTemplate>
+                        </dxg:GridColumn.DisplayTemplate>
                     </dxg:GridColumn>
 
                     <!-- 2. 状态（匹配老系统 Status -> ProjectStatus converter） -->

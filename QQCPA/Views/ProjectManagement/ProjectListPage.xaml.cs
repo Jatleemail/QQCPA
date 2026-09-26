@@ -1,5 +1,7 @@
 using DevExpress.Xpf.Grid.Printing;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using QQCPA.Config;
 using QQCPA.Controls;
 using QQCPA.Data;
 using QQCPA.Helpers;
@@ -53,6 +55,18 @@ public partial class ProjectListPage : UserControl
 
     /// <summary>搜索面板展开宽度：没拖过 Splitter 时用这个（老系统查询面板的量级）。</summary>
     private const double SearchPanelDefaultWidth = 300;
+
+    /// <summary>表头全选框的三态显示（false=空 / true=全勾 / null=部分勾）。
+    /// 表头 CheckBox 在 HeaderTemplate 里，拿不到控件字段，三态经此 DP 单向推送（设计 2026-09-24）。</summary>
+    public static readonly DependencyProperty SelectAllStateProperty = DependencyProperty.Register(
+        "SelectAllState", typeof(bool?), typeof(ProjectListPage),
+        new PropertyMetadata(false));
+
+    public bool? SelectAllState
+    {
+        get => (bool?)GetValue(SelectAllStateProperty);
+        private set => SetValue(SelectAllStateProperty, value);
+    }
 
     /// <summary>直测用只读视图（必须是 public：本仓没有 InternalsVisibleTo）。</summary>
     public System.Windows.Controls.ScrollViewer SearchPanelForTest => SearchPanel;
@@ -320,11 +334,16 @@ public partial class ProjectListPage : UserControl
                 ProjectGrid.ItemsSource = null;
                 DataCountText.Text = "共 0 条记录";
                 BusyIndicator.Visibility = Visibility.Collapsed;
+                UpdateSelectAllState();
                 return;
             }
 
             var nodeNames = nodeNamesTask.Result;
             var pendingReportIds = reportChangesTask.Result;
+
+            // 勾选门禁（老系统 StatusIsEnable 转换器）：仅「未开始」状态可勾
+            var notStartValue = DataConfigModel.Instance.ProjectStatus
+                .GetValueOrDefault("NotStart")?.DatabaseValue;
 
             // 内存中映射为显示行（ID→名称解析通过 O(1) 字典完成）
             var displayList = projections.Select(p => new ProjectListRow
@@ -334,6 +353,7 @@ public partial class ProjectListPage : UserControl
                 Name = p.Name ?? "",
                 Status = p.Status,
                 StatusText = LookupStatus(p.Status),
+                CanSelect = notStartValue != null && p.Status == notStartValue.Value,
                 NodeName = p.TransationGuid != null && nodeNames.TryGetValue(p.TransationGuid, out var nn) ? nn : "",
                 ServiceTargetText = LookupNames(p.ServiceTargetIds),
                 SalesUserName = LookupUser(p.SalesUserId),
@@ -356,6 +376,7 @@ public partial class ProjectListPage : UserControl
 
             ProjectGrid.ItemsSource = displayList;
             UpdateDataCountText();
+            UpdateSelectAllState();
             BusyIndicator.Visibility = Visibility.Collapsed;
         }
         catch (Exception ex)
@@ -663,34 +684,109 @@ public partial class ProjectListPage : UserControl
         // 匹配老系统逻辑
     }
 
-    private void DeleteButton_Click(object sender, RoutedEventArgs e)
+    private void DeleteButton_Click(object sender, RoutedEventArgs e) => DeleteSelectedOrFocused();
+
+    #region 第一列勾选框（批量删除）
+
+    /// <summary>删除确认缝：生产 = Yes/No 消息框；直测注入桩（同 ProjectWindowLauncher 缝的模式）。
+    /// 参数 = 确认消息，返回 = 是否继续删除。</summary>
+    public static Func<string, bool> ConfirmDelete { get; set; } = msg =>
+        MessageBox.Show(msg, "确认删除", MessageBoxButton.YesNo, MessageBoxImage.Question)
+            == MessageBoxResult.Yes;
+
+    /// <summary>提示框缝（删除被拒 / 删除失败等非确认提示）：直测注入桩。</summary>
+    public static Action<string> ShowDeleteNotice { get; set; } = msg =>
+        MessageBox.Show(msg, "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+
+    /// <summary>删除入口（DeleteButton_Click 与直测同路，设计 2026-09-24）：
+    /// 有勾选行 → 批量删勾选行，确认框明确列出全部将删项目（修正老系统「确认框只报焦点行、
+    /// 勾选行被静默连带删」的误删隐患）；无勾选 → 回退焦点行，沿用老系统工具栏门禁
+    /// （SageLight ProjectToolbar_ToolbarAction：未开始/进行中可删，其余拒绝）。</summary>
+    public void DeleteSelectedOrFocused()
     {
-        var row = ProjectGrid.GetFocusedRow() as ProjectListRow;
-        if (row == null)
+        var selected = GridRowsSnapshot().Where(r => r.IsSelected).ToList();
+        if (selected.Count > 0)
         {
-            MessageBox.Show("请选择要删除的项目。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+            DeleteProjects(selected);
             return;
         }
 
-        var result = MessageBox.Show($"确认删除项目 \"{row.Name}\"？", "确认删除",
-            MessageBoxButton.YesNo, MessageBoxImage.Question);
-        if (result != MessageBoxResult.Yes) return;
+        if (ProjectGrid.GetFocusedRow() is not ProjectListRow row)
+        {
+            ShowDeleteNotice("请选择要删除的项目。");
+            return;
+        }
+        var ps = DataConfigModel.Instance.ProjectStatus;
+        var notStart = ps.GetValueOrDefault("NotStart")?.DatabaseValue;
+        var process = ps.GetValueOrDefault("Process")?.DatabaseValue;
+        var allowed = (notStart != null && row.Status == notStart.Value)
+                   || (process != null && row.Status == process.Value);
+        if (!allowed)
+        {
+            ShowDeleteNotice($"项目 \"{row.Name}\" 当前状态为「{row.StatusText}」，不允许删除。");
+            return;
+        }
+        DeleteProjects(new List<ProjectListRow> { row });
+    }
 
+    /// <summary>批量删除（走老系统同款存储过程）：spDeleteProjectByProjectID 在事务内删
+    /// Proj_ReportInfo + Proj_BaseInfo，外键冲突回滚返回 0（不抛异常，比裸 EF 硬删对子表引用友好）。
+    /// 老系统工具栏路径即传 @ProjectID=0 + CSV 列表（ProjectDomainService.DeleteProjectByID:125）。</summary>
+    private void DeleteProjects(List<ProjectListRow> targets)
+    {
+        var names = string.Join("、", targets.Select(t => t.Name));
+        if (!ConfirmDelete($"确认删除 {targets.Count} 个项目：{names}？")) return;
         try
         {
-            var project = _db.ProjBaseInfos.Find(row.ProjectId);
-            if (project != null)
+            var csv = string.Join(",", targets.Select(t => t.ProjectId));
+            var ret = new SqlParameter("@Return", System.Data.SqlDbType.Bit)
+                { Direction = System.Data.ParameterDirection.Output };
+            _db.Database.ExecuteSqlRaw(
+                "EXEC spDeleteProjectByProjectID @ProjectID = 0, @ProjectIDStr = @ProjectIDStr, @Return = @Return OUTPUT",
+                new SqlParameter("@ProjectIDStr", csv), ret);
+            if (ret.Value is not true)
             {
-                _db.ProjBaseInfos.Remove(project);
-                _db.SaveChanges();
-                LoadData();
+                ShowDeleteNotice("删除失败：项目存在关联数据（合同/流程等），无法删除。");
+                return;
             }
+            LoadData();
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"删除失败: {ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+            ShowDeleteNotice($"删除失败: {ex.Message}");
         }
     }
+
+    /// <summary>表头全选点击：有未勾的可勾行 → 全勾；否则全清。只动 CanSelect 行（不可勾行保持不动）。
+    /// 状态驱动而非差量驱动——真实点击（IsChecked 已翻转）与直测 RaiseEvent（未翻转）都成立。</summary>
+    private void SelectAllCheckBox_Click(object sender, RoutedEventArgs e)
+    {
+        var selectable = GridRowsSnapshot().Where(r => r.CanSelect).ToList();
+        var target = selectable.Any(r => !r.IsSelected);
+        foreach (var row in selectable)
+            row.IsSelected = target;
+        UpdateSelectAllState();
+    }
+
+    /// <summary>行勾选状态变化（用户点击或绑定回推）→ 刷新表头三态。</summary>
+    private void RowCheckBox_StateChanged(object sender, RoutedEventArgs e) => UpdateSelectAllState();
+
+    /// <summary>表头全选框三态刷新：无可勾行=空；部分勾=不定(null)；全勾=勾。
+    /// 点击无候选行时是安全空操作（target=false → 无行可改 → 状态复位 false），故无需禁用表头。</summary>
+    private void UpdateSelectAllState()
+    {
+        var selectable = GridRowsSnapshot().Where(r => r.CanSelect).ToList();
+        var checkedCount = selectable.Count(r => r.IsSelected);
+        SelectAllState = selectable.Count == 0 || checkedCount == 0
+            ? false
+            : checkedCount == selectable.Count ? true : null;
+    }
+
+    /// <summary>当前行快照（ItemsSource 为 null 时给空表，表头三态刷新不炸）。</summary>
+    private List<ProjectListRow> GridRowsSnapshot() =>
+        (ProjectGrid.ItemsSource as IEnumerable<ProjectListRow>)?.ToList() ?? new List<ProjectListRow>();
+
+    #endregion
 
     /// <summary>
     /// 导出项目列表（复刻老系统 ProjectDomainService.ExportProjectExcelFile + spGetProjectListByConditionExportFile）：
@@ -932,7 +1028,9 @@ public partial class ProjectListPage : UserControl
 /// <summary>
 /// 项目列表显示行模型（匹配老系统 spGetProjectListByCondition_Result）
 /// </summary>
-public class ProjectListRow
+// INotifyPropertyChanged 走全限定：本文件顶部同时 using OfficeOpenXml 与(曾经的)
+// System.ComponentModel 时，EPPlus 的 LicenseContext 与 System.ComponentModel 的同名类撞名。
+public class ProjectListRow : System.ComponentModel.INotifyPropertyChanged
 {
     public int ProjectId { get; set; }
     public string ProjectNumber { get; set; } = "";
@@ -962,6 +1060,28 @@ public class ProjectListRow
     /// <summary>论坛ID（匹配老系统 BBSFormID）</summary>
     public int? BbsFormId { get; set; }
     public ProjBaseInfo Model { get; set; } = null!;
+
+    private bool _isSelected;
+
+    /// <summary>行勾选框状态（第一列）。仅批量删除选行用；CanSelect=false 的行 UI 禁勾。
+    /// INPC：表头全选批量翻转时，已渲染行的视觉勾选框靠通知刷新。</summary>
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set
+        {
+            if (_isSelected == value) return;
+            _isSelected = value;
+            PropertyChanged?.Invoke(this,
+                new System.ComponentModel.PropertyChangedEventArgs(nameof(IsSelected)));
+        }
+    }
+
+    /// <summary>老系统 StatusIsEnable 门禁：仅「未开始」状态可勾（勾选框 IsEnabled）。
+    /// LoadData 投影处赋值，之后不变，无需通知。</summary>
+    public bool CanSelect { get; set; }
+
+    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
 }
 
 
