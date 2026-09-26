@@ -110,7 +110,9 @@
       "Bash(iconv -f GBK -t UTF-8 rw_out.txt)",
       "Read(//dev/**)",
       "Read(//c/Program Files/**)",
-      "Bash(grep -n \"// ----\\\\|private static ObservableCollection\" \"C:/Work/Project/QQCPA/QQCPA.UITests/ProjectChatFileRowsTests.cs\")"
+      "Bash(grep -n \"// ----\\\\|private static ObservableCollection\" \"C:/Work/Project/QQCPA/QQCPA.UITests/ProjectChatFileRowsTests.cs\")",
+      "Bash(awk '/static .*RunOnSta/,/^    }$/' QQCPA.UITests/ProjectWindowFilePanelTests.cs)",
+      "Bash(powershell -NoProfile -Command \"Get-Process QQCPA.FileServer -ErrorAction SilentlyContinue | Stop-Process -Force\")"
     ]
   }
 }
