@@ -107,7 +107,10 @@
       "Bash(iconv -f GBK -t UTF-8 noidx_out.txt)",
       "Bash(iconv -f GBK -t UTF-8 qqcpa_audit_out.txt)",
       "Bash(rm -f qqcpa_audit_out.txt)",
-      "Bash(iconv -f GBK -t UTF-8 rw_out.txt)"
+      "Bash(iconv -f GBK -t UTF-8 rw_out.txt)",
+      "Read(//dev/**)",
+      "Read(//c/Program Files/**)",
+      "Bash(grep -n \"// ----\\\\|private static ObservableCollection\" \"C:/Work/Project/QQCPA/QQCPA.UITests/ProjectChatFileRowsTests.cs\")"
     ]
   }
 }
