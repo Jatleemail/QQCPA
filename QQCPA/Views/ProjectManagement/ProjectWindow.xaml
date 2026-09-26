@@ -73,9 +73,16 @@
                                     <StackPanel>
                                         <TextBlock Text="{Binding NodeName}" FontSize="12"
                                                    FontWeight="SemiBold" Foreground="White"
-                                                   HorizontalAlignment="Center"/>
+                                                   HorizontalAlignment="Center"
+                                                   x:Name="NodeNameText"/>
+                                        <!-- 状态词：已完成 / 进行中 / 未开始 -->
+                                        <TextBlock Text="{Binding StatusText}" FontSize="10"
+                                                   Foreground="#E0E0E0" HorizontalAlignment="Center"
+                                                   x:Name="NodeStatusText"/>
+                                        <!-- 完成时间：只有已完成节点有。留空也占一行，保证各格等高 -->
                                         <TextBlock Text="{Binding CompleteTimeText}" FontSize="10"
-                                                   Foreground="#E0E0E0" HorizontalAlignment="Center"/>
+                                                   Foreground="#E0E0E0" HorizontalAlignment="Center"
+                                                   x:Name="NodeTimeText"/>
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
@@ -92,9 +99,12 @@
                                 <DataTrigger Binding="{Binding IsCompleted}" Value="True">
                                     <Setter TargetName="NodeBorder" Property="Background" Value="#FF4CAF50"/>
                                 </DataTrigger>
-                                <!-- 未开始节点 -->
+                                <!-- 未开始节点：浅灰底上白字读不清，整格换成深灰字 -->
                                 <DataTrigger Binding="{Binding IsPending}" Value="True">
                                     <Setter TargetName="NodeBorder" Property="Background" Value="#FFBDBDBD"/>
+                                    <Setter TargetName="NodeNameText" Property="Foreground" Value="#FF666666"/>
+                                    <Setter TargetName="NodeStatusText" Property="Foreground" Value="#FF757575"/>
+                                    <Setter TargetName="NodeTimeText" Property="Foreground" Value="#FF757575"/>
                                 </DataTrigger>
                             </DataTemplate.Triggers>
                         </DataTemplate>

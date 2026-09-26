@@ -1789,10 +1789,12 @@ public partial class ProjectWindow : DXWindow
             ProjectStatusText.Text = GetStatusText(_project.Status);
             ProjectInfoBar.Visibility = Visibility.Visible;
 
-            // 查询流程处理记录
+            // 查询流程处理记录。smalldatetime 只精确到分钟，同一分钟内的多条记录
+            // 必须靠自增主键 TransationID 定序，否则进度条次序每次都可能不一样。
             var flowTransations = _db.FlowDealTransations
                 .Where(t => t.TransationGuid == _project.TransationGuid)
                 .OrderBy(t => t.CreateTime)
+                .ThenBy(t => t.TransationId)
                 .ToList();
 
             if (flowTransations.Count == 0)
@@ -1801,32 +1803,14 @@ public partial class ProjectWindow : DXWindow
                 return;
             }
 
-            // 构建流程节点显示列表
-            var nodeItems = new List<FlowNodeItem>();
-            for (int i = 0; i < flowTransations.Count; i++)
-            {
-                var trans = flowTransations[i];
-                var nodeName = trans.Node?.NodeName
-                    ?? _db.FlowNodes.Where(n => n.NodeId == trans.NodeId)
-                        .Select(n => n.NodeName).FirstOrDefault()
-                    ?? $"节点{trans.NodeId}";
+            // 取流程模板的全部节点：未开始的节点在 Flow_DealTransation 里没有记录，
+            // 只查历史的话永远显示不出来。补上模板才能显示成一整条流程。
+            var flowId = flowTransations.First().FlowId;
+            var templateNodes = flowId == null
+                ? new List<FlowNode>()
+                : _db.FlowNodes.Where(n => n.FlowId == flowId.Value).ToList();
 
-                var completeTimeText = trans.CompleteTime?.ToString("yyyy-MM-dd HH:mm") ?? "";
-
-                nodeItems.Add(new FlowNodeItem
-                {
-                    NodeName = nodeName,
-                    CompleteTimeText = completeTimeText,
-                    IsFirst = i == 0,
-                    IsCurrent = trans.IsCurrentDeal == true,
-                    IsCompleted = trans.IsCurrentDeal != true
-                        && trans.CompleteTime != null,
-                    IsPending = trans.IsCurrentDeal != true
-                        && trans.CompleteTime == null,
-                    ToolTipText = $"{nodeName}\n{completeTimeText}"
-                        + (trans.ToDoUser != null ? $"\n待处理: {trans.ToDoUser}" : "")
-                });
-            }
+            var nodeItems = FlowProgressBuilder.Build(flowTransations, templateNodes);
 
             FlowProgressItems.ItemsSource = nodeItems;
             FlowProgressBorder.Visibility = Visibility.Visible;
@@ -2232,20 +2216,6 @@ public partial class ProjectWindow : DXWindow
 public class NameItem
 {
     public string Name { get; set; } = "";
-}
-
-/// <summary>
-/// 流程进度节点项（匹配老系统 WorkFlowItemModel / ProjectFlowItem 显示）
-/// </summary>
-public class FlowNodeItem
-{
-    public string NodeName { get; set; } = "";
-    public string CompleteTimeText { get; set; } = "";
-    public string ToolTipText { get; set; } = "";
-    public bool IsFirst { get; set; }
-    public bool IsCurrent { get; set; }
-    public bool IsCompleted { get; set; }
-    public bool IsPending { get; set; }
 }
 
 public class ReportRow
