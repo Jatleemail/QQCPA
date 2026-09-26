@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Microsoft.EntityFrameworkCore;
 using QQCPA.Data;
 using QQCPA.Models;
 using QQCPA.Services;
@@ -78,6 +79,36 @@ public class ProjectHistoricalFilesTests
         finally
         {
             db.FileManagements.Remove(row);
+            db.SaveChanges();
+        }
+    }
+
+    [Fact(DisplayName = "TC-PFHIST-03 上传用户：CreateUserId 取名；无对应用户退化为空串（不显示 id 数字）")]
+    public void Load_UploaderNameResolved()
+    {
+        using var db = new SageLightDbContext();
+        // 用库里真实存在的用户，断言才能同时钉住「查到了谁」与「名字原样透出」
+        var user = db.SysUsers.AsNoTracking().FirstOrDefault(u => u.Name != null && u.Name != "");
+        Assert.NotNull(user);
+
+        var known = new FileManagement { Name = "pfh-who.docx",
+            FullPath = $@"C:\legacy\{ProbeProjectId}\pfh-who.docx", CreateTime = new DateTime(2026, 9, 4),
+            CreateUserId = user.UserId };
+        var orphan = new FileManagement { Name = "pfh-orphan.docx",
+            FullPath = $@"C:\legacy\{ProbeProjectId}\pfh-orphan.docx", CreateTime = new DateTime(2026, 9, 4),
+            CreateUserId = -1 };
+        db.FileManagements.AddRange(known, orphan);
+        db.SaveChanges();
+        try
+        {
+            var list = ProjectHistoricalFiles.Load(db, ProbeProjectId, new List<ProjReportInfo>());
+
+            Assert.Equal(user.Name, list.Single(x => x.Name == "pfh-who.docx").UploaderName);
+            Assert.Equal("", list.Single(x => x.Name == "pfh-orphan.docx").UploaderName);
+        }
+        finally
+        {
+            db.FileManagements.RemoveRange(known, orphan);
             db.SaveChanges();
         }
     }

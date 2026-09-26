@@ -72,6 +72,7 @@
                         </dxg:GridColumn.DisplayTemplate>
                     </dxg:GridColumn>
                     <dxg:GridColumn FieldName="SourceLabel" Header="来源" Width="82"/>
+                    <dxg:GridColumn FieldName="UploaderName" Header="上传用户" Width="70"/>
                     <dxg:GridColumn FieldName="SizeText" Header="大小" Width="64"/>
                     <dxg:GridColumn FieldName="MtimeText" Header="时间" Width="76"/>
                 </dxg:GridControl.Columns>

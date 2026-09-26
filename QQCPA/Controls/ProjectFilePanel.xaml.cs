@@ -28,6 +28,9 @@ public class FilePanelItemVm
     public bool IsFolder { get; set; }
     /// <summary>来源标注：历史文件（基本信息 / 报告信息·#xx）与聊天行（群聊·发送人）有值。</summary>
     public string SourceLabel { get; set; } = "";
+    /// <summary>上传用户：历史行由 File_Management.CreateUserId join Sys_User 得来，聊天行取发送人。
+    /// 管理域为空——服务端只存文件本身，不记录上传人；聊天域下钻层同样为空（spec §7.1 不臆造人名）。</summary>
+    public string UploaderName { get; set; } = "";
     public string SizeText { get; set; } = "";
     public string MtimeText { get; set; } = "";
     /// <summary>服务端相对路径（管理文件/文件夹、聊天文件/文件夹）。</summary>
@@ -763,6 +766,7 @@ public partial class ProjectFilePanel : UserControl
         Name = h.Name,
         Icon = "📄",
         SourceLabel = h.SourceLabel,
+        UploaderName = h.UploaderName,
         SizeText = SizeText.Format(h.FileSize),
         MtimeText = h.CreateTime.ToString("MM-dd"),
         FullPath = h.FullPath,
@@ -775,6 +779,8 @@ public partial class ProjectFilePanel : UserControl
         IsFolder = c.IsFolder,
         Icon = c.IsFolder ? "📁" : "📄",
         SourceLabel = ProjectChatFiles.SourceLabel(c.SenderName),
+        // SenderName 空串 = 组内发送人不唯一（ProjectChatFiles 既有语义）→ 列留空，不臆造
+        UploaderName = c.SenderName,
         SizeText = c.Size.HasValue ? SizeText.Format(c.Size) : "",
         MtimeText = c.Time?.ToString("MM-dd HH:mm") ?? "",
         RelativePath = c.RelativePath,

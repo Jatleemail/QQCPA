@@ -462,6 +462,71 @@ public class ProjectChatFileRowsTests
         }
     }
 
+    [Fact(DisplayName = "TC-PCROWS-05 上传用户列：聊天行取发送人、历史行 join Sys_User")]
+    public void UploaderColumn_Sources()
+    {
+        var user = BackendSession.LoginAsTestUser();
+        var tag = "pfrows" + Guid.NewGuid().ToString("N").Substring(0, 6);
+        var fileRel = tag + "-who.txt";
+        var histName = tag + "-hist-who.docx";
+        InsertChat(ProjectId, fileRel, 1, user, 10, null);
+
+        var histId = 0;
+        try
+        {
+            string histUploaderName;
+            using (var db = new SageLightDbContext())
+            {
+                // 用库里真实存在的用户：断言才钉得住「查到了谁」与「名字原样透出」
+                var uploader = db.SysUsers.AsNoTracking().First(u => u.Name != null && u.Name != "");
+                histUploaderName = uploader.Name;
+
+                var hist = new FileManagement
+                {
+                    Name = histName,
+                    FullPath = $@"C:\probe\{ProjectId}\{histName}",
+                    CreateTime = DateTime.Now,
+                    CreateUserId = uploader.UserId,
+                };
+                db.FileManagements.Add(hist);
+                db.SaveChanges();
+                histId = hist.FileId;
+            }
+
+            var state = RunOnSta(async () =>
+            {
+                // 死端口：本用例只关心本机 DB 派生的两类行，与文件服务无关（同 TC-PCROWS-03）
+                var dead = new ChatFileService("http://localhost:59999", "projectfiles");
+                var panel = new ProjectFilePanel(dead, dead) { CanManageResolver = () => true };
+                await panel.LoadAsync(ProjectId);
+                var items = Items(panel);
+                return new
+                {
+                    Chat = items.FirstOrDefault(x => x.Name == fileRel),
+                    Hist = items.FirstOrDefault(x => x.Name == histName),
+                };
+            });
+
+            Assert.NotNull(state.Chat);
+            Assert.Equal(user.Name, state.Chat!.UploaderName);
+
+            Assert.NotNull(state.Hist);
+            Assert.Equal(histUploaderName, state.Hist!.UploaderName);
+
+            // 未覆盖：管理域与聊天下钻层的「留空」在本用例里没有对应行（停机 ⇒ 无管理行），
+            // 而 VmFromEntry 本就没有赋值语句——空值是 C# 默认，不是本用例的断言对象。
+        }
+        finally
+        {
+            if (histId > 0)
+            {
+                using var db = new SageLightDbContext();
+                db.FileManagements.Where(f => f.FileId == histId).ExecuteDelete();
+            }
+            CleanupChat(ProjectId, tag);
+        }
+    }
+
     // ---------- 辅助 ----------
 
     /// <summary>前置：FileServer 必须在跑（本任务的用例真上传）。应用不会自动拉起它。</summary>

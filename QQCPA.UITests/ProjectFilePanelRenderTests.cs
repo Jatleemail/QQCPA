@@ -213,6 +213,25 @@ public class ProjectFilePanelRenderTests
         });
     }
 
+    // ---- 断言 6：列结构（上传用户列紧随来源列） ----
+
+    [Fact(DisplayName = "TC-PFPANEL-06 列结构：来源右侧紧跟「上传用户」列")]
+    public void UploaderColumn_FollowsSource()
+    {
+        // 只构面板、不 LoadAsync：列结构是 XAML 声明事实，无需 FileServer
+        var cols = RunOnSta(() =>
+        {
+            TestConfigBootstrap.Ensure();
+            var grid = (DevExpress.Xpf.Grid.GridControl)new ProjectFilePanel().FindName("FileGrid");
+            return grid.Columns.Select(c => $"{c.FieldName}={c.Header}").ToArray();
+        });
+
+        Assert.Equal(new[]
+        {
+            "Name=名称", "SourceLabel=来源", "UploaderName=上传用户", "SizeText=大小", "MtimeText=时间",
+        }, cols);
+    }
+
     // ---- 基础设施 ----
 
     private sealed record DefaultState(Visibility UploadPanel, Visibility DownloadPanel,
