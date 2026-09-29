@@ -148,6 +148,8 @@
                                     <RowDefinition Height="32"/>
                                     <RowDefinition Height="32"/>
                                     <RowDefinition Height="32"/>
+                                    <!-- 6 = 子服务类型，随服务类型级联。这一行始终可见，固定行高即可。 -->
+                                    <RowDefinition Height="32"/>
                                 </Grid.RowDefinitions>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="80"/>
@@ -181,10 +183,19 @@
                                 <dxe:ComboBoxEdit Grid.Row="4" Grid.Column="1" x:Name="ServiceTypeComboBox"
                                                   DisplayMember="Name" ValueMember="FileDictionaryId"
                                                   Height="26" IsTextEditable="True" ImmediatePopup="True"
-                                                  EditValueChanging="FilterCombo_EditValueChanging" Tag="ServiceType"/>
+                                                  EditValueChanging="FilterCombo_EditValueChanging" Tag="ServiceType"
+                                                  EditValueChanged="ServiceTypeComboBox_EditValueChanged"/>
 
-                                <TextBlock Grid.Row="5" Grid.Column="0" Text="业务人员" VerticalAlignment="Center" FontSize="13"/>
-                                <dxe:TextEdit Grid.Row="5" Grid.Column="1" x:Name="SalesTextBox"
+                                <!-- 子服务类型 = 服务类型在 Sys_FileDictionary 下的直接子节点（Level 3）。
+                                     列表由 ServiceTypeComboBox_EditValueChanged 按 ParentID 现算，不在这里绑死。 -->
+                                <TextBlock Grid.Row="5" Grid.Column="0" Text="子服务类型" VerticalAlignment="Center" FontSize="13"/>
+                                <dxe:ComboBoxEdit Grid.Row="5" Grid.Column="1" x:Name="SubServiceTypeComboBox"
+                                                  DisplayMember="Name" ValueMember="FileDictionaryId"
+                                                  Height="26" IsTextEditable="True" ImmediatePopup="True"
+                                                  EditValueChanging="FilterCombo_EditValueChanging" Tag="SubServiceType"/>
+
+                                <TextBlock Grid.Row="6" Grid.Column="0" Text="业务人员" VerticalAlignment="Center" FontSize="13"/>
+                                <dxe:TextEdit Grid.Row="6" Grid.Column="1" x:Name="SalesTextBox"
                                               Height="26" IsReadOnly="True"/>
                             </Grid>
 
@@ -247,7 +258,10 @@
                                     <RowDefinition Height="32"/>
                                     <RowDefinition Height="32"/>
                                     <RowDefinition Height="32"/>
-                                    <RowDefinition Height="32"/>
+                                    <!-- 3 = 工作方式。该字段暂时没用，已隐藏；行高必须跟着改成 Auto
+                                         才能塌成 0，留 Height="32" 会在界面上留下一条空白带。
+                                         控件本身保留在树上（BindForm/SaveProject 仍原值往返，库里旧值不会被抹空）。 -->
+                                    <RowDefinition Height="Auto"/>
                                     <!-- 4/5/6 = 外勤开始/外勤结束/工作结束日期。这三个字段已隐藏，
                                          行高必须是 Auto 才能跟着塌成 0；留 Height="32" 会剩下三条空白带。
                                          控件本身保留（BindForm/SaveProject 仍原值往返，库里旧值不会被抹空）。 -->
@@ -286,11 +300,15 @@
                                                      Margin="2,0,0,0" Click="ClearAssistantBtn_Click" ToolTip="清除已选助理"/>
                                 </Grid>
 
-                                <TextBlock Grid.Row="3" Grid.Column="0" Text="工作方式" VerticalAlignment="Center" FontSize="13"/>
+                                <!-- 工作方式：暂时没用的字段，隐藏。控件保留在树上以便
+                                     BindForm/SaveProject 原值往返（见行定义处注释）。 -->
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="工作方式" VerticalAlignment="Center" FontSize="13"
+                                           Visibility="Collapsed"/>
                                 <dxe:ComboBoxEdit Grid.Row="3" Grid.Column="1" x:Name="WorkMethodComboBox"
                                                   DisplayMember="Name" ValueMember="ProjectDictionaryId"
                                                   Height="26" IsTextEditable="True" ImmediatePopup="True"
-                                                  EditValueChanging="FilterCombo_EditValueChanging" Tag="WorkMethod"/>
+                                                  EditValueChanging="FilterCombo_EditValueChanging" Tag="WorkMethod"
+                                                  Visibility="Collapsed"/>
 
                                 <!-- 外勤开始/外勤结束/工作结束日期：无用的字段，隐藏。
                                      控件保留在树上以便 BindForm/SaveProject 原值往返（见行定义处注释）。 -->

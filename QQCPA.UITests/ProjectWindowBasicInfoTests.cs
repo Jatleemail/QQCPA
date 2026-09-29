@@ -35,6 +35,7 @@ public class ProjectWindowBasicInfoTests
     private static readonly string[] EditableControls =
     {
         "ReferenceComboBox", "InstitutionComboBox", "AnnualComboBox", "ServiceTypeComboBox",
+        "SubServiceTypeComboBox",
         "OrganizationComboBox", "PMComboBox", "WorkMethodComboBox",
         "CustomerListBox", "ServiceTargetListBox",
         "SelectAssistantBtn", "ClearAssistantBtn",
@@ -44,6 +45,7 @@ public class ProjectWindowBasicInfoTests
     private static readonly string[] StatusLockableControls =
     {
         "ReferenceComboBox", "InstitutionComboBox", "AnnualComboBox", "ServiceTypeComboBox",
+        "SubServiceTypeComboBox",
         "OrganizationComboBox", "PMComboBox", "WorkMethodComboBox",
     };
 

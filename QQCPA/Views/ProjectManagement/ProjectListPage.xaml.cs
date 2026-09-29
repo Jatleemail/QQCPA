@@ -40,6 +40,7 @@ public partial class ProjectListPage : UserControl
     // O(1) 查找字典：将 ID→名称 的解析从 O(n*m) 降为 O(1)
     private Dictionary<int, string> _userNameLookup = new();          // UserId → Name
     private Dictionary<int, string> _serviceTypeLookup = new();       // FileDictionaryId → Name
+    private Dictionary<int, string> _subServiceTypeLookup = new();    // 子服务类型 FileDictionaryId → Name
     private Dictionary<int, string> _customerLookup = new();          // CustId → Name
     private Dictionary<short, string> _statusLookup = new();          // ProjectDictionaryId → Name
 
@@ -181,8 +182,11 @@ public partial class ProjectListPage : UserControl
             InstitutionComboBox.ValueMember = "InstitutionId";
             InstitutionComboBox.ItemsSource = _institutions;
 
+            // 服务体系字典按层级取，与 ProjectWindow 及老系统 ProjectListPage 一致
+            // （老系统 ServiceComboBox 绑 ServiceSystemLevel2）。此前取全量后按 Sort 排序，
+            // 把一级分类（鉴证业务）、三级、四级节点和服务类型混在同一个下拉里。
             _serviceTypes = _db.SysFileDictionaries
-                .Where(d => d.FileType == "ServiceSystem")
+                .Where(d => d.FileType == "ServiceSystem" && d.Level == 2)
                 .OrderBy(d => d.Sort)
                 .ToList();
             ServiceComboBox.ItemsSource = _serviceTypes;
@@ -240,6 +244,14 @@ public partial class ProjectListPage : UserControl
                 .Where(s => !string.IsNullOrEmpty(s.Name))
                 .GroupBy(s => s.FileDictionaryId).Select(g => g.First())
                 .ToDictionary(s => s.FileDictionaryId, s => s.Name ?? "");
+            // 子服务类型名称：Level 2 的直接子节点（按 ParentID 取，21 行 Level 为空的历史数据才算得进来）
+            var level2Ids = _serviceTypes.Select(s => s.FileDictionaryId).ToList();
+            _subServiceTypeLookup = _db.SysFileDictionaries.AsNoTracking()
+                .Where(d => d.FileType == "ServiceSystem"
+                            && d.ParentId != null && level2Ids.Contains(d.ParentId.Value)
+                            && !string.IsNullOrEmpty(d.Name))
+                .GroupBy(d => d.FileDictionaryId).Select(g => g.First())
+                .ToDictionary(d => d.FileDictionaryId, d => d.Name!);
             _customerLookup = _customers
                 .Where(c => !string.IsNullOrEmpty(c.Name))
                 .GroupBy(c => c.CustId).Select(g => g.First())
@@ -317,6 +329,7 @@ public partial class ProjectListPage : UserControl
                     p.Status,
                     p.TransationGuid,
                     p.ServiceTypeId,
+                    p.SubServiceTypeId,
                     p.SalesUserId,
                     p.PmuserId,
                     p.AssistantUserIds,
@@ -358,6 +371,7 @@ public partial class ProjectListPage : UserControl
                 ServiceTargetText = LookupNames(p.ServiceTargetIds),
                 SalesUserName = LookupUser(p.SalesUserId),
                 ServiceTypeName = LookupServiceType(p.ServiceTypeId),
+                SubServiceTypeName = LookupSubServiceType(p.SubServiceTypeId),
                 BeginTime = p.BeginTime,
                 PmUserName = LookupUser(p.PmuserId),
                 AssistantUserName = LookupNames(p.AssistantUserIds),
@@ -467,6 +481,11 @@ public partial class ProjectListPage : UserControl
         var serviceTypeId = ServiceComboBox.EditValue as int?;
         if (serviceTypeId.HasValue)
             query = query.Where(p => p.ServiceTypeId == serviceTypeId.Value);
+
+        // 子服务类型此前只填下拉、不进查询（死控件）；按项目级 Proj_BaseInfo.SubServiceTypeID 接通
+        var subServiceTypeId = SubServiceComboBox.EditValue as int?;
+        if (subServiceTypeId.HasValue)
+            query = query.Where(p => p.SubServiceTypeId == subServiceTypeId.Value);
 
         var annual = YearComboBox.EditValue as string;
         if (!string.IsNullOrEmpty(annual))
@@ -603,6 +622,17 @@ public partial class ProjectListPage : UserControl
     private string LookupServiceType(int serviceTypeId)
     {
         return _serviceTypeLookup.TryGetValue(serviceTypeId, out var name) ? name : "";
+    }
+
+    /// <summary>
+    /// 子服务类型 → 名称（O(1) 查找）。可空：老项目该列一律为 NULL（本列 2026-09-28 才加），
+    /// 此时返回空串，行上不显示。
+    /// </summary>
+    private string LookupSubServiceType(int? subServiceTypeId)
+    {
+        return subServiceTypeId.HasValue
+            && _subServiceTypeLookup.TryGetValue(subServiceTypeId.Value, out var name)
+                ? name : "";
     }
 
     /// <summary>
@@ -808,6 +838,7 @@ public partial class ProjectListPage : UserControl
                     p.Name,
                     p.Status,
                     p.ServiceTypeId,
+                    p.SubServiceTypeId,
                     p.SalesUserId,
                     p.PmuserId,
                     p.AssistantUserIds,
@@ -852,11 +883,12 @@ public partial class ProjectListPage : UserControl
             sheet.Cells[1, 3].Value = "项目名称";
             sheet.Cells[1, 4].Value = "业务人员";
             sheet.Cells[1, 5].Value = "服务类型";
-            sheet.Cells[1, 6].Value = "开始时间";
-            sheet.Cells[1, 7].Value = "项目经理";
-            sheet.Cells[1, 8].Value = "项目助理";
-            sheet.Cells[1, 9].Value = "应收（元）";
-            sheet.Cells[1, 10].Value = "已收（元）";
+            sheet.Cells[1, 6].Value = "子服务类型";
+            sheet.Cells[1, 7].Value = "开始时间";
+            sheet.Cells[1, 8].Value = "项目经理";
+            sheet.Cells[1, 9].Value = "项目助理";
+            sheet.Cells[1, 10].Value = "应收（元）";
+            sheet.Cells[1, 11].Value = "已收（元）";
 
             for (var i = 0; i < projections.Count; i++)
             {
@@ -867,11 +899,12 @@ public partial class ProjectListPage : UserControl
                 sheet.Cells[row, 3].Value = p.Name;
                 sheet.Cells[row, 4].Value = LookupUser(p.SalesUserId);
                 sheet.Cells[row, 5].Value = LookupServiceType(p.ServiceTypeId);
-                sheet.Cells[row, 6].Value = p.BeginTime?.ToString("yyyy-MM-dd");
-                sheet.Cells[row, 7].Value = LookupUser(p.PmuserId);
-                sheet.Cells[row, 8].Value = LookupNames(p.AssistantUserIds);
-                sheet.Cells[row, 9].Value = p.ContractId > 0 && receiveableMap.TryGetValue(p.ContractId, out var ra) ? ra : 0m;
-                sheet.Cells[row, 10].Value = p.ContractId > 0 && hasReceivedMap.TryGetValue(p.ContractId, out var hr) ? hr : 0m;
+                sheet.Cells[row, 6].Value = LookupSubServiceType(p.SubServiceTypeId);
+                sheet.Cells[row, 7].Value = p.BeginTime?.ToString("yyyy-MM-dd");
+                sheet.Cells[row, 8].Value = LookupUser(p.PmuserId);
+                sheet.Cells[row, 9].Value = LookupNames(p.AssistantUserIds);
+                sheet.Cells[row, 10].Value = p.ContractId > 0 && receiveableMap.TryGetValue(p.ContractId, out var ra) ? ra : 0m;
+                sheet.Cells[row, 11].Value = p.ContractId > 0 && hasReceivedMap.TryGetValue(p.ContractId, out var hr) ? hr : 0m;
             }
 
             pkg.SaveAs(new FileInfo(fullPath));
@@ -1042,6 +1075,8 @@ public class ProjectListRow : System.ComponentModel.INotifyPropertyChanged
     public string ServiceTargetText { get; set; } = "";
     public string SalesUserName { get; set; } = "";
     public string ServiceTypeName { get; set; } = "";
+    /// <summary>子服务类型名称（Proj_BaseInfo.SubServiceTypeID 对应的字典名）。</summary>
+    public string SubServiceTypeName { get; set; } = "";
     public DateTime? BeginTime { get; set; }
     public string PmUserName { get; set; } = "";
     public string AssistantUserName { get; set; } = "";

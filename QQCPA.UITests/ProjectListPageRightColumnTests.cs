@@ -300,12 +300,12 @@ public class ProjectListPageRightColumnTests
         Assert.True(observed.afterRowClick);        // 点行看到的就是群聊
     }
 
-    [Fact(DisplayName = "TC-PLIST-05 项目编号/项目名称两列 Width=Auto 按内容自适应，其余九列列宽不动")]
+    [Fact(DisplayName = "TC-PLIST-05 项目编号/项目名称两列 Width=Auto 按内容自适应，其余列列宽不动")]
     public void NumberAndNameColumns_AutoFitContent()
     {
         BackendSession.LoginAsTestUser();
         // 本用例两半，缺一不可：
-        //   ① 结构（无需渲染）：这两列 Width 是 Auto，其余九列仍是各自的固定宽度。
+        //   ① 结构（无需渲染）：这两列 Width 是 Auto，其余列仍是各自的固定宽度。
         //   ② 行为（**需要真渲染**）：滚到最长的那一行，列的实际宽度装得下该行完整文本。
         // ② 非得建窗不可：DXGrid 是虚拟化网格，未 Show 的树上没有实体行，Auto 列量不到内容——
         // 实测未渲染时两列都停在 120 兜底值，挂进真窗口后才变成 155/454（同一次实测）。
@@ -369,10 +369,12 @@ public class ProjectListPageRightColumnTests
         // 会红的情形：把两列写回固定宽 130/200（本用例初版实测：130 < 168.3、200 ≪ 534.9，两列都截断）。
         Assert.True(observed.structure.numberAuto);
         Assert.True(observed.structure.nameAuto);
-        // 「其余九列列宽不动」是本需求被批准的边界（只加宽这两列）。写成逐列等值比对而不是「大致不变」：
-        // 会红的情形：打开 TableView.BestFitModeOnSourceChange —— 实测它会把 11 列全部按内容重排
+        // 「其余列列宽不动」是本需求被批准的边界（只加宽这两列）。写成逐列等值比对而不是「大致不变」：
+        // 会红的情形：打开 TableView.BestFitModeOnSourceChange —— 实测它会把全部列按内容重排
         //（状态 80→34、项目助理 100→899），那超出授权。
-        Assert.Equal("=40，状态=80，节点=100，报告修改=80，业务人员=90，服务类型=100，开始日期=100，项目经理=80，项目助理=100",
+        // 2026-09-28：新增「子服务类型」列（服务类型的子级，固定宽 120），此处随之补上——
+        // 它仍是固定宽、不参与自适应，原边界不变。
+        Assert.Equal("=40，状态=80，节点=100，报告修改=80，业务人员=90，服务类型=100，子服务类型=120，开始日期=100，项目经理=80，项目助理=100",
                      observed.structure.others);
         // 行为：最长的那一行滚进视野后，列宽要装得下它的完整文本。
         // 会红的情形：把 Width 写回固定值（列宽不再随内容变）；或把 Auto 列改成不量内容。

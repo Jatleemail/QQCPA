@@ -27,13 +27,20 @@ public partial class ProjectWindow : DXWindow
 {
     private readonly SageLightDbContext _db = new();
     private ProjBaseInfo _project;
-    private readonly bool _isNew;
+    /// <summary>本窗当前是不是「新建态」。构造器给初值（null 项目 = 新建），
+    /// 之后**可变**：在已有项目的窗口里点「新增」，就是一次 编辑态 → 新建态 的合法转移
+    /// （`BtnCreate_Click`）。它不只影响标题：`SetToolbarPermission` 的「基本信息 Tab
+    /// 隐藏新增」、`BtnCancel_Click` 的放弃分支、`SaveProject` 的新增/修改分流都读它。</summary>
+    private bool _isNew;
     private bool _isEditing;
 
     // 查找数据缓存
     private List<SysInstitution> _institutions = new();
-    private List<SysFileDictionary> _serviceTypes = new();       // ServiceSystem 服务类型
-    private List<SysFileDictionary> _subServiceTypes = new();    // 服务子类（报告用）
+    private List<SysFileDictionary> _serviceTypes = new();       // ServiceSystem 服务类型（Level 2）
+    private List<SysFileDictionary> _subServiceTypes = new();    // 服务子类：Level 2 的直接子节点（Level 3，报告页用）
+    /// <summary>当前服务类型下现算出来的子服务类型（级联结果）。下拉搜索框清空时要恢复到这个列表，
+    /// 而不是恢复到 _subServiceTypes 全量——否则输入几个字再删掉，就会列出别的父级下的子节点。</summary>
+    private List<SysFileDictionary> _currentSubServiceTypes = new();
     private List<SysUser> _users = new();
     private List<SysProjectDictionary> _workMethods = new();
     private List<SysProjectDictionary> _statusList = new();
@@ -133,12 +140,26 @@ public partial class ProjectWindow : DXWindow
         try
         {
             _institutions = _db.SysInstitutions.OrderBy(i => i.Sort).ToList();
+
+            // 服务体系字典按层级取，对齐老系统 DictionaryModel.InitFileDictionary()
+            // （它按 item.Level 分桶，BasicInfoControl 只把 Level2 绑给服务类型下拉）。
+            // 此前这里取 FileType=="ServiceSystem" 全量后按 Sort 排序，把一级分类（鉴证业务）、
+            // 三级、四级节点和服务类型拍平混在同一个下拉里。
+            // 注：ProjectListPage 的服务类型筛选仍是全量取法（那边的收窄另议）。
             _serviceTypes = _db.SysFileDictionaries
-                .Where(d => d.FileType == "ServiceSystem")
+                .Where(d => d.FileType == "ServiceSystem" && d.Level == 2)
                 .OrderBy(d => d.Sort)
                 .ToList();
+
+            // 子服务类型 = 服务类型的直接子节点，按 ParentID 取。
+            // 不按 Level==3 取：库里有 21 行 Level 为空（如「基本建设工程财务决算审计」），
+            // 但 ParentID 正常指向 Level 2，业务确实在建这些子类。
+            // 另注：此前这里用 FileType=="Service"，而该值在库里一行都没有 → 报告页「服务子类」
+            // 下拉永远是空的（ResolveSubServiceName 也永远返回空串），本次一并修正。
+            var level2Ids = _serviceTypes.Select(d => d.FileDictionaryId).ToList();
             _subServiceTypes = _db.SysFileDictionaries
-                .Where(d => d.FileType == "Service")
+                .Where(d => d.FileType == "ServiceSystem"
+                            && d.ParentId != null && level2Ids.Contains(d.ParentId.Value))
                 .OrderBy(d => d.Sort)
                 .ToList();
             // 用户 = 非"终止"。库中 Status 为字典值(27/28/29)，旧的 Status==1 永远为空。
@@ -198,6 +219,8 @@ public partial class ProjectWindow : DXWindow
             InstitutionComboBox.ItemsSource = _institutions;
             AnnualComboBox.ItemsSource = _annuals;
             ServiceTypeComboBox.ItemsSource = _serviceTypes;
+            // 子服务类型初始为空：它的列表要等选定了服务类型才现算（见 ServiceTypeComboBox_EditValueChanged）
+            SubServiceTypeComboBox.ItemsSource = _currentSubServiceTypes;
             OrganizationComboBox.ItemsSource = _organizations;
             PMComboBox.ItemsSource = _users;
             WorkMethodComboBox.ItemsSource = _workMethods;
@@ -233,6 +256,10 @@ public partial class ProjectWindow : DXWindow
 
             // 服务类型
             ServiceTypeComboBox.EditValue = _project.ServiceTypeId;
+
+            // 子服务类型：必须排在服务类型之后——上一行会触发级联把子列表填好，
+            // 顺序反了会往空列表里设值，回显被吞掉。
+            SubServiceTypeComboBox.EditValue = _project.SubServiceTypeId;
 
             // 业务人员
             SalesTextBox.Text = ResolveUserName(_project.SalesUserId);
@@ -427,6 +454,8 @@ public partial class ProjectWindow : DXWindow
         InstitutionComboBox.IsEnabled = false;
         // ServiceField → 服务类型
         ServiceTypeComboBox.IsEnabled = false;
+        // 子服务类型是服务类型的子级，父级锁了它自然也不能单独改
+        SubServiceTypeComboBox.IsEnabled = false;
         // AnnualField → 年度
         AnnualComboBox.IsEnabled = false;
         // DepartField → 部门
@@ -466,6 +495,7 @@ public partial class ProjectWindow : DXWindow
         InstitutionComboBox.IsEnabled = enabled;
         AnnualComboBox.IsEnabled = enabled;
         ServiceTypeComboBox.IsEnabled = enabled;
+        SubServiceTypeComboBox.IsEnabled = enabled;   // 跟随父级：服务类型能改，子服务类型才能改
         OrganizationComboBox.IsEnabled = enabled;
         PMComboBox.IsEnabled = enabled;
         WorkMethodComboBox.IsEnabled = enabled;
@@ -507,6 +537,13 @@ public partial class ProjectWindow : DXWindow
             if (item is DXTabItem tabItem && tabItem.Header?.ToString() != "基本信息")
                 tabItem.IsEnabled = false;
         }
+
+        // 光禁用不够：TabControl 不会因为选中项被禁用就自己换走它，于是「在报告信息 Tab 上
+        // 点新增」的人会被留在一个灰掉、内容点不动的页上。切回「基本信息」，让这条入口与
+        // 「从列表页以新建态开窗」的落点一致。
+        ProjectTabControl.SelectedItem = ProjectTabControl.Items
+            .OfType<DXTabItem>()
+            .FirstOrDefault(t => t.Header?.ToString() == "基本信息");
     }
 
     private void EnableOtherTabs()
@@ -727,22 +764,51 @@ public partial class ProjectWindow : DXWindow
     #region 工具栏按钮事件
     private void BtnCreate_Click(object sender, RoutedEventArgs e)
     {
-        // 新建项目
+        // 新建项目。从「编辑已有项目」切到「新建态」是一次**完整的状态转移**：
+        // 光换掉 _project 只是换了数据对象，屏幕上摘要栏、流程进度、关联项目、流程明细、
+        // 右列（群聊 + 文件管理）各自攥着上一份内容，谁都不会自己清。
         _project = new ProjBaseInfo
         {
             CreateTime = DateTime.Now,
             BeginTime = DateTime.Now,
             Status = 0 // 未启动
         };
-        ClearForm();
+        _isNew = true;          // 标题、工具栏、保存分流、取消分支都读它
+        ClearForm();            // 表单字段（含报告列表与报告编辑区）
+        ResetProjectContext();  // 原项目在界面上留下的痕迹
         BindForm();
         CreateDateEdit.EditValue = _project.CreateTime;
         EnterEditMode();
         DisableOtherTabs();
         UpdateTitle();
         SetToolbarState();
-        _reports.Clear();
-        ReportGrid.ItemsSource = null;
+    }
+
+    /// <summary>把上一个项目在**界面上**留下的痕迹一次抹掉：摘要栏与流程进度
+    /// （见 <see cref="ClearProjectSummary"/>）、关联项目与流程明细两个网格、以及右列。
+    ///
+    /// 右列走的是与「以新建态开窗」完全相同的两步——<c>InitRightColumn</c> 的
+    /// `SetChatAvailable(false, …)` 加 <c>MountRightColumn</c> 的 `ShowNotSavedHint()`——
+    /// 于是「保存前群聊与文件管理不生效」这条规则只有一份实现，不因入口不同而漂移。
+    ///
+    /// <c>CloseAsync</c> 负责先退掉原项目的 SignalR 群组并清空面板。它是 fire-and-forget，
+    /// 但同步段就走完 `_pendingProjectId = 0`；紧随其后的 `SetChatAvailable(false)`
+    /// 把 `_chatAvailable` 置 false，`ShouldPrepareOn` 由此拦住任何重新入群——
+    /// 退群还没飞完也不会漏。</summary>
+    private void ResetProjectContext()
+    {
+        ClearProjectSummary();
+
+        RelatedProjectGrid.ItemsSource = null;
+
+        FlowDetailGrid.ItemsSource = null;
+        FlowNameText.Text = "";
+        FlowNodeNameText.Text = "";
+        FlowDealUserText.Text = "";
+
+        _ = RightColumn.CloseAsync();
+        RightColumn.SetChatAvailable(false, "保存项目后可用");
+        RightColumn.ShowNotSavedHint();
     }
 
     private void BtnModify_Click(object sender, RoutedEventArgs e)
@@ -845,48 +911,92 @@ public partial class ProjectWindow : DXWindow
     #endregion
 
     #region 保存项目
+    /// <summary>
+    /// 把表单上的值读回 _project（SaveProject 的第一段）。
+    /// 单独抽出来是为了让直测能验证「界面上选了值 → 实体上确实有值」这一段：
+    /// SaveProject 末尾有 MessageBox.Show，直测直接调它会把 STA 线程卡在模态框上。
+    /// 必须是 public：本仓没有 InternalsVisibleTo（同各列表页的 *ForTest 缝）。
+    /// </summary>
+    public void ReadFormIntoProject()
+    {
+        if (_project == null) return;
+
+        // 从表单读取值
+        _project.ReferenceId = (short?)(ReferenceComboBox.EditValue as short?) ?? _project.ReferenceId;
+        _project.InstitutionId = (byte?)(InstitutionComboBox.EditValue as byte?) ?? _project.InstitutionId;
+        _project.Annual = AnnualComboBox.EditValue as string ?? _project.Annual;
+        _project.ServiceTypeId = (int?)(ServiceTypeComboBox.EditValue as int?) ?? _project.ServiceTypeId;
+        // 子服务类型可以直接清空（可空列），所以不做"空则保留原值"，清空就是要存 NULL
+        _project.SubServiceTypeId = SubServiceTypeComboBox.EditValue as int?;
+        _project.OrganizationId = OrganizationComboBox.EditValue as string ?? _project.OrganizationId;
+        _project.PmuserId = PMComboBox.EditValue as int?;
+        _project.WorkMethod = WorkMethodComboBox.EditValue as short?;
+        _project.OutBeginDate = OutBeginDatePicker.EditValue as DateTime?;
+        _project.OutEndDate = OutEndDatePicker.EditValue as DateTime?;
+        _project.WorkEndDate = WorkEndDatePicker.EditValue as DateTime?;
+
+        // 合同（从Tag中获取）
+        if (ContractTextBox.Tag is int contractId && contractId > 0)
+            _project.ContractId = contractId;
+
+        // 客户和服务对象（保留已有的 IDs）
+        BuildCustomerIds();
+        BuildServiceTargetIds();
+
+        // 销售渠道
+        if (_project.ChannelId == null && _project.ContractId > 0)
+        {
+            var contract = _contracts.FirstOrDefault(c => c.ContractId == _project.ContractId);
+            if (contract?.ChannelId != null)
+                _project.ChannelId = contract.ChannelId;
+        }
+
+        // 业务人员
+        if (_project.SalesUserId == null && _project.ContractId > 0)
+        {
+            var contract = _contracts.FirstOrDefault(c => c.ContractId == _project.ContractId);
+            if (!string.IsNullOrEmpty(contract?.SalesUserId)
+                && int.TryParse(contract.SalesUserId, out var salesUid))
+                _project.SalesUserId = salesUid;
+        }
+    }
+
+    /// <summary>直测用只读视图（必须是 public：本仓没有 InternalsVisibleTo）。</summary>
+    public ProjBaseInfo ProjectForTest => _project;
+
+    /// <summary>
+    /// 把 _project 的可编辑字段复制到库里那条记录上（SaveProject 的修改分支）。
+    /// 抽出来同 ReadFormIntoProject：分开容易漏字段——新增存了、修改没存的 bug 就藏在这里。
+    /// </summary>
+    public void CopyEditableFields(ProjBaseInfo existing)
+    {
+        existing.ReferenceId = _project.ReferenceId;
+        existing.InstitutionId = _project.InstitutionId;
+        existing.Annual = _project.Annual;
+        existing.ServiceTypeId = _project.ServiceTypeId;
+        existing.SubServiceTypeId = _project.SubServiceTypeId;
+        existing.OrganizationId = _project.OrganizationId;
+        existing.PmuserId = _project.PmuserId;
+        existing.WorkMethod = _project.WorkMethod;
+        existing.OutBeginDate = _project.OutBeginDate;
+        existing.OutEndDate = _project.OutEndDate;
+        existing.WorkEndDate = _project.WorkEndDate;
+        existing.ContractId = _project.ContractId;
+        existing.CustomerIds = _project.CustomerIds;
+        existing.ServiceTargetIds = _project.ServiceTargetIds;
+        existing.ChannelId = _project.ChannelId;
+        existing.SalesUserId = _project.SalesUserId;
+        existing.AssistantUserIds = _project.AssistantUserIds;
+        existing.AssistantUserName = _project.AssistantUserName;
+    }
+
     private void SaveProject()
     {
         if (_project == null) return;
 
         try
         {
-            // 从表单读取值
-            _project.ReferenceId = (short?)(ReferenceComboBox.EditValue as short?) ?? _project.ReferenceId;
-            _project.InstitutionId = (byte?)(InstitutionComboBox.EditValue as byte?) ?? _project.InstitutionId;
-            _project.Annual = AnnualComboBox.EditValue as string ?? _project.Annual;
-            _project.ServiceTypeId = (int?)(ServiceTypeComboBox.EditValue as int?) ?? _project.ServiceTypeId;
-            _project.OrganizationId = OrganizationComboBox.EditValue as string ?? _project.OrganizationId;
-            _project.PmuserId = PMComboBox.EditValue as int?;
-            _project.WorkMethod = WorkMethodComboBox.EditValue as short?;
-            _project.OutBeginDate = OutBeginDatePicker.EditValue as DateTime?;
-            _project.OutEndDate = OutEndDatePicker.EditValue as DateTime?;
-            _project.WorkEndDate = WorkEndDatePicker.EditValue as DateTime?;
-
-            // 合同（从Tag中获取）
-            if (ContractTextBox.Tag is int contractId && contractId > 0)
-                _project.ContractId = contractId;
-
-            // 客户和服务对象（保留已有的 IDs）
-            BuildCustomerIds();
-            BuildServiceTargetIds();
-
-            // 销售渠道
-            if (_project.ChannelId == null && _project.ContractId > 0)
-            {
-                var contract = _contracts.FirstOrDefault(c => c.ContractId == _project.ContractId);
-                if (contract?.ChannelId != null)
-                    _project.ChannelId = contract.ChannelId;
-            }
-
-            // 业务人员
-            if (_project.SalesUserId == null && _project.ContractId > 0)
-            {
-                var contract = _contracts.FirstOrDefault(c => c.ContractId == _project.ContractId);
-                if (!string.IsNullOrEmpty(contract?.SalesUserId)
-                    && int.TryParse(contract.SalesUserId, out var salesUid))
-                    _project.SalesUserId = salesUid;
-            }
+            ReadFormIntoProject();
 
             if (_isNew || _project.ProjectId == 0)
             {
@@ -902,25 +1012,7 @@ public partial class ProjectWindow : DXWindow
                 // 修改
                 var existing = _db.ProjBaseInfos.Find(_project.ProjectId);
                 if (existing != null)
-                {
-                    existing.ReferenceId = _project.ReferenceId;
-                    existing.InstitutionId = _project.InstitutionId;
-                    existing.Annual = _project.Annual;
-                    existing.ServiceTypeId = _project.ServiceTypeId;
-                    existing.OrganizationId = _project.OrganizationId;
-                    existing.PmuserId = _project.PmuserId;
-                    existing.WorkMethod = _project.WorkMethod;
-                    existing.OutBeginDate = _project.OutBeginDate;
-                    existing.OutEndDate = _project.OutEndDate;
-                    existing.WorkEndDate = _project.WorkEndDate;
-                    existing.ContractId = _project.ContractId;
-                    existing.CustomerIds = _project.CustomerIds;
-                    existing.ServiceTargetIds = _project.ServiceTargetIds;
-                    existing.ChannelId = _project.ChannelId;
-                    existing.SalesUserId = _project.SalesUserId;
-                    existing.AssistantUserIds = _project.AssistantUserIds;
-                    existing.AssistantUserName = _project.AssistantUserName;
-                }
+                    CopyEditableFields(existing);
             }
 
             _db.SaveChanges();
@@ -1223,6 +1315,8 @@ public partial class ProjectWindow : DXWindow
             "Institution" => _institutions,
             "Reference" => _references,
             "ServiceType" => _serviceTypes,
+            // 子服务类型只搜当前父级下的那些，不是全量
+            "SubServiceType" => _currentSubServiceTypes,
             "WorkMethod" => _workMethods,
             _ => null
         };
@@ -1267,6 +1361,33 @@ public partial class ProjectWindow : DXWindow
         // 当前简化实现：保持全部服务类型可选
         // 后续可扩展机构→服务类型的映射关系
         ServiceTypeComboBox.ItemsSource = _serviceTypes;
+    }
+    #endregion
+
+    #region 服务类型 → 子服务类型 级联
+    /// <summary>
+    /// 选定服务类型后，子服务类型只列它在字典树里的直接子节点（按 ParentID 现算，不是预先绑死的列表）。
+    /// </summary>
+    private void ServiceTypeComboBox_EditValueChanged(object sender, EditValueChangedEventArgs e)
+    {
+        var parentId = ServiceTypeComboBox.EditValue as int?;
+        var childId = SubServiceTypeComboBox.EditValue as int?;   // 先记下来：下面重设 ItemsSource 可能把它冲掉
+
+        _currentSubServiceTypes = parentId == null
+            ? new List<SysFileDictionary>()
+            : _subServiceTypes.Where(s => s.ParentId == parentId.Value)
+                .OrderBy(s => s.Sort)
+                .ToList();
+        SubServiceTypeComboBox.ItemsSource = _currentSubServiceTypes;
+
+        // 子级必须属于当前父级：换父级后旧子级就不在新列表里了，必须清掉，
+        // 否则会把「税务 + 财务报表审计」这种跨父级错配存进库。
+        // 判据用「还在不在新列表里」而不是「父级是否变化」——InstitutionComboBox_EditValueChanged
+        // 会重设 ServiceTypeComboBox.ItemsSource 从而重复触发本方法，按父级变化判断会误清用户已选的子级。
+        SubServiceTypeComboBox.EditValue =
+            childId != null && _currentSubServiceTypes.Any(s => s.FileDictionaryId == childId.Value)
+                ? childId    // 仍属当前父级 → 保住
+                : null;      // 父级已换 → 清空
     }
     #endregion
 
@@ -1774,6 +1895,23 @@ public partial class ProjectWindow : DXWindow
 
     #region 流程进度（匹配老系统 ProjectFlowControl）
 
+    /// <summary>折叠并清空项目信息摘要栏与流程进度条。
+    ///
+    /// 摘要栏（编号/名称/状态）只有 <see cref="LoadFlowProgress"/> 会写，进度条也只有它会填；
+    /// 所以「没有当前项目」这个前置条件在两处都要成立——`LoadFlowProgress` 的无项目分支
+    /// 与「点新增」的 <see cref="ResetProjectContext"/>。收在一处，免得两边的折叠逻辑各写一份
+    /// 而漏掉其中几个控件（摘要栏藏在进度条上方，最容易只顾着一个）。</summary>
+    private void ClearProjectSummary()
+    {
+        ProjectInfoBar.Visibility = Visibility.Collapsed;
+        ProjectNumberText.Text = "";
+        ProjectNameText.Text = "";
+        ProjectStatusText.Text = "";
+
+        FlowProgressBorder.Visibility = Visibility.Collapsed;
+        FlowProgressItems.ItemsSource = null;
+    }
+
     /// <summary>
     /// 加载项目流程进度节点，匹配老系统 ProjectFlowControl.GetFlowListByTransationGUID
     /// </summary>
@@ -1781,8 +1919,7 @@ public partial class ProjectWindow : DXWindow
     {
         if (_project?.ProjectId == 0 || string.IsNullOrEmpty(_project?.TransationGuid))
         {
-            FlowProgressBorder.Visibility = Visibility.Collapsed;
-            ProjectInfoBar.Visibility = Visibility.Collapsed;
+            ClearProjectSummary();
             return;
         }
 

@@ -49,6 +49,13 @@ public partial class ProjBaseInfo
     public int ServiceTypeId { get; set; }
 
     /// <summary>
+    /// 子服务类型编号（Sys_FileDictionary Level 3，ParentID = ServiceTypeID 的那些节点）。
+    /// 可空：本列 2026-09-28 才加，老项目一律为 NULL。
+    /// </summary>
+    [Column("SubServiceTypeID")]
+    public int? SubServiceTypeId { get; set; }
+
+    /// <summary>
     /// 年度
     /// </summary>
     [Required]

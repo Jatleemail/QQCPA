@@ -57,15 +57,16 @@ public partial class ProjectNumberEditWindow : DXWindow
         refs.AddRange(_db.SysReferenceNumbers.AsNoTracking().OrderBy(r => r.Name).ToList());
         CmbReference.ItemsSource = refs;
 
+        // 服务体系字典的 Level 2，与老系统 ProjectNumberPage 一致
+        // （那边绑的是 DictionaryModel.Instance.ServiceSystemLevel2），也与 Proj_BaseInfo.ServiceTypeID
+        // 同一层级——Proj_NumberRule 的 647 行 ServiceTypeID 全都指向 Level 2 节点。
+        // 此前写的 FileType=="Service"||"ServiceType" 两个值库里都不存在（全表只有 ServiceSystem），
+        // 主查询恒空后会**静默回落到 Take(200) 全表**：下拉里列的是 142 行拍平数据（一/三/四级混在一起）。
+        // 现在这个查询本身就返回 12 行，不再需要那个兜底（它才是把错数据端上桌的那一步）。
         var svcs = _db.SysFileDictionaries.AsNoTracking()
-            .Where(d => d.FileType == "Service" || d.FileType == "ServiceType")
+            .Where(d => d.FileType == "ServiceSystem" && d.Level == 2)
             .OrderBy(d => d.Sort).ThenBy(d => d.Name)
             .ToList();
-        if (svcs.Count == 0)
-        {
-            svcs = _db.SysFileDictionaries.AsNoTracking()
-                .OrderBy(d => d.Sort).ThenBy(d => d.Name).Take(200).ToList();
-        }
         var svcList = new List<SysFileDictionary>
         {
             new SysFileDictionary { FileDictionaryId = 0, Name = "<无>" }
