@@ -112,7 +112,9 @@
       "Read(//c/Program Files/**)",
       "Bash(grep -n \"// ----\\\\|private static ObservableCollection\" \"C:/Work/Project/QQCPA/QQCPA.UITests/ProjectChatFileRowsTests.cs\")",
       "Bash(awk '/static .*RunOnSta/,/^    }$/' QQCPA.UITests/ProjectWindowFilePanelTests.cs)",
-      "Bash(powershell -NoProfile -Command \"Get-Process QQCPA.FileServer -ErrorAction SilentlyContinue | Stop-Process -Force\")"
+      "Bash(powershell -NoProfile -Command \"Get-Process QQCPA.FileServer -ErrorAction SilentlyContinue | Stop-Process -Force\")",
+      "Bash(powershell -NoProfile -Command \"Get-Process testhost -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2; Get-Process testhost -ErrorAction SilentlyContinue | Measure-Object | Select-Object -ExpandProperty Count\" 2>&1 | tr -d '\\\\r' | tail -3)",
+      "Bash(gh auth *)"
     ]
   }
 }
