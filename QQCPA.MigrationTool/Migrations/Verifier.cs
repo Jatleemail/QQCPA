@@ -5,7 +5,7 @@ namespace QQCPA.MigrationTool;
 public static class Verifier
 {
     public static int Run(string uploadRoot, string projectRoot, string knowledgeRoot,
-        ProjectLookup lookup, TextWriter log)
+        string legacyRoot, ProjectLookup lookup, TextWriter log)
     {
         var bad = 0;
 
@@ -18,11 +18,14 @@ public static class Verifier
                 var category = Path.GetFileName(categoryDir);
                 foreach (var idDir in Directory.GetDirectories(categoryDir))
                 {
-                    if (!int.TryParse(Path.GetFileName(idDir), out var id)) { bad += Compare(idDir, Path.Combine(projectRoot, "_orphan", category, Path.GetFileName(idDir)), log) ? 0 : 1; continue; }
+                    // orphan 目标一律用原始目录名（与 ProjectMigrator 的 dirName 一致，
+                    // 前导零等非规范数字目录名不能换成 id.ToString()，否则迁移落点与校验路径不一致）
+                    var dirName = Path.GetFileName(idDir);
+                    if (!int.TryParse(dirName, out var id)) { bad += Compare(idDir, Path.Combine(projectRoot, "_orphan", category, dirName), log) ? 0 : 1; continue; }
                     var target = ProjectPathResolver.Resolve(category, id,
                         lookup.ProjectExists, lookup.ReportToProject, lookup.SignReportToReport);
                     var dest = target is null
-                        ? Path.Combine(projectRoot, "_orphan", category, id.ToString())
+                        ? Path.Combine(projectRoot, "_orphan", category, dirName)
                         : Path.Combine(projectRoot, target.RelativePath);
                     if (!Compare(idDir, dest, log)) bad++;
                 }
@@ -33,6 +36,19 @@ public static class Verifier
         var kSrc = Path.Combine(uploadRoot, "Knowledge");
         if (Directory.Exists(kSrc) && !Compare(kSrc, Path.Combine(knowledgeRoot, "Knowledge"), log))
             bad++;
+
+        // legacy 分支（与 LegacyMigrator 排除规则一致：Project/Knowledge 之外的顶层分支）
+        if (Directory.Exists(uploadRoot))
+        {
+            foreach (var dir in Directory.GetDirectories(uploadRoot))
+            {
+                var name = Path.GetFileName(dir);
+                if (name.Equals("Project", StringComparison.OrdinalIgnoreCase) ||
+                    name.Equals("Knowledge", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (!Compare(dir, Path.Combine(legacyRoot, name), log)) bad++;
+            }
+        }
 
         return bad;
     }

@@ -48,7 +48,7 @@ try
             outcome = LegacyMigrator.Run(source, legacyRoot, log);
             break;
         case "verify":
-            var bad = Verifier.Run(source, projectRoot, knowledgeRoot, lookup, log);
+            var bad = Verifier.Run(source, projectRoot, knowledgeRoot, legacyRoot, lookup, log);
             Console.WriteLine(bad == 0 ? "校验通过：源文件全部已就位且等长" : $"校验失败：{bad} 个分支不一致（见 {report}）");
             return bad == 0 ? 0 : 1;
         default:
