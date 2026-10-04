@@ -1,0 +1,52 @@
+<UserControl x:Class="QQCPA.Views.KnowledgeManagement.KnowledgeUploadTab"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
+    xmlns:dxb="http://schemas.devexpress.com/winfx/2008/xaml/bars">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="220"/>
+            <ColumnDefinition Width="5"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <dxb:ToolBarControl Grid.Row="0" Grid.ColumnSpan="3">
+            <dxb:BarButtonItem Content="上传文件" ItemClick="BtnUploadFile_ItemClick"/>
+            <dxb:BarButtonItem Content="上传文件夹" ItemClick="BtnUploadFolder_ItemClick"/>
+            <dxb:BarButtonItem Content="下载" ItemClick="BtnDownload_ItemClick"/>
+            <dxb:BarButtonItem Content="删除" ItemClick="BtnDelete_ItemClick"/>
+            <dxb:BarButtonItem Content="新建文件夹" ItemClick="BtnNewFolder_ItemClick"/>
+            <dxb:BarButtonItem Content="刷新" ItemClick="BtnRefresh_ItemClick"/>
+        </dxb:ToolBarControl>
+
+        <TreeView Grid.Row="1" Grid.Column="0" x:Name="treeView"
+                  AutomationProperties.AutomationId="KnowledgeUploadTree"
+                  SelectedItemChanged="TreeView_SelectedItemChanged" Margin="5"/>
+        <GridSplitter Grid.Row="1" Grid.Column="1" Width="5" HorizontalAlignment="Stretch" Background="#CCC"/>
+
+        <Grid Grid.Row="1" Grid.Column="2">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <dxg:GridControl Grid.Row="0" x:Name="gridControl" Margin="5"
+                             AutomationProperties.AutomationId="KnowledgeUploadGrid">
+                <dxg:GridControl.Columns>
+                    <dxg:GridColumn FieldName="Name" Header="文件名" Width="250"/>
+                    <dxg:GridColumn FieldName="FileType" Header="类型" Width="80"/>
+                    <dxg:GridColumn FieldName="FileSizeText" Header="大小" Width="90"/>
+                    <dxg:GridColumn FieldName="CreateTime" Header="上传时间" Width="140"/>
+                    <dxg:GridColumn FieldName="UploaderName" Header="上传人" Width="100"/>
+                </dxg:GridControl.Columns>
+                <dxg:GridControl.View>
+                    <dxg:TableView x:Name="gridView" MouseDoubleClick="TableView_MouseDoubleClick"/>
+                </dxg:GridControl.View>
+            </dxg:GridControl>
+            <TextBlock Grid.Row="1" x:Name="StatusText" Margin="5,2" Foreground="#666" Text=""/>
+        </Grid>
+    </Grid>
+</UserControl>
