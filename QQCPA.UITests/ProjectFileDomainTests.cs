@@ -1,17 +1,14 @@
 using QQCPA.Controls;
 using QQCPA.Services;
 using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Threading;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
 using Xunit;
 
 namespace QQCPA.UITests;
 
-/// <summary>spec 2026-09-19 §6/§8：行的域决定可做的操作；导航栈带域。</summary>
+/// <summary>行的域决定可做的操作（spec 2026-10-04 §7：历史域退役，收敛为 Managed + Chat）。</summary>
 [Collection("QQCPA Backend")]
 public class ProjectFileDomainTests
 {
@@ -19,15 +16,12 @@ public class ProjectFileDomainTests
 
     public ProjectFileDomainTests() => TestConfigBootstrap.Ensure();
 
-    // ---------- 纯规则（无 UI、无 DB） ----------
-
-    [Fact(DisplayName = "TC-PFDOM-01 下载可用性：仅历史行不可下载（含未选中）")]
+    [Fact(DisplayName = "TC-PFDOM-01 下载可用性：选中即可下载（历史域已退役）")]
     public void CanDownloadRow_Rule()
     {
         Assert.False(ProjectFilePanel.CanDownloadRow(null));                                   // 未选中
         Assert.True(ProjectFilePanel.CanDownloadRow(Vm(FileDomain.Managed)));
         Assert.True(ProjectFilePanel.CanDownloadRow(Vm(FileDomain.Chat)));
-        Assert.False(ProjectFilePanel.CanDownloadRow(Vm(FileDomain.Historical)));
     }
 
     [Fact(DisplayName = "TC-PFDOM-02 删除可用性：仅管理行 + 有权限（含未选中）")]
@@ -37,7 +31,6 @@ public class ProjectFileDomainTests
         Assert.True(ProjectFilePanel.CanDeleteRow(Vm(FileDomain.Managed), true));
         Assert.False(ProjectFilePanel.CanDeleteRow(Vm(FileDomain.Managed), false));
         Assert.False(ProjectFilePanel.CanDeleteRow(Vm(FileDomain.Chat), true));                // 聊天行只读
-        Assert.False(ProjectFilePanel.CanDeleteRow(Vm(FileDomain.Historical), true));
     }
 
     [Fact(DisplayName = "TC-PFDOM-03 上传门控：聊天域不可上传，即使有权限")]
@@ -46,18 +39,7 @@ public class ProjectFileDomainTests
         Assert.True(ProjectFilePanel.CanUploadHere(true, FileDomain.Managed));
         Assert.False(ProjectFilePanel.CanUploadHere(false, FileDomain.Managed));
         Assert.False(ProjectFilePanel.CanUploadHere(true, FileDomain.Chat));
-        Assert.False(ProjectFilePanel.CanUploadHere(true, FileDomain.Historical));
     }
-
-    [Fact(DisplayName = "TC-PFDOM-04 IsHistorical 由 Domain 派生")]
-    public void IsHistorical_DerivesFromDomain()
-    {
-        Assert.True(Vm(FileDomain.Historical).IsHistorical);
-        Assert.False(Vm(FileDomain.Managed).IsHistorical);
-        Assert.False(Vm(FileDomain.Chat).IsHistorical);
-    }
-
-    // ---------- 面板默认态（无窗口直测） ----------
 
     [Fact(DisplayName = "TC-PFDOM-05 新建面板默认域为 Managed、返回上级禁用")]
     public void FreshPanel_DefaultsToManaged()

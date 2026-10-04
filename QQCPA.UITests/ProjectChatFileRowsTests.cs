@@ -177,27 +177,10 @@ public class ProjectChatFileRowsTests
         var user = BackendSession.LoginAsTestUser();
         var tag = "pfrows" + Guid.NewGuid().ToString("N").Substring(0, 6);
         var fileRel = tag + "-offline.txt";
-        var histName = tag + "-hist.docx";
         InsertChat(ProjectId, fileRel, 1, user, 10, null);
 
-        var histId = 0;
         try
         {
-            // 探针历史行：FullPath 含项目号 → 面板根层的「基本信息」行（spec §6.2）
-            using (var db = new SageLightDbContext())
-            {
-                var hist = new FileManagement
-                {
-                    Name = histName,
-                    FullPath = $@"C:\probe\{ProjectId}\{histName}",
-                    CreateTime = DateTime.Now,
-                    CreateUserId = 1,
-                };
-                db.FileManagements.Add(hist);
-                db.SaveChanges();
-                histId = hist.FileId;
-            }
-
             var state = RunOnSta(async () =>
             {
                 // 死端口：模拟 FileServer 不可用（spec §11.1 T8）
@@ -208,26 +191,17 @@ public class ProjectChatFileRowsTests
                 return new
                 {
                     ChatRow = items.FirstOrDefault(x => x.Name == fileRel) != null,
-                    HistRow = items.FirstOrDefault(x => x.Name == histName),
                     ManagedCount = items.Count(x => x.Domain == FileDomain.Managed),
                     Status = ((TextBlock)panel.FindName("StatusText")).Text,
                 };
             });
 
             Assert.True(state.ChatRow, "聊天行来自数据库，不应因文件服务停机而消失");
-            // 历史行同为本机 DB 派生：停机只清空管理行（spec §14 第 1 条 Δ）
-            Assert.NotNull(state.HistRow);
-            Assert.Equal(FileDomain.Historical, state.HistRow!.Domain);
             Assert.Equal(0, state.ManagedCount);
             Assert.Contains("文件服务未连接", state.Status);
         }
         finally
         {
-            if (histId > 0)
-            {
-                using var db = new SageLightDbContext();
-                db.FileManagements.Where(f => f.FileId == histId).ExecuteDelete();
-            }
             CleanupChat(ProjectId, tag);
         }
     }
@@ -462,40 +436,19 @@ public class ProjectChatFileRowsTests
         }
     }
 
-    [Fact(DisplayName = "TC-PCROWS-05 上传用户列：聊天行取发送人、历史行 join Sys_User")]
+    [Fact(DisplayName = "TC-PCROWS-05 上传用户列：聊天行取发送人")]
     public void UploaderColumn_Sources()
     {
         var user = BackendSession.LoginAsTestUser();
         var tag = "pfrows" + Guid.NewGuid().ToString("N").Substring(0, 6);
         var fileRel = tag + "-who.txt";
-        var histName = tag + "-hist-who.docx";
         InsertChat(ProjectId, fileRel, 1, user, 10, null);
 
-        var histId = 0;
         try
         {
-            string histUploaderName;
-            using (var db = new SageLightDbContext())
-            {
-                // 用库里真实存在的用户：断言才钉得住「查到了谁」与「名字原样透出」
-                var uploader = db.SysUsers.AsNoTracking().First(u => u.Name != null && u.Name != "");
-                histUploaderName = uploader.Name;
-
-                var hist = new FileManagement
-                {
-                    Name = histName,
-                    FullPath = $@"C:\probe\{ProjectId}\{histName}",
-                    CreateTime = DateTime.Now,
-                    CreateUserId = uploader.UserId,
-                };
-                db.FileManagements.Add(hist);
-                db.SaveChanges();
-                histId = hist.FileId;
-            }
-
             var state = RunOnSta(async () =>
             {
-                // 死端口：本用例只关心本机 DB 派生的两类行，与文件服务无关（同 TC-PCROWS-03）
+                // 死端口：本用例只关心本机 DB 派生的聊天行，与文件服务无关（同 TC-PCROWS-03）
                 var dead = new ChatFileService("http://localhost:59999", "projectfiles");
                 var panel = new ProjectFilePanel(dead, dead) { CanManageResolver = () => true };
                 await panel.LoadAsync(ProjectId);
@@ -503,26 +456,17 @@ public class ProjectChatFileRowsTests
                 return new
                 {
                     Chat = items.FirstOrDefault(x => x.Name == fileRel),
-                    Hist = items.FirstOrDefault(x => x.Name == histName),
                 };
             });
 
             Assert.NotNull(state.Chat);
             Assert.Equal(user.Name, state.Chat!.UploaderName);
 
-            Assert.NotNull(state.Hist);
-            Assert.Equal(histUploaderName, state.Hist!.UploaderName);
-
             // 未覆盖：管理域与聊天下钻层的「留空」在本用例里没有对应行（停机 ⇒ 无管理行），
             // 而 VmFromEntry 本就没有赋值语句——空值是 C# 默认，不是本用例的断言对象。
         }
         finally
         {
-            if (histId > 0)
-            {
-                using var db = new SageLightDbContext();
-                db.FileManagements.Where(f => f.FileId == histId).ExecuteDelete();
-            }
             CleanupChat(ProjectId, tag);
         }
     }

@@ -17,8 +17,9 @@ using System.Windows.Threading;
 
 namespace QQCPA.Controls;
 
-/// <summary>文件面板行的存储域（spec 2026-09-19 §6.1）：决定下钻用哪个服务、能做什么操作。</summary>
-public enum FileDomain { Managed, Historical, Chat }
+/// <summary>文件面板行的存储域（spec 2026-10-04 §7）：决定下钻用哪个服务、能做什么操作。
+/// 历史域已退役——老文件迁移后即管理域一等公民，不再单列。</summary>
+public enum FileDomain { Managed, Chat }
 
 /// <summary>面板行条目（刷新即整表重建，无需 INotifyPropertyChanged）。</summary>
 public class FilePanelItemVm
@@ -26,20 +27,17 @@ public class FilePanelItemVm
     public string Icon { get; set; } = "📄";
     public string Name { get; set; } = "";
     public bool IsFolder { get; set; }
-    /// <summary>来源标注：历史文件（基本信息 / 报告信息·#xx）与聊天行（群聊·发送人）有值。</summary>
+    /// <summary>来源标注：聊天行（群聊·发送人）有值。</summary>
     public string SourceLabel { get; set; } = "";
-    /// <summary>上传用户：历史行由 File_Management.CreateUserId join Sys_User 得来，聊天行取发送人。
+    /// <summary>上传用户：聊天行取发送人。
     /// 管理域为空——服务端只存文件本身，不记录上传人；聊天域下钻层同样为空（spec §7.1 不臆造人名）。</summary>
     public string UploaderName { get; set; } = "";
     public string SizeText { get; set; } = "";
     public string MtimeText { get; set; } = "";
     /// <summary>服务端相对路径（管理文件/文件夹、聊天文件/文件夹）。</summary>
     public string RelativePath { get; set; } = "";
-    /// <summary>历史文件（File_Management）本地路径。</summary>
-    public string FullPath { get; set; } = "";
     /// <summary>行的存储域（spec 2026-09-19 §6.1）；默认管理域。</summary>
     public FileDomain Domain { get; set; } = FileDomain.Managed;
-    public bool IsHistorical => Domain == FileDomain.Historical;
     public long FileSize { get; set; }
 }
 
@@ -59,7 +57,6 @@ public partial class ProjectFilePanel : UserControl
     private readonly ObservableCollection<FilePanelItemVm> _items = new();
     /// <summary>面包屑层级（当前目录相对前缀 = string.Join("/", _path.Select(l => l.Name))）。</summary>
     private readonly List<NavLevel> _path = new();
-    private readonly List<HistoricalFileItem> _historical = new();
     private CancellationTokenSource? _downloadCts;
     private CancellationTokenSource? _inlineUploadCts;
     private int _projectId;
@@ -114,14 +111,13 @@ public partial class ProjectFilePanel : UserControl
     /// （后面还有 RenderUploadArea 等几步），拿它当落地信号会读到偏早的状态（实测如此）。</summary>
     public bool LoadSettledForTest { get; private set; }
 
-    /// <summary>加载项目（窗口打开时调用）。历史文件只在根层出现（spec §4）。</summary>
+    /// <summary>加载项目（窗口打开时调用）。</summary>
     public async Task LoadAsync(int projectId)
     {
         LoadSettledForTest = false;
         _projectId = projectId;
         _projectLoaded = projectId > 0;
         _path.Clear();
-        LoadHistorical();
         await LoadChatAccessAsync();
         RenderBreadcrumb();
         await RefreshAsync();
@@ -152,7 +148,7 @@ public partial class ProjectFilePanel : UserControl
         catch (Exception ex)
         {
             _items.Clear();
-            // 历史行与聊天行都来自本机 DB（不经文件服务），服务停机时仍要显示
+            // 聊天行来自本机 DB（不经文件服务），服务停机时仍要显示
             // （spec 2026-09-19 §14 第 1 条 Δ：两个分支都加「本机 DB 行」，停机只清空管理行）
             AddRootLocalRows();
             // 停机分支也要重设文案（spec §8）：此前 try 分支可能已渲染「拖拽上传」的邀请，
@@ -176,23 +172,6 @@ public partial class ProjectFilePanel : UserControl
         ApplyPermission();
     }
 
-    private void LoadHistorical()
-    {
-        _historical.Clear();
-        if (_projectId <= 0) return;
-        try
-        {
-            using var db = new SageLightDbContext();
-            var reports = db.ProjReportInfos.AsNoTracking()
-                .Where(r => r.ProjectId == _projectId).ToList();
-            _historical.AddRange(ProjectHistoricalFiles.Load(db, _projectId, reports));
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine($"加载历史文件失败: {ex.Message}");
-        }
-    }
-
     /// <summary>群聊可见性判定：先幂等补齐成员表再查（spec 2026-09-19 §6.3）。
     /// EnsureMembers 是写库，故只在 LoadAsync 跑一次，RefreshAsync 只读这个缓存布尔。</summary>
     private async Task LoadChatAccessAsync()
@@ -211,8 +190,7 @@ public partial class ProjectFilePanel : UserControl
         }
     }
 
-    /// <summary>根层聊天行：每次根层刷新重查 DB（别人刚在群里传的文件点刷新即可见），
-    /// 与 _historical 的「只在 LoadAsync 查一次」有意不同（spec §6.2）。</summary>
+    /// <summary>根层聊天行：每次根层刷新重查 DB（别人刚在群里传的文件点刷新即可见，spec §6.2）。</summary>
     private List<ChatFileRowItem> LoadChatRows()
     {
         try
@@ -230,13 +208,11 @@ public partial class ProjectFilePanel : UserControl
         }
     }
 
-    /// <summary>根层独有、且不依赖文件服务的本机 DB 行（历史行 + 聊天行）。
+    /// <summary>根层独有、且不依赖文件服务的本机 DB 行（聊天行）。
     /// 下钻层只有服务端清单，所以非根层直接返回。</summary>
     private void AddRootLocalRows()
     {
         if (_path.Count != 0) return;
-        foreach (var h in _historical)
-            _items.Add(VmFromHistorical(h));
         if (_canSeeChatRows)
             foreach (var c in LoadChatRows())
                 _items.Add(VmFromChat(c));
@@ -244,9 +220,9 @@ public partial class ProjectFilePanel : UserControl
 
     // ---------- 权限 ----------
 
-    /// <summary>行级规则（公开静态，便于无 UI 直测；spec 2026-09-19 §8）。
-    /// 必须用 is { ... } 属性模式：未选中时 vm 为 null，属性模式不匹配 → 保持禁用。</summary>
-    public static bool CanDownloadRow(FilePanelItemVm? vm) => vm is { Domain: not FileDomain.Historical };
+    /// <summary>行级规则（公开静态，便于无 UI 直测；spec 2026-10-04 §7）。
+    /// 历史域退役后凡选中项即可下载；未选中时 vm 为 null → 保持禁用。</summary>
+    public static bool CanDownloadRow(FilePanelItemVm? vm) => vm is not null;
 
     public static bool CanDeleteRow(FilePanelItemVm? vm, bool canManage) =>
         canManage && vm is { Domain: FileDomain.Managed };
@@ -327,31 +303,9 @@ public partial class ProjectFilePanel : UserControl
         {
             _ = NavigateIntoAsync(vm);
         }
-        else if (vm.Domain == FileDomain.Historical)
-        {
-            OpenHistorical(vm);
-        }
         else
         {
             _ = DownloadSingleAsync(vm);   // 管理与聊天都走单文件下载，内部按行的域选服务
-        }
-    }
-
-    private void OpenHistorical(FilePanelItemVm vm)
-    {
-        if (!File.Exists(vm.FullPath))
-        {
-            MessageBox.Show("历史文件不存在（仅原上传机器可见）：" + vm.FullPath, "提示",
-                MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-        try
-        {
-            Process.Start(new ProcessStartInfo(vm.FullPath) { UseShellExecute = true });
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show($"打开文件失败: {ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -619,7 +573,6 @@ public partial class ProjectFilePanel : UserControl
     private async void DownloadBtn_Click(object sender, RoutedEventArgs e)
     {
         if (FileGrid.SelectedItem is not FilePanelItemVm vm) return;
-        if (vm.Domain == FileDomain.Historical) return;   // 历史条目只读（按钮已禁用，防御）
         if (vm.IsFolder) await DownloadFolderAsync(vm);
         else await DownloadSingleAsync(vm);
     }
@@ -727,7 +680,7 @@ public partial class ProjectFilePanel : UserControl
     private async void DeleteBtn_Click(object sender, RoutedEventArgs e)
     {
         if (FileGrid.SelectedItem is not FilePanelItemVm vm) return;
-        if (vm.Domain != FileDomain.Managed) return;   // 历史与聊天行只读（按钮已禁用，防御）
+        if (vm.Domain != FileDomain.Managed) return;   // 聊天行只读（按钮已禁用，防御）
         var kind = vm.IsFolder ? "文件夹（含全部子内容）" : "文件";
         var result = MessageBox.Show($"确认删除{kind} \"{vm.Name}\"？", "确认删除",
             MessageBoxButton.YesNo, MessageBoxImage.Question);
@@ -759,18 +712,6 @@ public partial class ProjectFilePanel : UserControl
         RelativePath = e.RelativePath,
         FileSize = e.Size,
         Domain = CurrentDomain,
-    };
-
-    private static FilePanelItemVm VmFromHistorical(HistoricalFileItem h) => new()
-    {
-        Name = h.Name,
-        Icon = "📄",
-        SourceLabel = h.SourceLabel,
-        UploaderName = h.UploaderName,
-        SizeText = SizeText.Format(h.FileSize),
-        MtimeText = h.CreateTime.ToString("MM-dd"),
-        FullPath = h.FullPath,
-        Domain = FileDomain.Historical,
     };
 
     private static FilePanelItemVm VmFromChat(ChatFileRowItem c) => new()
