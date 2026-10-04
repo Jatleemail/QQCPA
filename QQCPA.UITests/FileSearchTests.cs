@@ -67,7 +67,7 @@ public class FileSearchTests : IDisposable
         nameBox.AsTextBox().Text = "报表";
 
         var search = UiHelpers.Poll(() =>
-            win.FindFirstDescendant(cf => cf.ByName("搜索")), TimeSpan.FromSeconds(8));
+            win.FindFirstDescendant(cf => cf.ByName("搜索").And(cf.ByControlType(ControlType.Button))), TimeSpan.FromSeconds(8));
         Assert.NotNull(search);
         search!.AsButton().Invoke();
         UiHelpers.Sleep(1000);
@@ -88,7 +88,7 @@ public class FileSearchTests : IDisposable
         uploaderBox.AsTextBox().Text = "刘";
 
         var search = UiHelpers.Poll(() =>
-            win.FindFirstDescendant(cf => cf.ByName("搜索")), TimeSpan.FromSeconds(8));
+            win.FindFirstDescendant(cf => cf.ByName("搜索").And(cf.ByControlType(ControlType.Button))), TimeSpan.FromSeconds(8));
         Assert.NotNull(search);
         search!.AsButton().Invoke();
         UiHelpers.Sleep(1000);
