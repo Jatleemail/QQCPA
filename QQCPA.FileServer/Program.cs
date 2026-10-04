@@ -39,6 +39,10 @@ var projectFilesRoot = builder.Configuration.GetValue<string>("ProjectFiles:Root
 Directory.CreateDirectory(projectFilesRoot);
 var projectSvc = new ChatUploadService(projectFilesRoot);
 
+// 知识库 HTTP 通道（spec 2026-10-04 §5）：物理根与 FTP 同树，默认即 FTP 根
+var knowledgeRoot = builder.Configuration.GetValue<string>("Knowledge:RootPath") ?? ftpRoot;
+var knowledgeSvc = new ChatUploadService(knowledgeRoot);
+
 var app = builder.Build();
 app.UseCors();
 
@@ -48,6 +52,7 @@ app.MapGet("/healthz", () => Results.Ok(new { status = "ok" }));
 // ---- 分块上传/下载端点：聊天与项目文件两组同实现、各自根（spec §6） ----
 MapFileTransferEndpoints(app, "api/chat", chatSvc);
 MapFileTransferEndpoints(app, "api/projectfiles", projectSvc);
+MapKnowledgeEndpoints(app, knowledgeSvc);
 
 // 项目文件管理独有：删除（聊天域不做删除）
 app.MapPost("/api/projectfiles/delete", (ProjectFilesDeleteRequest req) =>
@@ -67,6 +72,7 @@ var ftpServerHost = app.Services.GetRequiredService<IFtpServerHost>();
 await ftpServerHost.StartAsync(CancellationToken.None);
 Console.WriteLine($"FTP server listening on port {ftpPort}.");
 Console.WriteLine($"Chat HTTP server listening on http://0.0.0.0:5000 (root: {chatRoot})");
+Console.WriteLine($"Knowledge HTTP endpoints at /api/knowledge/* (root: {knowledgeRoot})");
 
 await app.RunAsync();
 
@@ -134,6 +140,73 @@ static void MapFileTransferEndpoints(IEndpointRouteBuilder endpoints, string api
     endpoints.MapGet($"/{apiPrefix}/upload/folder", (int projectId, string? prefix) =>
     {
         try { return Results.Ok(svc.ListFiles(projectId, prefix ?? "", 50000)); }
+        catch (ArgumentException) { return Results.BadRequest("非法相对路径"); }
+    });
+}
+
+/// <summary>知识库端点（spec 2026-10-04 §5）：无 projectId 维度，相对路径直接相对知识库根。</summary>
+static void MapKnowledgeEndpoints(IEndpointRouteBuilder endpoints, ChatUploadService svc)
+{
+    endpoints.MapPost("/api/knowledge/upload/init", (KnowledgeUploadInitRequest req) =>
+    {
+        try { return Results.Ok(svc.Init(req.RelativePath, req.TotalSize)); }
+        catch (ArgumentException) { return Results.BadRequest("非法相对路径"); }
+    });
+
+    endpoints.MapGet("/api/knowledge/upload/status", (string uploadId) =>
+    {
+        try { return Results.Ok(new { uploadId, tempSize = svc.GetTempSize(uploadId) }); }
+        catch (ArgumentException) { return Results.BadRequest("非法 uploadId"); }
+    });
+
+    endpoints.MapPost("/api/knowledge/upload/chunk", async (HttpRequest request) =>
+    {
+        var uploadId = request.Query["uploadId"].ToString();
+        if (!long.TryParse(request.Query["offset"], out var offset) || string.IsNullOrEmpty(uploadId))
+            return Results.BadRequest("uploadId 与 offset 必填");
+        try
+        {
+            var received = await svc.AppendChunkAsync(uploadId, offset, request.Body);
+            return Results.Ok(new { received });
+        }
+        catch (FileNotFoundException) { return Results.NotFound("分片不存在，请先 init"); }
+        catch (InvalidOperationException ex) { return Results.Conflict(new { current = long.Parse(ex.Message) }); }
+        catch (ArgumentException) { return Results.BadRequest("非法 uploadId"); }
+    });
+
+    endpoints.MapPost("/api/knowledge/upload/complete", (KnowledgeUploadCompleteRequest req) =>
+    {
+        try { return Results.Ok(svc.Complete(req.UploadId, req.RelativePath, req.TotalSize)); }
+        catch (FileNotFoundException) { return Results.NotFound("未找到分片文件"); }
+        catch (InvalidDataException ex) { return Results.BadRequest(ex.Message); }
+        catch (ArgumentException) { return Results.BadRequest("非法 uploadId 或相对路径"); }
+    });
+
+    endpoints.MapGet("/api/knowledge/files/{**path}", (string path) =>
+    {
+        try
+        {
+            var rel = ChatUploadService.SanitizeRelativePath(path);
+            var fullPath = svc.GetFileFullPath(rel);
+            if (!File.Exists(fullPath)) return Results.NotFound();
+            return Results.File(fullPath, "application/octet-stream", Path.GetFileName(rel),
+                enableRangeProcessing: true);
+        }
+        catch (ArgumentException) { return Results.BadRequest("非法相对路径"); }
+    });
+
+    endpoints.MapPost("/api/knowledge/upload/exists", (KnowledgeUploadExistsRequest req) =>
+    {
+        if (req.Paths is null || req.Paths.Count == 0)
+            return Results.Ok(new ChatExistsResult(Array.Empty<string>(), Array.Empty<string>()));
+        if (req.Paths.Count > 20000) return Results.BadRequest("paths 超过 20000 条");
+        try { return Results.Ok(svc.GetExisting(req.Paths)); }
+        catch (ArgumentException) { return Results.BadRequest("非法路径"); }
+    });
+
+    endpoints.MapGet("/api/knowledge/upload/folder", (string? prefix) =>
+    {
+        try { return Results.Ok(svc.ListFiles(prefix ?? "", 50000)); }
         catch (ArgumentException) { return Results.BadRequest("非法相对路径"); }
     });
 }

@@ -19,13 +19,16 @@ public class ChatUploadService
         Directory.CreateDirectory(Path.Combine(_chatRoot, "_temp"));
     }
 
-    /// <summary>确定性 uploadId：同 projectId+相对路径+大小 → 同 uploadId（断点续传依赖）。</summary>
-    public static string ComputeUploadId(int projectId, string relativePath, long totalSize)
+    /// <summary>确定性 uploadId：同 scope+相对路径+大小 → 同 uploadId（断点续传依赖）。</summary>
+    public static string ComputeUploadId(string scope, string relativePath, long totalSize)
     {
-        var input = $"{projectId}|{relativePath}|{totalSize}";
+        var input = $"{scope}|{relativePath}|{totalSize}";
         var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(input));
         return Convert.ToHexString(bytes)[..32].ToLowerInvariant();
     }
+
+    public static string ComputeUploadId(int projectId, string relativePath, long totalSize)
+        => ComputeUploadId(projectId.ToString(), relativePath, totalSize);
 
     /// <summary>规范化相对路径：统一 /、去空段与 .。含 .. 段直接拒绝（防目录穿越）；
     /// 首段以盘符开头（如 C:、C:foo）同样拒绝——否则 Path.Combine 会视其为绝对路径而丢弃聊天根
@@ -65,6 +68,111 @@ public class ChatUploadService
             !full.StartsWith(projectRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("解析后的路径超出聊天根", nameof(rel));
         return full;
+    }
+
+    /// <summary>无项目域（知识库）路径解析：相对路径直接相对存储根，包含性校验同 ResolveWithinProject。
+    /// rel 为空时返回根本身（folder 端点列全树用）。所有拼接磁盘路径的入口统一走这里。</summary>
+    private string ResolveWithinRoot(string rel)
+    {
+        var root = Path.GetFullPath(_chatRoot);
+        var full = rel.Length == 0 ? root : Path.GetFullPath(Path.Combine(root, rel));
+        if (!full.Equals(root, StringComparison.OrdinalIgnoreCase) &&
+            !full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("解析后的路径超出存储根", nameof(rel));
+        return full;
+    }
+
+    /// <summary>知识库初始化上传（spec 2026-10-04 §5）：scope 固定 "knowledge"，相对路径不能为空。</summary>
+    public ChatUploadInitResult Init(string relativePath, long totalSize)
+    {
+        var rel = SanitizeRelativePath(relativePath);
+        if (rel.Length == 0) throw new ArgumentException("相对路径不能为空", nameof(relativePath));
+        var uploadId = ComputeUploadId("knowledge", rel, totalSize);
+        var tempPath = GetTempPath(uploadId);
+        var tempSize = File.Exists(tempPath) ? new FileInfo(tempPath).Length : 0;
+        if (tempSize > totalSize)
+        {
+            File.Delete(tempPath);
+            tempSize = 0;
+        }
+        if (!File.Exists(tempPath))
+            File.Create(tempPath).Dispose();
+        return new ChatUploadInitResult(uploadId, tempSize, totalSize, tempSize == totalSize);
+    }
+
+    /// <summary>知识库完成上传：校验长度后原子落盘（与项目版同语义）。</summary>
+    public ChatUploadCompleteResult Complete(string uploadId, string relativePath, long totalSize)
+    {
+        var rel = SanitizeRelativePath(relativePath);
+        if (rel.Length == 0) throw new ArgumentException("相对路径不能为空", nameof(relativePath));
+        var tempPath = GetTempPath(uploadId);
+        if (!File.Exists(tempPath))
+            throw new FileNotFoundException();
+        var info = new FileInfo(tempPath);
+        if (info.Length != totalSize)
+            throw new InvalidDataException($"expected={totalSize}, actual={info.Length}");
+        var destPath = ResolveWithinRoot(rel);
+        Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
+        File.Move(tempPath, destPath, overwrite: true);
+        return new ChatUploadCompleteResult(rel, info.Length);
+    }
+
+    public string GetFileFullPath(string relativePath)
+    {
+        var rel = SanitizeRelativePath(relativePath);
+        if (rel.Length == 0) throw new ArgumentException("相对路径不能为空", nameof(relativePath));
+        return ResolveWithinRoot(rel);
+    }
+
+    public bool FileExists(string relativePath) => File.Exists(GetFileFullPath(relativePath));
+
+    /// <summary>知识库批量存在性：单条坏路径降级 invalid，不拖垮整批（与项目版同取舍）。</summary>
+    public ChatExistsResult GetExisting(IEnumerable<string> relativePaths)
+    {
+        var existing = new List<string>();
+        var invalid = new List<string>();
+        foreach (var raw in relativePaths)
+        {
+            try
+            {
+                var rel = SanitizeRelativePath(raw);
+                if (rel.Length == 0) { invalid.Add(raw); continue; }
+                if (FileExists(rel)) existing.Add(rel);
+            }
+            catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+            {
+                invalid.Add(raw);
+            }
+        }
+        return new ChatExistsResult(existing, invalid);
+    }
+
+    /// <summary>知识库物理目录清单（共享 Tab 浏览用）：语义与项目版 ListFiles 一致。</summary>
+    public ChatFolderListResult ListFiles(string prefix, int max)
+    {
+        var rel = SanitizeRelativePath(prefix);
+        var root = ResolveWithinRoot(rel);
+        if (!Directory.Exists(root))
+            return new ChatFolderListResult(Array.Empty<ChatFolderFile>(), false);
+
+        var options = new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            IgnoreInaccessible = true,
+            AttributesToSkip = FileAttributes.None,
+            MatchType = MatchType.Simple
+        };
+        var probe = max < int.MaxValue ? max + 1 : max;
+        var page = Directory.EnumerateFiles(root, "*", options).Take(probe).ToList();
+        var truncated = page.Count > max;
+
+        var prefixPart = rel.Length == 0 ? "" : rel + "/";
+        var files = page.Take(max)
+            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+            .Select(f => new ChatFolderFile(prefixPart + Path.GetRelativePath(root, f).Replace('\\', '/'),
+                TryGetFileLength(f), File.GetLastWriteTimeUtc(f)))
+            .ToList();
+        return new ChatFolderListResult(files, truncated);
     }
 
     /// <summary>临时文件路径。uploadId 必须是 ComputeUploadId 产出的 32 位小写十六进制，
@@ -268,3 +376,12 @@ public record ProjectFilesDeleteRequest(int ProjectId, string RelativePath);
 
 /// <summary>delete 响应（camelCase：kind/deletedFiles）。kind：file/folder/missing。</summary>
 public record ProjectFilesDeleteResult(string Kind, int DeletedFiles);
+
+/// <summary>知识库 init 请求体（无 projectId，camelCase：relativePath/totalSize）</summary>
+public record KnowledgeUploadInitRequest(string RelativePath, long TotalSize);
+
+/// <summary>知识库 complete 请求体（camelCase：uploadId/relativePath/totalSize）</summary>
+public record KnowledgeUploadCompleteRequest(string UploadId, string RelativePath, long TotalSize);
+
+/// <summary>知识库 exists 请求体（camelCase：paths）</summary>
+public record KnowledgeUploadExistsRequest(List<string> Paths);
