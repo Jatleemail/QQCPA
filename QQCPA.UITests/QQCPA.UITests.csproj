@@ -22,6 +22,7 @@
   <!-- 引用主程序工程，便于后端服务直测（FileService / SageLightDbContext / Session） -->
   <ItemGroup>
     <ProjectReference Include="..\QQCPA\QQCPA.csproj" />
+    <ProjectReference Include="..\QQCPA.MigrationTool\QQCPA.MigrationTool.csproj" />
   </ItemGroup>
 
   <!-- 测试进程读取自身 App.config 的连接串与 FTP 配置（ConfigurationManager 读宿主进程配置） -->
