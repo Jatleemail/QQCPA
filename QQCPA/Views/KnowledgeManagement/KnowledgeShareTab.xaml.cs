@@ -73,6 +73,7 @@ public partial class KnowledgeShareTab : UserControl
         catch (Exception ex)
         {
             _items.Clear();
+            EmptyHint.Visibility = Visibility.Collapsed;
             ShowStatus("文件服务未连接，点击「刷新」重试（" + ex.Message + "）");
         }
     }

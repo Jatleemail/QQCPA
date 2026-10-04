@@ -34,10 +34,11 @@
                     <dxg:GridColumn FieldName="MtimeText" Header="修改时间" Width="140"/>
                 </dxg:GridControl.Columns>
                 <dxg:GridControl.View>
-                    <dxg:TableView x:Name="FileGridView" RowDoubleClick="FileGridView_RowDoubleClick"/>
+                    <dxg:TableView x:Name="FileGridView" RowDoubleClick="FileGridView_RowDoubleClick"
+                                   AllowEditing="False" ShowGroupPanel="False"/>
                 </dxg:GridControl.View>
             </dxg:GridControl>
-            <TextBlock x:Name="EmptyHint" Text="暂无文件" Visibility="Collapsed"
+            <TextBlock x:Name="EmptyHint" Text="暂无文件" Visibility="Collapsed" IsHitTestVisible="False"
                        HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#999"/>
         </Grid>
 
