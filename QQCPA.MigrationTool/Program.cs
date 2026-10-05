@@ -29,7 +29,8 @@ report ??= $"migration-{DateTime.Now:yyyyMMdd-HHmmss}.csv";
 try
 {
     var lookup = new ProjectLookup(conn);
-    using var log = new StreamWriter(report, append: false);
+    // UTF-8 with BOM：清单含中文路径，无 BOM 时 Excel/sqlcmd 会按本地代码页解码而乱码。
+    using var log = new StreamWriter(report, append: false, new System.Text.UTF8Encoding(true));
 
     CopyOutcome outcome;
     switch (command)

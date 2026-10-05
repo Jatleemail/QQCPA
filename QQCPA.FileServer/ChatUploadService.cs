@@ -71,10 +71,16 @@ public class ChatUploadService
     }
 
     /// <summary>无项目域（知识库）路径解析：相对路径直接相对存储根，包含性校验同 ResolveWithinProject。
-    /// rel 为空时返回根本身（folder 端点列全树用）。所有拼接磁盘路径的入口统一走这里。</summary>
+    /// rel 为空时返回根本身（folder 端点列全树用）。所有拼接磁盘路径的入口统一走这里。
+    /// 另拒绝首段为 "_temp"：knowledge 的根就是存储根本身，而构造器在根下建共享临时目录 _temp 存放
+    /// 在途上传的分片。若不排除，下载/列举端点就能读到半成品 .part 或列目录（spec/审查 I1）。
+    /// 只作用于本方法（knowledge 版）；项目/聊天域经 ResolveWithinProject，_temp 在那里是合法用户目录名。</summary>
     private string ResolveWithinRoot(string rel)
     {
         var root = Path.GetFullPath(_chatRoot);
+        var firstSegment = rel.Split('/', 2)[0];
+        if (firstSegment.Equals("_temp", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("相对路径不能指向共享临时目录", nameof(rel));
         var full = rel.Length == 0 ? root : Path.GetFullPath(Path.Combine(root, rel));
         if (!full.Equals(root, StringComparison.OrdinalIgnoreCase) &&
             !full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
