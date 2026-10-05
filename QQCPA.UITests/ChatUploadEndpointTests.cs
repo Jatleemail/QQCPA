@@ -261,7 +261,10 @@ public class ChatUploadEndpointTests
         try
         {
             var svc = Activator.CreateInstance(type, new object[] { root })!;
-            var listFiles = type.GetMethod("ListFiles")!;
+            // 按参数类型精确取名：ChatUploadService 另有知识通道重载 ListFiles(string,int)，
+            // 名字法 GetMethod("ListFiles") 会 AmbiguousMatchException（本次回归修复）。
+            var listFiles = type.GetMethod("ListFiles", new[] { typeof(int), typeof(string), typeof(int) })!;
+            Assert.NotNull(listFiles);
 
             var r2 = listFiles.Invoke(svc, new object[] { ProjectId, "TruncProbe", 2 })!;
             _out.WriteLine($"max=2 files={FilesOf(r2).Count} truncated={TruncatedOf(r2)}");
@@ -300,7 +303,10 @@ public class ChatUploadEndpointTests
         var type = ServerServiceType();
 
         // 独立 sha256 常量：普通相对路径的 uploadId 必须与改动前一致，否则在途续传状态失配
-        var compute = type.GetMethod("ComputeUploadId")!;
+        // 按参数类型精确取名：另有知识通道重载 ComputeUploadId(string,string,long)，
+        // 名字法 GetMethod("ComputeUploadId") 会 AmbiguousMatchException（本次回归修复）。
+        var compute = type.GetMethod("ComputeUploadId", new[] { typeof(int), typeof(string), typeof(long) })!;
+        Assert.NotNull(compute);
         Assert.Equal("4e18e4273f78ccbdce939237b7af01ab",
             compute.Invoke(null, new object[] { 52987, "FolderProbe/sub/c.txt", 3L }));
         Assert.Equal("4e18e4273f78ccbdce939237b7af01ab",
