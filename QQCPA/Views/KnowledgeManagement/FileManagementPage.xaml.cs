@@ -106,7 +106,7 @@ public partial class FileManagementPage : UserControl
         }
     }
 
-    private void BtnUpload_ItemClick(object sender, ItemClickEventArgs e)
+    private async void BtnUpload_ItemClick(object sender, ItemClickEventArgs e)
     {
         if (!string.IsNullOrEmpty(Session.CurrentModuleId) && !Session.CanCreate(Session.CurrentModuleId))
         {
@@ -123,8 +123,7 @@ public partial class FileManagementPage : UserControl
             var fileName = System.IO.Path.GetFileName(dlg.FileName);
 
             using var stream = System.IO.File.OpenRead(dlg.FileName);
-            var record = _fs.UploadToFolderAsync(stream, dir, fileName, _currentFolderId)
-                .GetAwaiter().GetResult();
+            var record = await _fs.UploadToFolderAsync(stream, dir, fileName, _currentFolderId);
 
             LoadData();
 
@@ -139,7 +138,7 @@ public partial class FileManagementPage : UserControl
         }
     }
 
-    private void BtnDownload_ItemClick(object sender, ItemClickEventArgs e)
+    private async void BtnDownload_ItemClick(object sender, ItemClickEventArgs e)
     {
         if (gridControl.GetFocusedRow() is not FileListRow row) return;
 
@@ -148,7 +147,7 @@ public partial class FileManagementPage : UserControl
 
         try
         {
-            _fs.DownloadFileAsync(row.FileId, dlg.FileName).GetAwaiter().GetResult();
+            await _fs.DownloadFileAsync(row.FileId, dlg.FileName);
             MessageBox.Show("下载成功", "提示", MessageBoxButton.OK);
         }
         catch (Exception ex)
@@ -157,7 +156,7 @@ public partial class FileManagementPage : UserControl
         }
     }
 
-    private void BtnDelete_ItemClick(object sender, ItemClickEventArgs e)
+    private async void BtnDelete_ItemClick(object sender, ItemClickEventArgs e)
     {
         if (!string.IsNullOrEmpty(Session.CurrentModuleId) && !Session.CanDelete(Session.CurrentModuleId))
         {
@@ -172,7 +171,7 @@ public partial class FileManagementPage : UserControl
 
         try
         {
-            _fs.DeleteFileAsync(row.FileId).GetAwaiter().GetResult();
+            await _fs.DeleteFileAsync(row.FileId);
             LoadData();
         }
         catch (Exception ex)
@@ -181,7 +180,7 @@ public partial class FileManagementPage : UserControl
         }
     }
 
-    private void BtnNewFolder_ItemClick(object sender, ItemClickEventArgs e)
+    private async void BtnNewFolder_ItemClick(object sender, ItemClickEventArgs e)
     {
         if (!string.IsNullOrEmpty(Session.CurrentModuleId) && !Session.CanCreate(Session.CurrentModuleId))
         {
@@ -198,7 +197,7 @@ public partial class FileManagementPage : UserControl
             // 先写库拿到 ID（ID 即物理目录名），再建 FTP 目录
             var newId = _dict.CreateFolder(folderName, parentId);
             var newDir = _fs.BuildFolderPath(newId);
-            _fs.CreateDirectoryAsync(newDir).GetAwaiter().GetResult();
+            await _fs.CreateDirectoryAsync(newDir);
             LoadTree();
         }
         catch (Exception ex)

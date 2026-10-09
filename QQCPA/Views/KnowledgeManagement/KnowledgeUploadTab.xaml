@@ -14,13 +14,24 @@
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
-        <dxb:ToolBarControl Grid.Row="0" Grid.ColumnSpan="3">
-            <dxb:BarButtonItem Content="上传文件" ItemClick="BtnUploadFile_ItemClick"/>
-            <dxb:BarButtonItem Content="上传文件夹" ItemClick="BtnUploadFolder_ItemClick"/>
-            <dxb:BarButtonItem Content="下载" ItemClick="BtnDownload_ItemClick"/>
-            <dxb:BarButtonItem Content="删除" ItemClick="BtnDelete_ItemClick"/>
-            <dxb:BarButtonItem Content="新建文件夹" ItemClick="BtnNewFolder_ItemClick"/>
-            <dxb:BarButtonItem Content="刷新" ItemClick="BtnRefresh_ItemClick"/>
+        <!-- 图标用 Assets/Icons/ActionIcon 全套 PNG，写法与 HasPayablePage/InvoiceListPage 等兄弟页面一致；
+             FontSize 提到 14（网格是 13）。上传文件夹没有专用图标，借 newfolder.png，新建文件夹用 add.png。
+             「返回」= 上一层目录，与老系统 FileManagement 的 BackButton 对应（老系统叫「返回」，没有面包屑）。 -->
+        <dxb:ToolBarControl Grid.Row="0" Grid.ColumnSpan="3" FontSize="14">
+            <dxb:BarButtonItem Content="返回" Glyph="/QQCPA;component/Assets/Icons/ActionIcon/back.png"
+                               GlyphSize="Small" BarItemDisplayMode="ContentAndGlyph" ItemClick="BtnUp_ItemClick"/>
+            <dxb:BarButtonItem Content="上传文件" Glyph="/QQCPA;component/Assets/Icons/ActionIcon/upload.png"
+                               GlyphSize="Small" BarItemDisplayMode="ContentAndGlyph" ItemClick="BtnUploadFile_ItemClick"/>
+            <dxb:BarButtonItem Content="上传文件夹" Glyph="/QQCPA;component/Assets/Icons/ActionIcon/newfolder.png"
+                               GlyphSize="Small" BarItemDisplayMode="ContentAndGlyph" ItemClick="BtnUploadFolder_ItemClick"/>
+            <dxb:BarButtonItem Content="下载" Glyph="/QQCPA;component/Assets/Icons/ActionIcon/download.png"
+                               GlyphSize="Small" BarItemDisplayMode="ContentAndGlyph" ItemClick="BtnDownload_ItemClick"/>
+            <dxb:BarButtonItem Content="删除" Glyph="/QQCPA;component/Assets/Icons/ActionIcon/delete.png"
+                               GlyphSize="Small" BarItemDisplayMode="ContentAndGlyph" ItemClick="BtnDelete_ItemClick"/>
+            <dxb:BarButtonItem Content="新建文件夹" Glyph="/QQCPA;component/Assets/Icons/ActionIcon/add.png"
+                               GlyphSize="Small" BarItemDisplayMode="ContentAndGlyph" ItemClick="BtnNewFolder_ItemClick"/>
+            <dxb:BarButtonItem Content="刷新" Glyph="/QQCPA;component/Assets/Icons/ActionIcon/refresh.png"
+                               GlyphSize="Small" BarItemDisplayMode="ContentAndGlyph" ItemClick="BtnRefresh_ItemClick"/>
         </dxb:ToolBarControl>
 
         <TreeView Grid.Row="1" Grid.Column="0" x:Name="treeView"
@@ -30,12 +41,27 @@
 
         <Grid Grid.Row="1" Grid.Column="2">
             <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
-            <dxg:GridControl Grid.Row="0" x:Name="gridControl" Margin="5"
+            <!-- 当前位置（只读路径行）。老系统只有「返回」按钮、没有面包屑；加这一行是为了让
+                 「双击文件夹下钻」之后还知道自己在哪一层。 -->
+            <TextBlock Grid.Row="0" x:Name="PathText" Margin="5,4,5,0" Foreground="#333"
+                       TextTrimming="CharacterEllipsis" Text="/服务体系"/>
+            <dxg:GridControl Grid.Row="1" x:Name="gridControl" Margin="5"
                              AutomationProperties.AutomationId="KnowledgeUploadGrid">
                 <dxg:GridControl.Columns>
+                    <!-- 图标列排在最前，与老系统详细信息视图一致（老系统：图标 → 文件名 → 创建时间 → 大小 → 所在目录）。
+                         图标映射/资源同老系统，见 FileIconHelper。 -->
+                    <dxg:GridColumn Header="" Width="40" FixedWidth="True" AllowSorting="False">
+                        <dxg:GridColumn.CellTemplate>
+                            <DataTemplate>
+                                <Image Source="{Binding RowData.Row.IconSource}" Width="16" Height="16"
+                                       Margin="4,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                            </DataTemplate>
+                        </dxg:GridColumn.CellTemplate>
+                    </dxg:GridColumn>
                     <dxg:GridColumn FieldName="Name" Header="文件名" Width="250"/>
                     <dxg:GridColumn FieldName="FileType" Header="类型" Width="80"/>
                     <dxg:GridColumn FieldName="FileSizeText" Header="大小" Width="90"/>
@@ -46,7 +72,7 @@
                     <dxg:TableView x:Name="gridView" MouseDoubleClick="TableView_MouseDoubleClick"/>
                 </dxg:GridControl.View>
             </dxg:GridControl>
-            <TextBlock Grid.Row="1" x:Name="StatusText" Margin="5,2" Foreground="#666" Text=""/>
+            <TextBlock Grid.Row="2" x:Name="StatusText" Margin="5,2" Foreground="#666" Text=""/>
         </Grid>
     </Grid>
 </UserControl>

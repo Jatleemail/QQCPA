@@ -240,12 +240,12 @@ public partial class KnowledgeShareTab : UserControl
         {
             if (vm.IsFolder)
             {
-                _ftp.DeleteDirectoryAsync("/" + vm.RelPath).GetAwaiter().GetResult();
+                await _ftp.DeleteDirectoryAsync("/" + vm.RelPath);
                 KnowledgeFileRecords.DeleteFolderRecords(_db, RecordDirFor(vm.RelPath));
             }
             else
             {
-                _ftp.DeleteFileAsync("/" + vm.RelPath).GetAwaiter().GetResult();
+                await _ftp.DeleteFileAsync("/" + vm.RelPath);
                 var lastSlash = vm.RelPath.LastIndexOf('/');
                 KnowledgeFileRecords.DeleteFileRecord(_db, RecordDirFor(vm.RelPath[..lastSlash]), vm.Name);
             }

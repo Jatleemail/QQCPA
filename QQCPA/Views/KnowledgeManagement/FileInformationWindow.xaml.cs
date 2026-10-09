@@ -34,7 +34,7 @@ public partial class FileInformationWindow : DXWindow
         }
     }
 
-    private void BtnDownload_Click(object sender, RoutedEventArgs e)
+    private async void BtnDownload_Click(object sender, RoutedEventArgs e)
     {
         if (_file == null) return;
 
@@ -48,7 +48,7 @@ public partial class FileInformationWindow : DXWindow
             try
             {
                 var fs = new FileService();
-                fs.DownloadFileAsync(_file.FileId, dlg.FileName).GetAwaiter().GetResult();
+                await fs.DownloadFileAsync(_file.FileId, dlg.FileName);
                 MessageBox.Show("下载成功", "提示", MessageBoxButton.OK);
             }
             catch (Exception ex)

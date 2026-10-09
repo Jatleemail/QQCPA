@@ -10,6 +10,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 
 namespace QQCPA.Views.KnowledgeManagement;
@@ -37,7 +38,13 @@ public partial class KnowledgeUploadTab : UserControl
     private void LoadTree()
     {
         treeView.Items.Clear();
-        var rootItem = new TreeViewItem { Header = "服务体系", Tag = 0, IsExpanded = true };
+        var rootItem = new TreeViewItem
+        {
+            Header = FolderHeader(FileDictionaryService.RootName),
+            Tag = 0,
+            IsExpanded = true
+        };
+        AutomationProperties.SetName(rootItem, FileDictionaryService.RootName);
         treeView.Items.Add(rootItem);
         var folders = _dict.GetAll();
         foreach (var folder in folders.Where(f => f.ParentId == null || f.ParentId == 0))
@@ -48,26 +55,80 @@ public partial class KnowledgeUploadTab : UserControl
     {
         var item = new TreeViewItem
         {
-            Header = folder.Name,
+            Header = FolderHeader(folder.Name),
             Tag = folder.FileDictionaryId,
             IsExpanded = false
         };
+        // Header 从字符串变成"图标+文字"的 StackPanel 后，UIA 的名字不再天然等于目录名；
+        // 显式声明一次，自动化用例照旧按名字找节点。
+        AutomationProperties.SetName(item, folder.Name);
+
         foreach (var child in allFolders.Where(f => f.ParentId == folder.FileDictionaryId))
             item.Items.Add(CreateTreeItem(child, allFolders));
         return item;
     }
 
+    /// <summary>树节点标题：文件夹图标 + 文字（老系统目录树/列表都有文件夹图标）。</summary>
+    private static StackPanel FolderHeader(string name) => new()
+    {
+        Orientation = Orientation.Horizontal,
+        Children =
+        {
+            new Image
+            {
+                Source = FileIconHelper.FolderIcon(),
+                Width = 16,
+                Height = 16,
+                Margin = new Thickness(0, 0, 4, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            },
+            new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center }
+        }
+    };
+
+    /// <summary>列表 = 当前节点的子节点（文件夹行，排在最前）+ 该目录下的文件。
+    ///
+    /// 资源管理器式：老系统上传页的浏览列表也是这样把文件夹与文件混在同一个列表里
+    /// （老系统 FileManagement.xaml 的 FileList，文件夹靠 UserFile.FileExtension=="folder" 标记），
+    /// 双击文件夹下钻、另有「返回」按钮。搜索 Tab 的列表才是纯文件平铺，别混。）
+    ///
+    /// 文件夹行直接取字典子节点，不是扫物理目录：本系统物理目录名就是节点 ID
+    /// （BuildFolderPath 按 ID 拼），字典才是结构本身；老系统那套「扫盘 + 字典补漏」是因为
+    /// 它的物理目录由历史上传留下、可能与字典不一致。</summary>
     private void LoadData()
     {
+        // 当前节点可能已被删掉（自己删的、或别人删的）——回到根，别停在空目录上
+        if (_currentFolderId > 0 && _dict.GetAll().All(f => f.FileDictionaryId != _currentFolderId))
+        {
+            _currentFolderId = 0;
+            SelectTreeNode(0);
+        }
+
+        var rows = new List<FileListRow>();
+        var allUsers = _db.SysUsers.ToDictionary(u => u.UserId, u => u.Name);
+
+        foreach (var child in _dict.GetChildren(_currentFolderId))
+        {
+            rows.Add(new FileListRow
+            {
+                IsFolder = true,
+                FolderId = child.FileDictionaryId,
+                Name = child.Name,
+                FileType = FileDictionaryRules.ColumnTypeLabel(child),
+                FileSizeText = "",
+                CreateTime = child.CreateTime,   // 可空：库里确有 12 行没有创建时间，留白好过 0001/1/1
+                UploaderName = child.CreateUserId is int uid && allUsers.TryGetValue(uid, out var fn)
+                    ? fn : "",
+                Path = child.Path ?? ""
+            });
+        }
+
         var dir = _fs.BuildFolderPath(_currentFolderId);
         var files = _db.FileManagements
             .Where(f => f.Path == dir)
             .OrderByDescending(f => f.CreateTime)
             .ToList();
-        var userIds = files.Select(f => f.CreateUserId).Distinct().ToList();
-        var userMap = _db.SysUsers.Where(u => userIds.Contains(u.UserId))
-            .ToDictionary(u => u.UserId, u => u.Name);
-        gridControl.ItemsSource = files.Select(f => new FileListRow
+        rows.AddRange(files.Select(f => new FileListRow
         {
             FileId = f.FileId,
             Name = f.Name,
@@ -75,19 +136,63 @@ public partial class KnowledgeUploadTab : UserControl
             FileSize = f.FileSize,
             FileSizeText = FileListRow.FormatSize(f.FileSize),
             CreateTime = f.CreateTime,
-            UploaderName = userMap.TryGetValue(f.CreateUserId, out var n) ? n : f.CreateUserId.ToString(),
+            UploaderName = allUsers.TryGetValue(f.CreateUserId, out var n) ? n : f.CreateUserId.ToString(),
             Path = f.Path,
             Keyword = f.Keyword
-        }).ToList();
+        }));
+
+        gridControl.ItemsSource = rows;
+        PathText.Text = _dict.BuildDisplayPath(_currentFolderId);
     }
 
     private void TreeView_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
     {
-        if (e.NewValue is TreeViewItem item && item.Tag is int folderId)
+        // 比一下 ID：NavigateTo 会自己选中树节点（触发本事件）也会自己 LoadData，
+        // 不比较就会白查两遍库。
+        if (e.NewValue is TreeViewItem item && item.Tag is int folderId && folderId != _currentFolderId)
         {
             _currentFolderId = folderId;
             LoadData();
         }
+    }
+
+    /// <summary>下钻/返回共用：切到目标节点，同步左侧树选中与展开，再刷列表。</summary>
+    private void NavigateTo(int folderId)
+    {
+        _currentFolderId = folderId;
+        SelectTreeNode(folderId);   // 事件里 ID 相同 → 不重复 LoadData
+        LoadData();
+    }
+
+    private void BtnUp_ItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (_currentFolderId <= 0) return;   // 已在树根
+        var node = _dict.GetAll().FirstOrDefault(f => f.FileDictionaryId == _currentFolderId);
+        NavigateTo(node?.ParentId is int p && p > 0 ? p : 0);
+    }
+
+    /// <summary>把左侧树选中到指定节点，并把祖先逐级展开——否则选中的节点藏在折叠的分支里，
+    /// 界面上看等于没选。</summary>
+    private void SelectTreeNode(int folderId)
+    {
+        var item = FindTreeItem(treeView.Items, folderId);
+        if (item == null) return;
+        for (var parent = item.Parent as TreeViewItem; parent != null; parent = parent.Parent as TreeViewItem)
+            parent.IsExpanded = true;
+        item.IsSelected = true;
+    }
+
+    /// <summary>按 Tag（字典节点 ID）在树里找项。树是整棵建好的，与是否展开无关。</summary>
+    private static TreeViewItem FindTreeItem(ItemCollection items, int folderId)
+    {
+        foreach (var obj in items)
+        {
+            if (obj is not TreeViewItem item) continue;
+            if (item.Tag is int id && id == folderId) return item;
+            var found = FindTreeItem(item.Items, folderId);
+            if (found != null) return found;
+        }
+        return null;
     }
 
     // ---------- 上传（spec 2026-10-04 §6.1） ----------
@@ -138,29 +243,41 @@ public partial class KnowledgeUploadTab : UserControl
 
     internal async Task UploadFolderAsync(string folderPath)
     {
-        var files = Directory.EnumerateFiles(folderPath, "*", SearchOption.AllDirectories).ToList();
-        if (files.Count == 0)
-        {
-            MessageBox.Show("文件夹为空，无可上传文件", "提示", MessageBoxButton.OK);
-            return;
-        }
         try
         {
-            var done = 0;
-            foreach (var file in files)
-            {
-                var relDir = Path.GetRelativePath(folderPath, Path.GetDirectoryName(file)!).Replace('\\', '/');
-                var nodeId = relDir == "." ? _currentFolderId : EnsureChildNodes(_currentFolderId, relDir.Split('/'));
-                var dir = _fs.BuildFolderPath(nodeId);
-                var rel = dir.TrimStart('/') + "/" + Path.GetFileName(file);
-                await _http.UploadFileAsync(rel, file);
-                KnowledgeFileRecords.UpsertRecord(_db, dir, Path.GetFileName(file),
-                    new FileInfo(file).Length, Session.CurrentUser?.UserId ?? 0);
-                StatusText.Text = $"上传中… {++done}/{files.Count}";
-            }
-            StatusText.Text = $"上传完成：{files.Count} 个文件";
+            var uploader = new KnowledgeFolderUploader(_db, _fs, _dict, _http);
+            var progress = new Progress<(int Done, int Total)>(p =>
+                StatusText.Text = $"上传中… {p.Done}/{p.Total}");
+            // UploadFolderTreeAsync 会先把选中文件夹本身建成目录节点，再把内容传进去；
+            // 直接调 UploadAsync 会把内容摊进当前节点（2026-10-08 实测的 bug）。
+            var result = await uploader.UploadFolderTreeAsync(folderPath, _currentFolderId, progress);
+            var folderName = Path.GetFileName(folderPath.TrimEnd('\\', '/'));
+
             LoadTree();
-            LoadData();
+            // 建节点后停在新文件夹里，看得见刚传上去的东西（与「双击文件夹下钻」同一落点）
+            var created = _dict.GetChildren(_currentFolderId).FirstOrDefault(f => f.Name == folderName);
+            if (created != null) NavigateTo(created.FileDictionaryId);
+            else LoadData();
+
+            if (result.Total == 0)
+            {
+                StatusText.Text = $"已创建文件夹「{folderName}」，其中没有文件";
+                return;
+            }
+
+            StatusText.Text = result.Success
+                ? $"上传完成：{result.Uploaded} 个文件"
+                : $"上传完成：成功 {result.Uploaded} 个，失败 {result.Failures.Count} 个";
+
+            // 部分失败要能看见：整批中断改成了逐文件兜底，若只报"完成"会把失败悄悄咽掉
+            if (!result.Success)
+            {
+                var lines = result.Failures.Take(10)
+                    .Select(f => $"· {Path.GetFileName(f.LocalPath)}：{f.Error}");
+                var more = result.Failures.Count > 10 ? $"\n…另有 {result.Failures.Count - 10} 个" : "";
+                MessageBox.Show($"有 {result.Failures.Count} 个文件未能上传：\n{string.Join("\n", lines)}{more}",
+                    "部分失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
         catch (Exception ex)
         {
@@ -168,34 +285,19 @@ public partial class KnowledgeUploadTab : UserControl
         }
     }
 
-    /// <summary>沿相对段逐级取/建字典节点（同名复用），返回叶节点 ID。
-    /// 根查询注意 ParentId 语义：根节点 ParentId 为 null 或 0，两种都要匹配。</summary>
-    private int EnsureChildNodes(int rootId, string[] segments)
-    {
-        var parentId = rootId;
-        foreach (var name in segments)
-        {
-            if (string.IsNullOrWhiteSpace(name)) continue;
-            var existing = _db.SysFileDictionaries.AsNoTracking().FirstOrDefault(f =>
-                (f.ParentId == parentId ||
-                 (parentId == 0 && (f.ParentId == null || f.ParentId == 0))) &&
-                f.Name == name);
-            parentId = existing?.FileDictionaryId
-                       ?? _dict.CreateFolder(name, parentId == 0 ? (int?)null : parentId);
-        }
-        return parentId;
-    }
-
     // ---------- 下载/删除/新建文件夹/刷新（FTP 模式，与 FileManagementPage 同构） ----------
 
-    private void BtnDownload_ItemClick(object sender, ItemClickEventArgs e)
+    // 三个工具栏动作都必须是 async void + await：FileService 的方法内部一路 await（EF 查询 +
+    // FTP 建连接），且没有 ConfigureAwait(false)，在 UI 线程上 .GetAwaiter().GetResult() 会把
+    // 续体投回已被堵死的 Dispatcher —— 硬死锁，界面永久卡住（不是"慢"，只能杀进程）。
+    private async void BtnDownload_ItemClick(object sender, ItemClickEventArgs e)
     {
         if (gridControl.GetFocusedRow() is not FileListRow row) return;
         var dlg = new Microsoft.Win32.SaveFileDialog { FileName = row.Name, Title = "保存文件" };
         if (dlg.ShowDialog() != true) return;
         try
         {
-            _fs.DownloadFileAsync(row.FileId, dlg.FileName).GetAwaiter().GetResult();
+            await _fs.DownloadFileAsync(row.FileId, dlg.FileName);
             MessageBox.Show("下载成功", "提示", MessageBoxButton.OK);
         }
         catch (Exception ex)
@@ -204,14 +306,19 @@ public partial class KnowledgeUploadTab : UserControl
         }
     }
 
-    private void BtnDelete_ItemClick(object sender, ItemClickEventArgs e)
+    private async void BtnDelete_ItemClick(object sender, ItemClickEventArgs e)
     {
         if (gridControl.GetFocusedRow() is not FileListRow row) return;
+        if (row.IsFolder)
+        {
+            await DeleteFolderAsync(row);
+            return;
+        }
         if (MessageBox.Show($"确认删除文件 {row.Name}?", "确认", MessageBoxButton.YesNo) != MessageBoxResult.Yes)
             return;
         try
         {
-            _fs.DeleteFileAsync(row.FileId).GetAwaiter().GetResult();
+            await _fs.DeleteFileAsync(row.FileId);
             LoadData();
         }
         catch (Exception ex)
@@ -220,7 +327,60 @@ public partial class KnowledgeUploadTab : UserControl
         }
     }
 
-    private void BtnNewFolder_ItemClick(object sender, ItemClickEventArgs e)
+    /// <summary>删除整个文件夹：字典节点及其子孙 + 各层 File_Management 记录 + FTP 目录，一次删干净。
+    ///
+    /// 老系统是「删不干净」的：物理目录递归删了，但 File_Management 只删一层直接子文件、
+    /// Sys_FileDictionary 只删选中那一个节点（子节点留成孤儿）。这里有意偏离，按用户要求整删。
+    ///
+    /// 业务字典节点（服务类型/子服务类型）在这里就被拦下——ProjectWindow 的两个下拉读它们。
+    /// FileDictionaryService.DeleteFolder 里还有第二道闸门（防别的调用方绕过）。
+    /// </summary>
+    internal async Task DeleteFolderAsync(FileListRow row)
+    {
+        var node = _dict.GetAll().FirstOrDefault(f => f.FileDictionaryId == row.FolderId);
+        if (node == null) { LoadData(); return; }
+
+        if (FileDictionaryRules.IsBusinessNode(node))
+        {
+            MessageBox.Show(
+                $"「{node.Name}」是业务字典节点（{FileDictionaryRules.ColumnTypeLabel(node)}），不能删除。\n" +
+                "项目管理的服务类型/子服务类型下拉读的就是这些节点。",
+                "不能删除", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        if (MessageBox.Show($"确定删除文件夹「{node.Name}」及其中全部内容吗？\n（子文件夹与文件会一起删除）",
+                "确认删除", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            return;
+
+        try
+        {
+            var selfDir = _fs.BuildFolderPath(node.FileDictionaryId);
+            // 物理路径必须在删节点**之前**算好：节点一删，BuildFolderPath 的父链就走不通了
+            var dirs = _dict.GetSubtreeIds(node.FileDictionaryId)
+                .Select(id => _fs.BuildFolderPath(id)).ToList();
+
+            // DeleteFolderRecords 按目录段前缀匹配，一次覆盖该目录与其所有子目录
+            KnowledgeFileRecords.DeleteFolderRecords(_db, selfDir);
+            _dict.DeleteFolder(node.FileDictionaryId);
+            foreach (var dir in dirs)
+                await _fs.DeleteDirectoryAsync(dir);   // 尽力而为，删不掉不阻断
+
+            // 删的可能正是当前所在目录（或其祖先）——退回根，别停在已不存在的节点上
+            if (_currentFolderId > 0 && _dict.GetAll().All(f => f.FileDictionaryId != _currentFolderId))
+                _currentFolderId = 0;
+
+            LoadTree();
+            SelectTreeNode(_currentFolderId);
+            LoadData();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("删除文件夹失败: " + ex.Message, "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private async void BtnNewFolder_ItemClick(object sender, ItemClickEventArgs e)
     {
         var folderName = Microsoft.VisualBasic.Interaction.InputBox("输入文件夹名称:", "新建文件夹", "新文件夹");
         if (string.IsNullOrWhiteSpace(folderName)) return;
@@ -228,8 +388,9 @@ public partial class KnowledgeUploadTab : UserControl
         {
             var parentId = _currentFolderId > 0 ? _currentFolderId : (int?)null;
             var newId = _dict.CreateFolder(folderName, parentId);
-            _fs.CreateDirectoryAsync(_fs.BuildFolderPath(newId)).GetAwaiter().GetResult();
+            await _fs.CreateDirectoryAsync(_fs.BuildFolderPath(newId));
             LoadTree();
+            NavigateTo(newId);
         }
         catch (Exception ex)
         {
@@ -243,9 +404,16 @@ public partial class KnowledgeUploadTab : UserControl
         LoadData();
     }
 
+    /// <summary>双击：文件夹下钻（资源管理器语义，同老系统 fileBoxDoubleClickHelper_OnDoubleClick 的
+    /// `_currentDirectory = Combine(_currentDirectory, uf.FileName)`），文件开信息窗。</summary>
     private void TableView_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
         if (gridControl.GetFocusedRow() is not FileListRow row) return;
+        if (row.IsFolder)
+        {
+            NavigateTo(row.FolderId);
+            return;
+        }
         var win = new FileInformationWindow(row.FileId);
         win.ShowDialog();
         LoadData();

@@ -30,7 +30,7 @@ public partial class MyFilePage : UserControl
             .ToList();
     }
 
-    private void BtnUpload_ItemClick(object sender, ItemClickEventArgs e)
+    private async void BtnUpload_ItemClick(object sender, ItemClickEventArgs e)
     {
         var dlg = new Microsoft.Win32.OpenFileDialog { Title = "选择文件上传" };
         if (dlg.ShowDialog() == true)
@@ -41,7 +41,7 @@ public partial class MyFilePage : UserControl
                 var fileName = System.IO.Path.GetFileName(dlg.FileName);
                 var remotePath = $"/MyFiles/{Session.CurrentUser?.UserId}/{fileName}";
 
-                _fs.UploadFileAsync(stream, remotePath).GetAwaiter().GetResult();
+                await _fs.UploadFileAsync(stream, remotePath);
                 LoadData();
                 MessageBox.Show($"文件 {fileName} 上传成功", "提示", MessageBoxButton.OK);
             }
@@ -52,7 +52,7 @@ public partial class MyFilePage : UserControl
         }
     }
 
-    private void BtnDownload_ItemClick(object sender, ItemClickEventArgs e)
+    private async void BtnDownload_ItemClick(object sender, ItemClickEventArgs e)
     {
         var file = gridControl.GetFocusedRow() as FileManagement;
         if (file == null) return;
@@ -66,7 +66,7 @@ public partial class MyFilePage : UserControl
         {
             try
             {
-                _fs.DownloadFileAsync(file.FileId, dlg.FileName).GetAwaiter().GetResult();
+                await _fs.DownloadFileAsync(file.FileId, dlg.FileName);
                 MessageBox.Show("下载成功", "提示", MessageBoxButton.OK);
             }
             catch (Exception ex)
@@ -76,7 +76,7 @@ public partial class MyFilePage : UserControl
         }
     }
 
-    private void BtnDelete_ItemClick(object sender, ItemClickEventArgs e)
+    private async void BtnDelete_ItemClick(object sender, ItemClickEventArgs e)
     {
         var file = gridControl.GetFocusedRow() as FileManagement;
         if (file == null) return;
@@ -85,7 +85,7 @@ public partial class MyFilePage : UserControl
         {
             try
             {
-                _fs.DeleteFileAsync(file.FileId).GetAwaiter().GetResult();
+                await _fs.DeleteFileAsync(file.FileId);
                 LoadData();
             }
             catch (Exception ex)

@@ -1,4 +1,6 @@
+using Microsoft.EntityFrameworkCore;
 using QQCPA.Data;
+using QQCPA.Helpers;
 using QQCPA.Models;
 using System;
 using System.IO;
@@ -30,14 +32,27 @@ public static class KnowledgeFileRecords
                 Name = fileName,
                 Path = norm,
                 FileSize = (int)Math.Min(size, int.MaxValue),
-                FileType = Path.GetExtension(fileName).TrimStart('.'),
-                Keyword = Path.GetFileNameWithoutExtension(fileName),
+                // FileType/Keyword 都比文件名窄，超长会撞 8152 截断错误，统一在 FileRecordText 收敛
+                FileType = FileRecordText.FileTypeOf(fileName),
+                Keyword = FileRecordText.KeywordOf(fileName),
                 CreateTime = DateTime.Now,
                 CreateUserId = userId
             };
             db.FileManagements.Add(row);
         }
-        db.SaveChanges();
+        try
+        {
+            db.SaveChanges();
+        }
+        catch
+        {
+            // 保存失败的 Added/Modified 实体会**留在 ChangeTracker 上**，之后每一次 SaveChanges 都会
+            // 重试它并按同样原因再抛——一个坏文件就能让整批上传从此再也存不进去（实测：第二个文件
+            // Program.cs 报的是第一个 .dockerignore 的截断消息）。就地回滚这一条的状态再上抛，
+            // 让调用方能继续处理后面的文件。Unchanged 会把 CurrentValues 还原成原值。
+            db.Entry(row).State = existing != null ? EntityState.Unchanged : EntityState.Detached;
+            throw;
+        }
         return row.FileId;
     }
 

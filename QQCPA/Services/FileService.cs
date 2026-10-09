@@ -92,7 +92,6 @@ public class FileService
     public async Task<FileManagement> UploadToFolderAsync(Stream stream, string remoteDir, string originalFileName, int folderId)
     {
         var dir = NormalizeDir(remoteDir);
-        var ext = Path.GetExtension(originalFileName);
 
         using var client = CreateClient();
         await client.AutoConnect();
@@ -113,7 +112,7 @@ public class FileService
             Path = dir,
             FullPath = $"ftp://{_ftpHost}:{_ftpPort}{remotePath}",
             FileSize = (int)stream.Length,
-            FileType = ext.TrimStart('.'),
+            FileType = FileRecordText.FileTypeOf(finalName),
             Keyword = folderId > 0 ? $"folderId={folderId}" : string.Empty,
             CreateTime = DateTime.Now,
             CreateUserId = Session.CurrentUser?.UserId ?? 0
