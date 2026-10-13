@@ -50,6 +50,11 @@ public partial class KnowledgeUploadTab : UserControl
         var folders = _dict.GetAll();
         foreach (var folder in folders.Where(f => f.ParentId == null || f.ParentId == 0))
             rootItem.Items.Add(CreateTreeItem(folder, folders));
+
+        // Items.Clear() 会把 SelectedItem 重置成 null——重建后把选中恢复到当前位置。
+        // 刷新/上传文件等路径只调 LoadTree+LoadData，没人恢复选中的话，用户接着点「删除」
+        // 时 ResolveDeleteTarget 两个判据全空，只剩「请先选择」（2026-10-13 手测踩过）。
+        SelectTreeNode(_currentFolderId);
     }
 
     private TreeViewItem CreateTreeItem(SysFileDictionary folder, List<SysFileDictionary> allFolders)
@@ -497,6 +502,16 @@ public partial class KnowledgeUploadTab : UserControl
                 "确认删除", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             return;
 
+        await DeleteFolderConfirmedAsync(row.FolderId);
+    }
+
+    /// <summary>用户在确认框点了「是」之后的全部删除逻辑（进度框 + 记录/节点/FTP + 刷新）。
+    /// 必须是 public：本仓没有 InternalsVisibleTo，端到端直测从这里开始——
+    /// 确认与业务警告是模态 MessageBox，本机没有合成输入点不动（仓内已知限制）。</summary>
+    public async Task DeleteFolderConfirmedAsync(int folderId)
+    {
+        var node = _dict.GetAll().FirstOrDefault(f => f.FileDictionaryId == folderId);
+        if (node == null) { LoadData(); return; }
         try
         {
             var selfDir = _fs.BuildFolderPath(node.FileDictionaryId);
@@ -552,7 +567,11 @@ public partial class KnowledgeUploadTab : UserControl
         }
     }
 
-    private void BtnRefresh_ItemClick(object sender, ItemClickEventArgs e)
+    private void BtnRefresh_ItemClick(object sender, ItemClickEventArgs e) => Refresh();
+
+    /// <summary>刷新（树 + 列表）。public：本仓没有 InternalsVisibleTo，直测走这里
+    /// （验「刷新不丢树选中」，否则删除退化成「请先选择」）。</summary>
+    public void Refresh()
     {
         LoadTree();
         LoadData();

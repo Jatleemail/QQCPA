@@ -390,6 +390,129 @@ public sealed class KnowledgeUploadTabInteractionTests : IDisposable
         Assert.True(state.PickedIsVisible, "有可见窗口时必须选中它");
     }
 
+    // ---------- TC-KINT-10 刷新/上传后树选中不丢——否则删除退化成「请先选择」 ----------
+    // 回归 2026-10-13 手测：鉴证业务下上传的文件夹删不掉，弹「请先选择…」。
+    // 根因：LoadTree() 整棵重建把 SelectedItem 清成 null，刷新/上传文件后没人恢复选中，
+    // 网格焦点行又因 ItemsSource 重置为空 → ResolveDeleteTarget 两个判据全空。
+
+    [Fact]
+    public void Refresh_KeepsTreeSelectionSoDeleteStillResolves()
+    {
+        var (parent, child) = CreateFolderChain();
+
+        var state = RunOnSta(() =>
+        {
+            BackendSession.LoginAsTestUser();
+            var tab = new KnowledgeUploadTab();
+            var tree = (TreeView)tab.FindName("treeView")!;
+            SelectTreeNode(tab, child);
+
+            tab.Refresh();   // 用户点「刷新」按钮的等价入口
+
+            var target = tab.ResolveDeleteTarget();
+            return (
+                SelectedTag: tree.SelectedItem is TreeViewItem si ? si.Tag : null,
+                HasTarget: target != null,
+                TargetFolderId: target?.FolderId ?? 0
+            );
+        });
+
+        _out.WriteLine($"刷新后树选中={state.SelectedTag}，删除目标={(state.HasTarget ? $"#{state.TargetFolderId}" : "null")}");
+        Assert.Equal(child, state.SelectedTag);          // 刷新丢了选中（null）→ 删除无从下手
+        Assert.True(state.HasTarget, "刷新后 ResolveDeleteTarget 为空——点删除只会弹「请先选择」");
+        Assert.Equal(child, state.TargetFolderId);
+    }
+
+    // ---------- TC-KINT-11 端到端：业务节点下上传文件夹 → 确认后删除链整删 ----------
+    // 复刻 2026-10-13 手测场景（/服务体系/鉴证业务/ 下传文件夹删不掉）：真实上传通道
+    // （拖放入口）+ 真实删除执行体（确认框之后的全部：进度框/记录/节点/FTP/刷新）。
+    // 确认与业务字典警告是模态 MessageBox，本机无合成输入（仓内已知限制），走
+    // DeleteFolderConfirmedAsync 缝从「用户点了『是』」之后开始测。
+
+    [Fact]
+    public async Task UploadThenConfirmedDelete_FolderUnderBusinessNode_IsGone()
+    {
+        // 鉴证业务的节点 ID（上传目标 = 用户当时的落点）
+        var bizNode = _db.SysFileDictionaries.AsNoTracking()
+            .First(f => f.Name == "鉴证业务" && f.FileType == "ServiceSystem");
+        var bizDir = _fs.BuildFolderPath(bizNode.FileDictionaryId);
+
+        var folderName = UniqueName("e2edel");
+        var fileName = "a.txt";
+        var innerName = "inner.txt";
+        var fixtureDir = Path.Combine(Path.GetTempPath(), "QQCPA_E2EDelete",
+            Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(Path.Combine(fixtureDir, folderName, "sub"));
+        await File.WriteAllTextAsync(Path.Combine(fixtureDir, folderName, fileName), "outer");
+        await File.WriteAllTextAsync(Path.Combine(fixtureDir, folderName, "sub", innerName), "inner");
+
+        try
+        {
+            var state = RunOnSta(() =>
+            {
+                BackendSession.LoginAsTestUser();
+                var tab = new KnowledgeUploadTab();
+                var tree = (TreeView)tab.FindName("treeView")!;
+
+                // 1) 停在鉴证业务（与用户操作一致），真实通道上传文件夹
+                SelectTreeNode(tab, bizNode.FileDictionaryId);
+                tab.UploadDroppedItemsAsync(new[] { Path.Combine(fixtureDir, folderName) })
+                    .GetAwaiter().GetResult();
+                var created = _dict.GetChildren(bizNode.FileDictionaryId)
+                    .First(f => f.Name == folderName);
+                _out.WriteLine($"上传完成：节点 #{created.FileDictionaryId}，树选中 " +
+                               $"{((TreeViewItem)tree.SelectedItem).Tag}（应已下钻）");
+
+                // 2) 用户点「删除」并确认之后的全部逻辑
+                tab.DeleteFolderConfirmedAsync(created.FileDictionaryId).GetAwaiter().GetResult();
+
+                return (
+                    CreatedId: created.FileDictionaryId,
+                    StillInTree: FindTreeItem(tree.Items, created.FileDictionaryId) != null,
+                    SelectedTag: tree.SelectedItem is TreeViewItem si ? (int?)si.Tag : null
+                );
+            });
+
+            _out.WriteLine($"删除后：节点还在树里={state.StillInTree}，树选中={state.SelectedTag}");
+            Assert.False(state.StillInTree, "删除后树里还有该文件夹");
+
+            // 删的可能正是所在目录 → 应回退到能停的地方（根或父级），不能停在幽灵节点
+            Assert.True(state.SelectedTag == null || state.SelectedTag >= 0, "树选中异常");
+
+            // 3) 数据库：节点与其子孙、两层文件记录全部消失。
+            // 物理目录名 = ID 段拼接，必须在节点删除**前**算（删了 BuildFolderPath 就解析不出父链，
+            // 会返回知识库根、误匹配全部记录）
+            var createdDir = bizDir + "/" + state.CreatedId;
+            Assert.False(_db.SysFileDictionaries.AsNoTracking()
+                .Any(f => f.ParentId == state.CreatedId), "子节点没删干净");
+            Assert.False(_db.SysFileDictionaries.AsNoTracking()
+                .Any(f => f.FileDictionaryId == state.CreatedId), "节点本体还在");
+            Assert.False(_db.FileManagements.AsEnumerable().Any(f => f.Path == createdDir ||
+                (f.Path ?? "").StartsWith(createdDir + "/", StringComparison.OrdinalIgnoreCase)),
+                "文件记录没删干净");
+
+            // 4) 物理字节：HTTP 通道判存两个文件都不在了
+            var existing = await _http.GetExistingAsync(new[]
+            {
+                createdDir.TrimStart('/') + "/" + fileName,
+                (createdDir + "/sub").TrimStart('/') + "/" + innerName
+            });
+            Assert.Empty(existing.Existing);
+        }
+        finally
+        {
+            // 兜底清理：只清本用例建的节点子树（正常路径应已删空），绝不动鉴证业务下的其他数据
+            var node = _db.SysFileDictionaries.AsNoTracking()
+                .FirstOrDefault(f => f.Name == folderName && f.ParentId == bizNode.FileDictionaryId);
+            if (node != null)
+            {
+                KnowledgeFileRecords.DeleteFolderRecords(_db, _fs.BuildFolderPath(node.FileDictionaryId));
+                _createdFolderIds.Add(node.FileDictionaryId);
+            }
+            Directory.Delete(fixtureDir, true);
+        }
+    }
+
     // ---------- 挂具 ----------
 
     /// <summary>选中树节点（展开祖先链再 IsSelected，触发 SelectedItemChanged → LoadData）。</summary>
