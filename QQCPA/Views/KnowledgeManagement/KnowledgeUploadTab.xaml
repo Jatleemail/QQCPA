@@ -2,7 +2,8 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
-    xmlns:dxb="http://schemas.devexpress.com/winfx/2008/xaml/bars">
+    xmlns:dxb="http://schemas.devexpress.com/winfx/2008/xaml/bars"
+    AllowDrop="True" DragOver="Tab_DragOver" Drop="Tab_Drop">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>

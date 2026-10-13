@@ -12,6 +12,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Documents;
 
 namespace QQCPA.Views.KnowledgeManagement;
 
@@ -142,7 +143,27 @@ public partial class KnowledgeUploadTab : UserControl
         }));
 
         gridControl.ItemsSource = rows;
-        PathText.Text = _dict.BuildDisplayPath(_currentFolderId);
+        RenderBreadcrumb(_dict.BuildBreadcrumb(_currentFolderId));
+    }
+
+    /// <summary>把当前位置画成可点击的面包屑：每个祖先段（含根「服务体系」）是 Hyperlink，
+    /// 点击跳到那一层；末段（当前所在层）是普通文本。拼接文本与 BuildDisplayPath 一致。</summary>
+    private void RenderBreadcrumb(List<(string Name, int FolderId)> segments)
+    {
+        PathText.Inlines.Clear();
+        for (var i = 0; i < segments.Count; i++)
+        {
+            PathText.Inlines.Add(new Run("/"));
+            var (name, id) = segments[i];
+            if (i == segments.Count - 1)
+            {
+                PathText.Inlines.Add(new Run(name) { FontWeight = FontWeights.Bold });
+                continue;
+            }
+            var link = new Hyperlink(new Run(name)) { Tag = id };
+            link.Click += (_, _) => NavigateTo(id);
+            PathText.Inlines.Add(link);
+        }
     }
 
     private void TreeView_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
@@ -197,6 +218,26 @@ public partial class KnowledgeUploadTab : UserControl
 
     // ---------- 上传（spec 2026-10-04 §6.1） ----------
 
+    /// <summary>删除等动作的目标行：优先列表焦点行；列表为空（如新建文件夹后自动下钻进去）
+    /// 时回退到树选中节点。必须是 public：本仓没有 InternalsVisibleTo，直测走这里。</summary>
+    public FileListRow? ResolveDeleteTarget()
+    {
+        if (gridControl.GetFocusedRow() is FileListRow row) return row;
+        if (treeView.SelectedItem is TreeViewItem item && item.Tag is int id && id > 0)
+        {
+            var node = _dict.GetAll().FirstOrDefault(f => f.FileDictionaryId == id);
+            if (node == null) return null;
+            return new FileListRow
+            {
+                IsFolder = true,
+                FolderId = id,
+                Name = node.Name,
+                FileType = FileDictionaryRules.ColumnTypeLabel(node)
+            };
+        }
+        return null;
+    }
+
     private async void BtnUploadFile_ItemClick(object sender, ItemClickEventArgs e)
     {
         var dlg = new Microsoft.Win32.OpenFileDialog { Title = "选择文件上传", Multiselect = true };
@@ -216,24 +257,112 @@ public partial class KnowledgeUploadTab : UserControl
         if (files.Count == 0) return;
         try
         {
-            var dir = _fs.BuildFolderPath(_currentFolderId);
-            var relDir = dir.TrimStart('/');
-            var rels = files.Select(f => relDir + "/" + Path.GetFileName(f)).ToList();
-
-            // 判存跳过已传字节；已存在的文件也补记录（治「文件在、记录缺」）
-            var existing = await _http.GetExistingAsync(rels);
-            var done = 0;
-            foreach (var (file, rel) in files.Zip(rels))
-            {
-                if (!existing.Existing.Contains(rel))
-                    await _http.UploadFileAsync(rel, file);
-                KnowledgeFileRecords.UpsertRecord(_db, dir, Path.GetFileName(file),
-                    new FileInfo(file).Length, Session.CurrentUser?.UserId ?? 0);
-                StatusText.Text = $"上传中… {++done}/{files.Count}";
-            }
+            await ProgressDialog.RunModalAsync("上传文件", async progress =>
+                await UploadFileListAsync(files, progress));
             StatusText.Text = $"上传完成：{files.Count} 个文件";
             LoadTree();
             LoadData();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("上传失败: " + ex.Message, "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    /// <summary>文件上传核心（判存跳过 + 补记录 + 进度上报）。按钮上传与拖放共用。</summary>
+    private async Task UploadFileListAsync(List<string> files, ProgressDialog? progress)
+    {
+        var dir = _fs.BuildFolderPath(_currentFolderId);
+        var relDir = dir.TrimStart('/');
+        var rels = files.Select(f => relDir + "/" + Path.GetFileName(f)).ToList();
+
+        // 判存跳过已传字节；已存在的文件也补记录（治「文件在、记录缺」）
+        var existing = await _http.GetExistingAsync(rels);
+        var done = 0;
+        foreach (var (file, rel) in files.Zip(rels))
+        {
+            if (!existing.Existing.Contains(rel))
+                await _http.UploadFileAsync(rel, file);
+            KnowledgeFileRecords.UpsertRecord(_db, dir, Path.GetFileName(file),
+                new FileInfo(file).Length, Session.CurrentUser?.UserId ?? 0);
+            StatusText.Text = $"上传中… {++done}/{files.Count}";
+            progress?.Report(new ProgressState(done, files.Count, Path.GetFileName(file)));
+        }
+    }
+
+    // ---------- 拖放上传（2026-10-13 用户要求）：文件/文件夹拖到页面即传，落当前目录 ----------
+
+    /// <summary>DragOver 的效果判定。必须是 public：本仓没有 InternalsVisibleTo，直测走这里
+    /// （DragEventArgs 的 4 参构造不是 public，测试里合成不了事件参数）。</summary>
+    public static DragDropEffects EffectsForDragData(IDataObject data) =>
+        data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+
+    /// <summary>从拖放数据取路径数组；不是 FileDrop 则为空。同上，public 测试缝。</summary>
+    public static IReadOnlyList<string> ExtractDropPaths(IDataObject data) =>
+        data.GetData(DataFormats.FileDrop) as string[] ?? Array.Empty<string>();
+
+    private void Tab_DragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = EffectsForDragData(e.Data);
+        e.Handled = true;
+    }
+
+    private async void Tab_Drop(object sender, DragEventArgs e)
+    {
+        var paths = ExtractDropPaths(e.Data);
+        if (paths.Count == 0) return;
+        e.Handled = true;
+        await UploadDroppedItemsAsync(paths);
+    }
+
+    /// <summary>拖放上传：文件与文件夹可混合多选，全部落到当前目录（与工具栏上传同一落点）。
+    /// public 测试缝（同 ResolveDeleteTarget：无 InternalsVisibleTo）。</summary>
+    public async Task UploadDroppedItemsAsync(IReadOnlyList<string> paths)
+    {
+        var files = paths.Where(p => !Directory.Exists(p)).ToList();
+        var folders = paths.Where(Directory.Exists).ToList();
+        if (files.Count + folders.Count == 0) return;
+        try
+        {
+            var failures = new List<KnowledgeFolderUploader.Failure>();
+            var lastCreatedFolderId = 0;
+            await ProgressDialog.RunModalAsync("上传（拖放）", async progress =>
+            {
+                var done = 0;
+                var total = files.Count + folders.Count;
+                if (files.Count > 0)
+                    await UploadFileListAsync(files, progress);   // 内部按文件粒度上报
+                done += files.Count;
+
+                var uploader = new KnowledgeFolderUploader(_db, _fs, _dict, _http);
+                foreach (var folder in folders)
+                {
+                    var name = Path.GetFileName(folder.TrimEnd('\\', '/'));
+                    // 文件夹内部按文件粒度上报——大文件夹时进度条才有意义
+                    var inner = new Progress<(int Done, int Total)>(p =>
+                        progress.Report(new ProgressState(p.Done, p.Total, name)));
+                    var result = await uploader.UploadFolderTreeAsync(folder, _currentFolderId, inner);
+                    failures.AddRange(result.Failures);
+                    var created = _dict.GetChildren(_currentFolderId).FirstOrDefault(f => f.Name == name);
+                    if (created != null) lastCreatedFolderId = created.FileDictionaryId;
+                    StatusText.Text = $"上传中… {++done}/{total}";
+                }
+            });
+
+            LoadTree();
+            // 拖入了文件夹 → 下钻到最后建的那个（与「上传文件夹」按钮的落点行为一致）
+            if (lastCreatedFolderId > 0) NavigateTo(lastCreatedFolderId);
+            else LoadData();
+
+            StatusText.Text = $"上传完成：{files.Count} 个文件、{folders.Count} 个文件夹";
+            if (failures.Count > 0)
+            {
+                var lines = failures.Take(10)
+                    .Select(f => $"· {Path.GetFileName(f.LocalPath)}：{f.Error}");
+                var more = failures.Count > 10 ? $"\n…另有 {failures.Count - 10} 个" : "";
+                MessageBox.Show($"有 {failures.Count} 个文件未能上传：\n{string.Join("\n", lines)}{more}",
+                    "部分失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
         catch (Exception ex)
         {
@@ -246,11 +375,19 @@ public partial class KnowledgeUploadTab : UserControl
         try
         {
             var uploader = new KnowledgeFolderUploader(_db, _fs, _dict, _http);
-            var progress = new Progress<(int Done, int Total)>(p =>
-                StatusText.Text = $"上传中… {p.Done}/{p.Total}");
-            // UploadFolderTreeAsync 会先把选中文件夹本身建成目录节点，再把内容传进去；
-            // 直接调 UploadAsync 会把内容摊进当前节点（2026-10-08 实测的 bug）。
-            var result = await uploader.UploadFolderTreeAsync(folderPath, _currentFolderId, progress);
+            // 模态进度框（2026-10-13 用户要求）：上传文件夹通常文件多、耗时可见。
+            // Progress<T> 把回调投回 UI 线程，ProgressDialog.RunModalAsync 的 DispatcherFrame 泵它。
+            var result = await ProgressDialog.RunModalAsync("上传文件夹", async dlg =>
+            {
+                var progress = new Progress<(int Done, int Total)>(p =>
+                {
+                    StatusText.Text = $"上传中… {p.Done}/{p.Total}";
+                    dlg.Report(new ProgressState(p.Done, p.Total));
+                });
+                // UploadFolderTreeAsync 会先把选中文件夹本身建成目录节点，再把内容传进去；
+                // 直接调 UploadAsync 会把内容摊进当前节点（2026-10-08 实测的 bug）。
+                return await uploader.UploadFolderTreeAsync(folderPath, _currentFolderId, progress);
+            });
             var folderName = Path.GetFileName(folderPath.TrimEnd('\\', '/'));
 
             LoadTree();
@@ -308,7 +445,14 @@ public partial class KnowledgeUploadTab : UserControl
 
     private async void BtnDelete_ItemClick(object sender, ItemClickEventArgs e)
     {
-        if (gridControl.GetFocusedRow() is not FileListRow row) return;
+        // 目标 = 列表焦点行，列表为空时回退到树选中节点（新建文件夹后自动下钻进去的场景）
+        var row = ResolveDeleteTarget();
+        if (row == null)
+        {
+            MessageBox.Show("请先在列表或目录树中选择要删除的文件或文件夹。", "删除",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
         if (row.IsFolder)
         {
             await DeleteFolderAsync(row);
@@ -360,11 +504,21 @@ public partial class KnowledgeUploadTab : UserControl
             var dirs = _dict.GetSubtreeIds(node.FileDictionaryId)
                 .Select(id => _fs.BuildFolderPath(id)).ToList();
 
-            // DeleteFolderRecords 按目录段前缀匹配，一次覆盖该目录与其所有子目录
-            KnowledgeFileRecords.DeleteFolderRecords(_db, selfDir);
-            _dict.DeleteFolder(node.FileDictionaryId);
-            foreach (var dir in dirs)
-                await _fs.DeleteDirectoryAsync(dir);   // 尽力而为，删不掉不阻断
+            // 等待框（2026-10-13 用户要求，仅文件夹删除）：FTP 逐目录删除可能慢，
+            // 没有反馈会像卡死。单文件删除很快，不弹。
+            await ProgressDialog.RunModalAsync("删除文件夹", async progress =>
+            {
+                progress.Report(new ProgressState(0, dirs.Count));
+                // DeleteFolderRecords 按目录段前缀匹配，一次覆盖该目录与其所有子目录
+                KnowledgeFileRecords.DeleteFolderRecords(_db, selfDir);
+                _dict.DeleteFolder(node.FileDictionaryId);
+                var done = 0;
+                foreach (var dir in dirs)
+                {
+                    await _fs.DeleteDirectoryAsync(dir);   // 尽力而为，删不掉不阻断
+                    progress.Report(new ProgressState(++done, dirs.Count, dir));
+                }
+            });
 
             // 删的可能正是当前所在目录（或其祖先）——退回根，别停在已不存在的节点上
             if (_currentFolderId > 0 && _dict.GetAll().All(f => f.FileDictionaryId != _currentFolderId))

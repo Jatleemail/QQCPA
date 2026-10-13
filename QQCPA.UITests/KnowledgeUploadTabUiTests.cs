@@ -175,7 +175,8 @@ public class KnowledgeUploadTabUiTests
                 FolderLabels: folders.Select(r => r.FileType).ToList(),
                 AllFoldersIconed: folders.All(r => r.IconSource == FileIconHelper.FolderIcon()),
                 FileRowCount: rows.Count(r => !r.IsFolder),
-                Path: path.Text
+                // 2026-10-13 起路径行是 Inlines 面包屑，Text 属性不同步，从内容区间取
+                Path: new System.Windows.Documents.TextRange(path.ContentStart, path.ContentEnd).Text
             );
         });
 

@@ -52,6 +52,25 @@ public class FileDictionaryService
         return "/" + RootName + (segments.Count == 0 ? "" : "/" + string.Join("/", segments));
     }
 
+    /// <summary>面包屑段链（根「服务体系」在最前，FolderId=0）：渲染层用它画可点击的路径。
+    /// BuildDisplayPath 只给拼好的字符串，丢了各级 ID，点不了。</summary>
+    public List<(string Name, int FolderId)> BuildBreadcrumb(int id)
+    {
+        var all = GetAll();
+        var segments = new List<(string Name, int FolderId)>();
+        var current = all.FirstOrDefault(f => f.FileDictionaryId == id);
+        var guard = 0;
+        while (current != null && guard++ < 100)
+        {
+            segments.Insert(0, (current.Name, current.FileDictionaryId));
+            if (current.ParentId is not > 0)
+                break;
+            current = all.FirstOrDefault(f => f.FileDictionaryId == current.ParentId);
+        }
+        segments.Insert(0, (RootName, 0));
+        return segments;
+    }
+
     /// <summary>树的根节点显示名（知识库目录树的虚拟根，与老系统 FileDictionaryConverter 的映射一致）。</summary>
     public const string RootName = "服务体系";
 
