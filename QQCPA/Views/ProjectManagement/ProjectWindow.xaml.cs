@@ -268,10 +268,7 @@ public partial class ProjectWindow : DXWindow
             var contract = _contracts.FirstOrDefault(c => c.ContractId == _project.ContractId);
             if (contract != null)
             {
-                var contractDisplay = string.IsNullOrEmpty(contract.ContractNumber)
-                    ? contract.Name
-                    : $"{contract.Name}({contract.ContractNumber})";
-                ContractTextBox.Text = contractDisplay;
+                ContractTextBox.Text = FormatContractDisplay(contract);
                 ContractTextBox.Tag = contract.ContractId;
 
                 // 从合同填充客户列表（优先用合同数据，项目数据为兜底）
@@ -964,6 +961,10 @@ public partial class ProjectWindow : DXWindow
     /// <summary>直测用只读视图（必须是 public：本仓没有 InternalsVisibleTo）。</summary>
     public ProjBaseInfo ProjectForTest => _project;
 
+    /// <summary>直测用：合同显示串（见 FormatContractDisplay）。</summary>
+    public static string FormatContractDisplayForTest(ContractBaseInfo contract)
+        => FormatContractDisplay(contract);
+
     /// <summary>
     /// 把 _project 的可编辑字段复制到库里那条记录上（SaveProject 的修改分支）。
     /// 抽出来同 ReadFormIntoProject：分开容易漏字段——新增存了、修改没存的 bug 就藏在这里。
@@ -1089,6 +1090,24 @@ public partial class ProjectWindow : DXWindow
     #endregion
 
     #region 合同选择
+    /// <summary>
+    /// 合同显示串的唯一出处：「名称(合同编号)」。回显（BindForm）、选择列表（SelectContract）
+    /// 三处同源，改一处即三处一致。
+    ///
+    /// 两个字段都空的历史合同必须给一个非空标签：库里现有 14 行（ContractID 13099…51691，
+    /// 只有机构/客户/业务人员，Name 与 SequenceNumber 均未填，且被 6 个项目引用），
+    /// 按 Name 排序时 SQL Server 把 NULL 排在最前，选择窗一屏 11 行会被这 14 行占满，
+    /// 整个列表看起来就是「空白窗口」。
+    /// </summary>
+    private static string FormatContractDisplay(ContractBaseInfo contract)
+    {
+        var name = contract.Name ?? string.Empty;
+        var number = contract.ContractNumber ?? string.Empty;
+        if (name.Length == 0 && number.Length == 0)
+            return $"（无名称合同 #{contract.ContractId}）";
+        return number.Length == 0 ? name : $"{name}({number})";
+    }
+
     private void ModifyContractButton_Click(object sender, RoutedEventArgs e)
     {
         SelectContract();
@@ -1111,15 +1130,22 @@ public partial class ProjectWindow : DXWindow
         }
     }
 
+    /// <summary>
+    /// 「选择合同」列表项。**生产与直测走同一条**：测试若自己复刻这段（排序 + 显示串），
+    /// 就会漏掉只在生产代码里的修正，断言变成自说自话。
+    /// 必须是 public：本仓没有 InternalsVisibleTo（同 ReadFormIntoProject 那条缝）。
+    /// </summary>
+    public List<SelectionItem> BuildContractSelectionItems()
+        // 无名称的历史合同沉底：_contracts 是按 Name 排的，SQL Server 把 NULL 排在升序最前，
+        // 这 14 行会占满列表首屏（19827 行里其余全是正常合同）。OrderBy 稳定，沉底后仍各自保持原序。
+        => _contracts
+            .OrderBy(c => string.IsNullOrEmpty(c.Name) && string.IsNullOrEmpty(c.ContractNumber))
+            .Select(c => new SelectionItem(c.ContractId.ToString(), FormatContractDisplay(c)))
+            .ToList();
+
     private void SelectContract()
     {
-        var items = _contracts.Select(c =>
-        {
-            var display = string.IsNullOrEmpty(c.ContractNumber)
-                ? c.Name
-                : $"{c.Name}({c.ContractNumber})";
-            return new SelectionItem(c.ContractId.ToString(), display);
-        }).ToList();
+        var items = BuildContractSelectionItems();
 
         var preSelected = ContractTextBox.Tag is int cid ? cid.ToString() : null;
         var win = new SelectionWindow("选择合同", items, preSelected);
@@ -1132,10 +1158,7 @@ public partial class ProjectWindow : DXWindow
                 if (contract != null)
                 {
                     // 更新合同显示
-                    var display = string.IsNullOrEmpty(contract.ContractNumber)
-                        ? contract.Name
-                        : $"{contract.Name}({contract.ContractNumber})";
-                    ContractTextBox.Text = display;
+                    ContractTextBox.Text = FormatContractDisplay(contract);
                     ContractTextBox.Tag = contract.ContractId;
                     _project.ContractId = contract.ContractId;
 

@@ -105,8 +105,12 @@ public partial class SelectionWindow : DXWindow
         }
         else
         {
+            // Name 允许为空：调用方直接拿库里的 Name 建项，历史数据里存在空名行
+            // （合同表就有 14 行 Name 为 NULL）。这里若用 i.Name.Contains 会在第一个
+            // 空名项上抛 NullReferenceException，异常从 EditValueChanged 里冒出去，
+            // 表现为「输入关键字毫无反应、列表不筛选」。
             LstItems.ItemsSource = _allItems
-                .Where(i => i.Name.Contains(keyword, StringComparison.OrdinalIgnoreCase))
+                .Where(i => i.Name?.Contains(keyword, StringComparison.OrdinalIgnoreCase) == true)
                 .ToList();
         }
     }
