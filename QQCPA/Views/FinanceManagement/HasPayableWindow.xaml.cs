@@ -54,8 +54,9 @@ public partial class HasPayableWindow : DXWindow
 
     private void LoadComboBoxData()
     {
-        _payTypes = _db.SysDictionaries.Where(d => d.TableName == "Fina_HasPayable" && d.Type == "HasPayableType").OrderBy(d => d.Sort).ToList();
-        _targetTypes = _db.SysDictionaries.Where(d => d.TableName == "Fina_HasPayable" && d.Type == "HasPayableTargetType").OrderBy(d => d.Sort).ToList();
+        // 老系统 DictionaryModel 的键：Fina_HasPayableType / Fina_HasPayableTargetType
+        _payTypes = _db.SysDictionaries.Where(d => d.TableName == "Fina_HasPayableType" && d.Type == "HasPayableType").OrderBy(d => d.Sort).ToList();
+        _targetTypes = _db.SysDictionaries.Where(d => d.TableName == "Fina_HasPayableTargetType" && d.Type == "HasPayableTargetType").OrderBy(d => d.Sort).ToList();
         _realPayables = _db.FinaRealPayables.OrderByDescending(r => r.CreateTime).ToList();
         _contracts = _db.ContractBaseInfos.OrderByDescending(c => c.SignDate).ToList();
         _projects = _db.ProjBaseInfos.OrderBy(p => p.Name).ToList();

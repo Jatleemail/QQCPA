@@ -3,6 +3,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
     xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
+    xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
     xmlns:ctrls="clr-namespace:QQCPA.Controls"
     Title="发票编辑" Height="700" Width="900"
     FontSize="13" FontFamily="Microsoft YaHei, SimSun"
@@ -46,99 +47,123 @@
                             <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="80"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
 
-                        <!-- 1. *项目 -->
+                        <!-- 1. *项目：选择项目后合同自动带出 -->
                         <TextBlock Grid.Row="0" Grid.Column="0" Text="*项目" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                        <dxe:TextEdit Grid.Row="0" Grid.Column="1" x:Name="TxtTitle" Height="26" Margin="4,4" IsEnabled="False"/>
+                        <dxg:LookUpEdit Grid.Row="0" Grid.Column="1" x:Name="CmbProject" Height="26" Margin="4,4"
+                                        DisplayMember="Name" ValueMember="ProjectId" IsEnabled="False"
+                                        AutoPopulateColumns="False"
+                                        IsTextEditable="True" ValidateOnTextInput="False"
+                                        IncrementalFiltering="True" ImmediatePopup="True"
+                                        FilterCondition="Contains"
+                                        EditValueChanged="CmbProject_EditValueChanged">
+                            <dxg:LookUpEdit.PopupContentTemplate>
+                                <ControlTemplate>
+                                    <dxg:GridControl x:Name="PART_GridControl">
+                                        <dxg:GridControl.Columns>
+                                            <dxg:GridColumn FieldName="Name" Header="项目名称" Width="260"/>
+                                            <dxg:GridColumn FieldName="ProjectNumber" Header="项目编号" Width="120"/>
+                                            <dxg:GridColumn FieldName="ContractName" Header="合同" Width="220"/>
+                                        </dxg:GridControl.Columns>
+                                        <dxg:GridControl.View>
+                                            <dxg:TableView ShowGroupPanel="False" ShowIndicator="False" AllowEditing="False"/>
+                                        </dxg:GridControl.View>
+                                    </dxg:GridControl>
+                                </ControlTemplate>
+                            </dxg:LookUpEdit.PopupContentTemplate>
+                        </dxg:LookUpEdit>
 
-                        <!-- 2. 金额 -->
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="金额" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                        <dxe:TextEdit Grid.Row="1" Grid.Column="1" x:Name="TxtAmount" Height="26" Margin="4,4" IsEnabled="False"/>
+                        <!-- 2. *发票项目 -->
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="*发票项目" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                        <dxe:TextEdit Grid.Row="1" Grid.Column="1" x:Name="TxtTitle" Height="26" Margin="4,4" IsEnabled="False"/>
 
-                        <!-- 3. 合同 (禁用TextBox + [+]按钮弹窗选择，匹配老系统 ModifyContractButton) -->
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="合同" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                        <Grid Grid.Row="2" Grid.Column="1" Margin="4,4">
-                            <dxe:TextEdit x:Name="TxtContractName" Height="26" IsEnabled="False"/>
-                            <dx:SimpleButton x:Name="BtnSelectContract" Width="22" Height="22" HorizontalAlignment="Right"
-                                             Content="+" FontWeight="Bold" FontSize="14" Click="BtnSelectContract_Click"/>
-                        </Grid>
+                        <!-- 3. 金额 -->
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="金额" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                        <dxe:TextEdit Grid.Row="2" Grid.Column="1" x:Name="TxtAmount" Height="26" Margin="4,4" IsEnabled="False"/>
 
-                        <!-- 4. 收款机构 -->
-                        <TextBlock Grid.Row="3" Grid.Column="0" Text="收款机构" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                        <dxe:ComboBoxEdit Grid.Row="3" Grid.Column="1" x:Name="CmbInstitution" Height="26" Margin="4,4" IsTextEditable="False" IsEnabled="False"/>
+                        <!-- 4. 合同（由所选项目自动带出，只读） -->
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="合同" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                        <dxe:TextEdit Grid.Row="3" Grid.Column="1" x:Name="TxtContractName" Height="26" Margin="4,4"
+                                      IsEnabled="False" IsReadOnly="True"/>
 
-                        <!-- 5. 付款单位 (禁用TextBox + [+]按钮弹窗选择，匹配老系统 ModifyCustomersButton) -->
-                        <TextBlock Grid.Row="4" Grid.Column="0" Text="付款单位" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                        <Grid Grid.Row="4" Grid.Column="1" Margin="4,4">
+                        <!-- 5. 收款机构 -->
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="收款机构" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                        <dxe:ComboBoxEdit Grid.Row="4" Grid.Column="1" x:Name="CmbInstitution" Height="26" Margin="4,4" IsTextEditable="False" IsEnabled="False"/>
+
+                        <!-- 6. 付款单位 (禁用TextBox + [+]按钮弹窗选择，匹配老系统 ModifyCustomersButton) -->
+                        <TextBlock Grid.Row="5" Grid.Column="0" Text="付款单位" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                        <Grid Grid.Row="5" Grid.Column="1" Margin="4,4">
                             <dxe:TextEdit x:Name="TxtCustomerName" Height="26" IsEnabled="False"/>
                             <dx:SimpleButton x:Name="BtnSelectCustomer" Width="22" Height="22" HorizontalAlignment="Right"
                                              Content="+" FontWeight="Bold" FontSize="14" Click="BtnSelectCustomer_Click"/>
                         </Grid>
 
-                        <!-- 6. 开票人员 -->
-                        <TextBlock Grid.Row="5" Grid.Column="0" Text="开票人员" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                        <dxe:ComboBoxEdit Grid.Row="5" Grid.Column="1" x:Name="CmbInvoicingUser" Height="26" Margin="4,4" IsTextEditable="False" IsEnabled="False"/>
+                        <!-- 7. 开票人员 -->
+                        <TextBlock Grid.Row="6" Grid.Column="0" Text="开票人员" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                        <dxe:ComboBoxEdit Grid.Row="6" Grid.Column="1" x:Name="CmbInvoicingUser" Height="26" Margin="4,4" IsTextEditable="False" IsEnabled="False"/>
 
-                        <!-- 7. 状态 -->
-                        <TextBlock Grid.Row="6" Grid.Column="0" Text="状态" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                        <dxe:ComboBoxEdit Grid.Row="6" Grid.Column="1" x:Name="CmbStatus" Height="26" Margin="4,4" IsTextEditable="False" IsEnabled="False"/>
+                        <!-- 8. 状态 -->
+                        <TextBlock Grid.Row="7" Grid.Column="0" Text="状态" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                        <dxe:ComboBoxEdit Grid.Row="7" Grid.Column="1" x:Name="CmbStatus" Height="26" Margin="4,4" IsTextEditable="False" IsEnabled="False"/>
 
-                        <!-- 8. 类型 -->
-                        <TextBlock Grid.Row="7" Grid.Column="0" Text="类型" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                        <dxe:ComboBoxEdit Grid.Row="7" Grid.Column="1" x:Name="CmbType" Height="26" Margin="4,4" IsTextEditable="False" IsEnabled="False"/>
+                        <!-- 9. 类型 -->
+                        <TextBlock Grid.Row="8" Grid.Column="0" Text="类型" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                        <dxe:ComboBoxEdit Grid.Row="8" Grid.Column="1" x:Name="CmbType" Height="26" Margin="4,4" IsTextEditable="False" IsEnabled="False"/>
 
-                        <!-- 9. 发票号 -->
-                        <TextBlock Grid.Row="8" Grid.Column="0" Text="发票号" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                        <dxe:TextEdit Grid.Row="8" Grid.Column="1" x:Name="TxtInvoiceNumber" Height="26" Margin="4,4" IsEnabled="False"/>
+                        <!-- 10. 发票号 -->
+                        <TextBlock Grid.Row="9" Grid.Column="0" Text="发票号" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                        <dxe:TextEdit Grid.Row="9" Grid.Column="1" x:Name="TxtInvoiceNumber" Height="26" Margin="4,4" IsEnabled="False"/>
 
-                        <!-- 10. 发票代码 -->
-                        <TextBlock Grid.Row="9" Grid.Column="0" Text="发票代码" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                        <dxe:TextEdit Grid.Row="9" Grid.Column="1" x:Name="TxtInvoiceCode" Height="26" Margin="4,4" IsEnabled="False"/>
+                        <!-- 11. 发票代码 -->
+                        <TextBlock Grid.Row="10" Grid.Column="0" Text="发票代码" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                        <dxe:TextEdit Grid.Row="10" Grid.Column="1" x:Name="TxtInvoiceCode" Height="26" Margin="4,4" IsEnabled="False"/>
 
-                        <!-- 11. 开票日期 -->
-                        <TextBlock Grid.Row="10" Grid.Column="0" Text="开票日期" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                        <dxe:DateEdit Grid.Row="10" Grid.Column="1" x:Name="DatInvoiceDate" Height="26" Margin="4,4" IsEnabled="False"/>
+                        <!-- 12. 开票日期 -->
+                        <TextBlock Grid.Row="11" Grid.Column="0" Text="开票日期" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                        <dxe:DateEdit Grid.Row="11" Grid.Column="1" x:Name="DatInvoiceDate" Height="26" Margin="4,4" IsEnabled="False"/>
 
-                        <!-- 12. 说明 -->
-                        <TextBlock Grid.Row="11" Grid.Column="0" Text="说明" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                        <dxe:TextEdit Grid.Row="11" Grid.Column="1" x:Name="TxtDescription" Height="26" Margin="4,4" IsEnabled="False"/>
+                        <!-- 13. 说明 -->
+                        <TextBlock Grid.Row="12" Grid.Column="0" Text="说明" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                        <dxe:TextEdit Grid.Row="12" Grid.Column="1" x:Name="TxtDescription" Height="26" Margin="4,4" IsEnabled="False"/>
 
                         <!-- 分隔线 -->
-                        <TextBlock Grid.Row="12" Grid.ColumnSpan="2" Text="── 专用发票信息 ──" FontWeight="Bold" Margin="0,10,0,5" HorizontalAlignment="Center"/>
+                        <TextBlock Grid.Row="13" Grid.ColumnSpan="2" Text="── 专用发票信息 ──" FontWeight="Bold" Margin="0,10,0,5" HorizontalAlignment="Center"/>
 
-                        <!-- 13. 单位名称 -->
-                        <TextBlock Grid.Row="13" Grid.Column="0" Text="单位名称" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                        <dxe:TextEdit Grid.Row="13" Grid.Column="1" x:Name="TxtCompanyName" Height="26" Margin="4,4" IsEnabled="False"/>
+                        <!-- 14. 单位名称 -->
+                        <TextBlock Grid.Row="14" Grid.Column="0" Text="单位名称" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                        <dxe:TextEdit Grid.Row="14" Grid.Column="1" x:Name="TxtCompanyName" Height="26" Margin="4,4" IsEnabled="False"/>
 
-                        <!-- 14. 税号 -->
-                        <TextBlock Grid.Row="14" Grid.Column="0" Text="税号" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                        <dxe:TextEdit Grid.Row="14" Grid.Column="1" x:Name="TxtPayTaxes" Height="26" Margin="4,4" IsEnabled="False"/>
+                        <!-- 15. 税号 -->
+                        <TextBlock Grid.Row="15" Grid.Column="0" Text="税号" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                        <dxe:TextEdit Grid.Row="15" Grid.Column="1" x:Name="TxtPayTaxes" Height="26" Margin="4,4" IsEnabled="False"/>
 
-                        <!-- 15. 地址 -->
-                        <TextBlock Grid.Row="15" Grid.Column="0" Text="地址" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                        <dxe:TextEdit Grid.Row="15" Grid.Column="1" x:Name="TxtAddress" Height="26" Margin="4,4" IsEnabled="False"/>
+                        <!-- 16. 地址 -->
+                        <TextBlock Grid.Row="16" Grid.Column="0" Text="地址" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                        <dxe:TextEdit Grid.Row="16" Grid.Column="1" x:Name="TxtAddress" Height="26" Margin="4,4" IsEnabled="False"/>
 
-                        <!-- 16. 电话 -->
-                        <TextBlock Grid.Row="16" Grid.Column="0" Text="电话" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                        <dxe:TextEdit Grid.Row="16" Grid.Column="1" x:Name="TxtPhone" Height="26" Margin="4,4" IsEnabled="False"/>
+                        <!-- 17. 电话 -->
+                        <TextBlock Grid.Row="17" Grid.Column="0" Text="电话" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                        <dxe:TextEdit Grid.Row="17" Grid.Column="1" x:Name="TxtPhone" Height="26" Margin="4,4" IsEnabled="False"/>
 
-                        <!-- 17. 开户行 -->
-                        <TextBlock Grid.Row="17" Grid.Column="0" Text="开户行" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                        <dxe:TextEdit Grid.Row="17" Grid.Column="1" x:Name="TxtOpenBank" Height="26" Margin="4,4" IsEnabled="False"/>
+                        <!-- 18. 开户行 -->
+                        <TextBlock Grid.Row="18" Grid.Column="0" Text="开户行" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                        <dxe:TextEdit Grid.Row="18" Grid.Column="1" x:Name="TxtOpenBank" Height="26" Margin="4,4" IsEnabled="False"/>
 
-                        <!-- 18. 银行账号 -->
-                        <TextBlock Grid.Row="18" Grid.Column="0" Text="银行账号" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                        <dxe:TextEdit Grid.Row="18" Grid.Column="1" x:Name="TxtBankNumber" Height="26" Margin="4,4" IsEnabled="False"/>
+                        <!-- 19. 银行账号 -->
+                        <TextBlock Grid.Row="19" Grid.Column="0" Text="银行账号" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                        <dxe:TextEdit Grid.Row="19" Grid.Column="1" x:Name="TxtBankNumber" Height="26" Margin="4,4" IsEnabled="False"/>
 
-                        <!-- 19. 账户号 -->
-                        <TextBlock Grid.Row="19" Grid.Column="0" Text="账户号" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                        <dxe:TextEdit Grid.Row="19" Grid.Column="1" x:Name="TxtAccountNumber" Height="26" Margin="4,4" IsEnabled="False"/>
+                        <!-- 20. 账户号 -->
+                        <TextBlock Grid.Row="20" Grid.Column="0" Text="账户号" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                        <dxe:TextEdit Grid.Row="20" Grid.Column="1" x:Name="TxtAccountNumber" Height="26" Margin="4,4" IsEnabled="False"/>
                     </Grid>
                 </ScrollViewer>
             </TabItem>

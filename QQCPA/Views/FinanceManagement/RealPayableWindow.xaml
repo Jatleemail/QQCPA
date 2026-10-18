@@ -3,8 +3,9 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
     xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
+    xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
     xmlns:ctrls="clr-namespace:QQCPA.Controls"
-    Title="实付编辑" Height="500" Width="850"
+    Title="实付编辑" Height="650" Width="900"
     FontSize="13" FontFamily="Microsoft YaHei, SimSun"
     WindowStartupLocation="CenterScreen">
     <Grid>
@@ -15,6 +16,7 @@
         </Grid.ColumnDefinitions>
         <Grid Grid.Column="0">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
@@ -31,13 +33,14 @@
             </StackPanel>
         </Border>
 
-        <Grid Grid.Row="1" Margin="20">
+        <!-- 实付表头 -->
+        <Grid Grid.Row="1" Margin="20,20,20,10">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="80"/><ColumnDefinition Width="*"/>
@@ -69,6 +72,56 @@
 
             <TextBlock Grid.Row="8" Grid.Column="0" Text="说明" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,3"/>
             <dxe:TextEdit Grid.Row="8" Grid.Column="1" x:Name="TxtDesc" Height="28" Margin="0,3" IsEnabled="False"/>
+        </Grid>
+
+        <!-- 已付信息（付款拆分到合同/项目） -->
+        <Grid Grid.Row="2" Margin="20,0,20,10">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <DockPanel Grid.Row="0" Margin="0,0,0,5">
+                <dx:SimpleButton x:Name="BtnInsertDetail" DockPanel.Dock="Right" Content="插入"
+                                Width="72" Height="24" IsEnabled="False" Click="InsertDetail_Click"/>
+                <TextBlock Text="已付信息" FontWeight="Bold" VerticalAlignment="Center"/>
+            </DockPanel>
+
+            <dxg:GridControl Grid.Row="1" x:Name="hasPayableGrid" FontSize="12">
+                <dxg:GridControl.View>
+                    <dxg:TableView ShowGroupPanel="False" ShowIndicator="False"
+                                   AutoWidth="False" AllowEditing="False"
+                                   UseLightweightTemplates="None"/>
+                </dxg:GridControl.View>
+                <dxg:GridControl.Columns>
+                    <dxg:GridColumn Width="56" FixedWidth="True" Header="操作">
+                        <dxg:GridColumn.CellTemplate>
+                            <DataTemplate>
+                                <StackPanel Orientation="Horizontal">
+                                    <dx:SimpleButton Width="22" Height="20" ToolTip="编辑"
+                                                     Glyph="{DynamicResource HasPayableEditIcon}"
+                                                     GlyphWidth="14" GlyphHeight="14"
+                                                     Click="EditHasPayable_Click"/>
+                                    <dx:SimpleButton Width="22" Height="20" ToolTip="删除"
+                                                     Glyph="{DynamicResource HasPayableDeleteIcon}"
+                                                     GlyphWidth="14" GlyphHeight="14"
+                                                     Click="DeleteHasPayable_Click"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </dxg:GridColumn.CellTemplate>
+                    </dxg:GridColumn>
+                    <dxg:GridColumn FieldName="Title" Header="已付内容" Width="160"/>
+                    <dxg:GridColumn FieldName="Amount" Header="金额" Width="100">
+                        <dxg:GridColumn.EditSettings>
+                            <dxe:TextEditSettings Mask="N2" MaskType="Numeric" MaskUseAsDisplayFormat="True"/>
+                        </dxg:GridColumn.EditSettings>
+                    </dxg:GridColumn>
+                    <dxg:GridColumn FieldName="ContractName" Header="合同" Width="150"/>
+                    <dxg:GridColumn FieldName="ProjectName" Header="项目" Width="150"/>
+                    <dxg:GridColumn FieldName="PayTypeName" Header="付款类型" Width="90"/>
+                    <dxg:GridColumn FieldName="Description" Header="说明" Width="*"/>
+                </dxg:GridControl.Columns>
+            </dxg:GridControl>
         </Grid>
         </Grid>
 

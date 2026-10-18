@@ -2,6 +2,7 @@ using DevExpress.Xpf.Core;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
+using QQCPA.Services;
 using QQCPA.Views.CustomerManagement;
 using System;
 using System.Collections.Generic;
@@ -22,6 +23,7 @@ public partial class InvoiceWindow : DXWindow
     private List<SysDictionary> _statuses = new();
     private List<CustOrganization> _customers = new();
     private List<ContractBaseInfo> _contracts = new();
+    private List<RealCollectionSplitService.ProjectOption> _projectOptions = new();
     private List<SysUser> _users = new();
     private List<SysInstitution> _institutions = new();
 
@@ -93,9 +95,11 @@ public partial class InvoiceWindow : DXWindow
         _statuses = _db.SysDictionaries.Where(d => d.TableName == "Fina_Invoice" && d.Type == "Status").OrderBy(d => d.Sort).ToList();
         _customers = _db.CustOrganizations.OrderBy(c => c.Name).ToList();
         _contracts = _db.ContractBaseInfos.OrderByDescending(c => c.SignDate).ToList();
+        _projectOptions = RealCollectionSplitService.GetProjectOptions(_db);
         _users = _db.SysUsers.OrderBy(u => u.Name).ToList();
         _institutions = _db.SysInstitutions.OrderBy(i => i.Name).ToList();
 
+        CmbProject.ItemsSource = _projectOptions;
         CmbType.ItemsSource = _types; CmbType.DisplayMember = "Name";
         CmbStatus.ItemsSource = _statuses; CmbStatus.DisplayMember = "Name";
         CmbInvoicingUser.ItemsSource = _users; CmbInvoicingUser.DisplayMember = "Name";
@@ -154,7 +158,7 @@ public partial class InvoiceWindow : DXWindow
     private void ToolbarSave_Click(object sender, RoutedEventArgs e)
     {
         if (string.IsNullOrWhiteSpace(TxtTitle.Text))
-        { MessageBox.Show("项目/标题不能为空", "提示", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        { MessageBox.Show("发票项目不能为空", "提示", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
 
         if (_editItem != null)
         { var iv = _db.FinaInvoices.Find(_editItem.InvoiceId); if (iv != null) { ApplyFormToEntity(iv); _db.SaveChanges(); } }
@@ -198,7 +202,8 @@ public partial class InvoiceWindow : DXWindow
         DatInvoiceDate.IsEnabled = enabled;
         CmbType.IsEnabled = enabled; CmbStatus.IsEnabled = enabled;
         CmbInvoicingUser.IsEnabled = enabled; CmbInstitution.IsEnabled = enabled;
-        BtnSelectContract.IsEnabled = enabled; BtnSelectCustomer.IsEnabled = enabled;
+        CmbProject.IsEnabled = enabled; TxtContractName.IsEnabled = enabled;
+        BtnSelectCustomer.IsEnabled = enabled;
     }
 
     private void ClearFormFields()
@@ -209,25 +214,31 @@ public partial class InvoiceWindow : DXWindow
         DatInvoiceDate.DateTime = DateTime.Now;
         CmbType.SelectedItem = _types.FirstOrDefault(); CmbStatus.SelectedItem = _statuses.FirstOrDefault();
         CmbInvoicingUser.SelectedItem = null; CmbInstitution.SelectedItem = null;
+        CmbProject.EditValue = null;
         _selectedContractId = 0; _selectedContractName = ""; TxtContractName.Text = "";
         _selectedCustomerId = 0; _selectedCustomerName = ""; TxtCustomerName.Text = "";
     }
     #endregion
 
-    #region 弹窗选择
-    private void BtnSelectContract_Click(object sender, RoutedEventArgs e)
+    #region 项目/合同联动（项目先行，合同自动带出）
+
+    private void CmbProject_EditValueChanged(object sender, DevExpress.Xpf.Editors.EditValueChangedEventArgs e)
     {
-        var items = _db.ContractBaseInfos.OrderByDescending(c => c.SignDate)
-            .Select(c => new SelectionItem(c.ContractId.ToString(), c.Name)).ToList();
-        var win = new CustomerManagement.SelectionWindow("选择合同", items);
-        if (win.ShowDialog() == true && win.SelectedItem != null)
-        {
-            _selectedContractId = int.TryParse(win.SelectedItem.Id, out var id) ? id : 0;
-            _selectedContractName = win.SelectedItem.Name;
-            TxtContractName.Text = _selectedContractName;
-        }
+        var option = _projectOptions.FirstOrDefault(p => p.ProjectId == (CmbProject.EditValue as int?));
+        if (option == null) return;
+
+        _selectedContractId = option.ContractId;
+        _selectedContractName = option.ContractName;
+        TxtContractName.Text = option.ContractName;
+
+        // 发票项目为空时回填项目名称，已有内容不覆盖
+        if (string.IsNullOrWhiteSpace(TxtTitle.Text))
+            TxtTitle.Text = option.Name;
     }
 
+    #endregion
+
+    #region 弹窗选择
     private void BtnSelectCustomer_Click(object sender, RoutedEventArgs e)
     {
         var items = _db.CustOrganizations.OrderBy(c => c.Name)
