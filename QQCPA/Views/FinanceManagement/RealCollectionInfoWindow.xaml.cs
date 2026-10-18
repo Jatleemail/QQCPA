@@ -2,10 +2,12 @@ using DevExpress.Xpf.Core;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
+using QQCPA.Services;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
+using System.Windows.Media;
 
 namespace QQCPA.Views.FinanceManagement;
 
@@ -20,6 +22,12 @@ public partial class RealCollectionInfoWindow : DXWindow
     private List<SysInstitution> _institutions = new();
     private List<BankAccount> _accounts = new();
 
+    // 拆分明细暂存（对齐老系统 hasReceviedList 暂存模式）：
+    // 新建实收保存前没有 RealCollectionId，明细先存内存，保存主表后统一落库。
+    // HasReceivedId > 0 = DB 已有行，= 0 = 本次新增行；取消时用快照回滚。
+    private List<FinaHasReceived> _pendingDetails = new();
+    private List<FinaHasReceived> _detailsSnapshot = new();
+
     // 已收信息列表
     public class HasReceivedDisplay
     {
@@ -30,6 +38,9 @@ public partial class RealCollectionInfoWindow : DXWindow
         public string ProjectName { get; set; }
         public string Description { get; set; }
         public DateTime? PaymentsReceivedDate { get; set; }
+
+        /// <summary>对应的暂存明细对象（新增行 HasReceivedId 同为 0，删除时按引用定位）。</summary>
+        public FinaHasReceived? Source { get; set; }
     }
 
     /// <summary>
@@ -42,6 +53,7 @@ public partial class RealCollectionInfoWindow : DXWindow
         _realCollectionId = item?.RealCollectionId ?? -1;
         _moduleCode = moduleCode;
 
+        ApplyToolbarIcons();
         LoadComboBoxData();
 
         if (item != null)
@@ -60,6 +72,33 @@ public partial class RealCollectionInfoWindow : DXWindow
             ToolbarCreate_Click(this, new RoutedEventArgs());
         }
     }
+
+    #region 工具栏图标
+
+    /// <summary>DevExpress 26.1 内置 SVG 图标（资源路径形式，ProvideValue(null) 直接可用）。</summary>
+    private static ImageSource LoadIcon(string resourcePath)
+        => new DXImageExtension(resourcePath).ProvideValue(null) as ImageSource
+           ?? throw new InvalidOperationException($"内置 SVG 图标不存在：{resourcePath}");
+
+    /// <summary>工具栏按钮图标（XAF 标准动作图标集，16x16 与 24-26px 按钮高度匹配）。</summary>
+    private void ApplyToolbarIcons()
+    {
+        BtnToolbarCreate.Glyph = LoadIcon("svgimages/xaf/action_new.svg");
+        BtnToolbarModify.Glyph = LoadIcon("svgimages/xaf/action_edit.svg");
+        BtnToolbarDelete.Glyph = LoadIcon("svgimages/xaf/action_delete.svg");
+        BtnToolbarSave.Glyph = LoadIcon("svgimages/xaf/action_save.svg");
+        BtnToolbarCancel.Glyph = LoadIcon("svgimages/xaf/action_cancel.svg");
+        BtnInsertDetail.Glyph = LoadIcon("svgimages/scheduling/splitappointment.svg");
+
+        foreach (var btn in new[] { BtnToolbarCreate, BtnToolbarModify, BtnToolbarDelete,
+                                    BtnToolbarSave, BtnToolbarCancel, BtnInsertDetail })
+        {
+            btn.GlyphWidth = 16;
+            btn.GlyphHeight = 16;
+        }
+    }
+
+    #endregion
 
     #region 权限控制
 
@@ -94,6 +133,7 @@ public partial class RealCollectionInfoWindow : DXWindow
         BtnToolbarDelete.IsEnabled = !_isEditing && _editItem != null;
         BtnToolbarSave.IsEnabled = _isEditing;
         BtnToolbarCancel.IsEnabled = _isEditing;
+        BtnInsertDetail.IsEnabled = _isEditing;
     }
 
     #endregion
@@ -127,23 +167,49 @@ public partial class RealCollectionInfoWindow : DXWindow
     {
         if (_realCollectionId <= 0) return;
 
-        var details = _db.FinaHasReceiveds
+        // 克隆为非跟踪副本进暂存列表，保存时按 HasReceivedId 与 DB 做 diff
+        var entities = _db.FinaHasReceiveds
             .Where(h => h.RealCollectionId == _realCollectionId)
             .OrderBy(h => h.CreateTime)
-            .Select(h => new HasReceivedDisplay
-            {
-                HasReceivedId = h.HasReceivedId,
-                Title = h.Title,
-                Amount = h.Amount,
-                ContractName = _db.ContractBaseInfos.Where(c => c.ContractId == h.ContractId).Select(c => c.Name).FirstOrDefault() ?? "",
-                ProjectName = _db.ProjBaseInfos.Where(p => p.ProjectId == h.ProjectId).Select(p => p.Name).FirstOrDefault() ?? "",
-                Description = h.Description,
-                PaymentsReceivedDate = h.PaymentsReceivedDate
-            })
             .ToList();
+        _pendingDetails = entities.Select(CloneDetail).ToList();
 
-        hasReceivedGrid.ItemsSource = details;
+        RefreshDetailsGrid();
     }
+
+    /// <summary>把暂存明细投影到已收信息网格（合同/项目名即时查库显示）。</summary>
+    private void RefreshDetailsGrid()
+    {
+        var contracts = _db.ContractBaseInfos.ToDictionary(c => c.ContractId, c => c.Name ?? "");
+        var projects = _db.ProjBaseInfos.ToDictionary(p => p.ProjectId, p => p.Name ?? "");
+
+        hasReceivedGrid.ItemsSource = _pendingDetails.Select(h => new HasReceivedDisplay
+        {
+            HasReceivedId = h.HasReceivedId,
+            Title = h.Title,
+            Amount = h.Amount,
+            ContractName = h.ContractId is int cid ? contracts.GetValueOrDefault(cid, "") : "",
+            ProjectName = h.ProjectId is int pid ? projects.GetValueOrDefault(pid, "") : "",
+            Description = h.Description,
+            PaymentsReceivedDate = h.PaymentsReceivedDate,
+            Source = h
+        }).ToList();
+    }
+
+    private static FinaHasReceived CloneDetail(FinaHasReceived h) => new()
+    {
+        HasReceivedId = h.HasReceivedId,
+        RealCollectionId = h.RealCollectionId,
+        Title = h.Title,
+        ContractId = h.ContractId,
+        ProjectId = h.ProjectId,
+        Amount = h.Amount,
+        BalanceAmount = h.BalanceAmount,
+        PaymentsReceivedDate = h.PaymentsReceivedDate,
+        Description = h.Description,
+        CreateTime = h.CreateTime,
+        CreateUserId = h.CreateUserId
+    };
 
     #endregion
 
@@ -153,6 +219,8 @@ public partial class RealCollectionInfoWindow : DXWindow
     {
         _realCollectionId = -1;
         ClearFormFields();
+        _pendingDetails = new List<FinaHasReceived>();
+        RefreshDetailsGrid();
         SetFormEnabled(true);
         _isEditing = true;
         SetToolbarState();
@@ -161,6 +229,7 @@ public partial class RealCollectionInfoWindow : DXWindow
     private void ToolbarModify_Click(object sender, RoutedEventArgs e)
     {
         if (_editItem == null) return;
+        _detailsSnapshot = _pendingDetails.Select(CloneDetail).ToList();
         SetFormEnabled(true);
         _isEditing = true;
         SetToolbarState();
@@ -194,6 +263,21 @@ public partial class RealCollectionInfoWindow : DXWindow
             return;
         }
 
+        // 保存兜底校验（双重校验第二道）：拆分明细合计必须等于实收金额
+        if (!decimal.TryParse(TxtAmount.Text, out var totalAmount))
+        {
+            MessageBox.Show("请先填写正确的实收金额", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        var entries = _pendingDetails.Select(h =>
+            new RealCollectionSplitService.SplitEntry(h.ContractId, h.ProjectId, h.Amount, h.HasReceivedId)).ToList();
+        var error = RealCollectionSplitService.ValidateEntries(entries, totalAmount);
+        if (error != null)
+        {
+            MessageBox.Show(error, "拆分错误", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
         if (_editItem != null)
         {
             var p = _db.FinaRealCollections.Find(_editItem.RealCollectionId);
@@ -218,6 +302,10 @@ public partial class RealCollectionInfoWindow : DXWindow
             filePanel.Bind(newCollection.RealCollectionId, "/Finance/RealCollection");
         }
 
+        // 暂存明细统一落库（新增插入 / 变更更新 / 缺失删除）
+        RealCollectionSplitService.ApplyPendingDetails(_db, _realCollectionId,
+            _pendingDetails, TxtDate.DateTime, Session.CurrentUser?.UserId ?? 0);
+
         _isEditing = false;
         SetFormEnabled(false);
         SetToolbarState();
@@ -233,9 +321,17 @@ public partial class RealCollectionInfoWindow : DXWindow
         SetFormEnabled(false);
 
         if (_editItem != null)
+        {
             FillFormFields(_editItem);
+            _pendingDetails = _detailsSnapshot.Select(CloneDetail).ToList();
+            RefreshDetailsGrid();
+        }
         else
+        {
             ClearFormFields();
+            _pendingDetails = new List<FinaHasReceived>();
+            RefreshDetailsGrid();
+        }
 
         SetToolbarState();
     }
@@ -277,37 +373,68 @@ public partial class RealCollectionInfoWindow : DXWindow
 
     #region 已收信息操作
 
+    /// <summary>从行内按钮反查所属行（CellTemplate 的 DataContext 是 DXGrid 包装对象，不能直接转行）。</summary>
+    private HasReceivedDisplay? RowFromButton(object sender)
+    {
+        if (sender is not DependencyObject element) return null;
+        var view = hasReceivedGrid.View as DevExpress.Xpf.Grid.TableView;
+        if (view == null) return null;
+        var handle = view.GetRowHandleByTreeElement(element);
+        return hasReceivedGrid.GetRow(handle) as HasReceivedDisplay;
+    }
+
+    /// <summary>
+    /// 直测缝（public：本仓没有 InternalsVisibleTo）。「插入」弹的是模态拆分对话框，
+    /// 本机无合成输入，端到端直测改为：真实驱动拆分对话框拿到 Result 后，经本方法注入
+    /// ——与 InsertDetail_Click 确定分支完全相同的路径（覆盖暂存列表 + 刷新网格）。
+    /// </summary>
+    public void ApplySplitResultForTest(List<FinaHasReceived> result)
+    {
+        _pendingDetails = result;
+        RefreshDetailsGrid();
+    }
+
+    /// <summary>「插入」：打开收款拆分对话框，把实收金额分配到合同/项目（预载当前明细）。</summary>
+    private void InsertDetail_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_isEditing) return;
+
+        if (!decimal.TryParse(TxtAmount.Text, out var totalAmount) || totalAmount <= 0)
+        {
+            MessageBox.Show("请先填写正确的实收金额，再进行拆分", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var window = new HasReceivedSplitWindow(totalAmount, _pendingDetails, _realCollectionId) { Owner = this };
+        if (window.ShowDialog() == true)
+        {
+            _pendingDetails = window.Result;
+            RefreshDetailsGrid();
+        }
+    }
+
     private void EditHasReceived_Click(object sender, RoutedEventArgs e)
     {
-        var row = hasReceivedGrid.GetFocusedRow() as HasReceivedDisplay;
-        if (row == null) return;
-
-        using var db = new SageLightDbContext();
-        var entity = db.FinaHasReceiveds.Find(row.HasReceivedId);
-        if (entity != null)
-        {
-            var window = new HasReceivedWindow(entity, _moduleCode);
-            if (window.ShowDialog() == true) LoadHasReceived();
-        }
+        // 行级编辑统一走拆分对话框（可在其中改行/删行/加行）
+        InsertDetail_Click(sender, e);
     }
 
     private void DeleteHasReceived_Click(object sender, RoutedEventArgs e)
     {
-        var row = hasReceivedGrid.GetFocusedRow() as HasReceivedDisplay;
-        if (row == null) return;
+        if (!_isEditing) return;
+        var row = RowFromButton(sender);
+        if (row == null)
+        {
+            MessageBox.Show("未能定位到所选明细行，请重试", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
 
         var result = MessageBox.Show($"确定要删除已收信息「{row.Title}」吗？",
             "确认删除", MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (result != MessageBoxResult.Yes) return;
 
-        using var db = new SageLightDbContext();
-        var entity = db.FinaHasReceiveds.Find(row.HasReceivedId);
-        if (entity != null)
-        {
-            db.FinaHasReceiveds.Remove(entity);
-            db.SaveChanges();
-            LoadHasReceived();
-        }
+        _pendingDetails.Remove(row.Source);
+        RefreshDetailsGrid();
     }
 
     #endregion

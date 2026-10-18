@@ -23,12 +23,12 @@
         <!-- 工具栏 -->
         <Border Grid.Row="0" Background="#FFF0F0F0" BorderBrush="#FFD0D0D0" BorderThickness="0,0,0,1" Padding="4,3">
             <StackPanel Orientation="Horizontal">
-                <dx:SimpleButton x:Name="BtnToolbarCreate" Content="新增" Width="58" Height="26" Margin="2,0" Click="ToolbarCreate_Click"/>
-                <dx:SimpleButton x:Name="BtnToolbarModify" Content="修改" Width="58" Height="26" Margin="2,0" Click="ToolbarModify_Click"/>
-                <dx:SimpleButton x:Name="BtnToolbarDelete" Content="删除" Width="58" Height="26" Margin="2,0" Click="ToolbarDelete_Click"/>
+                <dx:SimpleButton x:Name="BtnToolbarCreate" Content="新增" Width="72" Height="26" Margin="2,0" Click="ToolbarCreate_Click"/>
+                <dx:SimpleButton x:Name="BtnToolbarModify" Content="修改" Width="72" Height="26" Margin="2,0" Click="ToolbarModify_Click"/>
+                <dx:SimpleButton x:Name="BtnToolbarDelete" Content="删除" Width="72" Height="26" Margin="2,0" Click="ToolbarDelete_Click"/>
                 <Separator Margin="6,2" Width="1" Background="#FFD0D0D0"/>
-                <dx:SimpleButton x:Name="BtnToolbarSave" Content="保存" Width="58" Height="26" Margin="2,0" IsEnabled="False" Click="ToolbarSave_Click"/>
-                <dx:SimpleButton x:Name="BtnToolbarCancel" Content="取消" Width="58" Height="26" Margin="2,0" IsEnabled="False" Click="ToolbarCancel_Click"/>
+                <dx:SimpleButton x:Name="BtnToolbarSave" Content="保存" Width="72" Height="26" Margin="2,0" IsEnabled="False" Click="ToolbarSave_Click"/>
+                <dx:SimpleButton x:Name="BtnToolbarCancel" Content="取消" Width="72" Height="26" Margin="2,0" IsEnabled="False" Click="ToolbarCancel_Click"/>
             </StackPanel>
         </Border>
 
@@ -83,15 +83,20 @@
                 </Grid>
             </Grid>
 
-            <!-- 已收信息列表标题 -->
-            <TextBlock Grid.Row="1" Text="已收信息" FontWeight="Bold" Margin="0,10,0,5"/>
+            <!-- 已收信息列表标题 + 插入拆分按钮 -->
+            <DockPanel Grid.Row="1" Margin="0,10,0,5">
+                <dx:SimpleButton x:Name="BtnInsertDetail" DockPanel.Dock="Right" Content="插入"
+                                Width="72" Height="24" IsEnabled="False" Click="InsertDetail_Click"/>
+                <TextBlock Text="已收信息" FontWeight="Bold"/>
+            </DockPanel>
 
             <!-- 已收信息子网格 (匹配老系统 HasReceived DataGrid) -->
             <dxg:GridControl Grid.Row="2" x:Name="hasReceivedGrid" FontSize="12">
                 <dxg:GridControl.View>
                     <dxg:TableView ShowHorizontalLines="False" ShowVerticalLines="False"
                                    ShowIndicator="False" ShowGroupPanel="False"
-                                   AutoWidth="False" AllowEditing="False"/>
+                                   AutoWidth="False" AllowEditing="False"
+                                   UseLightweightTemplates="None"/>
                 </dxg:GridControl.View>
                 <dxg:GridControl.Columns>
                     <dxg:GridColumn Width="30" FixedWidth="True">

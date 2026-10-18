@@ -56,6 +56,50 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rc.AccountID";
 
     #region EntityServerModeSource
 
+    /// <summary>
+    /// 列表查询（搜索条件真正作用到 SQL；供页面与直测共用）。
+    /// 关键字/流水号用 CHARINDEX 做包含匹配，避免用户输入的 % _ 被当通配符。
+    /// </summary>
+    public static IQueryable<RealCollectionListRow> QueryRows(
+        SageLightDbContext db,
+        int currentUserId,
+        string? keyword = null,
+        string? serialNumber = null,
+        byte? institutionId = null,
+        int? accountId = null,
+        DateTime? dateFrom = null,
+        DateTime? dateTo = null)
+    {
+        var args = new List<object> { currentUserId, currentUserId.ToString() };
+        var conditions = new List<string>();
+
+        void AddCondition(string condition, object value)
+        {
+            // 把条件里的 {0} 换成当前参数序号的字面量（如 {2}），供 FromSqlRaw 占位符替换。
+            conditions.Add(condition.Replace("{0}", "{" + args.Count + "}"));
+            args.Add(value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(keyword))
+            AddCondition("CHARINDEX({0}, ISNULL(rc.Title, '')) > 0", keyword.Trim());
+        if (!string.IsNullOrWhiteSpace(serialNumber))
+            AddCondition("CHARINDEX({0}, ISNULL(rc.SerialNumber, '')) > 0", serialNumber.Trim());
+        if (institutionId is > 0)
+            AddCondition("rc.InstitutionID = {0}", institutionId.Value);
+        if (accountId is > 0)
+            AddCondition("rc.AccountID = {0}", accountId.Value);
+        if (dateFrom != null)
+            AddCondition("rc.RealCollectionTime >= {0}", dateFrom.Value.Date);
+        if (dateTo != null)
+            AddCondition("rc.RealCollectionTime < {0}", dateTo.Value.Date.AddDays(1));
+
+        var sql = conditions.Count == 0
+            ? BaseSql
+            : BaseSql + Environment.NewLine + "WHERE " + string.Join(" AND ", conditions);
+
+        return db.RealCollectionListRows.FromSqlRaw(sql, args.ToArray());
+    }
+
     private void InitializeServerMode()
     {
         _serverSource?.Dispose();
@@ -64,10 +108,16 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rc.AccountID";
         _queryDbContext = new SageLightDbContext();
 
         var currentUserId = Session.CurrentUser?.UserId ?? 0;
-        var currentUserIdStr = currentUserId.ToString();
 
-        var queryable = _queryDbContext.RealCollectionListRows
-            .FromSqlRaw(BaseSql, currentUserId, currentUserIdStr);
+        var queryable = QueryRows(
+            _queryDbContext,
+            currentUserId,
+            keyword: TxtKeyword.Text,
+            serialNumber: TxtSerial.Text,
+            institutionId: (CmbInstitution.SelectedItem as InstitutionFilterOption)?.InstitutionId,
+            accountId: (CmbAccount.SelectedItem as AccountFilterOption)?.AccountId,
+            dateFrom: DatDateFrom.DateTime,
+            dateTo: DatDateTo.DateTime);
 
         _serverSource = new EntityServerModeSource
         {
@@ -94,20 +144,38 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rc.AccountID";
 
     #region 筛选面板
 
+    private sealed class InstitutionFilterOption
+    {
+        public byte InstitutionId { get; init; }
+        public string Name { get; init; } = "";
+    }
+
+    private sealed class AccountFilterOption
+    {
+        public int AccountId { get; init; }
+        public string DisplayName { get; init; } = "";
+    }
+
     private void InitializeFilters()
     {
         using var db = new SageLightDbContext();
 
         var institutions = db.SysInstitutions.OrderBy(i => i.Name)
-            .Select(i => new { i.InstitutionId, i.Name }).ToList();
-        institutions.Insert(0, new { InstitutionId = (byte)0, Name = "全部" });
+            .Select(i => new InstitutionFilterOption { InstitutionId = i.InstitutionId, Name = i.Name })
+            .ToList();
+        institutions.Insert(0, new InstitutionFilterOption { InstitutionId = 0, Name = "全部" });
         CmbInstitution.ItemsSource = institutions;
         CmbInstitution.DisplayMember = "Name";
         CmbInstitution.SelectedIndex = 0;
 
         var accounts = db.BankAccounts.OrderBy(a => a.AccountName)
-            .Select(a => new { a.AccountId, DisplayName = $"{a.AccountName} ({a.AccountNumber})" }).ToList();
-        accounts.Insert(0, new { AccountId = 0, DisplayName = "全部" });
+            .Select(a => new AccountFilterOption
+            {
+                AccountId = a.AccountId,
+                DisplayName = a.AccountName + " (" + a.AccountNumber + ")"
+            })
+            .ToList();
+        accounts.Insert(0, new AccountFilterOption { AccountId = 0, DisplayName = "全部" });
         CmbAccount.ItemsSource = accounts;
         CmbAccount.DisplayMember = "DisplayName";
         CmbAccount.SelectedIndex = 0;
