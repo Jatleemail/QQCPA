@@ -163,70 +163,70 @@
                         <!-- 3. 应收金额 -->
                         <dxg:GridColumn FieldName="AccountReceiveable" Header="应收金额" Width="110">
                             <dxg:GridColumn.EditSettings>
-                                <dxe:TextEditSettings Mask="N2" MaskType="Numeric"/>
+                                <dxe:TextEditSettings Mask="N2" MaskType="Numeric" MaskUseAsDisplayFormat="True"/>
                             </dxg:GridColumn.EditSettings>
                         </dxg:GridColumn>
 
                         <!-- 4. 已收金额 -->
                         <dxg:GridColumn FieldName="HasAmount" Header="已收金额" Width="110">
                             <dxg:GridColumn.EditSettings>
-                                <dxe:TextEditSettings Mask="N2" MaskType="Numeric"/>
+                                <dxe:TextEditSettings Mask="N2" MaskType="Numeric" MaskUseAsDisplayFormat="True"/>
                             </dxg:GridColumn.EditSettings>
                         </dxg:GridColumn>
 
                         <!-- 5. 未收金额 -->
                         <dxg:GridColumn FieldName="NotHasAmount" Header="未收金额" Width="110">
                             <dxg:GridColumn.EditSettings>
-                                <dxe:TextEditSettings Mask="N2" MaskType="Numeric"/>
+                                <dxe:TextEditSettings Mask="N2" MaskType="Numeric" MaskUseAsDisplayFormat="True"/>
                             </dxg:GridColumn.EditSettings>
                         </dxg:GridColumn>
 
                         <!-- 6. 收款结算 -->
                         <dxg:GridColumn FieldName="RecivedBalanceAmount" Header="收款结算" Width="110">
                             <dxg:GridColumn.EditSettings>
-                                <dxe:TextEditSettings Mask="N2" MaskType="Numeric"/>
+                                <dxe:TextEditSettings Mask="N2" MaskType="Numeric" MaskUseAsDisplayFormat="True"/>
                             </dxg:GridColumn.EditSettings>
                         </dxg:GridColumn>
 
                         <!-- 7. 应付金额 -->
                         <dxg:GridColumn FieldName="Payable" Header="应付金额" Width="110">
                             <dxg:GridColumn.EditSettings>
-                                <dxe:TextEditSettings Mask="N2" MaskType="Numeric"/>
+                                <dxe:TextEditSettings Mask="N2" MaskType="Numeric" MaskUseAsDisplayFormat="True"/>
                             </dxg:GridColumn.EditSettings>
                         </dxg:GridColumn>
 
                         <!-- 8. 已付金额 -->
                         <dxg:GridColumn FieldName="HasPayable" Header="已付金额" Width="110">
                             <dxg:GridColumn.EditSettings>
-                                <dxe:TextEditSettings Mask="N2" MaskType="Numeric"/>
+                                <dxe:TextEditSettings Mask="N2" MaskType="Numeric" MaskUseAsDisplayFormat="True"/>
                             </dxg:GridColumn.EditSettings>
                         </dxg:GridColumn>
 
                         <!-- 9. 未付金额 -->
                         <dxg:GridColumn FieldName="NotPayable" Header="未付金额" Width="110">
                             <dxg:GridColumn.EditSettings>
-                                <dxe:TextEditSettings Mask="N2" MaskType="Numeric"/>
+                                <dxe:TextEditSettings Mask="N2" MaskType="Numeric" MaskUseAsDisplayFormat="True"/>
                             </dxg:GridColumn.EditSettings>
                         </dxg:GridColumn>
 
                         <!-- 10. 付款结算 -->
                         <dxg:GridColumn FieldName="PayableBalanceAmount" Header="付款结算" Width="110">
                             <dxg:GridColumn.EditSettings>
-                                <dxe:TextEditSettings Mask="N2" MaskType="Numeric"/>
+                                <dxe:TextEditSettings Mask="N2" MaskType="Numeric" MaskUseAsDisplayFormat="True"/>
                             </dxg:GridColumn.EditSettings>
                         </dxg:GridColumn>
 
                         <!-- 11. 利润 -->
                         <dxg:GridColumn FieldName="Profit" Header="利润" Width="100">
                             <dxg:GridColumn.EditSettings>
-                                <dxe:TextEditSettings Mask="N2" MaskType="Numeric"/>
+                                <dxe:TextEditSettings Mask="N2" MaskType="Numeric" MaskUseAsDisplayFormat="True"/>
                             </dxg:GridColumn.EditSettings>
                         </dxg:GridColumn>
 
                         <!-- 12. 开票金额 -->
                         <dxg:GridColumn FieldName="InvoiceAmount" Header="开票金额" Width="110">
                             <dxg:GridColumn.EditSettings>
-                                <dxe:TextEditSettings Mask="N2" MaskType="Numeric"/>
+                                <dxe:TextEditSettings Mask="N2" MaskType="Numeric" MaskUseAsDisplayFormat="True"/>
                             </dxg:GridColumn.EditSettings>
                         </dxg:GridColumn>
                     </dxg:GridControl.Columns>

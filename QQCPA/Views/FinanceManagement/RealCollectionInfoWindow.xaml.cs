@@ -90,6 +90,10 @@ public partial class RealCollectionInfoWindow : DXWindow
         BtnToolbarCancel.Glyph = LoadIcon("svgimages/xaf/action_cancel.svg");
         BtnInsertDetail.Glyph = LoadIcon("svgimages/scheduling/splitappointment.svg");
 
+        // 已收信息行内按钮（CellTemplate 用 DynamicResource 引用）
+        Resources["HasReceivedEditIcon"] = LoadIcon("svgimages/xaf/action_edit.svg");
+        Resources["HasReceivedDeleteIcon"] = LoadIcon("svgimages/xaf/action_delete.svg");
+
         foreach (var btn in new[] { BtnToolbarCreate, BtnToolbarModify, BtnToolbarDelete,
                                     BtnToolbarSave, BtnToolbarCancel, BtnInsertDetail })
         {

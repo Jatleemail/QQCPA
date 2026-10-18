@@ -312,6 +312,43 @@ public sealed class RealCollectionSplitE2ETests : IDisposable
         }
     }
 
+    [Fact(DisplayName = "TC-SPLIT-E2E-05 已收信息行内编辑/删除按钮显示图标")]
+    public void TC_SPLIT_E2E_05_HasReceivedRowButtonsHaveGlyphs()
+    {
+        Session.CurrentModuleId = BackendSession.CollectionModuleId;
+
+        var result = RunOnSta(() =>
+        {
+            var wnd = new RealCollectionInfoWindow(moduleCode: Session.CurrentModuleId);
+            var (contractId, projectId) = PickRealContractProject();
+            wnd.ApplySplitResultForTest(new List<FinaHasReceived>
+            {
+                new() { ContractId = contractId, ProjectId = projectId, Amount = 100m, Title = "测试行" }
+            });
+
+            // 显示窗口以完成真实布局（行元素才会实体化）
+            wnd.Show();
+            wnd.UpdateLayout();
+
+            var grid = Find<GridControl>(wnd, "hasReceivedGrid");
+            var view = grid.View as DevExpress.Xpf.Grid.TableView;
+            var rowElement = view?.GetRowElementByRowHandle(0);
+            if (rowElement == null) throw new Exception("已收信息第 0 行未实体化，无法验证行内按钮");
+
+            var buttons = Descendants(rowElement).OfType<SimpleButton>().ToList();
+            var edit = buttons.FirstOrDefault(b => Equals(b.ToolTip, "编辑"));
+            var delete = buttons.FirstOrDefault(b => Equals(b.ToolTip, "删除"));
+            if (edit == null || delete == null) throw new Exception("未找到行内编辑/删除按钮");
+
+            var glyphs = (Edit: edit.Glyph != null, Delete: delete.Glyph != null);
+            wnd.Close();
+            return glyphs;
+        });
+
+        Assert.True(result.Edit, "行内「编辑」按钮应显示图标");
+        Assert.True(result.Delete, "行内「删除」按钮应显示图标");
+    }
+
     [Fact(DisplayName = "TC-SPLIT-E2E-03 同一项目多行分配按暂存口径扣减剩余（余额1500 先加800 剩700）")]
     public void TC_SPLIT_E2E_03_PendingAllocationReducesRemaining()
     {
@@ -437,6 +474,14 @@ public sealed class RealCollectionSplitE2ETests : IDisposable
 
     /// <summary>取两个「应收余额为正」的真实项目（带合同与余额，作为拆分目标——
     /// 项目应收校验会拦截无应收/超应收的行，取样必须避开）。</summary>
+    /// <summary>取真实库中一对有效的 (ContractId, ProjectId)（ProjBaseInfo 带 ContractId）。</summary>
+    private static (int ContractId, int ProjectId) PickRealContractProject()
+    {
+        using var db = new SageLightDbContext();
+        var proj = db.ProjBaseInfos.Where(p => p.ContractId > 0).OrderBy(p => p.ProjectId).First();
+        return (proj.ContractId, proj.ProjectId);
+    }
+
     private static (int ContractId, int ProjectId, decimal Remaining)[] PickTwoProjects(decimal minRemaining = 1m)
     {
         using var db = new SageLightDbContext();

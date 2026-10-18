@@ -103,9 +103,13 @@
                         <dxg:GridColumn.CellTemplate>
                             <DataTemplate>
                                 <StackPanel Orientation="Horizontal">
-                                    <dx:SimpleButton Content="✎" Width="22" Height="20" ToolTip="编辑"
+                                    <dx:SimpleButton Width="22" Height="20" ToolTip="编辑"
+                                                     Glyph="{DynamicResource HasReceivedEditIcon}"
+                                                     GlyphWidth="14" GlyphHeight="14"
                                                      Click="EditHasReceived_Click"/>
-                                    <dx:SimpleButton Content="✕" Width="22" Height="20" ToolTip="删除"
+                                    <dx:SimpleButton Width="22" Height="20" ToolTip="删除"
+                                                     Glyph="{DynamicResource HasReceivedDeleteIcon}"
+                                                     GlyphWidth="14" GlyphHeight="14"
                                                      Click="DeleteHasReceived_Click"/>
                                 </StackPanel>
                             </DataTemplate>

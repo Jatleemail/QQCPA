@@ -100,6 +100,26 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rc.AccountID";
         return db.RealCollectionListRows.FromSqlRaw(sql, args.ToArray());
     }
 
+    /// <summary>按搜索面板当前值构造查询（页面初始化与直测共用）。</summary>
+    private IQueryable<RealCollectionListRow> BuildCurrentQuery(SageLightDbContext db)
+        => QueryRows(
+            db,
+            Session.CurrentUser?.UserId ?? 0,
+            keyword: TxtKeyword.Text,
+            serialNumber: TxtSerial.Text,
+            institutionId: (CmbInstitution.SelectedItem as InstitutionFilterOption)?.InstitutionId,
+            accountId: (CmbAccount.SelectedItem as AccountFilterOption)?.AccountId,
+            // DateEdit.DateTime 是非空类型且默认返回当天；只有 EditValue 被用户实际设置时才启用日期筛选。
+            dateFrom: DatDateFrom.EditValue is DateTime ? DatDateFrom.DateTime : null,
+            dateTo: DatDateTo.EditValue is DateTime ? DatDateTo.DateTime : null);
+
+    /// <summary>直测缝：按页面当前筛选条件取行（本仓没有 InternalsVisibleTo）。</summary>
+    public List<RealCollectionListRow> QueryCurrentRowsForTest(int take = 50)
+    {
+        using var db = new SageLightDbContext();
+        return BuildCurrentQuery(db).Take(take).ToList();
+    }
+
     private void InitializeServerMode()
     {
         _serverSource?.Dispose();
@@ -107,17 +127,7 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rc.AccountID";
 
         _queryDbContext = new SageLightDbContext();
 
-        var currentUserId = Session.CurrentUser?.UserId ?? 0;
-
-        var queryable = QueryRows(
-            _queryDbContext,
-            currentUserId,
-            keyword: TxtKeyword.Text,
-            serialNumber: TxtSerial.Text,
-            institutionId: (CmbInstitution.SelectedItem as InstitutionFilterOption)?.InstitutionId,
-            accountId: (CmbAccount.SelectedItem as AccountFilterOption)?.AccountId,
-            dateFrom: DatDateFrom.DateTime,
-            dateTo: DatDateTo.DateTime);
+        var queryable = BuildCurrentQuery(_queryDbContext);
 
         _serverSource = new EntityServerModeSource
         {

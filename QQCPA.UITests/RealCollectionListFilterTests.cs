@@ -1,5 +1,7 @@
 using System;
 using System.Linq;
+using System.Threading;
+using System.Windows;
 using QQCPA.Data;
 using QQCPA.Models;
 using QQCPA.Views.FinanceManagement;
@@ -19,6 +21,7 @@ public sealed class RealCollectionListFilterTests : IDisposable
     private const string Prefix = "UITEST_筛选_";
     private readonly ITestOutputHelper _out;
     private readonly int _id;
+    private readonly int _oldId;
     private readonly string _title;
     private readonly string _serial;
     private readonly byte _institutionId;
@@ -52,9 +55,27 @@ public sealed class RealCollectionListFilterTests : IDisposable
             RelationId = Guid.NewGuid().ToString()
         };
         db.FinaRealCollections.Add(rc);
+
+        // 历史日期记录：用于验证页面默认筛选不会把非当天数据过滤掉
+        var old = new FinaRealCollection
+        {
+            Title = Prefix + "OLD_" + token,
+            Amount = 1m,
+            RealCollectionTime = new DateTime(2026, 1, 1, 9, 0, 0),
+            InstitutionId = _institutionId,
+            AccountId = _accountId,
+            SerialNumber = "OLD" + token,
+            Description = Prefix + "历史记录",
+            CreateTime = ReceivedAt,
+            CreateUserId = 1,
+            RelationId = Guid.NewGuid().ToString()
+        };
+        db.FinaRealCollections.Add(old);
+
         db.SaveChanges();
         _id = rc.RealCollectionId;
-        _out.WriteLine($"夹具记录 RealCollectionID={_id}，Title={_title}，Serial={_serial}");
+        _oldId = old.RealCollectionId;
+        _out.WriteLine($"夹具记录 RealCollectionID={_id}（当天）/ {_oldId}（2026-01-01），Title={_title}，Serial={_serial}");
     }
 
     [Fact(DisplayName = "TC-LIST-FILTER-01 实收内容关键字命中记录")]
@@ -108,17 +129,48 @@ public sealed class RealCollectionListFilterTests : IDisposable
         Assert.DoesNotContain(rows, r => r.RealCollectionId == _id);
     }
 
+    [Fact(DisplayName = "TC-LIST-FILTER-07 页面默认筛选不按日期过滤（历史记录仍显示）")]
+    public void TC_LIST_FILTER_07_PageDefaults_DoNotFilterByDate()
+    {
+        var rows = RunOnSta(() =>
+        {
+            var page = new RealCollectionListPage();
+            page.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+            return page.QueryCurrentRowsForTest(int.MaxValue);
+        });
+
+        Assert.Contains(rows, r => r.RealCollectionId == _id);
+        Assert.Contains(rows, r => r.RealCollectionId == _oldId);
+    }
+
+    private static T RunOnSta<T>(Func<T> action)
+    {
+        T result = default!;
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            try { result = action(); }
+            catch (Exception ex) { error = ex; }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        if (error != null)
+            throw new InvalidOperationException("STA 线程执行失败：" + error.Message, error);
+        return result;
+    }
+
     public void Dispose()
     {
         try
         {
             using var db = new SageLightDbContext();
-            var entity = db.FinaRealCollections.Find(_id);
-            if (entity != null)
+            foreach (var id in new[] { _id, _oldId })
             {
-                db.FinaRealCollections.Remove(entity);
-                db.SaveChanges();
+                var entity = db.FinaRealCollections.Find(id);
+                if (entity != null) db.FinaRealCollections.Remove(entity);
             }
+            db.SaveChanges();
         }
         catch { }
     }
