@@ -124,7 +124,7 @@ public partial class InvoiceWindow : DXWindow
 
         CmbType.SelectedItem = _types.FirstOrDefault(d => d.DictionaryId == item.Type);
         CmbStatus.SelectedItem = _statuses.FirstOrDefault(d => d.DictionaryId == item.Status);
-        CmbInvoicingUser.SelectedItem = _users.FirstOrDefault(u => u.UserId == item.InvoicingUser);
+        CmbInvoicingUser.EditValue = item.InvoicingUser;
         CmbInstitution.SelectedItem = _institutions.FirstOrDefault(i => i.InstitutionId == item.InstitutionId);
 
         // 合同 (TextBox)
@@ -187,7 +187,7 @@ public partial class InvoiceWindow : DXWindow
         iv.Status = (short)((CmbStatus.SelectedItem as SysDictionary)?.DictionaryId ?? 0);
         iv.CustomerId = _selectedCustomerId;
         iv.ContractId = _selectedContractId > 0 ? _selectedContractId : null;
-        iv.InvoicingUser = (CmbInvoicingUser.SelectedItem as SysUser)?.UserId;
+        iv.InvoicingUser = CmbInvoicingUser.EditValue as int?;
         iv.InstitutionId = (CmbInstitution.SelectedItem as SysInstitution)?.InstitutionId;
     }
 
@@ -213,7 +213,7 @@ public partial class InvoiceWindow : DXWindow
         TxtPayTaxes.Text = ""; TxtOpenBank.Text = ""; TxtBankNumber.Text = ""; TxtAccountNumber.Text = "";
         DatInvoiceDate.DateTime = DateTime.Now;
         CmbType.SelectedItem = _types.FirstOrDefault(); CmbStatus.SelectedItem = _statuses.FirstOrDefault();
-        CmbInvoicingUser.SelectedItem = null; CmbInstitution.SelectedItem = null;
+        CmbInvoicingUser.EditValue = null; CmbInstitution.SelectedItem = null;
         CmbProject.EditValue = null;
         _selectedContractId = 0; _selectedContractName = ""; TxtContractName.Text = "";
         _selectedCustomerId = 0; _selectedCustomerName = ""; TxtCustomerName.Text = "";

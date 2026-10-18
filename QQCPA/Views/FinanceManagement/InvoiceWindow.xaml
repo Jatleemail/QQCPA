@@ -108,7 +108,28 @@
 
                         <!-- 7. 开票人员 -->
                         <TextBlock Grid.Row="6" Grid.Column="0" Text="开票人员" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                        <dxe:ComboBoxEdit Grid.Row="6" Grid.Column="1" x:Name="CmbInvoicingUser" Height="26" Margin="4,4" IsTextEditable="False" IsEnabled="False"/>
+                        <dxg:LookUpEdit Grid.Row="6" Grid.Column="1" x:Name="CmbInvoicingUser" Height="26" Margin="4,4"
+                                        DisplayMember="Name" ValueMember="UserId" IsEnabled="False"
+                                        AutoPopulateColumns="False"
+                                        IsTextEditable="True" ValidateOnTextInput="False"
+                                        IncrementalFiltering="True" ImmediatePopup="True"
+                                        FilterCondition="Contains">
+                            <dxg:LookUpEdit.PopupContentTemplate>
+                                <ControlTemplate>
+                                    <dxg:GridControl x:Name="PART_GridControl">
+                                        <dxg:GridControl.Columns>
+                                            <dxg:GridColumn FieldName="Name" Header="姓名" Width="140"/>
+                                            <dxg:GridColumn FieldName="LoginName" Header="登录名" Width="120"/>
+                                            <dxg:GridColumn FieldName="Position" Header="岗位" Width="120"/>
+                                            <dxg:GridColumn FieldName="Phone" Header="电话" Width="120"/>
+                                        </dxg:GridControl.Columns>
+                                        <dxg:GridControl.View>
+                                            <dxg:TableView ShowGroupPanel="False" ShowIndicator="False" AllowEditing="False"/>
+                                        </dxg:GridControl.View>
+                                    </dxg:GridControl>
+                                </ControlTemplate>
+                            </dxg:LookUpEdit.PopupContentTemplate>
+                        </dxg:LookUpEdit>
 
                         <!-- 8. 状态 -->
                         <TextBlock Grid.Row="7" Grid.Column="0" Text="状态" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>

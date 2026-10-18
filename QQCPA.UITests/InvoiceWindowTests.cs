@@ -4,7 +4,9 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using DevExpress.Xpf.Editors;
+using Microsoft.EntityFrameworkCore;
 using QQCPA.Data;
+using QQCPA.Models;
 using QQCPA.Services;
 using QQCPA.Views.FinanceManagement;
 using Xunit;
@@ -76,6 +78,43 @@ public sealed class InvoiceWindowTests
         Assert.Equal(option.Name, result.TitleText);
         Assert.True(result.ContractReadOnly, "合同字段应为只读，由项目自动带出");
         Assert.False(result.ManualContractButtonPresent, "不应再提供手动选择合同按钮");
+    }
+
+    [Fact(DisplayName = "TC-INVOICE-03 开票人员为可输入搜索的 LookUpEdit")]
+    public void TC_INVOICE_03_InvoicingUser_IsSearchableLookUpEdit()
+    {
+        var user = PickUser();
+
+        var result = RunOnSta(() =>
+        {
+            var wnd = new InvoiceWindow(moduleCode: BackendSession.InvoiceModuleId);
+            try
+            {
+                var lookup = Find<DevExpress.Xpf.Grid.LookUp.LookUpEdit>(wnd, "CmbInvoicingUser");
+                lookup.EditValue = user.UserId;
+                return (Text: lookup.Text,
+                        EditValue: lookup.EditValue,
+                        IsTextEditable: lookup.IsTextEditable,
+                        IncrementalFiltering: lookup.IncrementalFiltering,
+                        FilterCondition: lookup.FilterCondition.ToString());
+            }
+            finally { wnd.Close(); }
+        });
+
+        Assert.Equal(user.Name, result.Text);
+        Assert.Equal(user.UserId, Assert.IsType<int>(result.EditValue));
+        Assert.True(result.IsTextEditable, "开票人员应允许输入搜索");
+        Assert.True(result.IncrementalFiltering, "开票人员应启用增量过滤");
+        Assert.Equal("Contains", result.FilterCondition);
+    }
+
+    private static SysUser PickUser()
+    {
+        using var db = new SageLightDbContext();
+        return db.SysUsers.AsNoTracking()
+            .Where(u => u.Name != null && u.Name != "")
+            .OrderBy(u => u.UserId)
+            .First();
     }
 
     private static RealCollectionSplitService.ProjectOption PickProjectWithContract()

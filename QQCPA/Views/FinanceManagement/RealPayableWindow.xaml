@@ -94,7 +94,7 @@
                                    UseLightweightTemplates="None"/>
                 </dxg:GridControl.View>
                 <dxg:GridControl.Columns>
-                    <dxg:GridColumn Width="56" FixedWidth="True" Header="操作">
+                    <dxg:GridColumn x:Name="colPayableActions" Width="56" FixedWidth="True" Header="操作">
                         <dxg:GridColumn.CellTemplate>
                             <DataTemplate>
                                 <StackPanel Orientation="Horizontal">

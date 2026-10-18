@@ -321,6 +321,18 @@ public partial class HasPayableSplitWindow : DXWindow
             return;
         }
 
+        LoadRowIntoForm(row);
+    }
+
+    /// <summary>直测/主窗口用：按暂存明细下标把某行载入编辑表单。</summary>
+    public void BeginEditAt(int index)
+    {
+        if (index < 0 || index >= _rows.Count) return;
+        LoadRowIntoForm(_rows[index]);
+    }
+
+    private void LoadRowIntoForm(SplitRow row)
+    {
         _editingRow = row;
         CmbProject.EditValue = row.ProjectId;
         CmbPayType.SelectedItem = _payTypes.FirstOrDefault(d => d.DictionaryId == row.PayType);

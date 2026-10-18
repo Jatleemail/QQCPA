@@ -33,6 +33,8 @@ public partial class RealPayableWindow : DXWindow
     /// <summary>已付信息网格行显示对象。</summary>
     public class HasPayableDisplay
     {
+        /// <summary>在暂存明细中的下标（新增行 HasPayableID 均为 0，行内编辑按下标定位）。</summary>
+        public int Index { get; set; }
         public int HasPayableId { get; set; }
         public string Title { get; set; } = "";
         public decimal? Amount { get; set; }
@@ -82,8 +84,24 @@ public partial class RealPayableWindow : DXWindow
 
     private void ApplyRowIcons()
     {
+        // 行内按钮（CellTemplate 用 DynamicResource 引用）
         Resources["HasPayableEditIcon"] = LoadIcon("svgimages/xaf/action_edit.svg");
         Resources["HasPayableDeleteIcon"] = LoadIcon("svgimages/xaf/action_delete.svg");
+
+        // 工具栏 + 插入按钮图标（与实收窗口一致）
+        BtnToolbarCreate.Glyph = LoadIcon("svgimages/xaf/action_new.svg");
+        BtnToolbarModify.Glyph = LoadIcon("svgimages/xaf/action_edit.svg");
+        BtnToolbarDelete.Glyph = LoadIcon("svgimages/xaf/action_delete.svg");
+        BtnToolbarSave.Glyph = LoadIcon("svgimages/xaf/action_save.svg");
+        BtnToolbarCancel.Glyph = LoadIcon("svgimages/xaf/action_cancel.svg");
+        BtnInsertDetail.Glyph = LoadIcon("svgimages/scheduling/splitappointment.svg");
+
+        foreach (var btn in new[] { BtnToolbarCreate, BtnToolbarModify, BtnToolbarDelete,
+                                    BtnToolbarSave, BtnToolbarCancel, BtnInsertDetail })
+        {
+            btn.GlyphWidth = 16;
+            btn.GlyphHeight = 16;
+        }
     }
 
     #endregion
@@ -177,8 +195,9 @@ public partial class RealPayableWindow : DXWindow
         var projects = _db.ProjBaseInfos.ToDictionary(p => p.ProjectId, p => p.Name ?? "");
         var payTypes = _hasPayableTypes.ToDictionary(d => d.DictionaryId, d => d.Name ?? "");
 
-        hasPayableGrid.ItemsSource = _pendingDetails.Select(h => new HasPayableDisplay
+        hasPayableGrid.ItemsSource = _pendingDetails.Select((h, index) => new HasPayableDisplay
         {
+            Index = index,
             HasPayableId = h.HasPayableId,
             Title = h.Title ?? "",
             Amount = h.Amount,
@@ -395,10 +414,27 @@ public partial class RealPayableWindow : DXWindow
         RefreshDetailsGrid();
     }
 
+    /// <summary>查看态点击行内按钮时自动进入编辑态（与工具栏「修改」同一路径）。</summary>
+    private bool EnsureEditing()
+    {
+        if (_isEditing) return true;
+        if (_editItem == null) return false;
+        ToolbarModify_Click(this, new RoutedEventArgs());
+        return _isEditing;
+    }
+
+    private HasPayableDisplay? RowFromButton(object sender)
+    {
+        if (sender is not DependencyObject element) return null;
+        if (hasPayableGrid.View is not TableView view) return null;
+        var handle = view.GetRowHandleByTreeElement(element);
+        return hasPayableGrid.GetRow(handle) as HasPayableDisplay;
+    }
+
     /// <summary>「插入」：打开付款拆分对话框，把实付金额分配到合同/项目（预载当前明细）。</summary>
     private void InsertDetail_Click(object sender, RoutedEventArgs e)
     {
-        if (!_isEditing) return;
+        if (!EnsureEditing()) return;
 
         if (!decimal.TryParse(TxtAmount.Text, out var totalAmount) || totalAmount <= 0)
         {
@@ -414,18 +450,40 @@ public partial class RealPayableWindow : DXWindow
         }
     }
 
+    /// <summary>行内「编辑」：打开拆分对话框并预载该行到编辑表单。</summary>
     private void EditHasPayable_Click(object sender, RoutedEventArgs e)
-        => InsertDetail_Click(sender, e);
+    {
+        if (!EnsureEditing()) return;
 
+        var row = RowFromButton(sender);
+        if (row == null)
+        {
+            MessageBox.Show("未能定位到所选明细行，请重试", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        if (!decimal.TryParse(TxtAmount.Text, out var totalAmount) || totalAmount <= 0)
+        {
+            MessageBox.Show("请先填写正确的实付金额，再进行拆分", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var window = new HasPayableSplitWindow(totalAmount, _pendingDetails, _realPayableId) { Owner = this };
+        window.BeginEditAt(row.Index);
+        if (window.ShowDialog() == true)
+        {
+            _pendingDetails = window.Result;
+            RefreshDetailsGrid();
+        }
+    }
+
+    /// <summary>行内「删除」：从暂存明细移除，保存时统一落库。</summary>
     private void DeleteHasPayable_Click(object sender, RoutedEventArgs e)
     {
-        if (!_isEditing) return;
+        if (!EnsureEditing()) return;
 
-        if (sender is not DependencyObject element) return;
-        var view = hasPayableGrid.View as TableView;
-        if (view == null) return;
-        var handle = view.GetRowHandleByTreeElement(element);
-        if (hasPayableGrid.GetRow(handle) is not HasPayableDisplay row)
+        var row = RowFromButton(sender);
+        if (row == null)
         {
             MessageBox.Show("未能定位到所选明细行，请重试", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
@@ -435,7 +493,8 @@ public partial class RealPayableWindow : DXWindow
             "确认删除", MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (result != MessageBoxResult.Yes) return;
 
-        _pendingDetails.Remove(row.Source!);
+        if (row.Index >= 0 && row.Index < _pendingDetails.Count)
+            _pendingDetails.RemoveAt(row.Index);
         RefreshDetailsGrid();
     }
 
