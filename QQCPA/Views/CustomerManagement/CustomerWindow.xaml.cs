@@ -831,7 +831,8 @@ public partial class CustomerWindow : DXWindow
         }
 
         var window = new ContractWindow();
-        if (window.ShowDialog() == true)
+        window.ShowDialog();
+        if (window.HasSavedChanges)
             LoadContracts();
     }
 
@@ -848,7 +849,8 @@ public partial class CustomerWindow : DXWindow
         if (entity == null) return;
 
         var window = new ContractWindow(entity);
-        if (window.ShowDialog() == true)
+        window.ShowDialog();
+        if (window.HasSavedChanges)
             LoadContracts();
     }
 
@@ -937,7 +939,8 @@ public partial class CustomerWindow : DXWindow
         if (entity == null) return;
 
         var window = new ContractWindow(entity);
-        if (window.ShowDialog() == true)
+        window.ShowDialog();
+        if (window.HasSavedChanges)
             LoadContracts();
     }
 

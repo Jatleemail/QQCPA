@@ -204,11 +204,13 @@
                                 </dxg:GridColumn.CellTemplate>
                             </dxg:GridColumn>
 
-                            <!-- 3. 合同编号 (蓝色超链接，显示 NameWithNumber 复合编号，对齐老系统) -->
-                            <dxg:GridColumn FieldName="NameWithNumber" Header="合同编号" Width="180">
+                            <!-- 3. 合同编号 (蓝色超链接，只显示编号；宽度按长中文编号预留) -->
+                            <dxg:GridColumn FieldName="ContractNumber" Header="合同编号" Width="420">
                                 <dxg:GridColumn.CellTemplate>
                                     <DataTemplate>
-                                        <TextBlock Text="{Binding RowData.Row.NameWithNumber}"
+                                        <TextBlock Text="{Binding RowData.Row.ContractNumber}"
+                                                   ToolTip="{Binding RowData.Row.ContractNumber}"
+                                                   TextTrimming="CharacterEllipsis"
                                                    Foreground="#FF1285C3"
                                                    VerticalAlignment="Center"
                                                    Margin="5,0"

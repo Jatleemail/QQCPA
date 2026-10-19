@@ -16,6 +16,7 @@ public partial class RealCollectionInfoWindow : DXWindow
     private readonly SageLightDbContext _db = new();
     private readonly FinaRealCollection? _editItem;
     private readonly string _moduleCode;
+    private readonly int? _contractId;
     private int _realCollectionId;
     private bool _isEditing;
 
@@ -46,12 +47,13 @@ public partial class RealCollectionInfoWindow : DXWindow
     /// <summary>
     /// 实收编辑窗口 (匹配老系统 RealCollectionInfoWindow)
     /// </summary>
-    public RealCollectionInfoWindow(FinaRealCollection? item = null, string moduleCode = "")
+    public RealCollectionInfoWindow(FinaRealCollection? item = null, string moduleCode = "", int? contractId = null)
     {
         InitializeComponent();
         _editItem = item;
         _realCollectionId = item?.RealCollectionId ?? -1;
         _moduleCode = moduleCode;
+        _contractId = contractId;
 
         ApplyToolbarIcons();
         LoadComboBoxData();
@@ -409,7 +411,7 @@ public partial class RealCollectionInfoWindow : DXWindow
             return;
         }
 
-        var window = new HasReceivedSplitWindow(totalAmount, _pendingDetails, _realCollectionId) { Owner = this };
+        var window = new HasReceivedSplitWindow(totalAmount, _pendingDetails, _realCollectionId, _contractId) { Owner = this };
         if (window.ShowDialog() == true)
         {
             _pendingDetails = window.Result;

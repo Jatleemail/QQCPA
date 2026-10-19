@@ -83,6 +83,7 @@ public partial class HasReceivedSplitWindow : DXWindow
     private readonly SageLightDbContext _db = new();
     private readonly decimal _total;
     private readonly int _realCollectionId;
+    private readonly int? _contractId;
     private readonly ObservableCollection<SplitRow> _rows = new();
 
     private List<RealCollectionSplitService.ProjectOption> _projectOptions = new();
@@ -96,10 +97,12 @@ public partial class HasReceivedSplitWindow : DXWindow
     /// <summary>拆分行集合（直测缝：本仓没有 InternalsVisibleTo，端到端直测从这里取行断言）。</summary>
     public ObservableCollection<SplitRow> SplitRows => _rows;
 
-    public HasReceivedSplitWindow(decimal total, List<FinaHasReceived>? existing = null, int realCollectionId = 0)
+    public HasReceivedSplitWindow(decimal total, List<FinaHasReceived>? existing = null,
+        int realCollectionId = 0, int? contractId = null)
     {
         InitializeComponent();
         _total = total;
+        _contractId = contractId;
 
         // 行内 ✎/✕ 按钮的 SVG 图标（DevExpress 内置，代码加载进资源供 CellTemplate DynamicResource 引用）
         Resources["SplitEditIcon"] = LoadIcon("svgimages/xaf/action_edit.svg");
@@ -145,6 +148,8 @@ public partial class HasReceivedSplitWindow : DXWindow
     {
         // 只含带合同的项目（合同由项目派生，无合同的项目无法参与拆分）
         _projectOptions = RealCollectionSplitService.GetProjectOptions(_db);
+        if (_contractId is int cid && cid > 0)
+            _projectOptions = _projectOptions.Where(p => p.ContractId == cid).ToList();
 
         CmbProject.ItemsSource = _projectOptions;
     }
