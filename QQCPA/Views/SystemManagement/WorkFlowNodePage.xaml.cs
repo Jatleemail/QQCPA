@@ -1,6 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using QQCPA.Data;
+using QQCPA.Helpers;
 using QQCPA.Models;
+using QQCPA.Services;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
@@ -10,34 +13,77 @@ using System.Windows.Media;
 
 namespace QQCPA.Views.SystemManagement;
 
+/// <summary>
+/// 节点配置页 —— 对应老系统 WorkFlowNodePage。
+/// 节点按 Flow_Node.FlowID = Flow_BaseInfo.FlowID 加载（不是 FormTypeID）。
+/// </summary>
 public partial class WorkFlowNodePage : UserControl
 {
     private readonly SageLightDbContext _db = new();
-    private readonly int _flowTypeId;
-    private readonly string _flowTypeName;
-    private Dictionary<int, string> _userMap = new();
-    private Dictionary<short, string> _roleMap = new();
+    private readonly int _flowId;
+    private readonly string _flowName;
+    private readonly string _moduleId;
 
-    public WorkFlowNodePage(int flowTypeId, string flowTypeName)
+    private Dictionary<int, string> _userNameMap = new();
+    private Dictionary<short, string> _roleNameMap = new();
+    private Dictionary<short, string> _methodNameMap = new();
+    private Dictionary<short, string> _ruleNameMap = new();
+    private Dictionary<short, string> _statusNameMap = new();
+
+    public WorkFlowNodePage(int flowId, string flowName)
     {
         InitializeComponent();
-        _flowTypeId = flowTypeId;
-        _flowTypeName = flowTypeName;
-        TxtTitle.Text = $"流程节点配置 — {flowTypeName}";
-        Loaded += (s, e) => { LoadMaps(); LoadData(); };
+        _flowId = flowId;
+        _flowName = flowName ?? string.Empty;
+
+        // 节点状态字典取决于表单类型所属模块（发票模块用 Fina_InvoiceState）
+        _moduleId = _db.FlowBaseInfos.AsNoTracking()
+            .Where(f => f.FlowId == flowId)
+            .Select(f => f.FormType.ModuleId)
+            .FirstOrDefault() ?? string.Empty;
+
+        TxtTitle.Text = $"流程节点配置 — {_flowName}";
+        Loaded += (s, e) => { LoadLookups(); LoadData(); ApplyPermissions(); };
     }
 
-    private void LoadMaps()
+    /// <summary>节点配置沿用工作流管理的 008006 权限（老系统同一 _moduleID）。</summary>
+    private const string ModuleCode = "008006";
+
+    private void LoadLookups()
     {
-        _userMap = _db.SysUsers.AsNoTracking().ToDictionary(u => u.UserId, u => u.Name);
-        _roleMap = _db.SysRoles.AsNoTracking().ToDictionary(r => r.RoleId, r => r.Name);
+        _userNameMap = _db.SysUsers.AsNoTracking().ToDictionary(u => u.UserId, u => u.Name);
+        _roleNameMap = _db.SysRoles.AsNoTracking().ToDictionary(r => r.RoleId, r => r.Name);
+        _methodNameMap = WorkflowConfigService.LoadCirculationMethods(_db)
+            .ToDictionary(d => d.DictionaryId, d => d.Name);
+        _ruleNameMap = WorkflowConfigService.LoadCirculationRules(_db)
+            .ToDictionary(d => d.DictionaryId, d => d.Name);
+
+        if (WorkflowConfigService.IsInvoiceModule(_moduleId))
+        {
+            _statusNameMap = WorkflowConfigService.LoadInvoiceStates(_db)
+                .ToDictionary(d => d.DictionaryId, d => d.Name);
+        }
+        else
+        {
+            _statusNameMap = WorkflowConfigService.LoadProjectStatuses(_db)
+                .ToDictionary(d => (short)d.ProjectDictionaryId, d => d.Name);
+        }
+    }
+
+    private void ApplyPermissions()
+    {
+        BtnAdd.IsEnabled = Session.CanCreate(ModuleCode);
+        BtnEdit.IsEnabled = Session.CanModify(ModuleCode);
+        BtnDelete.IsEnabled = Session.CanDelete(ModuleCode);
+        BtnMoveUp.IsEnabled = Session.CanModify(ModuleCode);
+        BtnMoveDown.IsEnabled = Session.CanModify(ModuleCode);
     }
 
     private void LoadData()
     {
-        var nodes = _db.FlowNodes.AsNoTracking()
-            .Where(n => n.FlowId == _flowTypeId)
-            .OrderBy(n => n.Sort).ToList();
+        var nodes = WorkflowConfigService.OrderNodes(
+                _db.FlowNodes.AsNoTracking().Where(n => n.FlowId == _flowId).ToList())
+            .ToList();
         var nodeNames = nodes.ToDictionary(n => n.NodeId, n => n.NodeName);
 
         var vms = nodes.Select(n => new NodeViewModel
@@ -48,19 +94,26 @@ public partial class WorkFlowNodePage : UserControl
             Sort = n.Sort,
             Roles = n.Roles,
             Users = n.Users,
-            RoleNames = ResolveCsvNames(n.Roles, id => short.TryParse(id, out var i) && _roleMap.TryGetValue(i, out var nm) ? nm : id),
-            UserNames = ResolveCsvNames(n.Users, id => int.TryParse(id, out var i) && _userMap.TryGetValue(i, out var nm) ? nm : id),
+            RoleNames = ResolveCsvNames(n.Roles, id =>
+                short.TryParse(id, out var i) && _roleNameMap.TryGetValue(i, out var nm) ? nm : id),
+            UserNames = ResolveCsvNames(n.Users, id =>
+                int.TryParse(id, out var i) && _userNameMap.TryGetValue(i, out var nm) ? nm : id),
             CirculationMethod = n.CirculationMethod,
-            CirculationMethodText = (n.CirculationMethod ?? 0) == 1 ? "选择" : "默认",
+            MethodName = LookupName(_methodNameMap, n.CirculationMethod),
             CirculationRule = n.CirculationRule,
-            CirculationRuleText = (n.CirculationRule ?? 0) == 1 ? "多人" : "单人",
-            IsStartNode = n.IsStartNode,
-            IsCreateNumber = n.IsCreateNumber,
-            IsCreateNumberText = (n.IsCreateNumber ?? false) ? "✓" : "",
+            RuleName = LookupName(_ruleNameMap, n.CirculationRule),
             Status = n.Status,
-            StatusText = (n.Status ?? 0) == 1 ? "停用" : "启用",
+            StatusName = LookupName(_statusNameMap, n.Status),
+            IsStartNode = n.IsStartNode,
+            IsStartNodeText = n.IsStartNode ? "✓" : "",
+            IsCreateNumber = n.IsCreateNumber,
+            IsCreateNumberText = n.IsCreateNumber == true ? "✓" : "",
             NextNode = n.NextNode,
-            NextNodeName = ResolveCsvNames(n.NextNode, id => int.TryParse(id, out var i) && nodeNames.TryGetValue(i, out var nm) ? nm : id),
+            NextNodeName = ResolveCsvNames(n.NextNode, id =>
+                int.TryParse(id, out var i) && nodeNames.TryGetValue(i, out var nm) ? nm : id),
+            NotifyText = BuildNotifyText(n.SendSms, n.SendEmail),
+            SendSms = n.SendSms,
+            SendEmail = n.SendEmail,
             Description = n.Description
         }).ToList();
 
@@ -68,10 +121,26 @@ public partial class WorkFlowNodePage : UserControl
         RefreshPreview(vms);
     }
 
-    private static string ResolveCsvNames(string csv, System.Func<string, string> resolver)
+    private static string LookupName(Dictionary<short, string> map, short? id)
+    {
+        if (!id.HasValue) return "";
+        return map.TryGetValue(id.Value, out var name) ? name : id.Value.ToString();
+    }
+
+    private static string BuildNotifyText(bool? sendSms, bool? sendEmail)
+    {
+        var parts = new List<string>();
+        if (sendSms == true) parts.Add("短信");
+        if (sendEmail == true) parts.Add("邮件");
+        return string.Join("+", parts);
+    }
+
+    private static string ResolveCsvNames(string csv, Func<string, string> resolver)
     {
         if (string.IsNullOrWhiteSpace(csv)) return string.Empty;
-        return string.Join(",", csv.Split(',', System.StringSplitOptions.RemoveEmptyEntries).Select(resolver));
+        return string.Join(",", csv
+            .Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(resolver));
     }
 
     private void RefreshPreview(List<NodeViewModel> nodes)
@@ -113,7 +182,8 @@ public partial class WorkFlowNodePage : UserControl
                     Margin = new Thickness(0, 2, 0, 0)
                 });
             border.Child = sp;
-            border.ToolTip = $"序号: {node.Sort}\n角色: {node.RoleNames}\n办理人: {node.UserNames}";
+            border.ToolTip = $"序号: {node.Sort}\n角色: {node.RoleNames}\n办理人: {node.UserNames}" +
+                             $"\n办理方式: {node.MethodName}\n办理规则: {node.RuleName}\n状态: {node.StatusName}";
             FlowPreview.Items.Add(border);
 
             if (i < nodes.Count - 1)
@@ -134,66 +204,108 @@ public partial class WorkFlowNodePage : UserControl
 
     private void BtnAdd_Click(object sender, RoutedEventArgs e)
     {
-        var nextSort = (_db.FlowNodes.Where(n => n.FlowId == _flowTypeId).Max(n => (int?)n.Sort) ?? 0) + 1;
-        var win = new WorkFlowNodeEditWindow(_flowTypeId, nextSort);
+        if (!Session.CanCreate(ModuleCode))
+        {
+            MessageBox.Show("当前用户没有新增权限", "提示");
+            return;
+        }
+        var nextSort = WorkflowConfigService.GetNextSort(_db, _flowId);
+        var win = new WorkFlowNodeEditWindow(_flowId, nextSort, _moduleId);
         if (win.ShowDialog() == true) LoadData();
     }
 
     private void BtnEdit_Click(object sender, RoutedEventArgs e)
     {
+        if (!Session.CanModify(ModuleCode))
+        {
+            MessageBox.Show("当前用户没有修改权限", "提示");
+            return;
+        }
         var sel = GetSelected();
         if (sel == null) { MessageBox.Show("请先选择一个节点", "提示"); return; }
         var node = _db.FlowNodes.AsNoTracking().FirstOrDefault(n => n.NodeId == sel.NodeId);
-        if (node == null) return;
-        var win = new WorkFlowNodeEditWindow(node);
+        if (node == null) { LoadData(); return; }
+        var win = new WorkFlowNodeEditWindow(node, _moduleId);
         if (win.ShowDialog() == true) LoadData();
     }
 
     private void BtnDelete_Click(object sender, RoutedEventArgs e)
     {
+        if (!Session.CanDelete(ModuleCode))
+        {
+            MessageBox.Show("当前用户没有删除权限", "提示");
+            return;
+        }
         var sel = GetSelected();
         if (sel == null) { MessageBox.Show("请先选择一个节点", "提示"); return; }
-        if (MessageBox.Show($"确认删除节点【{sel.NodeName}】?", "确认删除",
+
+        var referencing = _db.FlowNodes.AsNoTracking()
+            .Where(n => n.FlowId == _flowId && n.NextNode != null &&
+                        n.NextNode.Contains(sel.NodeId.ToString()))
+            .Select(n => n.NodeName)
+            .ToList();
+        var warn = referencing.Count > 0
+            ? $"\n注意：节点【{string.Join("、", referencing)}】把该节点设为下一步，删除后这些流转路径将失效。"
+            : "";
+
+        if (MessageBox.Show($"确认删除节点【{sel.NodeName}】?{warn}", "确认删除",
                 MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
             return;
+
         var node = _db.FlowNodes.Find(sel.NodeId);
-        if (node != null) { _db.FlowNodes.Remove(node); _db.SaveChanges(); LoadData(); }
+        if (node != null)
+        {
+            _db.FlowNodes.Remove(node);
+            _db.SaveChanges();
+            LoadData();
+        }
     }
 
-    private void BtnMoveUp_Click(object sender, RoutedEventArgs e)
+    private void BtnMoveUp_Click(object sender, RoutedEventArgs e) => MoveSelected(-1);
+    private void BtnMoveDown_Click(object sender, RoutedEventArgs e) => MoveSelected(1);
+
+    /// <summary>
+    /// 上移/下移。先把当前显示顺序固化成 1..N 的 Sort（历史数据 Sort 为 NULL），
+    /// 再交换相邻两个节点，避免 NULL 排序导致交换无效。
+    /// </summary>
+    private void MoveSelected(int delta)
     {
+        if (!Session.CanModify(ModuleCode)) return;
         var sel = GetSelected();
         if (sel == null) return;
-        var prev = _db.FlowNodes.Where(n => n.FlowId == _flowTypeId && n.Sort < (sel.Sort ?? 0))
-            .OrderByDescending(n => n.Sort).FirstOrDefault();
-        if (prev == null) return;
-        Swap(sel.NodeId, prev.NodeId);
-        LoadData();
-    }
 
-    private void BtnMoveDown_Click(object sender, RoutedEventArgs e)
-    {
-        var sel = GetSelected();
-        if (sel == null) return;
-        var next = _db.FlowNodes.Where(n => n.FlowId == _flowTypeId && n.Sort > (sel.Sort ?? 0))
-            .OrderBy(n => n.Sort).FirstOrDefault();
-        if (next == null) return;
-        Swap(sel.NodeId, next.NodeId);
-        LoadData();
-    }
+        var ordered = _currentNodes();
+        var index = ordered.FindIndex(n => n.NodeId == sel.NodeId);
+        var target = index + delta;
+        if (index < 0 || target < 0 || target >= ordered.Count) return;
 
-    private void Swap(int aId, int bId)
-    {
-        var a = _db.FlowNodes.Find(aId);
-        var b = _db.FlowNodes.Find(bId);
-        if (a == null || b == null) return;
-        (a.Sort, b.Sort) = (b.Sort, a.Sort);
+        (ordered[index], ordered[target]) = (ordered[target], ordered[index]);
+
+        var entities = _db.FlowNodes.Where(n => n.FlowId == _flowId).ToList();
+        for (int i = 0; i < ordered.Count; i++)
+        {
+            var entity = entities.FirstOrDefault(n => n.NodeId == ordered[i].NodeId);
+            if (entity != null) entity.Sort = i + 1;
+        }
         _db.SaveChanges();
+        LoadData();
+
+        // 保持选中移动后的同一节点
+        var refreshed = _currentNodes();
+        gridView.FocusedRowHandle = refreshed.FindIndex(n => n.NodeId == sel.NodeId);
     }
 
-    private void BtnRefresh_Click(object sender, RoutedEventArgs e) => LoadData();
+    private List<NodeViewModel> _currentNodes()
+        => gridControl.ItemsSource as List<NodeViewModel> ?? new List<NodeViewModel>();
 
-    private void gridControl_MouseDoubleClick(object sender, MouseButtonEventArgs e) => BtnEdit_Click(sender, e);
+    private void BtnRefresh_Click(object sender, RoutedEventArgs e)
+    {
+        LoadLookups();
+        LoadData();
+    }
+
+    private void gridControl_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+        => BtnEdit_Click(sender, e);
 
     public sealed class NodeViewModel
     {
@@ -206,16 +318,20 @@ public partial class WorkFlowNodePage : UserControl
         public string RoleNames { get; set; }
         public string UserNames { get; set; }
         public short? CirculationMethod { get; set; }
-        public string CirculationMethodText { get; set; }
+        public string MethodName { get; set; }
         public short? CirculationRule { get; set; }
-        public string CirculationRuleText { get; set; }
+        public string RuleName { get; set; }
         public bool IsStartNode { get; set; }
+        public string IsStartNodeText { get; set; }
         public bool? IsCreateNumber { get; set; }
         public string IsCreateNumberText { get; set; }
         public short? Status { get; set; }
-        public string StatusText { get; set; }
+        public string StatusName { get; set; }
         public string NextNode { get; set; }
         public string NextNodeName { get; set; }
+        public string NotifyText { get; set; }
+        public bool? SendSms { get; set; }
+        public bool? SendEmail { get; set; }
         public string Description { get; set; }
     }
 }

@@ -1,8 +1,7 @@
 <UserControl x:Class="QQCPA.Views.SystemManagement.WorkFlowNodePage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
-    xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors">
+    xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -71,7 +70,8 @@
         </Border>
 
         <!-- Flow visualization -->
-        <Border Grid.Row="2" Background="#FAFCFE" BorderBrush="#DDD" BorderThickness="0,0,0,1" Padding="10" MinHeight="80">
+        <Border Grid.Row="2" Background="#FAFCFE" BorderBrush="#DDD" BorderThickness="0,0,0,1"
+                Padding="10" MinHeight="80">
             <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                 <ItemsControl x:Name="FlowPreview">
                     <ItemsControl.ItemsPanel>
@@ -87,16 +87,17 @@
         <dxg:GridControl Grid.Row="3" x:Name="gridControl"
                          MouseDoubleClick="gridControl_MouseDoubleClick">
             <dxg:GridControl.Columns>
-                <dxg:GridColumn FieldName="Sort" Header="顺序" Width="60"/>
-                <dxg:GridColumn FieldName="NodeName" Header="节点名称" Width="180"/>
+                <dxg:GridColumn FieldName="Sort" Header="顺序" Width="55"/>
+                <dxg:GridColumn FieldName="NodeName" Header="节点名称" Width="150"/>
                 <dxg:GridColumn FieldName="RoleNames" Header="办理角色" Width="120"/>
                 <dxg:GridColumn FieldName="UserNames" Header="办理人" Width="120"/>
-                <dxg:GridColumn FieldName="CirculationMethodText" Header="流转方法" Width="80"/>
-                <dxg:GridColumn FieldName="CirculationRuleText" Header="流转规则" Width="80"/>
-                <dxg:GridColumn FieldName="IsStartNode" Header="起始" Width="60"/>
-                <dxg:GridColumn FieldName="IsCreateNumberText" Header="生成编号" Width="80"/>
-                <dxg:GridColumn FieldName="StatusText" Header="状态" Width="60"/>
-                <dxg:GridColumn FieldName="NextNodeName" Header="下一节点" Width="120"/>
+                <dxg:GridColumn FieldName="MethodName" Header="办理方式" Width="100"/>
+                <dxg:GridColumn FieldName="RuleName" Header="办理规则" Width="80"/>
+                <dxg:GridColumn FieldName="StatusName" Header="状态" Width="70"/>
+                <dxg:GridColumn FieldName="IsStartNodeText" Header="起始" Width="50"/>
+                <dxg:GridColumn FieldName="IsCreateNumberText" Header="生成编号" Width="75"/>
+                <dxg:GridColumn FieldName="NextNodeName" Header="下一节点" Width="140"/>
+                <dxg:GridColumn FieldName="NotifyText" Header="通知" Width="90"/>
                 <dxg:GridColumn FieldName="Description" Header="说明" Width="200"/>
             </dxg:GridControl.Columns>
             <dxg:GridControl.View>

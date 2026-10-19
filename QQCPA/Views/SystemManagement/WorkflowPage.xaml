@@ -7,7 +7,11 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="2*"/>
+            <RowDefinition Height="5"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="1.4*"/>
         </Grid.RowDefinitions>
 
         <!-- Toolbar -->
@@ -18,72 +22,103 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <StackPanel Grid.Column="0" Orientation="Horizontal">
-                    <Button x:Name="CreateButton" Click="CreateButton_Click"
-                            Margin="5,3,5,3" Padding="15,3,15,3" Height="30">
-                        <StackPanel Orientation="Horizontal">
-                            <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/add.png" Width="20" Height="20"/>
-                            <TextBlock VerticalAlignment="Center" Text="新增流程"/>
-                        </StackPanel>
-                    </Button>
-                    <Button x:Name="ModifyButton" Click="ModifyButton_Click"
-                            Margin="5,3,5,3" Padding="15,3,15,3" Height="30">
-                        <StackPanel Orientation="Horizontal">
-                            <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/edit.png" Width="20" Height="20"/>
-                            <TextBlock VerticalAlignment="Center" Text="修改"/>
-                        </StackPanel>
-                    </Button>
-                    <Button x:Name="DeleteButton" Click="DeleteButton_Click"
-                            Margin="5,3,5,3" Padding="15,3,15,3" Height="30">
-                        <StackPanel Orientation="Horizontal">
-                            <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/delete.png" Width="20" Height="20"/>
-                            <TextBlock VerticalAlignment="Center" Text="删除"/>
-                        </StackPanel>
-                    </Button>
-                    <Border Width="1" Margin="6,4" Background="#CCC"/>
-                    <Button x:Name="NodeButton" Click="NodeButton_Click"
-                            Margin="5,3,5,3" Padding="15,3,15,3" Height="30">
-                        <StackPanel Orientation="Horizontal">
-                            <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/configure.png" Width="20" Height="20"/>
-                            <TextBlock VerticalAlignment="Center" Text="配置节点"/>
-                        </StackPanel>
-                    </Button>
-                    <Button x:Name="ViewFlowButton" Click="ViewFlowButton_Click"
-                            Margin="5,3,5,3" Padding="15,3,15,3" Height="30">
-                        <StackPanel Orientation="Horizontal">
-                            <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/search.png" Width="20" Height="20"/>
-                            <TextBlock VerticalAlignment="Center" Text="流程实例"/>
-                        </StackPanel>
-                    </Button>
-                    <Button x:Name="RefreshButton" Click="RefreshButton_Click"
-                            Margin="5,3,5,3" Padding="15,3,15,3" Height="30">
-                        <StackPanel Orientation="Horizontal">
-                            <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/refresh.png" Width="20" Height="20"/>
-                            <TextBlock VerticalAlignment="Center" Text="刷新"/>
-                        </StackPanel>
-                    </Button>
-                </StackPanel>
+                <ScrollViewer Grid.Column="0" HorizontalScrollBarVisibility="Auto"
+                              VerticalScrollBarVisibility="Disabled">
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="CreateFormTypeButton" Click="CreateFormTypeButton_Click"
+                                Margin="5,3,5,3" Padding="12,3,12,3" Height="30">
+                            <StackPanel Orientation="Horizontal">
+                                <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/add.png" Width="20" Height="20"/>
+                                <TextBlock VerticalAlignment="Center" Text="新增表单类型"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="ModifyFormTypeButton" Click="ModifyFormTypeButton_Click"
+                                Margin="5,3,5,3" Padding="12,3,12,3" Height="30">
+                            <StackPanel Orientation="Horizontal">
+                                <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/edit.png" Width="20" Height="20"/>
+                                <TextBlock VerticalAlignment="Center" Text="修改表单类型"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="DeleteFormTypeButton" Click="DeleteFormTypeButton_Click"
+                                Margin="5,3,5,3" Padding="12,3,12,3" Height="30">
+                            <StackPanel Orientation="Horizontal">
+                                <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/delete.png" Width="20" Height="20"/>
+                                <TextBlock VerticalAlignment="Center" Text="删除表单类型"/>
+                            </StackPanel>
+                        </Button>
+                        <Border Width="1" Margin="6,4" Background="#CCC"/>
+                        <Button x:Name="CreateFlowButton" Click="CreateFlowButton_Click"
+                                Margin="5,3,5,3" Padding="12,3,12,3" Height="30">
+                            <StackPanel Orientation="Horizontal">
+                                <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/add.png" Width="20" Height="20"/>
+                                <TextBlock VerticalAlignment="Center" Text="新增流程"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="ModifyFlowButton" Click="ModifyFlowButton_Click"
+                                Margin="5,3,5,3" Padding="12,3,12,3" Height="30">
+                            <StackPanel Orientation="Horizontal">
+                                <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/edit.png" Width="20" Height="20"/>
+                                <TextBlock VerticalAlignment="Center" Text="修改流程"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="DeleteFlowButton" Click="DeleteFlowButton_Click"
+                                Margin="5,3,5,3" Padding="12,3,12,3" Height="30">
+                            <StackPanel Orientation="Horizontal">
+                                <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/delete.png" Width="20" Height="20"/>
+                                <TextBlock VerticalAlignment="Center" Text="删除流程"/>
+                            </StackPanel>
+                        </Button>
+                        <Border Width="1" Margin="6,4" Background="#CCC"/>
+                        <Button x:Name="NodeButton" Click="NodeButton_Click"
+                                Margin="5,3,5,3" Padding="12,3,12,3" Height="30">
+                            <StackPanel Orientation="Horizontal">
+                                <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/configure.png" Width="20" Height="20"/>
+                                <TextBlock VerticalAlignment="Center" Text="配置节点"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="ViewFlowButton" Click="ViewFlowButton_Click"
+                                Margin="5,3,5,3" Padding="12,3,12,3" Height="30">
+                            <StackPanel Orientation="Horizontal">
+                                <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/search.png" Width="20" Height="20"/>
+                                <TextBlock VerticalAlignment="Center" Text="流程实例"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="RefreshButton" Click="RefreshButton_Click"
+                                Margin="5,3,5,3" Padding="12,3,12,3" Height="30">
+                            <StackPanel Orientation="Horizontal">
+                                <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/refresh.png" Width="20" Height="20"/>
+                                <TextBlock VerticalAlignment="Center" Text="刷新"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </ScrollViewer>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
                     <TextBlock Text="模块筛选:" VerticalAlignment="Center" Margin="0,0,5,0"/>
                     <dxe:ComboBoxEdit x:Name="CmbModuleFilter" Width="160" Height="26" Margin="0,0,10,0"
-                                       DisplayMember="ModuleName" ValueMember="ModuleId"
                                        IsTextEditable="False"
                                        EditValueChanged="CmbModuleFilter_EditValueChanged"/>
-                    <TextBlock x:Name="DataCountText" VerticalAlignment="Center" FontSize="12" Foreground="#555"/>
                 </StackPanel>
             </Grid>
         </Border>
 
-        <dxg:GridControl Grid.Row="1" x:Name="gridControl"
-                         MouseDoubleClick="gridControl_MouseDoubleClick">
+        <!-- 表单类型 -->
+        <Border Grid.Row="1" Background="#FAFCFE" BorderBrush="#DDD" BorderThickness="0,0,0,1"
+                Padding="10,5">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="表单类型" FontWeight="SemiBold" Foreground="#0072C6"/>
+                <TextBlock x:Name="FormTypeCountText" Margin="10,0,0,0" Foreground="#555" FontSize="12"/>
+            </StackPanel>
+        </Border>
+
+        <dxg:GridControl Grid.Row="2" x:Name="formTypeGrid"
+                         MouseDoubleClick="FormTypeGrid_MouseDoubleClick">
             <dxg:GridControl.Columns>
                 <dxg:GridColumn FieldName="FormTypeId" Header="编号" Width="60"/>
-                <dxg:GridColumn FieldName="FormTypeName" Header="流程名称" Width="200"/>
-                <dxg:GridColumn FieldName="ModuleName" Header="模块" Width="160"/>
-                <dxg:GridColumn FieldName="ServiceTypeId" Header="服务类型编号" Width="100"/>
-                <dxg:GridColumn FieldName="NodeCount" Header="节点数" Width="80"/>
-                <dxg:GridColumn FieldName="InstanceCount" Header="实例数" Width="80"/>
-                <dxg:GridColumn FieldName="Description" Header="说明" Width="250"/>
+                <dxg:GridColumn FieldName="FormTypeName" Header="表单类型名称" Width="200"/>
+                <dxg:GridColumn FieldName="ModuleName" Header="模块" Width="180"/>
+                <dxg:GridColumn FieldName="ServiceTypeName" Header="服务类型" Width="150"/>
+                <dxg:GridColumn FieldName="FlowCount" Header="流程数" Width="70"/>
+                <dxg:GridColumn FieldName="Description" Header="说明" Width="240"/>
                 <dxg:GridColumn FieldName="CreateTime" Header="创建时间" Width="120">
                     <dxg:GridColumn.EditSettings>
                         <dxe:DateEditSettings DisplayFormat="d"/>
@@ -91,7 +126,45 @@
                 </dxg:GridColumn>
             </dxg:GridControl.Columns>
             <dxg:GridControl.View>
-                <dxg:TableView x:Name="gridView" AutoWidth="False"
+                <dxg:TableView x:Name="formTypeGridView" AutoWidth="False"
+                               ShowGroupPanel="False" ShowSearchPanelMode="Always"
+                               AllowEditing="False" NavigationStyle="Row"
+                               ShowHorizontalLines="True" ShowVerticalLines="True"
+                               RowMinHeight="26"
+                               FocusedRowChanged="FormTypeGrid_FocusedRowChanged"/>
+            </dxg:GridControl.View>
+        </dxg:GridControl>
+
+        <GridSplitter Grid.Row="3" Height="5" HorizontalAlignment="Stretch"
+                      Background="#FFD0D0D0" ResizeDirection="Rows"/>
+
+        <!-- 流程 -->
+        <Border Grid.Row="4" Background="#FAFCFE" BorderBrush="#DDD" BorderThickness="0,1,0,1"
+                Padding="10,5">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="流程" FontWeight="SemiBold" Foreground="#0072C6"/>
+                <TextBlock x:Name="FlowCountText" Margin="10,0,0,0" Foreground="#555" FontSize="12"/>
+            </StackPanel>
+        </Border>
+
+        <dxg:GridControl Grid.Row="5" x:Name="flowGrid"
+                         MouseDoubleClick="FlowGrid_MouseDoubleClick">
+            <dxg:GridControl.Columns>
+                <dxg:GridColumn FieldName="FlowId" Header="编号" Width="60"/>
+                <dxg:GridColumn FieldName="FlowName" Header="流程名称" Width="180"/>
+                <dxg:GridColumn FieldName="Version" Header="版本" Width="60"/>
+                <dxg:GridColumn FieldName="NodeCount" Header="节点数" Width="70"/>
+                <dxg:GridColumn FieldName="InstanceCount" Header="实例数" Width="70"/>
+                <dxg:GridColumn FieldName="CreateUserName" Header="创建人" Width="100"/>
+                <dxg:GridColumn FieldName="CreateTime" Header="创建时间" Width="130">
+                    <dxg:GridColumn.EditSettings>
+                        <dxe:DateEditSettings DisplayFormat="d"/>
+                    </dxg:GridColumn.EditSettings>
+                </dxg:GridColumn>
+                <dxg:GridColumn FieldName="Description" Header="说明" Width="260"/>
+            </dxg:GridControl.Columns>
+            <dxg:GridControl.View>
+                <dxg:TableView x:Name="flowGridView" AutoWidth="False"
                                ShowGroupPanel="False" ShowSearchPanelMode="Always"
                                AllowEditing="False" NavigationStyle="Row"
                                ShowHorizontalLines="True" ShowVerticalLines="True"
