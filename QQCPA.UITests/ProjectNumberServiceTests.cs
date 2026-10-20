@@ -61,6 +61,8 @@ public sealed class ProjectNumberServiceTests : IDisposable
         Assert.Equal("0001", c.SequenceNumber!.Trim());
         Assert.False(string.IsNullOrWhiteSpace(c.ContractNumber));
         Assert.Contains("0001", c.ContractNumber);
+        Assert.Equal(p.Name, c.Name);
+        Assert.Equal((short)208, c.Status);
     }
 
     [Fact(DisplayName = "TC-PNS-02 重复生成幂等，不递增序号")]
@@ -95,6 +97,49 @@ public sealed class ProjectNumberServiceTests : IDisposable
         using var verify = new SageLightDbContext();
         var p = verify.ProjBaseInfos.Find(project.ProjectId)!;
         Assert.Equal("0001", p.SequenceNumber!.Trim());
+    }
+
+    [Fact(DisplayName = "TC-PNS-03 补偿路径恢复合同名称与状态")]
+    public void Generate_RestoresNameAndStatusOnCompensatingPath()
+    {
+        using var db = new SageLightDbContext();
+        var project = new ProjBaseInfo
+        {
+            Name = Prefix + Guid.NewGuid().ToString("N")[..8],
+            ContractId = 0,
+            ReferenceId = 1,
+            InstitutionId = 1,
+            ServiceTypeId = 1,
+            Annual = TempAnnual,
+            Status = 0,
+            CustomerIds = FirstCustomerId(),
+            ServiceTargetIds = FirstCustomerId(),
+            TransationGuid = Guid.NewGuid().ToString().ToUpper(),
+            CreateTime = DateTime.Now,
+            CreateUserId = _userId
+        };
+        db.ProjBaseInfos.Add(project);
+        db.SaveChanges();
+        var contract = ProjectContractService.EnsureContractForProject(project, db, _userId)!;
+        db.SaveChanges();
+
+        // 模拟 spGenerateContractNumber 已提交但后续保存失败：
+        // 序号已写入、SP 已把 Name 改成编号、状态仍为 Latent。
+        contract.SequenceNumber = "0001";
+        contract.Name = "SP-NUMBER-NAME";
+        contract.Status = 206;
+        db.SaveChanges();
+
+        var result = ProjectNumberService.GenerateForProject(project.ProjectId);
+
+        Assert.True(result.Success, result.ErrorMessage);
+        using var verify = new SageLightDbContext();
+        var c = verify.ContractBaseInfos.Find(contract.ContractId)!;
+        Assert.Equal("0001", c.SequenceNumber!.Trim());
+        Assert.False(string.IsNullOrWhiteSpace(c.ContractNumber));
+        Assert.Contains("0001", c.ContractNumber);
+        Assert.Equal(project.Name, c.Name);
+        Assert.Equal((short)208, c.Status);
     }
 
     public void Dispose() => Cleanup();

@@ -105,7 +105,13 @@ public static class ProjectNumberService
 
         if (!string.IsNullOrWhiteSpace(contract.SequenceNumber))
         {
+            // 补偿路径：SP 已提交（写入序号并把 Name 改成编号），但后续保存失败。
+            // 重新计算编号并补齐与主路径一致的收尾（名称/状态）。
             contract.ContractNumber = QueryContractNumber(db, contractId);
+            var existingProject = db.ProjBaseInfos.FirstOrDefault(p => p.ContractId == contractId);
+            if (existingProject != null)
+                contract.Name = existingProject.Name;
+            contract.Status = ResolveStatus("Activity", 208);
             db.SaveChanges();
             return NumberGenerationResult.Ok(null, contract.ContractNumber);
         }
