@@ -28,27 +28,24 @@ public partial class ContractListPage : UserControl
     /// 老系统原版 SELECT 里每行调 6 次标量函数(F_GetContracttNumber ×2 +
     /// F_SplitValueToName ×4)，19827 行合同数据库端实测 48.4 秒；多语句标量函数
     /// SQL Server 2022 也不内联，且本页挂在 EntityServerModeSource 上——网格每次
-    /// 取数/计数都会重跑这条 SQL。这里全部集合化(OUTER APPLY + STRING_AGG)，
-    /// 实测同数据 2.0 秒(24 倍)，各名字列 19827 行零差异；合同编号仅 5 行不同——
-    /// 旧函数对「客户 ID 已被删」的合同返回 NULL 显示空编号(老系统 bug)，新版显示
-    /// [2007]0631 这类正确编号，与合同财务总表同款差异、有意保留。
+    /// 取数/计数都会重跑这条 SQL。这里名字列全部集合化(OUTER APPLY + STRING_AGG)，
+    /// 实测同数据 2.0 秒(24 倍)，各名字列 19827 行零差异。
+    /// 合同编号直接读 Contract_BaseInfo.ContractNumber(入库时由编号规则生成并回填)，
+    /// 不再在查询时实时计算。
     ///
     /// IsEditor 列原先靠 BuildListSql 运行时 Replace(\"AS IsReturn\\nFROM\", ...) 插入——
     /// 锚点按 \n 写死，本文件是 CRLF 行尾，锚点从未匹配过(IsEditor 从未真正插入，
     /// TC-CONFLT-01/02 因 EF 报「缺 IsEditor 列」长期红)。现直接并入 BaseSql，
     /// 删掉那次 Replace，不再依赖行尾。
     ///
-    /// 注意:编号 REPLACE 的占位符必须写成 {{CustomerName}} 这样的双花括号——FromSqlRaw
-    /// 按字符串 Format 规则解析 BaseSql，单花括号会被当成参数占位符直接 FormatException。
-    /// 关键字搜索引用 cn.ContractNumber(ContractFilter.BuildKeywordWhere)，编号的
-    /// APPLY 必须保持在 WHERE 之前——APPLY 输出列可被 WHERE 引用。
+    /// 关键字搜索引用 c.ContractNumber(ContractFilter.BuildKeywordWhere)。
     /// </summary>
     private const string BaseSql = @"
 SELECT
     c.ContractID,
     ISNULL(c.Name, '') AS Name,
-    ISNULL(cn.ContractNumber, '') AS ContractNumber,
-    ISNULL(c.Name, '') + ' (' + ISNULL(cn.ContractNumber, '') + ')' AS NameWithNumber,
+    ISNULL(c.ContractNumber, '') AS ContractNumber,
+    ISNULL(c.Name, '') + ' (' + ISNULL(c.ContractNumber, '') + ')' AS NameWithNumber,
     ISNULL(inst.Names, '') AS InstitutionName,
     ISNULL(cust.Names, '') AS CustName,
     ISNULL(svc.Names, '') AS ServiceName,
@@ -66,24 +63,6 @@ SELECT
 FROM Contract_BaseInfo c
 LEFT JOIN Sys_Dictionary d ON d.TableName = 'Contract_BaseInfo' AND d.Type = 'Status' AND d.DictionaryID = c.Status
 LEFT JOIN Cust_Channel ch ON ch.ChannelID = c.ChannelID
-OUTER APPLY (
-    SELECT TOP 1 pn.Expression
-    FROM Contract_NumberRule pn
-    INNER JOIN Sys_Institution si ON pn.InstitutionID = si.InstitutionID
-    WHERE pn.Annual = c.Annual
-      AND CHARINDEX(',' + CAST(pn.InstitutionID AS nvarchar(20)) + ',', ',' + ISNULL(c.InstitutionID, '') + ',') > 0
-) nr
-OUTER APPLY (
-    SELECT TOP 1 co.Name
-    FROM Cust_Organization co
-    WHERE co.CustID IN (SELECT TRY_CAST(s.value AS int) FROM STRING_SPLIT(ISNULL(c.Customers, ''), ',') s)
-) cust1
-OUTER APPLY (
-    SELECT REPLACE(REPLACE(REPLACE(ISNULL(nr.Expression, ''),
-        '{{CustomerName}}', ISNULL(cust1.Name, '')),
-        '{{Annual}}', ISNULL(c.Annual, '')),
-        '{{SequenceNumber}}', ISNULL(NULLIF(c.SequenceNumber, ''), '')) AS ContractNumber
-) cn
 OUTER APPLY (
     SELECT STRING_AGG(si.Name, ',') AS Names
     FROM Sys_Institution si

@@ -24,7 +24,7 @@ public sealed class ContractFilter
     {
         var filters = new List<string>();
         // 关键字不进 CombinationFilter：老系统用 NameFunc 走 F_GetContracttNumber(逐行调标量函数，
-        // 每搜一次全表 7 秒)。新系统由 BuildKeywordWhere 拼集合化编号列 cn.ContractNumber 的 like。
+        // 每搜一次全表 7 秒)。新系统由 BuildKeywordWhere 直接 like 存储列 ContractNumber。
         if (ChannelId.HasValue && ChannelId.Value != 0)
             filters.Add($"ChannelID:{ChannelId.Value}");
         if (CustomerId.HasValue && CustomerId.Value != 0)
@@ -39,8 +39,8 @@ public sealed class ContractFilter
     }
 
     /// <summary>
-    /// 关键字 WHERE 片段：(c.Name like '%kw%' OR cn.ContractNumber like '%kw%')。
-    /// 编号来自 ContractListPage.BaseSql 里 OUTER APPLY 的集合化计算(编号列 cn.ContractNumber)——
+    /// 关键字 WHERE 片段：(c.Name like '%kw%' OR c.ContractNumber like '%kw%')。
+    /// 编号直接读 Contract_BaseInfo.ContractNumber 存储列——
     /// 老系统在 WHERE 里逐行调 F_GetContracttNumber，19827 行每搜一次约 7 秒。
     /// 单引号转义防注入。无关键字返回空串。
     /// </summary>
@@ -49,6 +49,6 @@ public sealed class ContractFilter
         if (string.IsNullOrWhiteSpace(Keyword))
             return string.Empty;
         var kw = Keyword.Replace("'", "''");
-        return $" AND (c.Name like '%{kw}%' OR cn.ContractNumber like '%{kw}%')";
+        return $" AND (c.Name like '%{kw}%' OR c.ContractNumber like '%{kw}%')";
     }
 }

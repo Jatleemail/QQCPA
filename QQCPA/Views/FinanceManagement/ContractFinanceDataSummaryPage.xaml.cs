@@ -30,19 +30,14 @@ public partial class ContractFinanceDataSummaryPage : UserControl
     /// 多语句标量函数不能被 SQL Server 2019+ 内联，整条查询被迫单线程逐行执行。
     /// 这里改成集合式写法(实测同数据 CPU 19s → 1.5s)：
     ///   · 10 个标量子查询 → 5 个预聚合 LEFT JOIN(顺带消掉了同一子查询被算 2~3 遍的重复)
-    ///   · F_GetContracttNumber → OUTER APPLY 规则表 + REPLACE，一次集合完成
-    /// 注意:REPLACE 的占位符必须写成 {{CustomerName}} 这样的双花括号——FromSqlRaw 按字符串
-    /// Format 规则解析 BaseSql,单花括号会被当成参数占位符直接 FormatException。
+    ///   · F_GetContracttNumber → 直接读存储列 Contract_BaseInfo.ContractNumber(入库时生成回填)
     ///   · F_SplitValueToName(销售名) → SQL 只返回 SalesUserID 原始串，客户端内存映射
     /// </summary>
     private const string BaseSql = @"
 SELECT
     c.ContractID,
     ISNULL(c.Name, '') AS Name,
-    ISNULL(REPLACE(REPLACE(REPLACE(ISNULL(nr.Expression, ''),
-        '{{CustomerName}}', ISNULL(cust.Name, '')),
-        '{{Annual}}', ISNULL(c.Annual, '')),
-        '{{SequenceNumber}}', ISNULL(NULLIF(c.SequenceNumber, ''), '')), '') AS ContractNumber,
+    ISNULL(c.ContractNumber, '') AS ContractNumber,
     ISNULL(rec.Amount, 0) AS AccountReceiveable,
     ISNULL(hr.Amount, 0) AS HasAmount,
     ISNULL(rec.Amount, 0) - ISNULL(hr.Amount, 0) AS NotHasAmount,
@@ -68,19 +63,7 @@ LEFT JOIN (SELECT ContractID, SUM(Amount) AS Amount FROM Contract_Receiveable GR
 LEFT JOIN (SELECT ContractID, SUM(Amount) AS Amount FROM Fina_HasReceived GROUP BY ContractID) hr ON hr.ContractID = c.ContractID
 LEFT JOIN (SELECT ContractID, SUM(Amount) AS Amount FROM Contract_Payable GROUP BY ContractID) pay ON pay.ContractID = c.ContractID
 LEFT JOIN (SELECT ContractID, SUM(Amount) AS Amount FROM Fina_HasPayable GROUP BY ContractID) hp ON hp.ContractID = c.ContractID
-LEFT JOIN (SELECT ContractID, SUM(Amount) AS Amount FROM Fina_Invoice GROUP BY ContractID) inv ON inv.ContractID = c.ContractID
-OUTER APPLY (
-    SELECT TOP 1 pn.Expression
-    FROM Contract_NumberRule pn
-    INNER JOIN Sys_Institution si ON pn.InstitutionID = si.InstitutionID
-    WHERE pn.Annual = c.Annual
-      AND CHARINDEX(',' + CAST(pn.InstitutionID AS nvarchar(20)) + ',', ',' + ISNULL(c.InstitutionID, '') + ',') > 0
-) nr
-OUTER APPLY (
-    SELECT TOP 1 co.Name
-    FROM Cust_Organization co
-    WHERE co.CustID IN (SELECT TRY_CAST(s.value AS int) FROM STRING_SPLIT(ISNULL(c.Customers, ''), ',') s)
-) cust";
+LEFT JOIN (SELECT ContractID, SUM(Amount) AS Amount FROM Fina_Invoice GROUP BY ContractID) inv ON inv.ContractID = c.ContractID";
 
     public ContractFinanceDataSummaryPage()
     {

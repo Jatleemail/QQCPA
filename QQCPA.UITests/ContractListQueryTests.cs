@@ -63,7 +63,8 @@ public sealed class ContractListQueryTests : IDisposable
         var rows = db.ContractListRows.FromSqlRaw(sql, uid, uid.ToString()).ToList();
         var hit = rows.SingleOrDefault(r => r.ContractId == _contractId);
         Assert.NotNull(hit);
-        Assert.Equal(_name, hit!.Name);
+        Assert.Equal("CNT-" + _name, hit!.ContractNumber);
+        Assert.Equal(_name, hit.Name);
         _out.WriteLine($"NameWithNumber={hit.NameWithNumber} ContractNumber={hit.ContractNumber}");
         // NameWithNumber 复合列：名称 + ' (' + 编号 + ')'
         Assert.Contains(_name, hit.NameWithNumber);
