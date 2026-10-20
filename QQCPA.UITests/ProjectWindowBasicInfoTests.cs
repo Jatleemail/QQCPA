@@ -37,7 +37,7 @@ public class ProjectWindowBasicInfoTests
         "ReferenceComboBox", "InstitutionComboBox", "AnnualComboBox", "ServiceTypeComboBox",
         "SubServiceTypeComboBox",
         "OrganizationComboBox", "PMComboBox", "WorkMethodComboBox",
-        "CustomerListBox", "ServiceTargetListBox",
+        "CustomerComboBox", "ServiceTargetListBox",
         "SelectAssistantBtn", "ClearAssistantBtn",
     };
 
@@ -105,7 +105,7 @@ public class ProjectWindowBasicInfoTests
             modify.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
 
             // 只断言不会被项目状态二次锁定的控件，避免测试账号特权影响结果
-            var neverLocked = new[] { "CustomerListBox", "ServiceTargetListBox" };
+            var neverLocked = new[] { "CustomerComboBox", "ServiceTargetListBox" };
             var thoseOnAfterModify = neverLocked.All(IsOn);
             var allOnAfterModify = EditableControls.All(IsOn);
             var statusLockedCount = StatusLockableControls.Count(n => !IsOn(n));
@@ -120,6 +120,17 @@ public class ProjectWindowBasicInfoTests
         // allOnAfterModify 仅在测试账号有项目修改特权时成立，这里留作诊断输出用
         _ = state.allOnAfterModify;
         _ = state.statusLockedCount;
+    }
+
+    // ---------- TC-PWBASIC-03：项目名称生成规则 ----------
+
+    [Fact(DisplayName = "TC-PWBASIC-03 项目名称按客户+年度+服务类型生成")]
+    public void BuildProjectName_ComposesCustomerAnnualAndServiceType()
+    {
+        Assert.Equal("北京全企2026审计",
+            ProjectWindow.BuildProjectNameForTest("北京全企", "2026", "审计"));
+        Assert.Equal("2026审计",
+            ProjectWindow.BuildProjectNameForTest(null, "2026", "审计"));
     }
 
     // ---------- 夹具 ----------

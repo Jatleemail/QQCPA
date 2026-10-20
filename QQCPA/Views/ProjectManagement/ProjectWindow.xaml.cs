@@ -10,6 +10,7 @@ using QQCPA.Views.CustomerManagement;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -17,6 +18,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Data;
 using System.Windows.Input;
+using Microsoft.EntityFrameworkCore;
 
 namespace QQCPA.Views.ProjectManagement;
 
@@ -33,6 +35,8 @@ public partial class ProjectWindow : DXWindow
     /// 隐藏新增」、`BtnCancel_Click` 的放弃分支、`SaveProject` 的新增/修改分流都读它。</summary>
     private bool _isNew;
     private bool _isEditing;
+    /// <summary>保存成功后窗口保持打开；关闭时用它决定是否向列表页回传 DialogResult=true。</summary>
+    private bool _hasSavedChanges;
 
     // 查找数据缓存
     private List<SysInstitution> _institutions = new();
@@ -131,6 +135,7 @@ public partial class ProjectWindow : DXWindow
 
         UpdateTitle();
         SetToolbarState();
+        BindFinanceTabs();
     }
     #endregion
 
@@ -227,6 +232,7 @@ public partial class ProjectWindow : DXWindow
             ReportTypeComboBox.ItemsSource = _reportTypes;
             ReportPickupTypeComboBox.ItemsSource = _pickupTypes;
             ReportSubServiceComboBox.ItemsSource = _subServiceTypes;
+            CustomerComboBox.ItemsSource = _customers;
         }
         catch (Exception ex)
         {
@@ -264,29 +270,30 @@ public partial class ProjectWindow : DXWindow
             // 业务人员
             SalesTextBox.Text = ResolveUserName(_project.SalesUserId);
 
-            // 合同 — 先查找合同，然后从合同拉取客户/服务对象/渠道/业务人员
+            // 合同 — 只读显示项目自动创建/关联的合同；项目字段为空时才从合同兜底。
             var contract = _contracts.FirstOrDefault(c => c.ContractId == _project.ContractId);
             if (contract != null)
             {
                 ContractTextBox.Text = FormatContractDisplay(contract);
                 ContractTextBox.Tag = contract.ContractId;
 
-                // 从合同填充客户列表（优先用合同数据，项目数据为兜底）
-                if (!string.IsNullOrEmpty(contract.Customers))
+                // 从合同兜底客户/服务对象（仅当项目字段为空）
+                if (string.IsNullOrEmpty(_project.CustomerIds)
+                    && !string.IsNullOrEmpty(contract.Customers))
                 {
                     _project.CustomerIds = contract.Customers;
                 }
-                // 从合同填充服务对象列表
-                if (!string.IsNullOrEmpty(contract.ServiceOrganization))
+                if (string.IsNullOrEmpty(_project.ServiceTargetIds)
+                    && !string.IsNullOrEmpty(contract.ServiceOrganization))
                 {
                     _project.ServiceTargetIds = contract.ServiceOrganization;
                 }
-                // 从合同填充销售渠道
+                // 从合同兜底销售渠道
                 if (contract.ChannelId.HasValue && !_project.ChannelId.HasValue)
                 {
                     _project.ChannelId = contract.ChannelId;
                 }
-                // 从合同填充业务人员
+                // 从合同兜底业务人员
                 if (!string.IsNullOrEmpty(contract.SalesUserId)
                     && int.TryParse(contract.SalesUserId, out var salesUid)
                     && _project.SalesUserId == null)
@@ -299,9 +306,14 @@ public partial class ProjectWindow : DXWindow
                 ContractTextBox.Text = _project.ContractId.ToString();
                 ContractTextBox.Tag = _project.ContractId;
             }
+            else if (_isNew)
+            {
+                ContractTextBox.Text = "保存后自动创建合同";
+                ContractTextBox.Tag = null;
+            }
 
-            // 客户列表（根据 CustomerIds 解析名称并显示）
-            BindCustomerList();
+            // 客户多选下拉（根据 CustomerIds 回显）
+            BindCustomerCombo();
 
             // 服务对象列表（根据 ServiceTargetIds 解析名称并显示）
             BindServiceTargetList();
@@ -341,16 +353,20 @@ public partial class ProjectWindow : DXWindow
         }
     }
 
-    private void BindCustomerList()
+    private void BindCustomerCombo()
     {
-        if (string.IsNullOrEmpty(_project.CustomerIds))
-        {
-            CustomerListBox.ItemsSource = null;
-            return;
-        }
+        CustomerComboBox.SelectedItems.Clear();
+        if (string.IsNullOrEmpty(_project.CustomerIds)) return;
 
-        var names = ResolveCompanyNames(_project.CustomerIds);
-        CustomerListBox.ItemsSource = names.Select(n => new NameItem { Name = n }).ToList();
+        foreach (var raw in _project.CustomerIds.Split(
+                     new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (int.TryParse(raw.Trim(), out var id))
+            {
+                var cust = _customers.FirstOrDefault(c => c.CustId == id);
+                if (cust != null) CustomerComboBox.SelectedItems.Add(cust);
+            }
+        }
     }
 
     private void BindServiceTargetList()
@@ -443,8 +459,7 @@ public partial class ProjectWindow : DXWindow
         // 项目已启动且用户无特权 → 锁定以下字段（匹配老系统 switch 逻辑）。
         // 用 IsEnabled 而不是 IsReadOnly：锁住的字段要看起来也是锁住的（灰显），
         // 否则白底看着能改、实际改不了。外勤/工作结束日期三个字段已隐藏，不再引用。
-        // ContractField → 合同选择按钮
-        ModifyContractButton.IsEnabled = false;
+        // 合同由项目自动创建、只读显示，不再有「选择合同」按钮需要锁定。
         // RefField → 文号
         ReferenceComboBox.IsEnabled = false;
         // InstField → 机构
@@ -496,12 +511,11 @@ public partial class ProjectWindow : DXWindow
         OrganizationComboBox.IsEnabled = enabled;
         PMComboBox.IsEnabled = enabled;
         WorkMethodComboBox.IsEnabled = enabled;
-        // 客户 / 服务对象两个列表此前漏了，只读模式下仍能勾选
-        CustomerListBox.IsEnabled = enabled;
+        // 客户 / 服务对象此前漏了，只读模式下仍能勾选
+        CustomerComboBox.IsEnabled = enabled;
         ServiceTargetListBox.IsEnabled = enabled;
 
         // 按钮
-        ModifyContractButton.IsEnabled = enabled;
         ViewContractButton.IsEnabled = true;   // 查看不是编辑，始终可用
         SelectAssistantBtn.IsEnabled = enabled;
         ClearAssistantBtn.IsEnabled = enabled; // 此前漏了，只读模式下仍能清除助理
@@ -779,6 +793,7 @@ public partial class ProjectWindow : DXWindow
         DisableOtherTabs();
         UpdateTitle();
         SetToolbarState();
+        BindFinanceTabs();
     }
 
     /// <summary>把上一个项目在**界面上**留下的痕迹一次抹掉：摘要栏与流程进度
@@ -833,14 +848,20 @@ public partial class ProjectWindow : DXWindow
 
         try
         {
+            using var tx = _db.Database.BeginTransaction();
             var project = _db.ProjBaseInfos.Find(_project.ProjectId);
             if (project != null)
             {
+                var contractId = project.ContractId;
                 _db.ProjBaseInfos.Remove(project);
                 _db.SaveChanges();
-                DialogResult = true;
-                Close();
+                ProjectContractService.TryDeleteOrphanAutoContract(
+                    contractId, project.ProjectId, _db);
             }
+            tx.Commit();
+
+            DialogResult = true;
+            Close();
         }
         catch (Exception ex)
         {
@@ -938,6 +959,7 @@ public partial class ProjectWindow : DXWindow
 
         // 客户和服务对象（保留已有的 IDs）
         BuildCustomerIds();
+        ApplyCustomerDefaults();
         BuildServiceTargetIds();
 
         // 销售渠道
@@ -999,55 +1021,139 @@ public partial class ProjectWindow : DXWindow
         {
             ReadFormIntoProject();
 
+            // 新项目没有名称输入框；按老系统 SetProjectName 规则补一个。
+            if (string.IsNullOrWhiteSpace(_project.Name))
+                _project.Name = BuildProjectName();
+
+            using var tx = _db.Database.BeginTransaction();
+
+            ProjBaseInfo target;
             if (_isNew || _project.ProjectId == 0)
             {
-                // 新增
                 _project.TransationGuid = Guid.NewGuid().ToString().ToUpper();
                 _project.CreateTime = DateTime.Now;
                 _project.BeginTime = DateTime.Now;
                 _project.Status = 0;
                 _db.ProjBaseInfos.Add(_project);
+                _db.SaveChanges();
+                target = _project;
             }
             else
             {
-                // 修改
-                var existing = _db.ProjBaseInfos.Find(_project.ProjectId);
-                if (existing != null)
-                    CopyEditableFields(existing);
+                var existing = _db.ProjBaseInfos.Find(_project.ProjectId)
+                    ?? throw new InvalidOperationException("项目不存在");
+                CopyEditableFields(existing);
+                _db.SaveChanges();
+                target = existing;
             }
 
+            var userId = Session.CurrentUser?.UserId ?? 0;
+            ProjectContractService.EnsureContractForProject(target, _db, userId);
             _db.SaveChanges();
+            tx.Commit();
 
+            _project.ContractId = target.ContractId;
+
+            // 新合同创建后，重新加载合同缓存，否则合同显示会退回 ContractId。
+            _contracts = _db.ContractBaseInfos.OrderBy(c => c.Name).ToList();
+
+            _hasSavedChanges = true;
+            _isNew = false;
             _isEditing = false;
             SetReadOnlyMode();
             EnableOtherTabs();
+            BindFinanceTabs();
+            BindForm();
             SetToolbarState();
             UpdateTitle();
 
-            MessageBox.Show("保存成功！", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
-            DialogResult = true;
-            Close();
+            MessageBox.Show("保存成功！可继续录入财务数据。", "提示",
+                MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"保存失败: {ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show($"保存失败: {ex.Message}", "错误",
+                MessageBoxButton.OK, MessageBoxImage.Error);
         }
+    }
+
+    /// <summary>兼容 SelectedItems 里放的是实体还是 ValueMember 值。</summary>
+    private static int? CustIdOf(object? item)
+    {
+        if (item is CustOrganization c) return c.CustId;
+        if (item is int i) return i;
+        return int.TryParse(item?.ToString(), out var v) ? v : null;
     }
 
     private void BuildCustomerIds()
     {
-        // 客户IDs保持不变（由合同选择时设置）
-        if (string.IsNullOrEmpty(_project.CustomerIds) && ContractTextBox.Tag is int contractId)
-        {
-            var contract = _contracts.FirstOrDefault(c => c.ContractId == contractId);
-            if (contract?.Customers != null)
-                _project.CustomerIds = contract.Customers;
-        }
+        var ids = CustomerComboBox.SelectedItems
+            .Select(CustIdOf)
+            .Where(id => id.HasValue)
+            .Select(id => id!.Value)
+            .ToList();
+
+        // 历史数据里可能有已删除客户的 ID：未被控件解析的 ID 原样保留，避免保存时丢数据。
+        var original = (_project.CustomerIds ?? "")
+            .Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(s => s.Trim())
+            .Where(s => s.Length > 0)
+            .ToList();
+        var unresolved = original
+            .Where(s => int.TryParse(s, out var id) && _customers.All(c => c.CustId != id))
+            .ToList();
+
+        _project.CustomerIds = string.Join(",",
+            ids.Select(id => id.ToString()).Concat(unresolved).Distinct());
     }
+
+    /// <summary>项目渠道/业务人员为空时，用第一个选中客户的渠道/业务员兜底
+    /// （等价老系统从客户建合同的行为）。</summary>
+    private void ApplyCustomerDefaults()
+    {
+        var firstId = CustomerComboBox.SelectedItems
+            .Select(CustIdOf)
+            .FirstOrDefault(id => id.HasValue);
+        if (firstId == null) return;
+
+        var first = _customers.FirstOrDefault(c => c.CustId == firstId.Value);
+        if (first == null) return;
+
+        if (_project.ChannelId == null && first.Channel.HasValue)
+            _project.ChannelId = first.Channel;
+
+        if (_project.SalesUserId == null && int.TryParse(first.Sales, out var sales))
+            _project.SalesUserId = sales;
+    }
+
+    /// <summary>新项目名称为空时按老系统规则生成：客户名 + 年度 + 服务类型名。</summary>
+    private string BuildProjectName()
+    {
+        var firstId = CustomerComboBox.SelectedItems
+            .Select(CustIdOf)
+            .FirstOrDefault(id => id.HasValue);
+        var first = firstId is int id
+            ? _customers.FirstOrDefault(c => c.CustId == id)
+            : null;
+
+        var annual = AnnualComboBox.EditValue as string;
+        var serviceType = (ServiceTypeComboBox.SelectedItem as SysFileDictionary)?.Name;
+        var name = BuildProjectName(first?.Name, annual, serviceType);
+        return string.IsNullOrWhiteSpace(name) ? "未命名项目" : name;
+    }
+
+    private static string BuildProjectName(
+        string? customerName, string? annual, string? serviceTypeName)
+        => (customerName ?? "") + (annual ?? "") + (serviceTypeName ?? "");
+
+    /// <summary>直测缝：纯字符串拼接，不依赖控件。</summary>
+    public static string BuildProjectNameForTest(
+        string? customerName, string? annual, string? serviceTypeName)
+        => BuildProjectName(customerName, annual, serviceTypeName);
 
     private void BuildServiceTargetIds()
     {
-        // 服务对象IDs保持不变（由合同选择时设置）
+        // 服务对象IDs保持不变（仅当项目字段为空时由合同兜底）
         if (string.IsNullOrEmpty(_project.ServiceTargetIds) && ContractTextBox.Tag is int contractId)
         {
             var contract = _contracts.FirstOrDefault(c => c.ContractId == contractId);
@@ -1062,7 +1168,7 @@ public partial class ProjectWindow : DXWindow
     {
         ContractTextBox.Text = "";
         ContractTextBox.Tag = null;
-        CustomerListBox.ItemsSource = null;
+        CustomerComboBox.SelectedItems.Clear();
         ServiceTargetListBox.ItemsSource = null;
         ChannelTextBox.Text = "";
         StatusComboBox.EditValue = null;
@@ -1089,10 +1195,9 @@ public partial class ProjectWindow : DXWindow
     }
     #endregion
 
-    #region 合同选择
+    #region 合同显示/查看
     /// <summary>
-    /// 合同显示串的唯一出处：「名称(合同编号)」。回显（BindForm）、选择列表（SelectContract）
-    /// 三处同源，改一处即三处一致。
+    /// 合同显示串的唯一出处：「名称(合同编号)」；自动创建但尚未生成编号时给出「编号待生成」。
     ///
     /// 两个字段都空的历史合同必须给一个非空标签：库里现有 14 行（ContractID 13099…51691，
     /// 只有机构/客户/业务人员，Name 与 SequenceNumber 均未填，且被 6 个项目引用），
@@ -1103,14 +1208,14 @@ public partial class ProjectWindow : DXWindow
     {
         var name = contract.Name ?? string.Empty;
         var number = contract.ContractNumber ?? string.Empty;
-        if (name.Length == 0 && number.Length == 0)
-            return $"（无名称合同 #{contract.ContractId}）";
-        return number.Length == 0 ? name : $"{name}({number})";
-    }
 
-    private void ModifyContractButton_Click(object sender, RoutedEventArgs e)
-    {
-        SelectContract();
+        if (string.IsNullOrEmpty(name) && string.IsNullOrEmpty(number))
+            return $"（无名称合同 #{contract.ContractId}）";
+        if (string.IsNullOrEmpty(number))
+            return contract.IsAutoCreated ? $"{name}（编号待生成）" : name;
+        if (string.IsNullOrEmpty(name))
+            return $"({number})";
+        return $"{name}({number})";
     }
 
     private void ViewContractButton_Click(object sender, RoutedEventArgs e)
@@ -1130,71 +1235,6 @@ public partial class ProjectWindow : DXWindow
         }
     }
 
-    /// <summary>
-    /// 「选择合同」列表项。**生产与直测走同一条**：测试若自己复刻这段（排序 + 显示串），
-    /// 就会漏掉只在生产代码里的修正，断言变成自说自话。
-    /// 必须是 public：本仓没有 InternalsVisibleTo（同 ReadFormIntoProject 那条缝）。
-    /// </summary>
-    public List<SelectionItem> BuildContractSelectionItems()
-        // 无名称的历史合同沉底：_contracts 是按 Name 排的，SQL Server 把 NULL 排在升序最前，
-        // 这 14 行会占满列表首屏（19827 行里其余全是正常合同）。OrderBy 稳定，沉底后仍各自保持原序。
-        => _contracts
-            .OrderBy(c => string.IsNullOrEmpty(c.Name) && string.IsNullOrEmpty(c.ContractNumber))
-            .Select(c => new SelectionItem(c.ContractId.ToString(), FormatContractDisplay(c)))
-            .ToList();
-
-    private void SelectContract()
-    {
-        var items = BuildContractSelectionItems();
-
-        var preSelected = ContractTextBox.Tag is int cid ? cid.ToString() : null;
-        var win = new SelectionWindow("选择合同", items, preSelected);
-        win.Owner = this;
-        if (win.ShowDialog() == true && win.SelectedItem != null)
-        {
-            if (int.TryParse(win.SelectedItem.Id, out var selectedContractId))
-            {
-                var contract = _contracts.FirstOrDefault(c => c.ContractId == selectedContractId);
-                if (contract != null)
-                {
-                    // 更新合同显示
-                    ContractTextBox.Text = FormatContractDisplay(contract);
-                    ContractTextBox.Tag = contract.ContractId;
-                    _project.ContractId = contract.ContractId;
-
-                    // 加载客户列表
-                    if (!string.IsNullOrEmpty(contract.Customers))
-                    {
-                        _project.CustomerIds = contract.Customers;
-                        BindCustomerList();
-                    }
-
-                    // 加载服务对象列表
-                    if (!string.IsNullOrEmpty(contract.ServiceOrganization))
-                    {
-                        _project.ServiceTargetIds = contract.ServiceOrganization;
-                        BindServiceTargetList();
-                    }
-
-                    // 更新渠道
-                    if (contract.ChannelId.HasValue)
-                    {
-                        _project.ChannelId = contract.ChannelId;
-                        var ch = _channels.FirstOrDefault(c => c.ChannelId == contract.ChannelId.Value);
-                        ChannelTextBox.Text = ch?.Name ?? contract.ChannelId.ToString();
-                    }
-
-                    // 更新业务人员
-                    if (!string.IsNullOrEmpty(contract.SalesUserId)
-                        && int.TryParse(contract.SalesUserId, out var salesUid))
-                    {
-                        _project.SalesUserId = salesUid;
-                        SalesTextBox.Text = ResolveUserName(salesUid);
-                    }
-                }
-            }
-        }
-    }
     #endregion
 
     #region 项目助理选择
@@ -1414,29 +1454,6 @@ public partial class ProjectWindow : DXWindow
     }
     #endregion
 
-    #region 客户/服务对象双击查看
-    private void CustomerListBox_MouseDoubleClick(object sender, MouseButtonEventArgs e)
-    {
-        var listBox = sender as ListBoxEdit;
-        if (listBox?.SelectedItem is not NameItem nameItem) return;
-
-        // 根据名称查找客户ID
-        var cust = _customers.FirstOrDefault(c => c.Name == nameItem.Name);
-        if (cust == null) return;
-
-        using var db = new SageLightDbContext();
-        var entity = db.CustOrganizations.Find(cust.CustId);
-        if (entity != null)
-        {
-            var window = new CustomerWindow(entity);
-            window.Owner = this;
-            window.ShowDialog();
-            // 刷新客户数据
-            _customers = _db.CustOrganizations.OrderBy(c => c.Name).ToList();
-        }
-    }
-    #endregion
-
     #region Tab切换事件
     private void ProjectTabControl_SelectionChanged(object sender, DevExpress.Xpf.Core.TabControlSelectionChangedEventArgs e)
     {
@@ -1472,9 +1489,55 @@ public partial class ProjectWindow : DXWindow
                 LoadRelatedProjects();
             }
 
+            // 财务 Tab 懒加载：切到哪页才查哪页
+            if (selectedTab == tabReceiveable) receiveableTab.Load();
+            else if (selectedTab == tabPayable) payableTab.Load();
+            else if (selectedTab == tabHasReceived) hasReceivedTab.Load();
+            else if (selectedTab == tabHasPayable) hasPayableTab.Load();
+            else if (selectedTab == tabInvoice) invoiceTab.Load();
+
             // 更新工具栏权限
             SetToolbarState();
         }
+    }
+
+    /// <summary>把财务 Tab 绑定到当前项目对应的合同；新建态先绑 0，保存后再绑真实 ID。
+    /// 换合同前丢弃应收/应付 Tab 里未保存的编辑，避免串到新合同。</summary>
+    private void BindFinanceTabs()
+    {
+        if (receiveableTab.HasUnsavedChanges) receiveableTab.CancelEdit();
+        if (payableTab.HasUnsavedChanges) payableTab.CancelEdit();
+
+        var contractId = _project?.ContractId ?? 0;
+        receiveableTab.ContractId = contractId;
+        payableTab.ContractId = contractId;
+        hasReceivedTab.ContractId = contractId;
+        hasPayableTab.ContractId = contractId;
+        invoiceTab.ContractId = contractId;
+
+        var projectId = _project?.ProjectId is int id && id > 0 ? (int?)id : null;
+        receiveableTab.DefaultProjectId = projectId;
+        payableTab.DefaultProjectId = projectId;
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        if (receiveableTab.HasUnsavedChanges || payableTab.HasUnsavedChanges)
+        {
+            var result = MessageBox.Show("财务 Tab 有未保存的修改，确定关闭吗？",
+                "提示", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            if (result != MessageBoxResult.Yes)
+            {
+                e.Cancel = true;
+                return;
+            }
+        }
+
+        // 保存成功后窗口保持打开；关闭时把「已保存」回传给列表页。
+        if (_hasSavedChanges)
+            DialogResult = true;
+
+        base.OnClosing(e);
     }
 
     private void Window_Closed(object? sender, EventArgs e) => _ = RightColumn.CloseAsync();
@@ -2364,6 +2427,8 @@ public partial class ProjectWindow : DXWindow
             if (fresh != null)
             {
                 _project = fresh;
+                // 流程生成合同编号后，合同缓存里的 ContractNumber 仍是旧值，必须重载才能刷新合同行。
+                _contracts = _db.ContractBaseInfos.OrderBy(c => c.Name).ToList();
                 BindForm();
                 LoadReports();
                 LoadRelatedProjects();

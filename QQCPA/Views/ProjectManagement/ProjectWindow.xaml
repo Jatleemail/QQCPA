@@ -5,6 +5,7 @@
     xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
     xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
     xmlns:local="clr-namespace:QQCPA.Controls"
+    xmlns:finance="clr-namespace:QQCPA.Controls.Finance"
     Title="项目信息" Height="750" Width="1000"
     WindowStartupLocation="CenterScreen"
     Loaded="Window_Loaded">
@@ -217,24 +218,28 @@
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <dxe:TextEdit Grid.Column="0" x:Name="ContractTextBox" IsReadOnly="True" Height="26"/>
-                                    <dx:SimpleButton Grid.Column="1" x:Name="ViewContractButton" Content="..." Width="26" Height="26"
-                                                     Margin="2,0,0,0" Click="ViewContractButton_Click" ToolTip="查看合同"/>
-                                    <dx:SimpleButton Grid.Column="2" x:Name="ModifyContractButton" Content="+" Width="26" Height="26"
-                                                     Margin="2,0,0,0" Click="ModifyContractButton_Click" ToolTip="选择合同"/>
+                                    <dxe:TextEdit Grid.Column="0" x:Name="ContractTextBox"
+                                                  IsReadOnly="True" Height="26"/>
+                                    <dx:SimpleButton Grid.Column="1" x:Name="ViewContractButton"
+                                                     Content="..." Width="26" Height="26"
+                                                     Margin="2,0,0,0" Click="ViewContractButton_Click"
+                                                     ToolTip="查看合同"/>
                                 </Grid>
 
                                 <TextBlock Grid.Row="1" Grid.Column="0" Text="客    户" VerticalAlignment="Center" FontSize="13"/>
-                                <dxe:ListBoxEdit Grid.Row="1" Grid.Column="1" x:Name="CustomerListBox" Height="55"
-                                                 DisplayMember="Name" ValueMember="Name" Margin="0,2"
-                                                 MouseDoubleClick="CustomerListBox_MouseDoubleClick"/>
+                                <dxe:ComboBoxEdit Grid.Row="1" Grid.Column="1" x:Name="CustomerComboBox"
+                                                  Height="26" Margin="0,2"
+                                                  DisplayMember="Name" ValueMember="CustId"
+                                                  IsTextEditable="True" ImmediatePopup="True">
+                                    <dxe:ComboBoxEdit.StyleSettings>
+                                        <dxe:CheckedComboBoxStyleSettings/>
+                                    </dxe:ComboBoxEdit.StyleSettings>
+                                </dxe:ComboBoxEdit>
 
                                 <TextBlock Grid.Row="2" Grid.Column="0" Text="服务对象" VerticalAlignment="Center" FontSize="13"/>
                                 <dxe:ListBoxEdit Grid.Row="2" Grid.Column="1" x:Name="ServiceTargetListBox" Height="55"
-                                                 DisplayMember="Name" ValueMember="Name" Margin="0,2"
-                                                 MouseDoubleClick="CustomerListBox_MouseDoubleClick"/>
+                                                 DisplayMember="Name" ValueMember="Name" Margin="0,2"/>
 
                                 <TextBlock Grid.Row="3" Grid.Column="0" Text="销售渠道" VerticalAlignment="Center" FontSize="13"/>
                                 <dxe:TextEdit Grid.Row="3" Grid.Column="1" x:Name="ChannelTextBox"
@@ -355,6 +360,23 @@
                             </Grid>
                         </Grid>
                 </Grid>
+            </dx:DXTabItem>
+
+            <!-- ==================== 财务 Tab（共用控件，合同自动创建后可用） ==================== -->
+            <dx:DXTabItem Header="应收信息" x:Name="tabReceiveable">
+                <finance:ReceiveableTabControl x:Name="receiveableTab"/>
+            </dx:DXTabItem>
+            <dx:DXTabItem Header="应付信息" x:Name="tabPayable">
+                <finance:PayableTabControl x:Name="payableTab"/>
+            </dx:DXTabItem>
+            <dx:DXTabItem Header="已收信息" x:Name="tabHasReceived">
+                <finance:HasReceivedTabControl x:Name="hasReceivedTab"/>
+            </dx:DXTabItem>
+            <dx:DXTabItem Header="已付信息" x:Name="tabHasPayable">
+                <finance:HasPayableTabControl x:Name="hasPayableTab"/>
+            </dx:DXTabItem>
+            <dx:DXTabItem Header="已开发票" x:Name="tabInvoice">
+                <finance:InvoiceTabControl x:Name="invoiceTab"/>
             </dx:DXTabItem>
 
             <!-- ==================== 报告信息 Tab ==================== -->
