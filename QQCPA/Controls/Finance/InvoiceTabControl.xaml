@@ -1,0 +1,27 @@
+<finance:ContractFinanceTabBase
+    x:Class="QQCPA.Controls.Finance.InvoiceTabControl"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
+    xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
+    xmlns:finance="clr-namespace:QQCPA.Controls.Finance">
+    <dxg:GridControl x:Name="gridInvoice" Margin="5">
+        <dxg:GridControl.View>
+            <dxg:TableView ShowGroupPanel="False" AllowEditing="False"
+                           NavigationStyle="Row" ShowIndicator="False"/>
+        </dxg:GridControl.View>
+        <dxg:GridControl.Columns>
+            <dxg:GridColumn FieldName="Title" Header="发票项目" Width="180"/>
+            <dxg:GridColumn FieldName="Amount" Header="金额" Width="120">
+                <dxg:GridColumn.EditSettings>
+                    <dxe:TextEditSettings DisplayFormat="N2"/>
+                </dxg:GridColumn.EditSettings>
+            </dxg:GridColumn>
+            <dxg:GridColumn FieldName="InstitutionId" Header="收款机构" Width="80"/>
+            <dxg:GridColumn FieldName="InvoicingUser" Header="申请人员" Width="80"/>
+            <dxg:GridColumn FieldName="Status" Header="状态" Width="60"/>
+            <dxg:GridColumn FieldName="InvoiceNumber" Header="发票号" Width="120"/>
+            <dxg:GridColumn FieldName="InvoiceCode" Header="发票代码" Width="100"/>
+        </dxg:GridControl.Columns>
+    </dxg:GridControl>
+</finance:ContractFinanceTabBase>
