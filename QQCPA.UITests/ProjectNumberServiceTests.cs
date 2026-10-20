@@ -142,6 +142,16 @@ public sealed class ProjectNumberServiceTests : IDisposable
         Assert.Equal((short)208, c.Status);
     }
 
+    [Fact(DisplayName = "TC-PNS-03 只有 isCreateNumber 节点触发生成")]
+    public void ShouldGenerate_OnlyWhenNodeFlagSet()
+    {
+        Assert.True(QQCPA.Views.ProjectManagement.FlowWindow.ShouldGenerateNumberForNode(
+            new FlowNode { IsCreateNumber = true }));
+        Assert.False(QQCPA.Views.ProjectManagement.FlowWindow.ShouldGenerateNumberForNode(
+            new FlowNode { IsCreateNumber = false }));
+        Assert.False(QQCPA.Views.ProjectManagement.FlowWindow.ShouldGenerateNumberForNode(null));
+    }
+
     public void Dispose() => Cleanup();
 
     private void SeedRules()

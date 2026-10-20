@@ -4,6 +4,7 @@ using QQCPA.Config;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
+using QQCPA.Services;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -406,6 +407,8 @@ public partial class FlowWindow : DXWindow
             SyncRecordStatus(selectedFlowId.Value, startNode.NodeId, _transationGuid);
             _db.SaveChanges();
 
+            GenerateNumbersIfNeeded(startNode);
+
             IsSuccessStart = true;
             Close();
         }
@@ -459,12 +462,13 @@ public partial class FlowWindow : DXWindow
 
             // 查找下一节点
             var nextNodeId = NextNodeComboBox.EditValue as int?;
+            FlowNode? enteredNode = null;
             if (nextNodeId.HasValue && nextNodeId.Value > 0)
             {
                 // 有下一节点：完成当前记录，创建新记录
                 currentTrans.IsCurrentDeal = false;
 
-                var nextNode = _db.FlowNodes.Find(nextNodeId.Value);
+                enteredNode = _db.FlowNodes.Find(nextNodeId.Value);
                 var newTrans = new FlowDealTransation
                 {
                     TransationGuid = _transationGuid,
@@ -474,7 +478,7 @@ public partial class FlowWindow : DXWindow
                     IsCurrentDeal = true,
                     DealFlag = 0,
                     DealUser = "",
-                    ToDoUser = string.Join(",", GetNodeDealUserIds(nextNode)),
+                    ToDoUser = string.Join(",", GetNodeDealUserIds(enteredNode)),
                     CreateTime = DateTime.Now,
                     CreateUserId = Session.CurrentUser?.UserId
                 };
@@ -491,6 +495,8 @@ public partial class FlowWindow : DXWindow
             // 同步业务记录状态（等价老系统 spSetRecordStatus）
             SyncRecordStatus(currentTrans.FlowId, nextNodeId ?? currentNode?.NodeId, _transationGuid);
             _db.SaveChanges();
+
+            GenerateNumbersIfNeeded(enteredNode);
 
             IsSuccessGoto = true;
             Close();
@@ -681,6 +687,22 @@ public partial class FlowWindow : DXWindow
                 var invoice = _db.FinaInvoices.FirstOrDefault(i => i.TransationGuid == transationGuid);
                 if (invoice != null) invoice.Status = status;
                 break;
+        }
+    }
+
+    /// <summary>只有进入 isCreateNumber 节点的流转才生成编号。</summary>
+    public static bool ShouldGenerateNumberForNode(FlowNode? node)
+        => node?.IsCreateNumber == true;
+
+    private void GenerateNumbersIfNeeded(FlowNode? node)
+    {
+        if (!ShouldGenerateNumberForNode(node)) return;
+
+        var result = ProjectNumberService.GenerateForProjectByTransationGuid(_transationGuid);
+        if (!result.Success && !string.IsNullOrWhiteSpace(result.ErrorMessage))
+        {
+            MessageBox.Show(result.ErrorMessage, "编号生成",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
