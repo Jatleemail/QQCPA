@@ -103,14 +103,26 @@ public static class ProjectNumberService
         if (!string.IsNullOrWhiteSpace(contract.ContractNumber))
             return NumberGenerationResult.Ok(null, contract.ContractNumber);
 
+        // spGenerateContractNumber 会把 Name 无条件覆盖成 F_GetContracttNumber 的结果，
+        // 失败时该值为 NULL——先记下应有名称，失败分支负责还原。
+        var project = db.ProjBaseInfos.FirstOrDefault(p => p.ContractId == contractId);
+        var fallbackName = project?.Name ?? contract.Name;
+
         if (!string.IsNullOrWhiteSpace(contract.SequenceNumber))
         {
             // 补偿路径：SP 已提交（写入序号并把 Name 改成编号），但后续保存失败。
             // 重新计算编号并补齐与主路径一致的收尾（名称/状态）。
             contract.ContractNumber = QueryContractNumber(db, contractId);
-            var existingProject = db.ProjBaseInfos.FirstOrDefault(p => p.ContractId == contractId);
-            if (existingProject != null)
-                contract.Name = existingProject.Name;
+            if (string.IsNullOrWhiteSpace(contract.ContractNumber))
+            {
+                contract.Name = fallbackName;
+                db.SaveChanges();
+                return NumberGenerationResult.Fail(
+                    "合同编号计算为空（F_GetContracttNumber 返回 NULL）");
+            }
+
+            if (project != null)
+                contract.Name = project.Name;
             contract.Status = ResolveStatus("Activity", 208);
             db.SaveChanges();
             return NumberGenerationResult.Ok(null, contract.ContractNumber);
@@ -121,11 +133,24 @@ public static class ProjectNumberService
         db.Entry(contract).Reload();
 
         if (string.IsNullOrWhiteSpace(contract.SequenceNumber))
+        {
+            contract.Name = fallbackName;
+            db.SaveChanges();
             return NumberGenerationResult.Fail(
                 "未配置合同编号规则（Contract_NumberRule），合同编号未生成");
+        }
 
         contract.ContractNumber = QueryContractNumber(db, contractId);
-        var project = db.ProjBaseInfos.FirstOrDefault(p => p.ContractId == contractId);
+        if (string.IsNullOrWhiteSpace(contract.ContractNumber))
+        {
+            // 序号已被 SP 消耗，但编号算不出来（如首个客户缺失/规则不匹配），
+            // 必须报失败并还原名称，不能让调用方误以为成功。
+            contract.Name = fallbackName;
+            db.SaveChanges();
+            return NumberGenerationResult.Fail(
+                "合同编号计算为空（F_GetContracttNumber 返回 NULL）");
+        }
+
         if (project != null)
             contract.Name = project.Name;
         contract.Status = ResolveStatus("Activity", 208);

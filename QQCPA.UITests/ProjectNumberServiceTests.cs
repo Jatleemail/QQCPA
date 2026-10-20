@@ -13,6 +13,8 @@ namespace QQCPA.UITests;
 public sealed class ProjectNumberServiceTests : IDisposable
 {
     private const string TempAnnual = "9999";
+    /// <summary>刻意不配置 Contract_NumberRule 的年度。</summary>
+    private const string NoRuleAnnual = "7777";
     private const string Prefix = "UITEST_PNS_";
     private readonly int _userId;
 
@@ -152,6 +154,64 @@ public sealed class ProjectNumberServiceTests : IDisposable
         Assert.False(QQCPA.Views.ProjectManagement.FlowWindow.ShouldGenerateNumberForNode(null));
     }
 
+    [Fact(DisplayName = "TC-PNS-04 无合同编号规则时失败并保留合同名称")]
+    public void GenerateContractNumber_NoRule_FailsAndPreservesName()
+    {
+        using var db = new SageLightDbContext();
+        var project = NewProject(NoRuleAnnual, FirstCustomerId());
+        db.ProjBaseInfos.Add(project);
+        db.SaveChanges();
+        var contract = ProjectContractService.EnsureContractForProject(project, db, _userId)!;
+        db.SaveChanges();
+        var expectedName = project.Name;
+
+        var result = ProjectNumberService.GenerateContractNumber(contract.ContractId);
+
+        Assert.False(result.Success);
+        using var verify = new SageLightDbContext();
+        var reloaded = verify.ContractBaseInfos.Find(contract.ContractId)!;
+        Assert.Equal(expectedName, reloaded.Name);
+        Assert.Null(reloaded.ContractNumber);
+    }
+
+    [Fact(DisplayName = "TC-PNS-05 编号计算结果为空时失败并保留合同名称")]
+    public void GenerateContractNumber_EmptyComputedNumber_FailsAndPreservesName()
+    {
+        using var db = new SageLightDbContext();
+        // Customers = "0"：不存在该客户 → F_GetContracttNumber 返回 NULL。
+        var project = NewProject(TempAnnual, "0");
+        db.ProjBaseInfos.Add(project);
+        db.SaveChanges();
+        var contract = ProjectContractService.EnsureContractForProject(project, db, _userId)!;
+        db.SaveChanges();
+        var expectedName = project.Name;
+
+        var result = ProjectNumberService.GenerateContractNumber(contract.ContractId);
+
+        Assert.False(result.Success);
+        Assert.Contains("计算为空", result.ErrorMessage);
+        using var verify = new SageLightDbContext();
+        var reloaded = verify.ContractBaseInfos.Find(contract.ContractId)!;
+        Assert.Equal(expectedName, reloaded.Name);
+        Assert.True(string.IsNullOrEmpty(reloaded.ContractNumber));
+    }
+
+    private static ProjBaseInfo NewProject(string annual, string customerIds) => new()
+    {
+        Name = Prefix + Guid.NewGuid().ToString("N")[..8],
+        ContractId = 0,
+        ReferenceId = 1,
+        InstitutionId = 1,
+        ServiceTypeId = 1,
+        Annual = annual,
+        Status = 0,
+        CustomerIds = customerIds,
+        ServiceTargetIds = customerIds,
+        TransationGuid = Guid.NewGuid().ToString().ToUpper(),
+        CreateTime = DateTime.Now,
+        CreateUserId = Session.CurrentUser?.UserId
+    };
+
     public void Dispose() => Cleanup();
 
     private void SeedRules()
@@ -176,6 +236,8 @@ public sealed class ProjectNumberServiceTests : IDisposable
 
         db.Database.ExecuteSqlRaw(
             "DELETE FROM dbo.Contract_NumberRule WHERE Annual = {0}", TempAnnual);
+        db.Database.ExecuteSqlRaw(
+            "DELETE FROM dbo.Contract_NumberRule WHERE Annual = {0}", NoRuleAnnual);
         db.Database.ExecuteSqlRaw(
             @"INSERT INTO dbo.Contract_NumberRule
               (InstitutionID, Annual, DigitCapacity, InitialNumber, SequenceNumber, ReserveNumber, Expression)
@@ -207,5 +269,7 @@ public sealed class ProjectNumberServiceTests : IDisposable
             "DELETE FROM dbo.Proj_NumberRule WHERE Annual = {0}", TempAnnual);
         db.Database.ExecuteSqlRaw(
             "DELETE FROM dbo.Contract_NumberRule WHERE Annual = {0}", TempAnnual);
+        db.Database.ExecuteSqlRaw(
+            "DELETE FROM dbo.Contract_NumberRule WHERE Annual = {0}", NoRuleAnnual);
     }
 }

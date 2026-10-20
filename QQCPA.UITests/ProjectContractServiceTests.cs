@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using Microsoft.EntityFrameworkCore;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
@@ -141,6 +142,150 @@ public sealed class ProjectContractServiceTests : IDisposable
         Assert.True(ProjectContractService.TryDeleteOrphanAutoContract(
             contract.ContractId, project.ProjectId, db));
         Assert.Null(new SageLightDbContext().ContractBaseInfos.Find(contract.ContractId));
+    }
+
+    [Fact(DisplayName = "TC-PCS-05 其他项目引用同一自动合同时不删除")]
+    public void DeleteOrphanAutoContract_SharedByAnotherProject_Kept()
+    {
+        using var db = new SageLightDbContext();
+        var project = NewProject(Guid.NewGuid().ToString("N")[..8]);
+        db.ProjBaseInfos.Add(project);
+        db.SaveChanges();
+        var contract = ProjectContractService.EnsureContractForProject(project, db, _userId)!;
+        db.SaveChanges();
+
+        var other = NewProject(Guid.NewGuid().ToString("N")[..8], contract.ContractId);
+        db.ProjBaseInfos.Add(other);
+        db.SaveChanges();
+
+        Assert.False(ProjectContractService.TryDeleteOrphanAutoContract(
+            contract.ContractId, project.ProjectId, db));
+        using var verify = new SageLightDbContext();
+        Assert.NotNull(verify.ContractBaseInfos.Find(contract.ContractId));
+    }
+
+    [Fact(DisplayName = "TC-PCS-06 历史合同即使无人引用也不删除")]
+    public void DeleteOrphanAutoContract_HistoricalContract_Kept()
+    {
+        using var db = new SageLightDbContext();
+        var historical = new ContractBaseInfo
+        {
+            Name = "历史合同-不删",
+            IsAutoCreated = false,
+            InstitutionId = "1",
+            Annual = "9999",
+            Status = 0,
+            CreateTime = DateTime.Now,
+            CreateUserId = _userId
+        };
+        db.ContractBaseInfos.Add(historical);
+        db.SaveChanges();
+
+        var project = NewProject(Guid.NewGuid().ToString("N")[..8], historical.ContractId);
+        db.ProjBaseInfos.Add(project);
+        db.SaveChanges();
+
+        Assert.False(ProjectContractService.TryDeleteOrphanAutoContract(
+            historical.ContractId, project.ProjectId, db));
+        using var verify = new SageLightDbContext();
+        Assert.NotNull(verify.ContractBaseInfos.Find(historical.ContractId));
+    }
+
+    [Fact(DisplayName = "TC-PCS-07 悬空 ContractId 会补建合同并回写新 ID")]
+    public void Ensure_DanglingContractId_CreatesAndWritesBack()
+    {
+        using var db = new SageLightDbContext();
+        var danglingId = db.ContractBaseInfos.Max(c => c.ContractId) + 100000;
+        var project = NewProject(Guid.NewGuid().ToString("N")[..8], danglingId);
+        db.ProjBaseInfos.Add(project);
+        db.SaveChanges();
+
+        var contract = ProjectContractService.EnsureContractForProject(project, db, _userId)!;
+        db.SaveChanges();
+
+        Assert.NotNull(contract);
+        Assert.NotEqual(danglingId, contract.ContractId);
+        Assert.Equal(contract.ContractId, project.ContractId);
+        using var verify = new SageLightDbContext();
+        Assert.Equal(contract.ContractId,
+            verify.ProjBaseInfos.Find(project.ProjectId)!.ContractId);
+        Assert.NotNull(verify.ContractBaseInfos.Find(contract.ContractId));
+    }
+
+    [Theory(DisplayName = "TC-PCS-08 其余四张财务表有数据时均阻止删除")]
+    [InlineData("ContractPayable")]
+    [InlineData("FinaHasReceived")]
+    [InlineData("FinaHasPayable")]
+    [InlineData("FinaInvoice")]
+    public void DeleteOrphanAutoContract_BlockedByRemainingFinanceTables(string table)
+    {
+        using var db = new SageLightDbContext();
+        var project = NewProject(Guid.NewGuid().ToString("N")[..8]);
+        db.ProjBaseInfos.Add(project);
+        db.SaveChanges();
+        var contract = ProjectContractService.EnsureContractForProject(project, db, _userId)!;
+        db.SaveChanges();
+
+        AddFinanceRow(db, table, contract.ContractId);
+        try
+        {
+            Assert.False(ProjectContractService.TryDeleteOrphanAutoContract(
+                contract.ContractId, project.ProjectId, db));
+            using var verify = new SageLightDbContext();
+            Assert.NotNull(verify.ContractBaseInfos.Find(contract.ContractId));
+        }
+        finally
+        {
+            RemoveFinanceRows(db, table, contract.ContractId);
+        }
+    }
+
+    private static void AddFinanceRow(SageLightDbContext db, string table, int contractId)
+    {
+        switch (table)
+        {
+            case "ContractPayable":
+                db.ContractPayables.Add(new ContractPayable
+                {
+                    ContractId = contractId, Title = "应付", Amount = 1m, CreateTime = DateTime.Now
+                });
+                break;
+            case "FinaHasReceived":
+                db.FinaHasReceiveds.Add(new FinaHasReceived
+                {
+                    ContractId = contractId, Title = "已收", Amount = 1m, CreateTime = DateTime.Now
+                });
+                break;
+            case "FinaHasPayable":
+                db.FinaHasPayables.Add(new FinaHasPayable
+                {
+                    ContractId = contractId, Title = "已付", Amount = 1m, CreateTime = DateTime.Now
+                });
+                break;
+            case "FinaInvoice":
+                db.FinaInvoices.Add(new FinaInvoice
+                {
+                    ContractId = contractId, Title = "发票", Amount = 1m,
+                    CustomerId = 0, Status = 0, CreateTime = DateTime.Now
+                });
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(table), table, "未知财务表");
+        }
+        db.SaveChanges();
+    }
+
+    private static void RemoveFinanceRows(SageLightDbContext db, string table, int contractId)
+    {
+        var sql = table switch
+        {
+            "ContractPayable" => "DELETE FROM dbo.Contract_Payable WHERE ContractID = {0}",
+            "FinaHasReceived" => "DELETE FROM dbo.Fina_HasReceived WHERE ContractID = {0}",
+            "FinaHasPayable" => "DELETE FROM dbo.Fina_HasPayable WHERE ContractID = {0}",
+            "FinaInvoice" => "DELETE FROM dbo.Fina_Invoice WHERE ContractID = {0}",
+            _ => throw new ArgumentOutOfRangeException(nameof(table), table, "未知财务表")
+        };
+        db.Database.ExecuteSqlRaw(sql, contractId);
     }
 
     public void Dispose()

@@ -33,7 +33,9 @@ GO
             SELECT TRY_CAST(s.value AS int)
             FROM STRING_SPLIT(ISNULL(c.Customers, ''), ',') s)
     ) cust
+    -- 自动创建合同在编号流程生成前本就允许为 NULL；重跑脚本不能把它冻住。
     WHERE c.ContractNumber IS NULL
+      AND c.IsAutoCreated = 0
 )
 UPDATE c
 SET ContractNumber = calc.NewNumber

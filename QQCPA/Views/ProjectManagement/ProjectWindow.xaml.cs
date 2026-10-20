@@ -37,6 +37,8 @@ public partial class ProjectWindow : DXWindow
     private bool _isEditing;
     /// <summary>保存成功后窗口保持打开；关闭时用它决定是否向列表页回传 DialogResult=true。</summary>
     private bool _hasSavedChanges;
+    /// <summary>删除已提交：关闭时跳过财务 Tab 未保存提示（删除本就要丢弃这些编辑）。</summary>
+    private bool _deleteSucceeded;
 
     // 查找数据缓存
     private List<SysInstitution> _institutions = new();
@@ -135,6 +137,7 @@ public partial class ProjectWindow : DXWindow
 
         UpdateTitle();
         SetToolbarState();
+        ApplyFinanceTabPermissions();
         BindFinanceTabs();
     }
     #endregion
@@ -197,7 +200,9 @@ public partial class ProjectWindow : DXWindow
                 _pickupTypes = _db.SysProjectDictionaries.OrderBy(d => d.Sort).ToList();
 
             _organizations = _db.SysOrganizations.OrderBy(o => o.Name).ToList();
-            _contracts = _db.ContractBaseInfos.OrderBy(c => c.Name).ToList();
+            // 只读查询：项目保存/流程编号由独立 DbContext 写入，跟踪实体会被 EF 身份解析
+            // 返回旧实例，导致合同编号/状态刷新不出来（见 RefreshProjectFromDb）。
+            _contracts = _db.ContractBaseInfos.AsNoTracking().OrderBy(c => c.Name).ToList();
             _customers = _db.CustOrganizations.OrderBy(c => c.Name).ToList();
             _channels = _db.CustChannels.OrderBy(c => c.Name).ToList();
             _references = _db.SysReferenceNumbers.OrderBy(r => r.Name).ToList();
@@ -846,6 +851,11 @@ public partial class ProjectWindow : DXWindow
             MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (result != MessageBoxResult.Yes) return;
 
+        // 删除本就要丢弃财务 Tab 里未保存的编辑；先取消，避免 OnClosing 在删除已提交后
+        // 再次提示，甚至取消关闭把窗口留在已删除的数据上。
+        receiveableTab.CancelEdit();
+        payableTab.CancelEdit();
+
         try
         {
             using var tx = _db.Database.BeginTransaction();
@@ -860,8 +870,9 @@ public partial class ProjectWindow : DXWindow
             }
             tx.Commit();
 
+            _deleteSucceeded = true;
+            // 设置 DialogResult 即关闭对话框（无需再 Close()）。
             DialogResult = true;
-            Close();
         }
         catch (Exception ex)
         {
@@ -1055,7 +1066,7 @@ public partial class ProjectWindow : DXWindow
             _project.ContractId = target.ContractId;
 
             // 新合同创建后，重新加载合同缓存，否则合同显示会退回 ContractId。
-            _contracts = _db.ContractBaseInfos.OrderBy(c => c.Name).ToList();
+            _contracts = _db.ContractBaseInfos.AsNoTracking().OrderBy(c => c.Name).ToList();
 
             _hasSavedChanges = true;
             _isNew = false;
@@ -1228,8 +1239,8 @@ public partial class ProjectWindow : DXWindow
             {
                 var window = new ContractWindow(entity);
                 window.ShowDialog();
-                // 刷新合同数据
-                _contracts = _db.ContractBaseInfos.OrderBy(c => c.Name).ToList();
+                // 刷新合同数据（只读查询，避免命中本窗口跟踪的旧实例）
+                _contracts = _db.ContractBaseInfos.AsNoTracking().OrderBy(c => c.Name).ToList();
                 BindForm();
             }
         }
@@ -1520,9 +1531,24 @@ public partial class ProjectWindow : DXWindow
         payableTab.DefaultProjectId = projectId;
     }
 
+    /// <summary>财务 Tab 与合同页共用权限码：无 CanLook 的用户看不到对应 Tab。
+    /// 未登录（调试直测）沿用现有语义，视为有权限。</summary>
+    private void ApplyFinanceTabPermissions()
+    {
+        tabReceiveable.Visibility = CanLook("002002002") ? Visibility.Visible : Visibility.Collapsed;
+        tabPayable.Visibility = CanLook("002002003") ? Visibility.Visible : Visibility.Collapsed;
+        tabHasReceived.Visibility = CanLook("002002004") ? Visibility.Visible : Visibility.Collapsed;
+        tabHasPayable.Visibility = CanLook("002002005") ? Visibility.Visible : Visibility.Collapsed;
+        tabInvoice.Visibility = CanLook("002002006") ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private static bool CanLook(string moduleId) =>
+        Session.CurrentUser == null || Session.HasPermission(moduleId);
+
     protected override void OnClosing(CancelEventArgs e)
     {
-        if (receiveableTab.HasUnsavedChanges || payableTab.HasUnsavedChanges)
+        if (!_deleteSucceeded
+            && (receiveableTab.HasUnsavedChanges || payableTab.HasUnsavedChanges))
         {
             var result = MessageBox.Show("财务 Tab 有未保存的修改，确定关闭吗？",
                 "提示", MessageBoxButton.YesNo, MessageBoxImage.Warning);
@@ -1534,7 +1560,8 @@ public partial class ProjectWindow : DXWindow
         }
 
         // 保存成功后窗口保持打开；关闭时把「已保存」回传给列表页。
-        if (_hasSavedChanges)
+        // 删除分支已在提交后设置过 DialogResult，不重复设置。
+        if (!_deleteSucceeded && _hasSavedChanges)
             DialogResult = true;
 
         base.OnClosing(e);
@@ -2423,12 +2450,15 @@ public partial class ProjectWindow : DXWindow
     {
         if (_project?.ProjectId > 0)
         {
-            var fresh = _db.ProjBaseInfos.Find(_project.ProjectId);
+            // 编号由 ProjectNumberService 的独立 DbContext 写入；用跟踪查询的 Find 会被
+            // EF 身份解析返回本窗口持有的旧实例，项目编号/状态和合同编号都刷不出来。
+            var fresh = _db.ProjBaseInfos.AsNoTracking()
+                .FirstOrDefault(p => p.ProjectId == _project.ProjectId);
             if (fresh != null)
             {
                 _project = fresh;
                 // 流程生成合同编号后，合同缓存里的 ContractNumber 仍是旧值，必须重载才能刷新合同行。
-                _contracts = _db.ContractBaseInfos.OrderBy(c => c.Name).ToList();
+                _contracts = _db.ContractBaseInfos.AsNoTracking().OrderBy(c => c.Name).ToList();
                 BindForm();
                 LoadReports();
                 LoadRelatedProjects();

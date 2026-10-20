@@ -208,7 +208,9 @@ GO
             SELECT TRY_CAST(s.value AS int)
             FROM STRING_SPLIT(ISNULL(c.Customers, ''), ',') s)
     ) cust
+    -- 自动创建合同在编号流程生成前本就允许为 NULL；重跑脚本不能把它冻住。
     WHERE c.ContractNumber IS NULL
+      AND c.IsAutoCreated = 0
 )
 UPDATE c
 SET ContractNumber = calc.NewNumber
@@ -3155,6 +3157,11 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
             MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (result != MessageBoxResult.Yes) return;
 
+        // 删除本就要丢弃财务 Tab 里未保存的编辑；先取消，避免 OnClosing 在删除已提交后
+        // 再次提示，甚至取消关闭把窗口留在已删除的数据上。
+        receiveableTab.CancelEdit();
+        payableTab.CancelEdit();
+
         try
         {
             using var tx = _db.Database.BeginTransaction();
@@ -3169,8 +3176,9 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
             }
             tx.Commit();
 
+            _deleteSucceeded = true;
+            // 设置 DialogResult 即关闭对话框（无需再 Close()）。
             DialogResult = true;
-            Close();
         }
         catch (Exception ex)
         {
@@ -3194,12 +3202,13 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
 
 否则流程生成合同编号后，合同缓存里的 `ContractNumber` 仍是旧值，合同行不会刷新。
 
-8. 在字段区新增 `private bool _hasSavedChanges;`，并新增 `OnClosing`：
+8. 在字段区新增 `private bool _hasSavedChanges;` 与 `private bool _deleteSucceeded;`，并新增 `OnClosing`：
 
 ```csharp
     protected override void OnClosing(CancelEventArgs e)
     {
-        if (receiveableTab.HasUnsavedChanges || payableTab.HasUnsavedChanges)
+        if (!_deleteSucceeded
+            && (receiveableTab.HasUnsavedChanges || payableTab.HasUnsavedChanges))
         {
             var result = MessageBox.Show("财务 Tab 有未保存的修改，确定关闭吗？",
                 "提示", MessageBoxButton.YesNo, MessageBoxImage.Warning);
@@ -3211,7 +3220,8 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
         }
 
         // 保存成功后窗口保持打开；关闭时把「已保存」回传给列表页。
-        if (_hasSavedChanges)
+        // 删除分支已在提交后设置过 DialogResult，不重复设置。
+        if (!_deleteSucceeded && _hasSavedChanges)
             DialogResult = true;
 
         base.OnClosing(e);

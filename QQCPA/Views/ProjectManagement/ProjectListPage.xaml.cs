@@ -768,6 +768,11 @@ public partial class ProjectListPage : UserControl
         if (!ConfirmDelete($"确认删除 {targets.Count} 个项目：{names}？")) return;
         try
         {
+            // SP 删除后项目行已不在库里，之后无法再查 ContractId，先快照。
+            var deleted = targets
+                .Select(t => new { t.ProjectId, t.ContractId })
+                .ToList();
+
             var csv = string.Join(",", targets.Select(t => t.ProjectId));
             var ret = new SqlParameter("@Return", System.Data.SqlDbType.Bit)
                 { Direction = System.Data.ParameterDirection.Output };
@@ -779,6 +784,19 @@ public partial class ProjectListPage : UserControl
                 ShowDeleteNotice("删除失败：项目存在关联数据（合同/流程等），无法删除。");
                 return;
             }
+
+            // 与 ProjectWindow 删除同规则：清理不再被任何项目引用、且无财务数据的自动合同。
+            using (var tx = _db.Database.BeginTransaction())
+            {
+                foreach (var t in deleted)
+                {
+                    if (t.ContractId <= 0) continue;
+                    ProjectContractService.TryDeleteOrphanAutoContract(
+                        t.ContractId, t.ProjectId, _db);
+                }
+                tx.Commit();
+            }
+
             LoadData();
         }
         catch (Exception ex)

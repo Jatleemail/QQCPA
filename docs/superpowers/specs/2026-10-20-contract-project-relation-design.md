@@ -70,7 +70,7 @@ IF COL_LENGTH('dbo.Contract_BaseInfo', 'IsAutoCreated') IS NULL
 - `{CustomerName}` 取 `Cust_Organization` 中第一个匹配客户名（与现有 `TOP 1` 行为一致）；
 - `{Annual}` 取合同年度；
 - `{SequenceNumber}` 取合同顺序号，空值替换为空串；
-- 只更新 `ContractNumber IS NULL` 的行。
+- 只更新 `ContractNumber IS NULL` 且 `IsAutoCreated = 0` 的历史合同行（自动创建合同在编号流程生成前本就允许为 NULL，重跑脚本不能把它冻住）。
 
 建议执行前备份：
 
@@ -168,12 +168,15 @@ SELECT * INTO dbo.Contract_BaseInfo_bak_20261020 FROM dbo.Contract_BaseInfo;
 
 `ProjectWindow.BtnDelete_Click` 改为：
 
-1. 开启事务；
-2. 调 `TryDeleteOrphanAutoContract` 判定并删除孤立自动合同；
+1. 用户确认后先 `CancelEdit()` 丢弃两个可编辑财务 Tab 的未保存改动（删除本就要丢弃它们）；
+2. 开启事务；
 3. 删除项目；
-4. 提交。
+4. 调 `TryDeleteOrphanAutoContract` 判定并删除孤立自动合同；
+5. 提交，成功后才设置 `DialogResult` 并关闭；`OnClosing` 在删除已提交时跳过财务未保存提示。
 
 任何一步失败回滚并提示。
+
+`ProjectListPage.DeleteProjects`（单行与批量删除共用）在存储过程返回成功后，按删除前快照的 `ProjectId`/`ContractId` 执行同一套孤立自动合同清理（同一 EF 事务），再刷新列表。
 
 ## 6. 编号生成
 
@@ -312,6 +315,8 @@ SELECT * INTO dbo.Contract_BaseInfo_bak_20261020 FROM dbo.Contract_BaseInfo;
 | 合同基本信息修改（历史合同） | `002002001` 的 `CanModify` |
 
 现有 `Sys_Module` / `Sys_RoleModule` 数据已包含上述权限码，不需要新增权限数据。
+
+`ProjectWindow` 在 `Window_Loaded` 按上述权限码隐藏无 CanLook 的财务 Tab；`Session.CurrentUser == null`（调试直测）视为有权限。
 
 ## 9. 历史数据影响
 
