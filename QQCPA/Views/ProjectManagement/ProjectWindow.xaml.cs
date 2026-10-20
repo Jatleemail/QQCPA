@@ -884,10 +884,14 @@ public partial class ProjectWindow : DXWindow
     {
         if (_project?.ProjectId > 0)
         {
-            var fresh = _db.ProjBaseInfos.Find(_project.ProjectId);
+            // 与 RefreshProjectFromDb 一致：编号由独立 DbContext 写入，跟踪的 Find 会
+            // 返回本窗口持有的旧实例；合同缓存也必须重载。
+            var fresh = _db.ProjBaseInfos.AsNoTracking()
+                .FirstOrDefault(p => p.ProjectId == _project.ProjectId);
             if (fresh != null)
             {
                 _project = fresh;
+                _contracts = _db.ContractBaseInfos.AsNoTracking().OrderBy(c => c.Name).ToList();
                 BindForm();
                 LoadReports();
                 LoadRelatedProjects();
