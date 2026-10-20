@@ -20,7 +20,6 @@
             <dxb:BarManager.Bars>
                 <dxb:Bar Caption="ToolBar">
                     <dxb:Bar.ItemLinks>
-                        <dxb:BarButtonItemLink BarItemName="btnAdd"/>
                         <dxb:BarButtonItemLink BarItemName="btnEdit"/>
                         <dxb:BarButtonItemLink BarItemName="btnDelete"/>
                         <dxb:BarButtonItemLink BarItemName="btnRefresh"/>
@@ -30,12 +29,6 @@
                 </dxb:Bar>
             </dxb:BarManager.Bars>
             <dxb:BarManager.Items>
-                <dxb:BarButtonItem x:Name="btnAdd"
-                                   Content="新增"
-                                   Glyph="/QQCPA;component/Assets/Icons/ActionIcon/add.png"
-                                   GlyphSize="Small"
-                                   BarItemDisplayMode="ContentAndGlyph"
-                                   ItemClick="BtnAdd_Click"/>
                 <dxb:BarButtonItem x:Name="btnEdit"
                                    Content="编辑"
                                    Glyph="/QQCPA;component/Assets/Icons/ActionIcon/edit.png"

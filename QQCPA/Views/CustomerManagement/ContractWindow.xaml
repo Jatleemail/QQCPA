@@ -5,6 +5,7 @@
     xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
     xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
     xmlns:ctrls="clr-namespace:QQCPA.Controls"
+    xmlns:finance="clr-namespace:QQCPA.Controls.Finance"
     Title="合同编辑" Height="700" Width="1100"
     FontSize="13" FontFamily="Microsoft YaHei, SimSun"
     WindowStartupLocation="CenterScreen">
@@ -22,12 +23,15 @@
         <!-- ==================== 工具栏 (匹配老系统 myToolbar) ==================== -->
         <Border Grid.Row="0" Grid.ColumnSpan="3" Background="#FFF0F0F0" BorderBrush="#FFD0D0D0" BorderThickness="0,0,0,1" Padding="4,3">
             <StackPanel Orientation="Horizontal">
-                <dx:SimpleButton x:Name="BtnToolbarCreate" Content="新增" Width="72" Height="26" Margin="2,0" Click="ToolbarCreate_Click"/>
                 <dx:SimpleButton x:Name="BtnToolbarModify" Content="修改" Width="72" Height="26" Margin="2,0" Click="ToolbarModify_Click"/>
                 <dx:SimpleButton x:Name="BtnToolbarDelete" Content="删除" Width="72" Height="26" Margin="2,0" Click="ToolbarDelete_Click"/>
                 <Separator Margin="6,2" Width="1" Background="#FFD0D0D0"/>
                 <dx:SimpleButton x:Name="BtnToolbarSave" Content="保存" Width="72" Height="26" Margin="2,0" IsEnabled="False" Click="ToolbarSave_Click"/>
                 <dx:SimpleButton x:Name="BtnToolbarCancel" Content="取消" Width="72" Height="26" Margin="2,0" IsEnabled="False" Click="ToolbarCancel_Click"/>
+                <TextBlock x:Name="AutoCreatedHint"
+                           Text="该合同由项目自动创建，请在项目中修改。"
+                           Foreground="#FF8A6D00" VerticalAlignment="Center"
+                           Margin="12,0,0,0" Visibility="Collapsed"/>
             </StackPanel>
         </Border>
 
@@ -110,246 +114,29 @@
                 </ScrollViewer>
             </TabItem>
 
-            <!-- ==================== Tab 2: 应收信息 (Contract_Receiveable) ==================== -->
+            <!-- ==================== Tab 2: 应收信息（只读共用控件） ==================== -->
             <TabItem x:Name="tabReceiveable" Header="应收信息" IsEnabled="False">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
-
-                    <Border Grid.Row="0" Background="#FFF0F0F0" BorderBrush="#FFD0D0D0" BorderThickness="0,0,0,1" Padding="4,3">
-                        <StackPanel Orientation="Horizontal">
-                            <dx:SimpleButton x:Name="BtnRecCreate" Content="新增" Width="72" Height="26" Margin="2,0" Click="RecCreate_Click"/>
-                            <dx:SimpleButton x:Name="BtnRecModify" Content="修改" Width="72" Height="26" Margin="2,0" Click="RecModify_Click"/>
-                            <dx:SimpleButton x:Name="BtnRecDelete" Content="删除" Width="72" Height="26" Margin="2,0" Click="RecDelete_Click"/>
-                            <Separator Margin="6,2" Width="1" Background="#FFD0D0D0"/>
-                            <dx:SimpleButton x:Name="BtnRecSave" Content="保存" Width="72" Height="26" Margin="2,0" IsEnabled="False" Click="RecSave_Click"/>
-                            <dx:SimpleButton x:Name="BtnRecCancel" Content="取消" Width="72" Height="26" Margin="2,0" IsEnabled="False" Click="RecCancel_Click"/>
-                        </StackPanel>
-                    </Border>
-
-                    <dxg:GridControl x:Name="gridReceiveable" Grid.Row="1" Margin="5">
-                        <dxg:GridControl.View>
-                            <dxg:TableView ShowGroupPanel="False" AllowEditing="False" NavigationStyle="Row" ShowIndicator="False"
-                                           FocusedRowChanged="GridReceiveable_FocusedRowChanged"/>
-                        </dxg:GridControl.View>
-                        <dxg:GridControl.Columns>
-                            <dxg:GridColumn FieldName="Title" Header="应收内容" Width="180"/>
-                            <dxg:GridColumn FieldName="ProjectDisplay" Header="项目" Width="180"/>
-                            <dxg:GridColumn FieldName="Amount" Header="金额" Width="120">
-                                <dxg:GridColumn.EditSettings>
-                                    <dxe:TextEditSettings DisplayFormat="N2"/>
-                                </dxg:GridColumn.EditSettings>
-                            </dxg:GridColumn>
-                            <dxg:GridColumn FieldName="BeginTime" Header="开始时间" Width="100">
-                                <dxg:GridColumn.EditSettings>
-                                    <dxe:DateEditSettings DisplayFormat="yyyy-MM-dd"/>
-                                </dxg:GridColumn.EditSettings>
-                            </dxg:GridColumn>
-                            <dxg:GridColumn FieldName="EndTime" Header="结束时间" Width="100">
-                                <dxg:GridColumn.EditSettings>
-                                    <dxe:DateEditSettings DisplayFormat="yyyy-MM-dd"/>
-                                </dxg:GridColumn.EditSettings>
-                            </dxg:GridColumn>
-                            <dxg:GridColumn FieldName="ReceiveableTypeDisplay" Header="收款类型" Width="100"/>
-                            <dxg:GridColumn FieldName="Description" Header="说明" Width="200"/>
-                        </dxg:GridControl.Columns>
-                    </dxg:GridControl>
-
-                    <Grid Grid.Row="2" Margin="10,6">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-                        </Grid.RowDefinitions>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="80"/><ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="80"/><ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="*应收内容" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                        <dxe:TextEdit Grid.Row="0" Grid.Column="1" x:Name="TxtRecTitle" Height="26" Margin="4,4" IsEnabled="False"/>
-
-                        <TextBlock Grid.Row="0" Grid.Column="2" Text="*项目" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                        <Grid Grid.Row="0" Grid.Column="3" Margin="4,4">
-                            <dxe:TextEdit x:Name="TxtRecProjectName" Height="26" IsEnabled="False"/>
-                            <dx:SimpleButton x:Name="BtnRecSelectProject" Width="24" Height="24" HorizontalAlignment="Right"
-                                             IsEnabled="False" Click="BtnRecSelectProject_Click"/>
-                        </Grid>
-
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="*金额" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                        <dxe:TextEdit Grid.Row="1" Grid.Column="1" x:Name="TxtRecAmount" Height="26" Margin="4,4" IsEnabled="False"/>
-
-                        <TextBlock Grid.Row="1" Grid.Column="2" Text="收款类型" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                        <dxe:ComboBoxEdit Grid.Row="1" Grid.Column="3" x:Name="CmbRecType" Height="26" Margin="4,4"
-                                          IsTextEditable="False" IsEnabled="False"/>
-
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="开始时间" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                        <dxe:DateEdit Grid.Row="2" Grid.Column="1" x:Name="DatRecBegin" Height="26" Margin="4,4" AllowNullInput="True" IsEnabled="False"/>
-
-                        <TextBlock Grid.Row="2" Grid.Column="2" Text="结束时间" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                        <dxe:DateEdit Grid.Row="2" Grid.Column="3" x:Name="DatRecEnd" Height="26" Margin="4,4" AllowNullInput="True" IsEnabled="False"/>
-
-                        <TextBlock Grid.Row="3" Grid.Column="0" Text="说明" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                        <dxe:TextEdit Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" x:Name="TxtRecDescription" Height="26" Margin="4,4" IsEnabled="False"/>
-                    </Grid>
-                </Grid>
+                <finance:ReceiveableTabControl x:Name="receiveableTab" IsReadOnly="True"/>
             </TabItem>
 
-            <!-- ==================== Tab 3: 应付信息 (Contract_Payable) ==================== -->
+            <!-- ==================== Tab 3: 应付信息（只读共用控件） ==================== -->
             <TabItem x:Name="tabPayable" Header="应付信息" IsEnabled="False">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
-
-                    <Border Grid.Row="0" Background="#FFF0F0F0" BorderBrush="#FFD0D0D0" BorderThickness="0,0,0,1" Padding="4,3">
-                        <StackPanel Orientation="Horizontal">
-                            <dx:SimpleButton x:Name="BtnPayCreate" Content="新增" Width="72" Height="26" Margin="2,0" Click="PayCreate_Click"/>
-                            <dx:SimpleButton x:Name="BtnPayModify" Content="修改" Width="72" Height="26" Margin="2,0" Click="PayModify_Click"/>
-                            <dx:SimpleButton x:Name="BtnPayDelete" Content="删除" Width="72" Height="26" Margin="2,0" Click="PayDelete_Click"/>
-                            <Separator Margin="6,2" Width="1" Background="#FFD0D0D0"/>
-                            <dx:SimpleButton x:Name="BtnPaySave" Content="保存" Width="72" Height="26" Margin="2,0" IsEnabled="False" Click="PaySave_Click"/>
-                            <dx:SimpleButton x:Name="BtnPayCancel" Content="取消" Width="72" Height="26" Margin="2,0" IsEnabled="False" Click="PayCancel_Click"/>
-                        </StackPanel>
-                    </Border>
-
-                    <dxg:GridControl x:Name="gridPayable" Grid.Row="1" Margin="5">
-                        <dxg:GridControl.View>
-                            <dxg:TableView ShowGroupPanel="False" AllowEditing="False" NavigationStyle="Row" ShowIndicator="False"
-                                           FocusedRowChanged="GridPayable_FocusedRowChanged"/>
-                        </dxg:GridControl.View>
-                        <dxg:GridControl.Columns>
-                            <dxg:GridColumn FieldName="Title" Header="应付内容" Width="180"/>
-                            <dxg:GridColumn FieldName="ProjectDisplay" Header="项目" Width="180"/>
-                            <dxg:GridColumn FieldName="Amount" Header="金额" Width="120">
-                                <dxg:GridColumn.EditSettings>
-                                    <dxe:TextEditSettings DisplayFormat="N2"/>
-                                </dxg:GridColumn.EditSettings>
-                            </dxg:GridColumn>
-                            <dxg:GridColumn FieldName="AccountPayableTypeDisplay" Header="付款类型" Width="110"/>
-                            <dxg:GridColumn FieldName="AccountPayableWayDisplay" Header="付款方式" Width="100"/>
-                            <dxg:GridColumn FieldName="Description" Header="说明" Width="200"/>
-                        </dxg:GridControl.Columns>
-                    </dxg:GridControl>
-
-                    <Grid Grid.Row="2" Margin="10,6">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-                        </Grid.RowDefinitions>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="80"/><ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="80"/><ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="*应付内容" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                        <dxe:TextEdit Grid.Row="0" Grid.Column="1" x:Name="TxtPayTitle" Height="26" Margin="4,4" IsEnabled="False"/>
-
-                        <TextBlock Grid.Row="0" Grid.Column="2" Text="项目" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                        <Grid Grid.Row="0" Grid.Column="3" Margin="4,4">
-                            <dxe:TextEdit x:Name="TxtPayProjectName" Height="26" IsEnabled="False"/>
-                            <dx:SimpleButton x:Name="BtnPaySelectProject" Width="24" Height="24" HorizontalAlignment="Right"
-                                             IsEnabled="False" Click="BtnPaySelectProject_Click"/>
-                        </Grid>
-
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="*金额" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                        <dxe:TextEdit Grid.Row="1" Grid.Column="1" x:Name="TxtPayAmount" Height="26" Margin="4,4" IsEnabled="False"/>
-
-                        <TextBlock Grid.Row="1" Grid.Column="2" Text="付款类型" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                        <dxe:ComboBoxEdit Grid.Row="1" Grid.Column="3" x:Name="CmbPayType" Height="26" Margin="4,4"
-                                          IsTextEditable="False" IsEnabled="False"/>
-
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="付款方式" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                        <dxe:ComboBoxEdit Grid.Row="2" Grid.Column="1" x:Name="CmbPayWay" Height="26" Margin="4,4"
-                                          IsTextEditable="False" IsEnabled="False"/>
-
-                        <TextBlock Grid.Row="2" Grid.Column="2" Text="说明" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                        <dxe:TextEdit Grid.Row="2" Grid.Column="3" x:Name="TxtPayDescription" Height="26" Margin="4,4" IsEnabled="False"/>
-                    </Grid>
-                </Grid>
+                <finance:PayableTabControl x:Name="payableTab" IsReadOnly="True"/>
             </TabItem>
 
-            <!-- ==================== Tab 4: 已收信息 (Fina_HasReceived 只读，新增引用 Finance 实收窗口) ==================== -->
+            <!-- ==================== Tab 4: 已收信息（只读共用控件） ==================== -->
             <TabItem x:Name="tabHasReceived" Header="已收信息" IsEnabled="False">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
-
-                    <Border Grid.Row="0" Background="#FFF0F0F0" BorderBrush="#FFD0D0D0" BorderThickness="0,0,0,1" Padding="4,3">
-                        <StackPanel Orientation="Horizontal">
-                            <dx:SimpleButton x:Name="BtnHasReceivedCreate" Content="新增已收" Width="96" Height="26" Margin="2,0"
-                                             Click="BtnHasReceivedCreate_Click"/>
-                        </StackPanel>
-                    </Border>
-
-                    <dxg:GridControl x:Name="gridHasReceived" Grid.Row="1" Margin="5">
-                    <dxg:GridControl.View>
-                        <dxg:TableView ShowGroupPanel="False" AllowEditing="False" NavigationStyle="Row" ShowIndicator="False"/>
-                    </dxg:GridControl.View>
-                    <dxg:GridControl.Columns>
-                        <dxg:GridColumn FieldName="Title" Header="已收内容" Width="180"/>
-                        <dxg:GridColumn FieldName="Amount" Header="金额" Width="120">
-                            <dxg:GridColumn.EditSettings>
-                                <dxe:TextEditSettings DisplayFormat="N2"/>
-                            </dxg:GridColumn.EditSettings>
-                        </dxg:GridColumn>
-                        <dxg:GridColumn FieldName="ProjectId" Header="项目" Width="80"/>
-                        <dxg:GridColumn FieldName="PaymentsReceivedDate" Header="收款日期" Width="100">
-                            <dxg:GridColumn.EditSettings>
-                                <dxe:DateEditSettings DisplayFormat="yyyy-MM-dd"/>
-                            </dxg:GridColumn.EditSettings>
-                        </dxg:GridColumn>
-                        <dxg:GridColumn FieldName="Description" Header="说明" Width="200"/>
-                    </dxg:GridControl.Columns>
-                    </dxg:GridControl>
-                </Grid>
+                <finance:HasReceivedTabControl x:Name="hasReceivedTab" IsReadOnly="True"/>
             </TabItem>
 
-            <!-- ==================== Tab 5: 已付信息 (Fina_HasPayable 只读，CRUD 属 Finance 模块) ==================== -->
+            <!-- ==================== Tab 5: 已付信息（只读共用控件） ==================== -->
             <TabItem x:Name="tabHasPayable" Header="已付信息" IsEnabled="False">
-                <dxg:GridControl x:Name="gridHasPayable" Margin="5">
-                    <dxg:GridControl.View>
-                        <dxg:TableView ShowGroupPanel="False" AllowEditing="False" NavigationStyle="Row" ShowIndicator="False"/>
-                    </dxg:GridControl.View>
-                    <dxg:GridControl.Columns>
-                        <dxg:GridColumn FieldName="Title" Header="已付内容" Width="180"/>
-                        <dxg:GridColumn FieldName="Amount" Header="金额" Width="120">
-                            <dxg:GridColumn.EditSettings>
-                                <dxe:TextEditSettings DisplayFormat="N2"/>
-                            </dxg:GridColumn.EditSettings>
-                        </dxg:GridColumn>
-                        <dxg:GridColumn FieldName="ProjectId" Header="项目" Width="80"/>
-                        <dxg:GridColumn FieldName="HasPayableType" Header="付款类型" Width="80"/>
-                        <dxg:GridColumn FieldName="Description" Header="说明" Width="200"/>
-                    </dxg:GridControl.Columns>
-                </dxg:GridControl>
+                <finance:HasPayableTabControl x:Name="hasPayableTab" IsReadOnly="True"/>
             </TabItem>
 
-            <!-- ==================== Tab 6: 已开发票 (Fina_Invoice 只读，CRUD 属 Finance 模块) ==================== -->
+            <!-- ==================== Tab 6: 已开发票（只读共用控件） ==================== -->
             <TabItem x:Name="tabInvoice" Header="已开发票" IsEnabled="False">
-                <dxg:GridControl x:Name="gridInvoice" Margin="5">
-                    <dxg:GridControl.View>
-                        <dxg:TableView ShowGroupPanel="False" AllowEditing="False" NavigationStyle="Row" ShowIndicator="False"/>
-                    </dxg:GridControl.View>
-                    <dxg:GridControl.Columns>
-                        <dxg:GridColumn FieldName="Title" Header="发票项目" Width="180"/>
-                        <dxg:GridColumn FieldName="Amount" Header="金额" Width="120">
-                            <dxg:GridColumn.EditSettings>
-                                <dxe:TextEditSettings DisplayFormat="N2"/>
-                            </dxg:GridColumn.EditSettings>
-                        </dxg:GridColumn>
-                        <dxg:GridColumn FieldName="InstitutionId" Header="收款机构" Width="80"/>
-                        <dxg:GridColumn FieldName="InvoicingUser" Header="申请人员" Width="80"/>
-                        <dxg:GridColumn FieldName="Status" Header="状态" Width="60"/>
-                        <dxg:GridColumn FieldName="InvoiceNumber" Header="发票号" Width="120"/>
-                        <dxg:GridColumn FieldName="InvoiceCode" Header="发票代码" Width="100"/>
-                    </dxg:GridControl.Columns>
-                </dxg:GridControl>
+                <finance:InvoiceTabControl x:Name="invoiceTab" IsReadOnly="True"/>
             </TabItem>
 
             <!-- ==================== Tab 7: 关联项目 (Proj_BaseInfo where ContractId match) ==================== -->

@@ -89,12 +89,11 @@ public partial class CustomerWindow : DXWindow
         bool canCreateContact = string.IsNullOrEmpty(_moduleCode) || Session.CanCreate(_moduleCode + "002");
         bool canModifyContact = string.IsNullOrEmpty(_moduleCode) || Session.CanModify(_moduleCode + "002");
         bool canDeleteContact = string.IsNullOrEmpty(_moduleCode) || Session.CanDelete(_moduleCode + "002");
-        bool canCreateContract = string.IsNullOrEmpty(_moduleCode) || Session.CanCreate(_moduleCode + "003");
         bool canModifyContract = string.IsNullOrEmpty(_moduleCode) || Session.CanModify(_moduleCode + "003");
         bool canDeleteContract = string.IsNullOrEmpty(_moduleCode) || Session.CanDelete(_moduleCode + "003");
 
         // 根据权限隐藏按钮（通过 Tag 标记传递，实际在 SetToolbarState 中处理）
-        BtnToolbarCreate.Tag = canModifyBase || canCreateContact || canCreateContract;
+        BtnToolbarCreate.Tag = canModifyBase || canCreateContact;
         BtnToolbarModify.Tag = canModifyBase || canModifyContact || canModifyContract;
         BtnToolbarDelete.Tag = canModifyBase || canDeleteContact || canDeleteContract;
         BtnToolbarSave.Tag = canModifyBase || canCreateContact || canModifyContact;
@@ -341,7 +340,10 @@ public partial class CustomerWindow : DXWindow
         {
             case "BaseInfoTabItem": CreateBaseInfo(); break;
             case "CPTabItem": CreateContact(); break;
-            case "ContractTabItem": CreateContract(); break;
+            case "ContractTabItem":
+                MessageBox.Show("合同由项目自动创建，请到项目管理中新增项目。",
+                    "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+                break;
         }
     }
 
@@ -821,20 +823,6 @@ public partial class CustomerWindow : DXWindow
     #endregion
 
     #region 合同 - 新增/修改/删除 (匹配老系统 ToolBarInProject)
-
-    private void CreateContract()
-    {
-        if (_custId <= 0)
-        {
-            MessageBox.Show("请先保存客户基本信息", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
-        }
-
-        var window = new ContractWindow();
-        window.ShowDialog();
-        if (window.HasSavedChanges)
-            LoadContracts();
-    }
 
     private void ModifyContract()
     {

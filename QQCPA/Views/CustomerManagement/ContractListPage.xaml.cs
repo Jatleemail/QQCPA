@@ -336,21 +336,6 @@ OUTER APPLY (
 
     #region 工具栏事件
 
-    private void BtnAdd_Click(object sender, DevExpress.Xpf.Bars.ItemClickEventArgs e)
-    {
-        if (!Session.CanCreate(Session.CurrentModuleId))
-        {
-            MessageBox.Show("您没有新增合同的权限", "提示",
-                MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
-        }
-
-        var window = new ContractWindow(moduleCode: Session.CurrentModuleId);
-        window.ShowDialog();
-        if (window.HasSavedChanges)
-            ReloadData();
-    }
-
     private void BtnEdit_Click(object sender, DevExpress.Xpf.Bars.ItemClickEventArgs e)
     {
         if (!Session.CanModify(Session.CurrentModuleId))
