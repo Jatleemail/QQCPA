@@ -116,11 +116,15 @@ public partial class ContractBaseInfo
     public bool? IsReturn { get; set; }
 
     /// <summary>
-    /// 新增合同编号，创建项目时候自动创建对应合同
+    /// 完整合同编号（生成后冻结）。历史数据由 database/contract-project-relation.sql 回填。
     /// </summary>
-    [StringLength(150)]
-    [NotMapped]
+    [StringLength(200)]
     public string ContractNumber { get; set; }
+
+    /// <summary>
+    /// 是否由项目自动创建。1 = 系统自动创建，0 = 历史/手工合同。
+    /// </summary>
+    public bool IsAutoCreated { get; set; }
 
     /// <summary>
     /// 新增机构名称，多名称用逗号分割

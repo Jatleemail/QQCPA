@@ -196,6 +196,8 @@ public partial class SageLightDbContext : DbContext
             entity.ToTable("Contract_BaseInfo", tb => tb.HasTrigger("trg_ContractBaseInfo_Update"));
 
             entity.Property(e => e.ContractId).HasComment("合同ID");
+            entity.Property(e => e.ContractNumber).HasComment("完整合同编号（生成后冻结）");
+            entity.Property(e => e.IsAutoCreated).HasComment("是否由项目自动创建");
             entity.Property(e => e.Annual).IsFixedLength();
             entity.Property(e => e.BeginDate).HasComment("开始日期");
             entity.Property(e => e.ChannelId).HasComment("销售渠道");
