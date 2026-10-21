@@ -42,8 +42,10 @@ public class FinanceManagementNavTests
         Assert.True(TestNavigator.OpenFinanceOverview(_fx, _out), "未能进入财务管理一级页");
 
         // 一级页应渲染三组入口按钮（发票/收款/付款），逐一以文本断言其存在
+        // 入口按钮文案以 OverviewPage.xaml 为准（收款管理/付款管理）；
+        // 弹窗标题仍是「实收管理/实付管理」，见 OverviewPage.BtnRealCollection_Click 等。
         foreach (var label in new[] { "发票管理", "合同财务总表", "项目财务总表",
-                                      "实收管理", "已收记录", "实付管理", "已付记录" })
+                                      "收款管理", "已收记录", "付款管理", "已付记录" })
         {
             var btn = UiHelpers.FindByName(_fx.MainWindow, label, TimeSpan.FromSeconds(5));
             Assert.True(btn != null, $"财务一级页缺少入口按钮「{label}」");
@@ -54,8 +56,8 @@ public class FinanceManagementNavTests
 
     [Theory(DisplayName = "TC-FINNAV-02 点击入口按钮打开列表页并渲染数据网格")]
     [InlineData("发票管理", "发票管理")]
-    [InlineData("实收管理", "实收管理")]
-    [InlineData("实付管理", "实付管理")]
+    [InlineData("收款管理", "实收管理")]
+    [InlineData("付款管理", "实付管理")]
     [InlineData("已收记录", "已收记录")]
     [InlineData("已付记录", "已付记录")]
     public void TC_FINNAV_02_OpenListPage(string buttonText, string windowTitle)
@@ -74,6 +76,36 @@ public class FinanceManagementNavTests
         UiHelpers.Capture(win!, $"TC-FINNAV-02_{windowTitle}");
         try { win!.Close(); } catch { }
         UiHelpers.Sleep(400);
+    }
+
+    [Fact(DisplayName = "TC-FINNAV-04 项目财务总表端到端打开耗时 < 3 秒")]
+    public void TC_FINNAV_04_ProjectSummary_LoadTime()
+    {
+        RequireLogin();
+        Assert.True(TestNavigator.OpenFinanceOverview(_fx, _out), "未能进入财务管理一级页");
+
+        var btn = UiHelpers.FindByNameAndType(_fx.MainWindow, "项目财务总表",
+            ControlType.Button, TimeSpan.FromSeconds(10));
+        Assert.True(btn != null, "未找到入口按钮「项目财务总表」");
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        btn!.AsButton().Invoke();
+        var win = UiHelpers.FindWindowAnywhere(_fx.App, _fx.Automation, "项目财务汇总",
+            TimeSpan.FromSeconds(60));
+        var windowMs = sw.ElapsedMilliseconds;
+        Assert.True(win != null, "未能打开「项目财务汇总」窗口");
+
+        var grid = UiHelpers.Poll(() =>
+            win!.FindFirstDescendant(cf => cf.ByControlType(ControlType.DataGrid))
+            ?? win!.FindFirstDescendant(cf => cf.ByControlType(ControlType.Table)),
+            TimeSpan.FromSeconds(60));
+        sw.Stop();
+        _out.WriteLine($"项目财务汇总：窗口出现={windowMs}ms；网格渲染累计={sw.ElapsedMilliseconds}ms");
+
+        try { win!.Close(); } catch { }
+        Assert.True(grid != null, "数据网格未渲染");
+        Assert.True(sw.ElapsedMilliseconds < 3000,
+            $"项目财务总表端到端打开 {sw.ElapsedMilliseconds}ms，超过 3 秒目标");
     }
 
     [Theory(DisplayName = "TC-FINNAV-03 财务汇总/项目财务汇总页可打开")]
