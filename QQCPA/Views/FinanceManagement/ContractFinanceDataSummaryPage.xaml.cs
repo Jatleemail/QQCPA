@@ -65,6 +65,19 @@ LEFT JOIN (SELECT ContractID, SUM(Amount) AS Amount FROM Contract_Payable GROUP 
 LEFT JOIN (SELECT ContractID, SUM(Amount) AS Amount FROM Fina_HasPayable GROUP BY ContractID) hp ON hp.ContractID = c.ContractID
 LEFT JOIN (SELECT ContractID, SUM(Amount) AS Amount FROM Fina_Invoice GROUP BY ContractID) inv ON inv.ContractID = c.ContractID";
 
+    /// <summary>
+    /// 合同编号列显示值：已分配时显示真实编号；未分配（NULL/空白）时回退为
+    /// 「客户名称[年度][未分配编号]」，客户或年度缺失则省略对应段。
+    /// </summary>
+    public static string FormatContractNumberDisplay(string contractNumber, string customerName, string annual)
+    {
+        if (!string.IsNullOrWhiteSpace(contractNumber))
+            return contractNumber;
+
+        var annualPart = string.IsNullOrWhiteSpace(annual) ? string.Empty : $"[{annual}]";
+        return $"{customerName}{annualPart}[未分配编号]";
+    }
+
     public ContractFinanceDataSummaryPage()
     {
         InitializeComponent();
@@ -101,15 +114,25 @@ LEFT JOIN (SELECT ContractID, SUM(Amount) AS Amount FROM Fina_Invoice GROUP BY C
         var userNameById = _queryDbContext.SysUsers
             .ToDictionary(u => u.UserId, u => u.Name);
 
-        _allRows = rows.Select(r => (dynamic)new
+        // 客户名同理：编号未分配时编号列要显示「客户[年度][未分配编号]」。
+        var customerNameById = _queryDbContext.CustOrganizations
+            .ToDictionary(o => o.CustId, o => o.Name);
+
+        var displayNumbers = rows
+            .Select(r => FormatContractNumberDisplay(
+                r.ContractNumber, JoinNamesById(r.Customers, customerNameById), r.Annual))
+            .ToList();
+
+        _allRows = rows.Select((r, i) => (dynamic)new
         {
             r.ContractId, r.Name, r.ContractNumber,
+            DisplayNumber = displayNumbers[i],
             r.AccountReceiveable, r.HasAmount, r.NotHasAmount,
             r.RecivedBalanceAmount, r.Payable, r.HasPayable, r.NotPayable,
             r.PayableBalanceAmount, r.Profit, r.InvoiceAmount,
             IsSettlementDisplay = r.IsSettlement == true ? "是" : "否",
             r.IsSettlement, r.Customers,
-            SalesName = JoinUserNames(r.SalesUserId, userNameById),
+            SalesName = JoinNamesById(r.SalesUserId, userNameById),
             r.ChannelName,
             r.Annual, r.CreateUserId, r.EditorId, r.ReaderId, r.IsEditor,
             CollectionDetails = new List<object>(),
@@ -127,11 +150,15 @@ LEFT JOIN (SELECT ContractID, SUM(Amount) AS Amount FROM Fina_Invoice GROUP BY C
 
         gridControl.ItemsSource = filtered;
         UpdateSummaryFooter();
+
+        // 合同编号既有长编号，也有「客户[年度][未分配编号]」回退串，按内容自适应。
+        // 不用 DXGrid 的 BestFit(AllRows)：2 万行要 5~15 秒，这里在数据侧测量（毫秒级）。
+        GridColumnWidthFitter.Fit(gridControl.Columns["DisplayNumber"], displayNumbers, "合同编号");
     }
 
     /// <summary>F_SplitValueToName 的客户端等价:逗号串的每个 ID 翻成名字再拼回逗号串。
-    /// 查不到名字的 ID 跳过——与老函数行为一致。</summary>
-    private static string JoinUserNames(string ids, IReadOnlyDictionary<int, string> namesById)
+    /// 查不到名字的 ID 跳过——与老函数行为一致。销售与客户两列共用。</summary>
+    private static string JoinNamesById(string ids, IReadOnlyDictionary<int, string> namesById)
     {
         if (string.IsNullOrWhiteSpace(ids)) return string.Empty;
 

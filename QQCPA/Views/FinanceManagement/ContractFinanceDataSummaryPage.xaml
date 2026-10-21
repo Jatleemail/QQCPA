@@ -147,11 +147,12 @@
                             </dxg:GridColumn.CellTemplate>
                         </dxg:GridColumn>
 
-                        <!-- 2. 合同编号 (蓝色超链接) -->
-                        <dxg:GridColumn FieldName="ContractNumber" Header="合同编号" Width="130">
+                        <!-- 2. 合同编号 (蓝色超链接；未分配时显示「客户[年度][未分配编号]」) -->
+                        <dxg:GridColumn FieldName="DisplayNumber" Header="合同编号" Width="220">
                             <dxg:GridColumn.CellTemplate>
                                 <DataTemplate>
-                                    <TextBlock Text="{Binding RowData.Row.ContractNumber}"
+                                    <TextBlock Text="{Binding RowData.Row.DisplayNumber}"
+                                               ToolTip="{Binding RowData.Row.DisplayNumber}"
                                                Foreground="#FF1285C3"
                                                VerticalAlignment="Center" Margin="5,0"
                                                Cursor="Hand"

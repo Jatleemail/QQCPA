@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Windows;
+using System.Windows.Controls;
 using DevExpress.Xpf.Editors.Settings;
 using DevExpress.Xpf.Grid;
 using QQCPA.Views.FinanceManagement;
@@ -48,6 +49,43 @@ public sealed class ContractFinanceSummaryFormatTests
 
         Assert.True(problems.Count == 0,
             "以下金额列未启用两位小数显示：" + Environment.NewLine + string.Join(Environment.NewLine, problems));
+    }
+
+    [Theory(DisplayName = "TC-FIN-SUM-02 合同编号为空时回退为 客户[年度][未分配编号]")]
+    [InlineData("HT-2026-001", "华东医院", "2026", "HT-2026-001")]
+    [InlineData("", "华东医院", "2026", "华东医院[2026][未分配编号]")]
+    [InlineData("   ", "华东医院", "2026", "华东医院[2026][未分配编号]")]
+    [InlineData(null, "华东医院", "2026", "华东医院[2026][未分配编号]")]
+    [InlineData(null, null, "2026", "[2026][未分配编号]")]
+    [InlineData(null, "华东医院", null, "华东医院[未分配编号]")]
+    [InlineData(null, null, null, "[未分配编号]")]
+    public void TC_FIN_SUM_02_EmptyContractNumber_FallsBack(
+        string? contractNumber, string? customerName, string? annual, string expected)
+    {
+        var display = ContractFinanceDataSummaryPage.FormatContractNumberDisplay(
+            contractNumber, customerName, annual);
+
+        Assert.Equal(expected, display);
+    }
+
+    [Fact(DisplayName = "TC-FIN-SUM-03 默认选中「项目财务总表」且排在第一位")]
+    public void TC_FIN_SUM_03_ProjectSummaryIsFirstAndSelected()
+    {
+        var result = RunOnSta(() =>
+        {
+            var page = new FinanceSummaryPage();
+            var tabs = (TabControl?)page.FindName("tabControl")
+                       ?? throw new InvalidOperationException("找不到 tabControl");
+            var first = (TabItem)tabs.Items[0];
+            var selected = tabs.SelectedItem as TabItem;
+            return (FirstHeader: first.Header?.ToString(),
+                    tabs.SelectedIndex,
+                    SelectedHeader: selected?.Header?.ToString());
+        });
+
+        Assert.Equal("项目财务总表", result.FirstHeader);
+        Assert.Equal(0, result.SelectedIndex);
+        Assert.Equal("项目财务总表", result.SelectedHeader);
     }
 
     private static T RunOnSta<T>(Func<T> action)

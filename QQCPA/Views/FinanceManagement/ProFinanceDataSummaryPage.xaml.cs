@@ -34,29 +34,43 @@ public partial class ProFinanceDataSummaryPage : UserControl
 
     #region 数据加载
 
+    /// <summary>
+    /// 项目财务汇总基础 SQL：四个明细表各自先按 ProjectID 聚合，再 LEFT JOIN 到项目表，
+    /// 每张明细表只扫一遍。原实现是每行 4 个相关 SUM 子查询——在 SQL Server 2022 上会被
+    /// 优化器改写成集合操作，但在无法改写的版本/统计下会退化为逐行扫描（站点库更大时
+    /// 加载可到数十秒）。配合 database/pro-finance-indexes.sql 的 ProjectID 索引，
+    /// 聚合与关联都走索引。金额 NULL 统一按 0 处理。
+    /// </summary>
+    public const string BaseSql = @"
+SELECT
+    p.ProjectID,
+    ISNULL(p.Name, '') AS Name,
+    ISNULL(p.ProjectNumber, '') AS ProjectNumber,
+    ISNULL(rec.Amount, 0) AS AccountReceiveable,
+    ISNULL(hr.Amount, 0) AS HasAmount,
+    ISNULL(pay.Amount, 0) AS Payable,
+    ISNULL(hp.Amount, 0) AS HasPayable,
+    CAST(ISNULL(p.IsPerformance, 0) AS bit) AS IsPerformance
+FROM Proj_BaseInfo p
+LEFT JOIN (SELECT ProjectID, SUM(Amount) AS Amount FROM Contract_Receiveable GROUP BY ProjectID) rec
+       ON rec.ProjectID = p.ProjectID
+LEFT JOIN (SELECT ProjectID, SUM(Amount) AS Amount FROM Fina_HasReceived GROUP BY ProjectID) hr
+       ON hr.ProjectID = p.ProjectID
+LEFT JOIN (SELECT ProjectID, SUM(Amount) AS Amount FROM Contract_Payable GROUP BY ProjectID) pay
+       ON pay.ProjectID = p.ProjectID
+LEFT JOIN (SELECT ProjectID, SUM(Amount) AS Amount FROM Fina_HasPayable GROUP BY ProjectID) hp
+       ON hp.ProjectID = p.ProjectID";
+
+    /// <summary>集合化汇总查询。静态：不依赖 UI 实例，供后端直测。</summary>
+    public static List<ProFinanceSummaryRow> QuerySummary(SageLightDbContext db)
+        => db.ProFinanceSummaryRows.FromSqlRaw(BaseSql).ToList();
+
     public void LoadData()
     {
         _queryDbContext?.Dispose();
         _queryDbContext = new SageLightDbContext();
 
-        var summary = _queryDbContext.ProjBaseInfos.Select(p => new
-        {
-            p.ProjectId,
-            p.Name,
-            p.ProjectNumber,
-            p.BeginTime,
-            p.CompleteTime,
-            p.Status,
-            AccountReceiveable = _queryDbContext.ContractReceiveables
-                .Where(r => r.ProjectId == p.ProjectId).Sum(r => r.Amount ?? 0),
-            HasAmount = _queryDbContext.FinaHasReceiveds
-                .Where(r => r.ProjectId == p.ProjectId).Sum(r => r.Amount ?? 0),
-            Payable = _queryDbContext.ContractPayables
-                .Where(r => r.ProjectId == p.ProjectId).Sum(r => r.Amount ?? 0),
-            HasPayable = _queryDbContext.FinaHasPayables
-                .Where(r => r.ProjectId == p.ProjectId).Sum(r => r.Amount ?? 0),
-            IsPerformance = p.IsPerformance ?? false
-        }).ToList();
+        var summary = QuerySummary(_queryDbContext);
 
         _allRows = summary.Select(s => (dynamic)new
         {
@@ -74,6 +88,13 @@ public partial class ProFinanceDataSummaryPage : UserControl
 
         gridControl.ItemsSource = _allRows;
         UpdateSummaryFooter();
+
+        // 项目编号/名称长度差异很大，固定宽度会截断；按内容自适应。
+        // 不用 DXGrid 的 BestFit(AllRows)：2 万行要 5~15 秒，这里在数据侧测量（毫秒级）。
+        GridColumnWidthFitter.Fit(gridControl.Columns["ProjectNumber"],
+            summary.Select(s => s.ProjectNumber), "项目编号");
+        GridColumnWidthFitter.Fit(gridControl.Columns["Name"],
+            summary.Select(s => s.Name), "项目名称");
     }
 
     #endregion

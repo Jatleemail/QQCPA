@@ -37,13 +37,13 @@
             <Grid/>
         </dxb:BarManager>
 
-        <!-- TabControl: 合同财务总表 + 项目财务总表 (匹配老系统) -->
+        <!-- TabControl: 项目财务总表在前并默认选中，合同财务总表次之 -->
         <TabControl Grid.Row="1" x:Name="tabControl" Margin="5" Padding="5">
+            <TabItem x:Name="tabProject" Header="项目财务总表" IsSelected="True">
+                <local:ProFinanceDataSummaryPage x:Name="projectPage"/>
+            </TabItem>
             <TabItem x:Name="tabContract" Header="合同财务总表">
                 <local:ContractFinanceDataSummaryPage x:Name="contractPage"/>
-            </TabItem>
-            <TabItem x:Name="tabProject" Header="项目财务总表">
-                <local:ProFinanceDataSummaryPage x:Name="projectPage"/>
             </TabItem>
         </TabControl>
     </Grid>
