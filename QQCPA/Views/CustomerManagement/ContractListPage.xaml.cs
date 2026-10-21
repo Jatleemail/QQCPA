@@ -45,6 +45,13 @@ SELECT
     c.ContractID,
     ISNULL(c.Name, '') AS Name,
     ISNULL(c.ContractNumber, '') AS ContractNumber,
+    /* 编号未分配（NULL/空白）时按「客户[年度][未分配]」显示；年度用 c.Annual。 */
+    CASE WHEN LTRIM(RTRIM(ISNULL(c.ContractNumber, ''))) = ''
+         THEN ISNULL(cust.Names, '')
+              + CASE WHEN ISNULL(c.Annual, '') = '' THEN '' ELSE '[' + c.Annual + ']' END
+              + '[未分配]'
+         ELSE c.ContractNumber
+    END AS DisplayNumber,
     ISNULL(c.Name, '') + ' (' + ISNULL(c.ContractNumber, '') + ')' AS NameWithNumber,
     ISNULL(inst.Names, '') AS InstitutionName,
     ISNULL(cust.Names, '') AS CustName,

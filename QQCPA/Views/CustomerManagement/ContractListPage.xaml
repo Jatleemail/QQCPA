@@ -197,12 +197,12 @@
                                 </dxg:GridColumn.CellTemplate>
                             </dxg:GridColumn>
 
-                            <!-- 3. 合同编号 (蓝色超链接，只显示编号；宽度按长中文编号预留) -->
-                            <dxg:GridColumn FieldName="ContractNumber" Header="合同编号" Width="420">
+                            <!-- 3. 合同编号 (蓝色超链接；未分配时显示「客户[年度][未分配]」，宽度按长中文编号预留) -->
+                            <dxg:GridColumn FieldName="DisplayNumber" Header="合同编号" Width="420">
                                 <dxg:GridColumn.CellTemplate>
                                     <DataTemplate>
-                                        <TextBlock Text="{Binding RowData.Row.ContractNumber}"
-                                                   ToolTip="{Binding RowData.Row.ContractNumber}"
+                                        <TextBlock Text="{Binding RowData.Row.DisplayNumber}"
+                                                   ToolTip="{Binding RowData.Row.DisplayNumber}"
                                                    TextTrimming="CharacterEllipsis"
                                                    Foreground="#FF1285C3"
                                                    VerticalAlignment="Center"
@@ -213,32 +213,35 @@
                                 </dxg:GridColumn.CellTemplate>
                             </dxg:GridColumn>
 
-                            <!-- 3. 机构 -->
+                            <!-- 4. 合同名称 (Contract_BaseInfo.Name) -->
+                            <dxg:GridColumn FieldName="Name" Header="合同名称" Width="200"/>
+
+                            <!-- 5. 机构 -->
                             <dxg:GridColumn FieldName="InstitutionName" Header="机构" Width="120"/>
 
-                            <!-- 4. 客户 -->
+                            <!-- 6. 客户 -->
                             <dxg:GridColumn FieldName="CustName" Header="客户" Width="120"/>
 
-                            <!-- 5. 服务单位 -->
+                            <!-- 7. 服务单位 -->
                             <dxg:GridColumn FieldName="ServiceName" Header="服务单位" Width="120"/>
 
-                            <!-- 6. 销售渠道 -->
+                            <!-- 8. 销售渠道 -->
                             <dxg:GridColumn FieldName="ChannelName" Header="销售渠道" Width="100"/>
 
-                            <!-- 7. 业务人员 -->
+                            <!-- 9. 业务人员 -->
                             <dxg:GridColumn FieldName="SalesName" Header="业务人员" Width="100"/>
 
-                            <!-- 8. 状态 -->
+                            <!-- 10. 状态 -->
                             <dxg:GridColumn FieldName="StatusName" Header="状态" Width="80"/>
 
-                            <!-- 9. 开始日期 -->
+                            <!-- 11. 开始日期 -->
                             <dxg:GridColumn FieldName="BeginDate" Header="开始日期" Width="100">
                                 <dxg:GridColumn.EditSettings>
                                     <dxe:DateEditSettings DisplayFormat="yyyy-MM-dd"/>
                                 </dxg:GridColumn.EditSettings>
                             </dxg:GridColumn>
 
-                            <!-- 10. 结束日期 -->
+                            <!-- 12. 结束日期 -->
                             <dxg:GridColumn FieldName="EndDate" Header="结束日期" Width="100">
                                 <dxg:GridColumn.EditSettings>
                                     <dxe:DateEditSettings DisplayFormat="yyyy-MM-dd"/>

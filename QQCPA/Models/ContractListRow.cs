@@ -16,6 +16,9 @@ public class ContractListRow
     public string Name { get; set; }
     public string ContractNumber { get; set; }
 
+    /// <summary>合同编号列显示值：已分配时为编号；未分配时为「客户[年度][未分配]」。</summary>
+    public string DisplayNumber { get; set; }
+
     /// <summary>名称+编号复合（对齐老系统 NameWithNumber）。</summary>
     public string NameWithNumber { get; set; }
 
