@@ -132,41 +132,6 @@ public partial class ProjectDetailPage : UserControl
 
     private void BtnTaskRefresh_Click(object s, ItemClickEventArgs e) => LoadTasks();
 
-    private void BtnReportAdd_Click(object s, ItemClickEventArgs e)
-    {
-        _db.ProjReportInfos.Add(new ProjReportInfo
-        {
-            ProjectId = _projectId,
-            SunReportNumber = "新报告",
-            CreateTime = DateTime.Now
-        });
-        _db.SaveChanges();
-        LoadReports();
-    }
-
-    private void BtnReportEdit_Click(object s, ItemClickEventArgs e)
-    {
-        var sel = gridReports.GetFocusedRow() as ProjReportInfo;
-        if (sel != null)
-        {
-            sel.SunReportNumber += "*";
-            _db.SaveChanges();
-            LoadReports();
-        }
-    }
-
-    private void BtnReportDelete_Click(object s, ItemClickEventArgs e)
-    {
-        var sel = gridReports.GetFocusedRow() as ProjReportInfo;
-        if (sel == null) return;
-        if (MessageBox.Show($"确认删除 {sel.SunReportNumber}?", "确认", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
-        {
-            _db.ProjReportInfos.Remove(sel);
-            _db.SaveChanges();
-            LoadReports();
-        }
-    }
-
     private void BtnReportRefresh_Click(object s, ItemClickEventArgs e) => LoadReports();
 
     private void BtnReportHistory_Click(object s, ItemClickEventArgs e)
@@ -174,7 +139,8 @@ public partial class ProjectDetailPage : UserControl
         var sel = gridReports.GetFocusedRow() as ProjReportInfo;
         if (sel != null)
         {
-            new ReportHistoryWindow(sel.ReportId).ShowDialog();
+            // 监控详情页只读：修改入口统一在项目编辑窗口
+            new ReportHistoryWindow(sel.ReportId, readOnly: true).ShowDialog();
         }
     }
 }

@@ -29,14 +29,20 @@
                 <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                     <dxb:ToolBarControl Grid.Row="0">
-                        <dxb:BarButtonItem Content="新增报告" ItemClick="BtnReportAdd_Click"/>
-                        <dxb:BarButtonItem Content="编辑" ItemClick="BtnReportEdit_Click"/>
-                        <dxb:BarButtonItem Content="删除" ItemClick="BtnReportDelete_Click"/>
                         <dxb:BarButtonItem Content="刷新" ItemClick="BtnReportRefresh_Click"/>
                         <dxb:BarButtonItem Content="修改历史" ItemClick="BtnReportHistory_Click"/>
                     </dxb:ToolBarControl>
                     <dxg:GridControl Grid.Row="1" x:Name="gridReports">
-                        <dxg:GridControl.View><dxg:TableView ShowAutoFilterRow="True" ShowSearchPanelMode="Always"/></dxg:GridControl.View>
+                        <dxg:GridControl.Columns>
+                            <dxg:GridColumn FieldName="SunReportNumber" Header="子编号" Width="140"/>
+                            <dxg:GridColumn FieldName="ReportNum" Header="报告份数" Width="80"/>
+                            <dxg:GridColumn FieldName="ReportType" Header="报告形式" Width="80"/>
+                            <dxg:GridColumn FieldName="PreventMark" Header="防伪编号" Width="100"/>
+                            <dxg:GridColumn FieldName="Status" Header="状态" Width="70"/>
+                            <dxg:GridColumn FieldName="CreateTime" Header="创建时间" Width="150"/>
+                        </dxg:GridControl.Columns>
+                        <dxg:GridControl.View><dxg:TableView ShowAutoFilterRow="True" ShowSearchPanelMode="Always"
+                                                              AllowEditing="False" NavigationStyle="Row"/></dxg:GridControl.View>
                     </dxg:GridControl>
                 </Grid>
             </dx:DXTabItem>
