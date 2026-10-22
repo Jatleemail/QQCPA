@@ -42,6 +42,31 @@ public class ChatFolderBubbleVmTests
         FileCount = FolderFileCount
     };
 
+    [Fact(DisplayName = "TC-CHATFOLDER-06 类型3系统项目文件夹通知：映射为项目文件夹，不是聊天文件夹")]
+    public void From_ProjectFolderNotification_MapsType3()
+    {
+        var vm = ChatMessageVm.From(new ProjChatMessage
+        {
+            MessageId = 9002,
+            SenderId = null,
+            SenderName = "系统",
+            MessageType = 3,
+            MessageContent = "已创建主报告文件夹，群组成员可上传。",
+            FileName = "报告信息 # 1",
+            FilePath = "历史文件/报告信息 # 1",
+            FileSize = 0,
+            FileCount = 0
+        }, 42);
+
+        Assert.True(vm.IsProjectFolder);
+        Assert.False(vm.IsFolder);
+        Assert.False(vm.IsMine);
+        Assert.Equal("系统", vm.SenderName);
+        Assert.Equal("已创建主报告文件夹，群组成员可上传。", vm.Content);
+        Assert.Equal("报告信息 # 1", vm.FileName);
+        Assert.Equal("历史文件/报告信息 # 1", vm.FileRelativePath);
+    }
+
     [Fact(DisplayName = "TC-CHATFOLDER-01 From 映射文件夹行：IsFolder / MessageType / FileCount / 副标题")]
     public void From_FolderRow_MapsFolderFields()
     {

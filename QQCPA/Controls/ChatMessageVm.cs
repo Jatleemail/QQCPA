@@ -27,6 +27,9 @@ public class ChatMessageVm : INotifyPropertyChanged
 
     public bool IsFolder => MessageType == 2;
 
+    /// <summary>MessageType=3：系统生成的项目文件夹通知（指向项目文件管理域，不是聊天文件夹）。</summary>
+    public bool IsProjectFolder => MessageType == 3;
+
     /// <summary>文件夹气泡副标题：N 个文件 · 5.7 MB</summary>
     public string FolderSummaryText => $"{FileCount ?? 0} 个文件 · {FileSizeText}";
 

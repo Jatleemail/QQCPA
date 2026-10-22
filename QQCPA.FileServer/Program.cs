@@ -61,6 +61,13 @@ app.MapPost("/api/projectfiles/delete", (ProjectFilesDeleteRequest req) =>
     catch (ArgumentException) { return Results.BadRequest("非法相对路径"); }
 });
 
+// 项目文件管理独有：新建目录（报告/修改文件夹通知的落点；空目录也要能在面板中显示）
+app.MapPost("/api/projectfiles/mkdir", (ProjectFilesMkdirRequest req) =>
+{
+    try { return Results.Ok(new { path = projectSvc.CreateDirectory(req.ProjectId, req.RelativePath) }); }
+    catch (ArgumentException) { return Results.BadRequest("非法相对路径"); }
+});
+
 // ---- 项目群聊实时推送 Hub ----
 app.MapHub<ProjectChatHub>("/chatHub");
 

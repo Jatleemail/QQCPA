@@ -41,6 +41,39 @@ public class ProjectFileDomainTests
         Assert.False(ProjectFilePanel.CanUploadHere(true, FileDomain.Chat));
     }
 
+    [Fact(DisplayName = "TC-PFDOM-06 报告文件夹路径识别：只认报告信息/报告修改两类")]
+    public void IsReportFolderPath_Rule()
+    {
+        Assert.True(ProjectFilePanel.IsReportFolderPath("历史文件/报告信息 # 123"));
+        Assert.True(ProjectFilePanel.IsReportFolderPath("历史文件/报告修改 # 456/子目录"));
+        Assert.False(ProjectFilePanel.IsReportFolderPath("历史文件/基本信息"));
+        Assert.False(ProjectFilePanel.IsReportFolderPath("报告信息 # 123"));   // 必须在历史文件下
+        Assert.False(ProjectFilePanel.IsReportFolderPath(""));
+        Assert.False(ProjectFilePanel.IsReportFolderPath(null));
+    }
+
+    [Fact(DisplayName = "TC-PFDOM-07 报告文件夹上传：群成员可传，其他路径仍看 CanManage，聊天域不可传")]
+    public void CanUploadHere_ReportFolderRule()
+    {
+        Assert.True(ProjectFilePanel.CanUploadHere(false, FileDomain.Managed, true, true));
+        Assert.True(ProjectFilePanel.CanUploadHere(true, FileDomain.Managed, false, false));
+        Assert.False(ProjectFilePanel.CanUploadHere(false, FileDomain.Managed, false, true));
+        Assert.False(ProjectFilePanel.CanUploadHere(false, FileDomain.Managed, true, false));
+        Assert.False(ProjectFilePanel.CanUploadHere(false, FileDomain.Chat, true, true));
+    }
+
+    [Fact(DisplayName = "TC-PFDOM-08 报告文件夹上传受项目状态约束：完成/结束/终止禁止")]
+    public void StatusAllowsReportFolderUpload_Rule()
+    {
+        Assert.True(ProjectFilePanel.StatusAllowsReportFolderUpload(90));   // NotStart
+        Assert.True(ProjectFilePanel.StatusAllowsReportFolderUpload(92));   // Process
+        Assert.True(ProjectFilePanel.StatusAllowsReportFolderUpload(93));   // Verify
+        Assert.False(ProjectFilePanel.StatusAllowsReportFolderUpload(94));  // Complete
+        Assert.False(ProjectFilePanel.StatusAllowsReportFolderUpload(95));  // Finish
+        Assert.False(ProjectFilePanel.StatusAllowsReportFolderUpload(96));  // Abort
+        Assert.False(ProjectFilePanel.StatusAllowsReportFolderUpload(null));
+    }
+
     [Fact(DisplayName = "TC-PFDOM-05 新建面板默认域为 Managed、返回上级禁用")]
     public void FreshPanel_DefaultsToManaged()
     {

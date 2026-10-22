@@ -46,6 +46,10 @@ public partial class ProjectChatPanel : UserControl
     private long _loadStamp;           // 加载世代号：每次 Prepare/Close 自增。既供直测判定「是否重载过」，
                                        // 也是 PrepareProjectAsync 丢弃过时续跑的依据（I1）
 
+    /// <summary>系统文件夹通知里的“打开文件夹”：把项目文件管理的相对路径交给宿主右列。
+    /// 类型3消息指向 /api/projectfiles，绝不能走聊天域的文件夹下载。</summary>
+    public event Action<string>? OpenProjectFolderRequested;
+
     /// <summary>直测用只读视图：当前挂着的项目（CloseProjectAsync 后为 0）。</summary>
     public int CurrentProjectIdForTest => _projectId;
     /// <summary>直测用只读视图：本次加载的消息条数。</summary>
@@ -506,6 +510,13 @@ public partial class ProjectChatPanel : UserControl
     /// <summary>文件夹气泡上的「下载」：选一个目标目录整包下载。
     /// 不做暂停/继续、任务不落库——中断后再点一次「下载」选同一目录即续传，
     /// 因为「哪些已完成」由目标目录里的文件长度派生（与上传侧同一哲学）。</summary>
+    /// <summary>类型3通知的“打开文件夹”：交给宿主的项目文件面板下钻，不在此直接下载。</summary>
+    private void OpenProjectFolderBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as Button)?.Tag is ChatMessageVm vm && !string.IsNullOrWhiteSpace(vm.FileRelativePath))
+            OpenProjectFolderRequested?.Invoke(vm.FileRelativePath);
+    }
+
     private async void FolderDownloadBtn_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as Button)?.Tag is not ChatMessageVm vm) return;

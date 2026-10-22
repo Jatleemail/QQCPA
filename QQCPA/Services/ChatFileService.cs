@@ -146,15 +146,40 @@ public class ChatFileService
         var list = new List<ChatFolderFileItem>();
         foreach (var f in doc.RootElement.GetProperty("files").EnumerateArray())
         {
-            DateTime? mtime = null;
-            if (f.TryGetProperty("mtime", out var m) && m.ValueKind == JsonValueKind.String
-                && DateTime.TryParse(m.GetString(), System.Globalization.CultureInfo.InvariantCulture,
-                    System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal,
-                    out var dt))
-                mtime = dt;
-            list.Add(new ChatFolderFileItem(f.GetProperty("path").GetString()!, f.GetProperty("size").GetInt64(), mtime));
+            list.Add(new ChatFolderFileItem(f.GetProperty("path").GetString()!,
+                f.GetProperty("size").GetInt64(), ParseMtime(f)));
         }
-        return new ChatFolderFilesResult(list, doc.RootElement.GetProperty("truncated").GetBoolean());
+
+        var directories = new List<ChatFolderDirItem>();
+        if (doc.RootElement.TryGetProperty("directories", out var dirs) && dirs.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var d in dirs.EnumerateArray())
+                directories.Add(new ChatFolderDirItem(d.GetProperty("path").GetString()!, ParseMtime(d)));
+        }
+
+        return new ChatFolderFilesResult(list, doc.RootElement.GetProperty("truncated").GetBoolean(), directories);
+    }
+
+    /// <summary>项目文件域新建目录。空目录是报告/修改文件夹通知的落点，创建后由清单的 directories 返回。</summary>
+    public async Task<string> CreateProjectDirectoryAsync(int projectId, string relativePath,
+        CancellationToken ct = default)
+    {
+        var payload = JsonSerializer.Serialize(new { projectId, relativePath });
+        using var resp = await _http.PostAsync($"{_api}/mkdir",
+            new StringContent(payload, System.Text.Encoding.UTF8, "application/json"), ct);
+        resp.EnsureSuccessStatusCode();
+        using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
+        return doc.RootElement.GetProperty("path").GetString()!;
+    }
+
+    private static DateTime? ParseMtime(JsonElement element)
+    {
+        if (element.TryGetProperty("mtime", out var m) && m.ValueKind == JsonValueKind.String
+            && DateTime.TryParse(m.GetString(), System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal,
+                out var dt))
+            return dt;
+        return null;
     }
 
     public async Task DownloadAsync(int projectId, string relativePath, string savePath, CancellationToken ct = default)
@@ -268,5 +293,10 @@ public sealed record ChatUploadExistsResult(HashSet<string> Existing, IReadOnlyL
 /// <summary>文件夹清单一行。Mtime 为文件管理面板新增（spec §6），聊天用法不消费。</summary>
 public sealed record ChatFolderFileItem(string Path, long Size, DateTime? Mtime = null);
 
-/// <summary>文件夹清单结果。Truncated 表示服务端只回了前 5 万条。</summary>
-public sealed record ChatFolderFilesResult(IReadOnlyList<ChatFolderFileItem> Files, bool Truncated);
+/// <summary>清单中的目录项。空目录靠它出现在文件面板（报告/修改文件夹通知的落点）。</summary>
+public sealed record ChatFolderDirItem(string Path, DateTime? Mtime = null);
+
+/// <summary>文件夹清单结果。Truncated 表示服务端只回了前 5 万条。
+/// Directories 为 2026-10-21 新增：项目文件域返回；聊天/知识库域为 null。</summary>
+public sealed record ChatFolderFilesResult(IReadOnlyList<ChatFolderFileItem> Files, bool Truncated,
+    IReadOnlyList<ChatFolderDirItem>? Directories = null);

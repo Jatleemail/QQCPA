@@ -45,6 +45,7 @@ public partial class ProjectRightColumn : UserControl
         // 把子元素放到 row 1 会落进不存在的行 → 面板高度塌成 0。行位置由外层 Grid 的
         // Grid.Row="1" 决定，那是 ChatHostGrid 自己的属性。
         _chatPanel = chatPanel ?? new ProjectChatPanel();
+        _chatPanel.OpenProjectFolderRequested += OnOpenProjectFolderRequested;
         ChatHostGrid.Children.Add(_chatPanel);
 
         _filePanel = filePanel ?? new ProjectFilePanel();
@@ -55,6 +56,20 @@ public partial class ProjectRightColumn : UserControl
 
     /// <summary>文件面板（宿主刷新权限/重拉清单用）。</summary>
     public ProjectFilePanel FilePanel => _filePanel;
+
+    /// <summary>切到文件管理页签并下钻到指定相对路径（报告页/修改详情/群聊通知共用）。
+    /// 空目录也要能导航：服务端 mkdir 后目录项会出现在清单里。</summary>
+    public async Task OpenFileFolderAsync(string relativePath)
+    {
+        RightTabControl.SelectedItem = FileTabItem;
+        await _filePanel.NavigateToPathAsync(relativePath);
+    }
+
+    private async void OnOpenProjectFolderRequested(string relativePath)
+    {
+        try { await OpenFileFolderAsync(relativePath); }
+        catch (Exception ex) { Debug.WriteLine($"打开项目文件夹失败: {ex.Message}"); }
+    }
 
     /// <summary>群聊面板（宿主与测试断言用）。</summary>
     public ProjectChatPanel ChatPanel => _chatPanel;

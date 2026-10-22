@@ -81,6 +81,23 @@
                                     </ScrollViewer>
                                 </StackPanel>
                             </Grid>
+                            <Grid x:Name="ProjectFolderCard" Visibility="Collapsed">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <StackPanel Orientation="Horizontal" Grid.Row="0">
+                                    <TextBlock Text="📁" FontSize="13" Margin="0,0,4,0"/>
+                                    <TextBlock Text="{Binding FileName}" FontWeight="SemiBold"
+                                               MaxWidth="180" TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                                <TextBlock Grid.Row="1" Text="{Binding Content}" TextWrapping="Wrap"
+                                           FontSize="11" Foreground="#666" Margin="2,2,0,0"/>
+                                <Button Grid.Row="2" Content="打开文件夹" Tag="{Binding}"
+                                        Click="OpenProjectFolderBtn_Click" Padding="6,1" FontSize="11"
+                                        HorizontalAlignment="Left" Margin="0,4,0,0"/>
+                            </Grid>
                         </StackPanel>
                     </Border>
                     <TextBlock Text="{Binding TimeText}" FontSize="10" Foreground="#BBB"
@@ -100,6 +117,10 @@
                 <DataTrigger Binding="{Binding MessageType}" Value="2">
                     <Setter TargetName="Txt" Property="Visibility" Value="Collapsed"/>
                     <Setter TargetName="FolderCard" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding MessageType}" Value="3">
+                    <Setter TargetName="Txt" Property="Visibility" Value="Collapsed"/>
+                    <Setter TargetName="ProjectFolderCard" Property="Visibility" Value="Visible"/>
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
@@ -182,6 +203,23 @@
                                     </ScrollViewer>
                                 </StackPanel>
                             </Grid>
+                            <Grid x:Name="ProjectFolderCard" Visibility="Collapsed">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <StackPanel Orientation="Horizontal" Grid.Row="0">
+                                    <TextBlock Text="📁" FontSize="13" Margin="0,0,4,0"/>
+                                    <TextBlock Text="{Binding FileName}" FontWeight="SemiBold"
+                                               MaxWidth="180" TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                                <TextBlock Grid.Row="1" Text="{Binding Content}" TextWrapping="Wrap"
+                                           FontSize="11" Foreground="#666" Margin="2,2,0,0"/>
+                                <Button Grid.Row="2" Content="打开文件夹" Tag="{Binding}"
+                                        Click="OpenProjectFolderBtn_Click" Padding="6,1" FontSize="11"
+                                        HorizontalAlignment="Left" Margin="0,4,0,0"/>
+                            </Grid>
                         </StackPanel>
                     </Border>
                     <TextBlock Text="{Binding TimeText}" FontSize="10" Foreground="#BBB"
@@ -196,6 +234,10 @@
                 <DataTrigger Binding="{Binding MessageType}" Value="2">
                     <Setter TargetName="Txt" Property="Visibility" Value="Collapsed"/>
                     <Setter TargetName="FolderCard" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding MessageType}" Value="3">
+                    <Setter TargetName="Txt" Property="Visibility" Value="Collapsed"/>
+                    <Setter TargetName="ProjectFolderCard" Property="Visibility" Value="Visible"/>
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>

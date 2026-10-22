@@ -79,6 +79,51 @@ public class ProjectFilesEndpointTests
         }
     }
 
+    [Fact(DisplayName = "TC-PFAPI-03 mkdir 创建空目录并出现在 folder 清单，越界路径拒绝")]
+    public async Task Mkdir_CreatesEmptyFolder_VisibleInListing_RejectsTraversal()
+    {
+        RequireServer();
+        var prefix = $"PfMk-{Guid.NewGuid():N}";
+        var folder = "报告信息 # 123";
+        var relativePath = $"{prefix}/{folder}";
+        var physicalRoot = Path.Combine(ServerFilesRoot, ProjectId.ToString(), prefix);
+        try
+        {
+            using (var mk = await Http.PostAsJsonAsync("/api/projectfiles/mkdir",
+                new { projectId = ProjectId, relativePath }))
+            {
+                mk.EnsureSuccessStatusCode();
+            }
+            Assert.True(Directory.Exists(Path.Combine(physicalRoot, folder)), "mkdir 未落盘");
+
+            using (var list = await Http.GetAsync(
+                $"/api/projectfiles/upload/folder?projectId={ProjectId}&prefix={Uri.EscapeDataString(prefix)}"))
+            {
+                list.EnsureSuccessStatusCode();
+                using var doc = JsonDocument.Parse(await list.Content.ReadAsStringAsync());
+                Assert.True(doc.RootElement.TryGetProperty("directories", out var dirs),
+                    "folder 清单缺少 directories");
+                Assert.Contains(relativePath,
+                    dirs.EnumerateArray().Select(d => d.GetProperty("path").GetString()));
+            }
+
+            // 幂等：同一路径重复 mkdir 不报错
+            using (var again = await Http.PostAsJsonAsync("/api/projectfiles/mkdir",
+                new { projectId = ProjectId, relativePath }))
+            {
+                again.EnsureSuccessStatusCode();
+            }
+
+            using var bad = await Http.PostAsJsonAsync("/api/projectfiles/mkdir",
+                new { projectId = ProjectId, relativePath = "../escape" });
+            Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+        }
+        finally
+        {
+            try { Directory.Delete(physicalRoot, true); } catch { }
+        }
+    }
+
     [Fact(DisplayName = "TC-PFAPI-02 delete 删单文件与递归文件夹，越界/空路径拒绝")]
     public async Task Delete_RemovesFileOrFolder_RejectsTraversal()
     {

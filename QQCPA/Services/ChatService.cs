@@ -225,14 +225,49 @@ public class ChatService
         _db.ProjChatMessages.AsNoTracking()
             .Any(m => m.GroupId == projectId && m.MessageType == 2 && m.FilePath == relativePrefix);
 
+    /// <summary>该路径是否已发过项目文件夹通知（GroupID + MessageType=3 + FilePath）。
+    /// 桌面端多保存/重试时不得写出第二条通知。</summary>
+    public bool ProjectFolderMessageExists(int projectId, string relativePath) =>
+        _db.ProjChatMessages.AsNoTracking()
+            .Any(m => m.GroupId == projectId && m.MessageType == 3 && m.FilePath == relativePath);
+
+    /// <summary>系统发送的“项目文件夹已创建”通知：SenderID=null、显示名“系统”、类型3。
+    /// 指向项目文件管理域（/api/projectfiles），与聊天域的 MessageType=2 区分。
+    /// 落库前补齐群成员表，确保项目关联人都在群里。</summary>
+    public async Task<ProjChatMessage> AddSystemProjectFolderMessageAsync(
+        int projectId, string folderName, string relativePath, string description)
+    {
+        await ProjectChatAccess.EnsureMembersAsync(_db, projectId);
+        var msg = new ProjChatMessage
+        {
+            GroupId = projectId,
+            SenderId = null,
+            SenderName = "系统",
+            MessageContent = description,
+            MessageType = 3,
+            FileName = folderName,
+            FilePath = relativePath,
+            FileSize = 0,
+            FileCount = 0,
+            DateTime = DateTime.Now,
+            IsRead = false,
+            IsDelivered = true
+        };
+        _db.ProjChatMessages.Add(msg);
+        await _db.SaveChangesAsync();
+        return msg;
+    }
+
     /// <summary>把本项目内他人发来的消息记入已读表（去重，幂等）。
     /// virtual 只为直测可观察：测试注入录制替身（spec 2026-09-19B §7.1）。</summary>
     public virtual async Task MarkReadAsync(int projectId)
     {
         var userId = Session.CurrentUser?.UserId;
         if (userId == null) return;
+        // SQL 的 NULL 比较不会命中：系统消息 SenderID=null，必须显式纳入，
+        // 否则“系统”发的文件夹通知会永远未读。
         var unreadIds = await _db.ProjChatMessages.AsNoTracking()
-            .Where(m => m.GroupId == projectId && m.SenderId != userId)
+            .Where(m => m.GroupId == projectId && (m.SenderId == null || m.SenderId != userId))
             .Select(m => m.MessageId)
             .ToListAsync();
         if (unreadIds.Count == 0) return;

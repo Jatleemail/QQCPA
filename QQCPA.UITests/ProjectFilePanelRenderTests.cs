@@ -232,6 +232,47 @@ public class ProjectFilePanelRenderTests
         }, cols);
     }
 
+    [Fact(DisplayName = "TC-PFPANEL-07 空目录显示；NavigateToPathAsync 下钻到指定路径")]
+    public void EmptyFolder_Visible_And_NavigateToPath()
+    {
+        RequireServer();
+        var prefix = $"PfEmpty-{Guid.NewGuid():N}";
+        const string reportFolder = "报告信息 # 1";
+        var dir = Path.Combine(FilesRoot, ProjectId.ToString(), prefix, reportFolder);
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var s = RunOnSta(async () =>
+            {
+                TestConfigBootstrap.Ensure();
+                var panel = new ProjectFilePanel { CanManageResolver = () => true };
+                await panel.LoadAsync(ProjectId);
+                var items = (System.Collections.ObjectModel.ObservableCollection<FilePanelItemVm>)
+                    ((DevExpress.Xpf.Grid.GridControl)panel.FindName("FileGrid")).ItemsSource!;
+                var folder = items.FirstOrDefault(x => x.Name == prefix && x.IsFolder);
+
+                await panel.NavigateToPathAsync($"{prefix}/{reportFolder}");
+
+                return new EmptyFolderState(
+                    folder != null,
+                    ((ItemsControl)panel.FindName("Breadcrumb")).Items.Count,
+                    ((Button)panel.FindName("UpBtn")).IsEnabled,
+                    panel.CurrentDomain);
+            });
+            Assert.Multiple(() =>
+            {
+                Assert.True(s.Found, "空目录未出现在根层");
+                Assert.Equal(3, s.CrumbCount);
+                Assert.True(s.UpEnabled);
+                Assert.Equal(FileDomain.Managed, s.Domain);
+            });
+        }
+        finally
+        {
+            try { Directory.Delete(Path.Combine(FilesRoot, ProjectId.ToString(), prefix), true); } catch { }
+        }
+    }
+
     // ---- 基础设施 ----
 
     private sealed record DefaultState(Visibility UploadPanel, Visibility DownloadPanel,
@@ -241,6 +282,7 @@ public class ProjectFilePanelRenderTests
     private sealed record NotSavedState(bool UploadFile, bool Delete, Visibility HintVis, string HintText);
     private sealed record Both(PermState Perm, NotSavedState NotSaved);
     private sealed record TaskRenderState(Visibility UploadPanel, string Text);
+    private sealed record EmptyFolderState(bool Found, int CrumbCount, bool UpEnabled, FileDomain Domain);
     private sealed record SubState(int Before, int AfterCtor, int AfterLoad, int AfterDoubleLoad,
         int AfterUnload, int Peak, int Final);
 

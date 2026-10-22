@@ -54,4 +54,76 @@ public class ChatFolderMessageTests
             db.ProjChatMessages.Where(m => m.GroupId == ProjectId && m.FilePath == Prefix).ExecuteDelete();
         }
     }
+
+    [Fact(DisplayName = "TC-CHATMSG-02 系统项目文件夹通知落库为类型3（SenderID=null/系统），判重可查")]
+    public async Task AddSystemProjectFolderMessage_WritesType3SystemRow()
+    {
+        BackendSession.LoginAsTestUser();
+        var path = $"历史文件/报告信息 # Test-{Guid.NewGuid():N}";
+        var chat = new ChatService();
+
+        using (var db = new SageLightDbContext())
+            db.ProjChatMessages.Where(m => m.GroupId == ProjectId && m.FilePath == path).ExecuteDelete();
+
+        try
+        {
+            Assert.False(chat.ProjectFolderMessageExists(ProjectId, path));
+            var msg = await chat.AddSystemProjectFolderMessageAsync(
+                ProjectId, "报告信息 # Test", path, "已创建主报告文件夹，群组成员可上传。");
+
+            using (var db = new SageLightDbContext())
+            {
+                var row = db.ProjChatMessages.AsNoTracking().First(m => m.MessageId == msg.MessageId);
+                Assert.Equal(3, row.MessageType);
+                Assert.Null(row.SenderId);
+                Assert.Equal("系统", row.SenderName);
+                Assert.Equal("已创建主报告文件夹，群组成员可上传。", row.MessageContent);
+                Assert.Equal("报告信息 # Test", row.FileName);
+                Assert.Equal(path, row.FilePath);
+                Assert.Equal(0, row.FileSize);
+                Assert.Equal(0, row.FileCount);
+            }
+
+            Assert.True(chat.ProjectFolderMessageExists(ProjectId, path));
+            Assert.False(chat.ProjectFolderMessageExists(ProjectId, path + "-missing"));
+            _out.WriteLine($"MessageID={msg.MessageId}");
+        }
+        finally
+        {
+            using var db = new SageLightDbContext();
+            db.ProjChatMessages.Where(m => m.GroupId == ProjectId && m.FilePath == path).ExecuteDelete();
+        }
+    }
+
+    [Fact(DisplayName = "TC-CHATMSG-03 MarkReadAsync 把 SenderID=null 的系统消息计为已读")]
+    public async Task MarkRead_MarksNullSenderSystemMessage()
+    {
+        var user = BackendSession.LoginAsTestUser();
+        var path = $"历史文件/报告信息 # Read-{Guid.NewGuid():N}";
+        var chat = new ChatService();
+        var messageId = 0;
+
+        using (var db = new SageLightDbContext())
+            db.ProjChatMessages.Where(m => m.GroupId == ProjectId && m.FilePath == path).ExecuteDelete();
+
+        try
+        {
+            var msg = await chat.AddSystemProjectFolderMessageAsync(
+                ProjectId, "报告信息 # Read", path, "说明");
+            messageId = msg.MessageId;
+
+            await chat.MarkReadAsync(ProjectId);
+
+            using var db = new SageLightDbContext();
+            Assert.True(db.ProjMessageReadStatuses.AsNoTracking()
+                .Any(r => r.MessageId == messageId && r.UserId == user.UserId),
+                "SenderID=null 的系统消息未被标记已读（SQL NULL 比较陷阱）");
+        }
+        finally
+        {
+            using var db = new SageLightDbContext();
+            db.ProjMessageReadStatuses.Where(r => r.MessageId == messageId).ExecuteDelete();
+            db.ProjChatMessages.Where(m => m.GroupId == ProjectId && m.FilePath == path).ExecuteDelete();
+        }
+    }
 }

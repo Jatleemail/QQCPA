@@ -75,6 +75,31 @@ public class FolderLevelBuilderTests
         Assert.Equal("a.txt", level[0].Name);
     }
 
+    [Fact(DisplayName = "TC-PFLVL-05 空目录出现在当前层，并与文件推导出的文件夹去重")]
+    public void Build_IncludesEmptyDirectories_AndDeduplicates()
+    {
+        var files = new List<ChatFolderFileItem>
+        {
+            F("Alpha/a.txt", 10, T1),
+        };
+        var dirs = new List<ChatFolderDirItem>
+        {
+            new("Alpha", T1),              // 文件已能推导，目录项不得重复
+            new("空文件夹", T2),           // 无文件的空目录
+            new("空文件夹/子目录", T2),    // 更深层空目录只在下一层出现
+        };
+
+        var level = FolderLevelBuilder.Build(files, dirs, "");
+
+        Assert.Equal(new[] { "Alpha", "空文件夹" }, level.Select(e => e.Name).ToArray());
+        var empty = level.Single(e => e.Name == "空文件夹");
+        Assert.True(empty.IsFolder);
+        Assert.Equal(0, empty.Size);
+        Assert.Equal(0, empty.FileCount);
+        Assert.Equal("空文件夹", empty.RelativePath);
+        Assert.Equal(1, level.Single(e => e.Name == "Alpha").FileCount);
+    }
+
     [Fact(DisplayName = "TC-PFLVL-04 CombineRelative：根层裸名、子层拼前缀")]
     public void CombineRelative_Composes()
     {

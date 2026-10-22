@@ -1,5 +1,6 @@
 using Microsoft.Win32;
 using Microsoft.EntityFrameworkCore;
+using QQCPA.Config;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Services;
@@ -98,6 +99,17 @@ public partial class ProjectFilePanel : UserControl
     /// <summary>当前目录相对前缀（各层名称拼接）。同名跨域是合法的：域由栈顶决定，不靠前缀区分。</summary>
     private string CurrentPrefix => string.Join("/", _path.Select(l => l.Name));
 
+    /// <summary>当前项目状态（宿主注入）。报告/修改文件夹的群成员上传用它判断项目是否已结束。</summary>
+    public Func<short?>? ProjectStatusResolver { get; set; }
+
+    /// <summary>报告/修改文件夹：群成员可上传；项目 Complete/Finish/Abort 时禁止。
+    /// 群成员判定复用 LoadAsync 已算好的 _canSeeChatRows（admin 或模块 003 + 在群成员表）。</summary>
+    private bool CanUploadReportFolder =>
+        _projectLoaded && _canSeeChatRows && StatusAllowsReportFolderUpload(ProjectStatusResolver?.Invoke());
+
+    private bool CanUploadHereInstance =>
+        CanUploadHere(CanManage, CurrentDomain, CanUploadReportFolder, IsReportFolderPath(CurrentPrefix));
+
     /// <summary>当前浏览域的公开只读视图（spec §6.1）。</summary>
     public FileDomain CurrentDomain => _path.Count == 0 ? FileDomain.Managed : _path[^1].Domain;
 
@@ -134,7 +146,12 @@ public partial class ProjectFilePanel : UserControl
         {
             var listing = await ActiveFile.ListFolderFilesAsync(_projectId, CurrentPrefix);
             _items.Clear();
-            foreach (var e in FolderLevelBuilder.Build(listing.Files, CurrentPrefix))
+            // 管理域消费服务端目录项：新建后尚未上传文件的报告/修改文件夹也要显示。
+            // 聊天域仍只按文件推导文件夹（聊天文件夹由上传产生，空目录无意义）。
+            var dirs = CurrentDomain == FileDomain.Managed
+                ? listing.Directories ?? Array.Empty<ChatFolderDirItem>()
+                : Array.Empty<ChatFolderDirItem>();
+            foreach (var e in FolderLevelBuilder.Build(listing.Files, dirs, CurrentPrefix))
                 _items.Add(VmFromEntry(e));
             AddRootLocalRows();
             RenderEmptyHintText();
@@ -231,11 +248,37 @@ public partial class ProjectFilePanel : UserControl
     /// 全部写入口共用此谓词（spec §8）：ApplyPermission（按钮）、Panel_DragEnter（拖拽光标）、
     /// UploadPathsAsync（三个入口的公共落点，含防御拖拽旁路）。</summary>
     public static bool CanUploadHere(bool canManage, FileDomain domain) =>
-        canManage && domain == FileDomain.Managed;
+        CanUploadHere(canManage, domain, false, false);
+
+    /// <summary>报告/修改文件夹路径（迁移落点）：历史文件/报告信息 # …、历史文件/报告修改 # …。
+    /// 只有这两类路径允许群成员上传，其他项目文件仍看 CanManage。</summary>
+    public static bool IsReportFolderPath(string? prefix)
+    {
+        var p = (prefix ?? "").Replace('\\', '/').Trim('/');
+        return p.StartsWith($"{ProjectFileLayout.HistoryRoot}/{ProjectFileLayout.ReportCategoryPrefix}",
+                   StringComparison.OrdinalIgnoreCase)
+            || p.StartsWith($"{ProjectFileLayout.HistoryRoot}/{ProjectFileLayout.ReportModCategoryPrefix}",
+                   StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>上传门控的纯函数版本：管理域 +（CanManage 或 报告文件夹且群成员可传）。</summary>
+    public static bool CanUploadHere(bool canManage, FileDomain domain,
+        bool canUploadReportFolder, bool isReportFolderPath) =>
+        domain == FileDomain.Managed && (canManage || (canUploadReportFolder && isReportFolderPath));
+
+    /// <summary>报告文件夹上传的项目状态约束：Complete/Finish/Abort 一律禁止；无项目上下文也禁止。</summary>
+    public static bool StatusAllowsReportFolderUpload(short? status)
+    {
+        if (status == null) return false;
+        var ps = DataConfigModel.Instance.ProjectStatus;
+        return status != ps.GetValueOrDefault("Complete")?.DatabaseValue
+            && status != ps.GetValueOrDefault("Finish")?.DatabaseValue
+            && status != ps.GetValueOrDefault("Abort")?.DatabaseValue;
+    }
 
     private void ApplyPermission()
     {
-        var can = CanUploadHere(CanManage, CurrentDomain);
+        var can = CanUploadHereInstance;
         UploadFileBtn.IsEnabled = can;
         UploadFolderBtn.IsEnabled = can;
         ApplySelectionPermission();
@@ -257,6 +300,19 @@ public partial class ProjectFilePanel : UserControl
             segments.Add(new BreadcrumbSegment(_path[i].Name, i));
         Breadcrumb.ItemsSource = segments;
         UpBtn.IsEnabled = _path.Count > 0;
+    }
+
+    /// <summary>直接下钻到指定相对路径（报告/修改文件夹通知与报告页“打开文件夹”用）。
+    /// 只接受管理域相对路径；路径不存在时显示空清单，便于先建目录后上传。</summary>
+    public async Task NavigateToPathAsync(string relativePath)
+    {
+        _path.Clear();
+        var parts = (relativePath ?? "").Replace('\\', '/')
+            .Split('/', StringSplitOptions.RemoveEmptyEntries);
+        foreach (var part in parts)
+            _path.Add(new NavLevel(part, FileDomain.Managed));
+        RenderBreadcrumb();
+        await RefreshAsync();
     }
 
     /// <summary>下钻一层（双击文件夹行的逻辑，抽为公开方法以便无窗口直测，spec §11.1 T4/T5）。</summary>
@@ -319,7 +375,7 @@ public partial class ProjectFilePanel : UserControl
     private void Panel_DragEnter(object sender, DragEventArgs e)
     {
         var allowed = e.Data.GetDataPresent(DataFormats.FileDrop)
-                      && CanUploadHere(CanManage, CurrentDomain);
+                      && CanUploadHereInstance;
         e.Effects = allowed ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
     }
@@ -357,7 +413,7 @@ public partial class ProjectFilePanel : UserControl
         if (_projectId <= 0 || !_projectLoaded) return;
         // 写入口的唯一闸门（spec 2026-09-19 §8）：三个入口（拖拽 / 上传文件 / 上传文件夹）
         // 都汇到这里，故门控只此一处；拖拽无法被测试合成，靠共享同一谓词 CanUploadHere 兜底。
-        if (!CanUploadHere(CanManage, CurrentDomain))
+        if (!CanUploadHereInstance)
         {
             ShowStatus(CurrentDomain == FileDomain.Chat ? "群聊文件只读，不能在此上传" : "无编辑权限，不能上传");
             return;

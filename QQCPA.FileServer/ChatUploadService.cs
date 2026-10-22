@@ -277,7 +277,18 @@ public class ChatUploadService
         return new ChatExistsResult(existing, invalid);
     }
 
-    /// <summary>列举 chatRoot/&lt;projectId&gt;/&lt;prefix&gt; 下的常规文件（路径升序）。前缀不存在返回空清单，不抛异常。
+    /// <summary>项目文件管理：创建目录（mkdir）。空目录是报告文件夹/通知的落点。
+    /// 路径合法性与上传/下载同标准；Directory.CreateDirectory 天然幂等。</summary>
+    public string CreateDirectory(int projectId, string relativePath)
+    {
+        var rel = SanitizeRelativePath(relativePath);
+        if (rel.Length == 0) throw new ArgumentException("相对路径不能为空", nameof(relativePath));
+        Directory.CreateDirectory(ResolveWithinProject(projectId, rel));
+        return rel;
+    }
+
+    /// <summary>列举 chatRoot/&lt;projectId&gt;/&lt;prefix&gt; 下的常规文件与目录（路径升序）。
+    /// 前缀不存在返回空清单，不抛异常。目录项让「新建后尚未上传文件」的空文件夹也能出现在文件面板里。
     /// 只取前 max+1 条再排序，避免为一个 5 万条上限物化并排序整个子树；max+1 存在即为截断。
     /// IgnoreInaccessible=true：个别子目录不可列举不应让整个项目的续传清单整批失败。</summary>
     public ChatFolderListResult ListFiles(int projectId, string prefix, int max)
@@ -285,7 +296,7 @@ public class ChatUploadService
         var rel = SanitizeRelativePath(prefix);
         var root = ResolveWithinProject(projectId, rel);
         if (!Directory.Exists(root))
-            return new ChatFolderListResult(Array.Empty<ChatFolderFile>(), false);
+            return new ChatFolderListResult(Array.Empty<ChatFolderFile>(), false, Array.Empty<ChatFolderDir>());
 
         var options = new EnumerationOptions
         {
@@ -304,7 +315,22 @@ public class ChatUploadService
             .Select(f => new ChatFolderFile(prefixPart + Path.GetRelativePath(root, f).Replace('\\', '/'),
                 TryGetFileLength(f), File.GetLastWriteTimeUtc(f)))
             .ToList();
-        return new ChatFolderListResult(files, truncated);
+
+        var dirPage = Directory.EnumerateDirectories(root, "*", options).Take(probe).ToList();
+        var dirsTruncated = dirPage.Count > max;
+        var directories = dirPage.Take(max)
+            .OrderBy(d => d, StringComparer.OrdinalIgnoreCase)
+            .Select(d => new ChatFolderDir(prefixPart + Path.GetRelativePath(root, d).Replace('\\', '/'),
+                TryGetDirectoryTime(d)))
+            .ToList();
+
+        return new ChatFolderListResult(files, truncated || dirsTruncated, directories);
+    }
+
+    private static DateTime? TryGetDirectoryTime(string path)
+    {
+        try { return Directory.GetLastWriteTimeUtc(path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>删除单文件或递归删除文件夹（项目文件管理域专用；聊天域刻意不做删除）。
@@ -374,11 +400,19 @@ public record ChatExistsResult(IReadOnlyList<string> Existing, IReadOnlyList<str
 /// 聊天端点同步返回但聊天 UI 不消费——加字段向后兼容，避免两份清单代码分叉。</summary>
 public record ChatFolderFile(string Path, long Size, DateTime? Mtime = null);
 
-/// <summary>folder 响应（camelCase：files/truncated）</summary>
-public record ChatFolderListResult(IReadOnlyList<ChatFolderFile> Files, bool Truncated);
+/// <summary>文件夹清单中的目录项（camelCase：path/mtime）。空目录靠它出现在文件面板。</summary>
+public record ChatFolderDir(string Path, DateTime? Mtime = null);
+
+/// <summary>folder 响应（camelCase：files/directories/truncated）。
+/// Directories 为 2026-10-21 新增：项目文件域返回；知识库域保持 null，兼容既有消费方。</summary>
+public record ChatFolderListResult(IReadOnlyList<ChatFolderFile> Files, bool Truncated,
+    IReadOnlyList<ChatFolderDir>? Directories = null);
 
 /// <summary>delete 请求体（camelCase：projectId/relativePath）。</summary>
 public record ProjectFilesDeleteRequest(int ProjectId, string RelativePath);
+
+/// <summary>mkdir 请求体（camelCase：projectId/relativePath）。</summary>
+public record ProjectFilesMkdirRequest(int ProjectId, string RelativePath);
 
 /// <summary>delete 响应（camelCase：kind/deletedFiles）。kind：file/folder/missing。</summary>
 public record ProjectFilesDeleteResult(string Kind, int DeletedFiles);

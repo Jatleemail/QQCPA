@@ -98,6 +98,45 @@ public class ChatFileServiceTests
         }
     }
 
+    [Fact(DisplayName = "TC-CHATFS-06 项目文件域清单解析 directories，空目录可见")]
+    public async Task ListFolderFilesAsync_ParsesDirectories()
+    {
+        var prefix = $"FsDirs-{Guid.NewGuid():N}";
+        var dir = Path.Combine(@"C:\QQCPA_ProjectFiles", ProjectId.ToString(), prefix, "空目录");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var svc = new ChatFileService(null, "projectfiles");
+            var res = await svc.ListFolderFilesAsync(ProjectId, prefix);
+
+            Assert.NotNull(res.Directories);
+            Assert.Contains($"{prefix}/空目录", res.Directories!.Select(d => d.Path));
+        }
+        finally
+        {
+            try { Directory.Delete(Path.Combine(@"C:\QQCPA_ProjectFiles", ProjectId.ToString(), prefix), true); } catch { }
+        }
+    }
+
+    [Fact(DisplayName = "TC-CHATFS-07 CreateProjectDirectoryAsync 调用 projectfiles/mkdir 并落盘")]
+    public async Task CreateProjectDirectoryAsync_CreatesFolder()
+    {
+        var prefix = $"FsMk-{Guid.NewGuid():N}";
+        var relativePath = $"{prefix}/报告信息 # 1";
+        var root = Path.Combine(@"C:\QQCPA_ProjectFiles", ProjectId.ToString(), prefix);
+        try
+        {
+            var svc = new ChatFileService(null, "projectfiles");
+            await svc.CreateProjectDirectoryAsync(ProjectId, relativePath);
+
+            Assert.True(Directory.Exists(Path.Combine(root, "报告信息 # 1")), "mkdir 未落盘");
+        }
+        finally
+        {
+            try { Directory.Delete(root, true); } catch { }
+        }
+    }
+
     /// <summary>按请求返回预设响应的假 handler，并记下最后一个请求以便断言请求头。</summary>
     private sealed class FakeHandler : HttpMessageHandler
     {
