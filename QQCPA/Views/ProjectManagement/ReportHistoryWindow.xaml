@@ -3,13 +3,48 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
     xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
-    Title="报告修改历史" Height="500" Width="900" WindowStartupLocation="CenterScreen">
-    <Grid>
-        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-        <TextBlock Grid.Row="0" x:Name="TxtReportInfo" FontSize="13" Margin="10,5" Foreground="#333"/>
-        <dxg:GridControl Grid.Row="1" x:Name="gridControl">
+    Title="报告修改历史" Height="520" Width="900" WindowStartupLocation="CenterOwner">
+    <Grid Margin="10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" x:Name="TxtReportInfo" FontSize="13" Margin="0,0,0,6" Foreground="#333"/>
+
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,6">
+            <dx:SimpleButton x:Name="BtnAdd" Content="新增修改" Width="90" Height="26"
+                             Margin="0,0,6,0" Click="BtnAdd_Click"/>
+            <dx:SimpleButton x:Name="BtnEdit" Content="编辑" Width="70" Height="26"
+                             Margin="0,0,6,0" Click="BtnEdit_Click"/>
+            <dx:SimpleButton x:Name="BtnDelete" Content="删除" Width="70" Height="26"
+                             Margin="0,0,6,0" Click="BtnDelete_Click"/>
+            <dx:SimpleButton x:Name="BtnRefresh" Content="刷新" Width="70" Height="26"
+                             Margin="0,0,6,0" Click="BtnRefresh_Click"/>
+            <dx:SimpleButton x:Name="BtnOpenFolder" Content="打开修改文件夹" Width="120" Height="26"
+                             Margin="0,0,6,0" Click="BtnOpenFolder_Click"
+                             ToolTip="在项目文件管理中打开该修改记录的目录"/>
+            <dx:SimpleButton x:Name="BtnStartFlow" Content="启动流程" Width="90" Height="26"
+                             Margin="0,0,6,0" Click="BtnStartFlow_Click"
+                             ToolTip="状态为未开始时启动 003002003 报告修改流程"/>
+            <dx:SimpleButton x:Name="BtnGotoFlow" Content="流转" Width="70" Height="26"
+                             Click="BtnGotoFlow_Click"
+                             ToolTip="推进/退回当前报告修改流程节点"/>
+        </StackPanel>
+
+        <dxg:GridControl Grid.Row="2" x:Name="gridControl" MouseDoubleClick="Grid_MouseDoubleClick">
+            <dxg:GridControl.Columns>
+                <dxg:GridColumn FieldName="Title" Header="修改原因" Width="180"/>
+                <dxg:GridColumn FieldName="SignTimeText" Header="修改时间" Width="130"/>
+                <dxg:GridColumn FieldName="CreatorName" Header="修改人员" Width="90"/>
+                <dxg:GridColumn FieldName="Opinion" Header="审核意见" Width="*"/>
+                <dxg:GridColumn FieldName="StatusName" Header="状态" Width="80"/>
+                <dxg:GridColumn FieldName="ReceiveText" Header="回收报告" Width="80"/>
+            </dxg:GridControl.Columns>
             <dxg:GridControl.View>
-                <dxg:TableView ShowAutoFilterRow="True" ShowSearchPanelMode="Always"/>
+                <dxg:TableView ShowAutoFilterRow="True" ShowSearchPanelMode="Always"
+                               AllowEditing="False" NavigationStyle="Row"/>
             </dxg:GridControl.View>
         </dxg:GridControl>
     </Grid>
