@@ -96,6 +96,9 @@ public partial class ProjectListPage : UserControl
         RightColumn.SelectChatTab();                             // 需求：点一行项目默认打开「群聊」
         RightColumn.ChatLoadMode = ChatLoadMode.EagerOnSelect;   // 决策 D1：选中即加载
         RightColumn.CanManageResolver = () => CanManageProjectFiles;
+        // 报告/修改文件夹的群成员上传权限：项目状态取当前选中行
+        RightColumn.FilePanel.ProjectStatusResolver =
+            () => (ProjectGrid.GetFocusedRow() as ProjectListRow)?.Status;
         _switcher = new ProjectContextSwitcher(
             activate: ActivateProjectAsync,
             deactivate: _ => RightColumn.CloseAsync());
@@ -296,7 +299,7 @@ public partial class ProjectListPage : UserControl
     /// <summary>
     /// 异步加载项目列表数据（全量加载 + 虚拟化版）：
     /// - 单次全量投影查询（无 Take），一次加载全部数据，显示由 GridControl 行虚拟化负责
-    /// - 辅助查询并行：FlowNode 名称 + Report 修改状态，改为全量小表读取（独立 DbContext 安全并行）
+    /// - 辅助查询并行：FlowNode 名称 + 报告修改次数，改为全量小表读取（独立 DbContext 安全并行）
     ///   避免按 1 万项 ID/GUID 过滤生成的大 IN 子句
     /// - ID→名称解析：预计算字典 O(1) 查找，替代逐行 O(n) 线性搜索
     /// - UI 线程不阻塞，加载期间界面保持响应
@@ -313,9 +316,9 @@ public partial class ProjectListPage : UserControl
             _suppressFocusEvents++;
             BusyIndicator.Visibility = Visibility.Visible;
 
-            // 节点名称 + 报告修改状态：全量小表读取，与主查询并行（独立 DbContext 安全并行）
+            // 节点名称 + 报告修改次数：全量小表读取，与主查询并行（独立 DbContext 安全并行）
             var nodeNamesTask = Task.Run(() => LoadNodeNames());
-            var reportChangesTask = Task.Run(() => LoadReportChanges());
+            var reportChangeCountsTask = Task.Run(() => LoadReportChangeCounts());
 
             // 主查询：一次全量投影（无 Take，显示全部数据）
             var filtered = BuildFilterQuery(_db.ProjBaseInfos.AsNoTracking());
@@ -340,7 +343,7 @@ public partial class ProjectListPage : UserControl
                 })
                 .ToListAsync();
 
-            await Task.WhenAll(nodeNamesTask, reportChangesTask);
+            await Task.WhenAll(nodeNamesTask, reportChangeCountsTask);
 
             if (projections.Count == 0)
             {
@@ -352,7 +355,7 @@ public partial class ProjectListPage : UserControl
             }
 
             var nodeNames = nodeNamesTask.Result;
-            var pendingReportIds = reportChangesTask.Result;
+            var reportChangeCounts = reportChangeCountsTask.Result;
 
             // 勾选门禁（老系统 StatusIsEnable 转换器）：仅「未开始」状态可勾
             var notStartValue = DataConfigModel.Instance.ProjectStatus
@@ -375,7 +378,8 @@ public partial class ProjectListPage : UserControl
                 BeginTime = p.BeginTime,
                 PmUserName = LookupUser(p.PmuserId),
                 AssistantUserName = LookupNames(p.AssistantUserIds),
-                ReportChangeText = pendingReportIds.Contains(p.ProjectId) ? "有修改" : "",
+                ReportChangeText = ReportRules.FormatReportChange(
+                    reportChangeCounts.GetValueOrDefault(p.ProjectId)),
                 ServiceTargetIds = p.ServiceTargetIds,
                 CustomerIds = p.CustomerIds,
                 ContractId = p.ContractId,
@@ -571,19 +575,14 @@ public partial class ProjectListPage : UserControl
     }
 
     /// <summary>
-    /// 同步加载报告修改状态（独立 DbContext，可安全并行）
-    /// 全量读取待处理报告集，避免按 1 万项项目 ID 过滤的大 IN 子句
+    /// 同步加载每个项目的报告修改次数（独立 DbContext，可安全并行）。
+    /// 匹配老系统 GetReportChangeCount：统计全部 Proj_SignReport，
+    /// 不再用 Status != 2 猜“待处理”（真实状态值是 90/92/93/94/95/96）。
     /// </summary>
-    private HashSet<int> LoadReportChanges()
+    private Dictionary<int, int> LoadReportChangeCounts()
     {
         using var db = new SageLightDbContext();
-        return db.ProjSignReports
-            .AsNoTracking()
-            .Where(s => s.Status != 2 && s.Report != null)
-            .Select(s => s.Report.ProjectId)
-            .Distinct()
-            .ToList()
-            .ToHashSet();
+        return ReportModificationService.CountByProject(db);
     }
 
     /// <summary>

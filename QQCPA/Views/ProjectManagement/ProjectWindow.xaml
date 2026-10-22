@@ -396,6 +396,12 @@
                                          Margin="5,0" Click="DeleteReportBtn_Click"/>
                         <dx:SimpleButton x:Name="SaveReportBtn" Content="保存报告" Width="80" Height="26"
                                          Margin="5,0" Click="SaveReportBtn_Click"/>
+                        <dx:SimpleButton x:Name="OpenReportFolderBtn" Content="打开报告文件夹" Width="110" Height="26"
+                                         Margin="5,0" Click="OpenReportFolderBtn_Click"
+                                         ToolTip="在右侧文件管理中打开该报告的文件目录"/>
+                        <dx:SimpleButton x:Name="ReportHistoryBtn" Content="修改历史" Width="80" Height="26"
+                                         Margin="5,0" Click="ReportHistoryBtn_Click"
+                                         ToolTip="查看/新增报告修改记录；新增后自动创建修改文件夹并通知群成员"/>
                     </StackPanel>
 
                     <!-- Report grid (top half) -->
@@ -520,7 +526,10 @@
                             <TextBlock Grid.Row="5" Grid.Column="3" Text="开始日期" VerticalAlignment="Center" FontSize="13"/>
                             <dxe:DateEdit Grid.Row="5" Grid.Column="4" x:Name="ReportBeginTimePicker" Height="26"/>
 
-                            <!-- Row 6: reserved for future fields, matches old system 7-row layout -->
+                            <!-- ===== Row 6: 编号（项目编号只读展示，不写入报告表） ===== -->
+                            <TextBlock Grid.Row="6" Grid.Column="0" Text="编号" VerticalAlignment="Center" FontSize="13"/>
+                            <dxe:TextEdit Grid.Row="6" Grid.Column="1" x:Name="ReportProjectNumberTextBox"
+                                          IsReadOnly="True" Height="26"/>
                         </Grid>
                     </Border>
                 </Grid>

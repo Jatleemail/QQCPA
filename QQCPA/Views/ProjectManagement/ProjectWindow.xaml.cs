@@ -35,6 +35,8 @@ public partial class ProjectWindow : DXWindow
     /// 隐藏新增」、`BtnCancel_Click` 的放弃分支、`SaveProject` 的新增/修改分流都读它。</summary>
     private bool _isNew;
     private bool _isEditing;
+    /// <summary>报告页独立编辑态：只有修改/新增/删除报告权限的角色不进入项目整体编辑态。</summary>
+    private bool _isEditingReport;
     /// <summary>保存成功后窗口保持打开；关闭时用它决定是否向列表页回传 DialogResult=true。</summary>
     private bool _hasSavedChanges;
     /// <summary>删除已提交：关闭时跳过财务 Tab 未保存提示（删除本就要丢弃这些编辑）。</summary>
@@ -62,6 +64,8 @@ public partial class ProjectWindow : DXWindow
     // 报告数据
     private ObservableCollection<ReportRow> _reports = new();
     private ReportRow? _selectedReport;
+    /// <summary>本次“添加报告”刚创建的记录。只有 CanCreate 没有 CanModify 的用户只能保存这一条。</summary>
+    private int? _newlyCreatedReportId;
 
     #region 权限辅助属性（匹配老系统 WebContext.Current.User 权限体系）
 
@@ -441,6 +445,47 @@ public partial class ProjectWindow : DXWindow
         // 当项目状态不是"未启动"且当前用户不是项目修改特权用户时，
         // 锁定关键字段（合同/文号/机构/服务类型/年度/部门/PM/助理/工作方式/日期）
         ApplyStatusBasedFieldPermissions();
+        // 报告 Tab：完成态仅领取人/领取方式/防伪编号可改
+        ApplyReportFieldPermissions();
+    }
+
+    /// <summary>进入报告页独立编辑态（不启用基本信息字段）。</summary>
+    private void EnterReportEditMode()
+    {
+        _isEditingReport = true;
+        SetReportFormEnabled(true);
+        SetToolbarState();
+    }
+
+    /// <summary>退出报告页独立编辑态；若项目整体编辑态仍在，则保持报告字段可编辑。</summary>
+    private void ExitReportEditMode()
+    {
+        _isEditingReport = false;
+        SetReportFormEnabled(_isEditing);
+        SetToolbarState();
+    }
+
+    /// <summary>完成态且非项目修改角色：报告字段只留领取信息可编辑（匹配老系统 ModifyData）。</summary>
+    private void ApplyReportFieldPermissions()
+    {
+        if (_project == null) return;
+        bool Locked(string field) => ReportPermission.IsFieldLockedAtComplete(
+            _project.Status, IsProjectChangeUser, field);
+
+        ReportSubNumberTextBox.IsReadOnly = Locked("SunReportNumber");
+        ReportSubServiceComboBox.IsReadOnly = Locked("SunServiceTypeId");
+        ReportNumTextBox.IsReadOnly = Locked("ReportNum");
+        ReportTypeComboBox.IsReadOnly = Locked("ReportType");
+        ReportSignTextBox.IsReadOnly = true;   // 始终只读，通过“选择”按钮变更
+        SelectReportSignBtn.IsEnabled = CanEditReportForm && !Locked("AccountantLeader");
+        ReportServiceCompanyTextBox.IsReadOnly = true;
+        SelectReportServiceBtn.IsEnabled = CanEditReportForm && !Locked("ServiceCampanyId");
+        ReportTimePicker.IsReadOnly = Locked("ReportTime");
+        ReportBeginTimePicker.IsReadOnly = Locked("BeginTime");
+        ReportEndTimePicker.IsReadOnly = Locked("EndTime");
+        ReportTakenPersonTextBox.IsReadOnly = Locked("TakenPerson");
+        ReportPickupTypeComboBox.IsReadOnly = Locked("TakenType");
+        ReportPreventMarkTextBox.IsReadOnly = Locked("PreventMark");
     }
 
     /// <summary>
@@ -489,6 +534,8 @@ public partial class ProjectWindow : DXWindow
     private void SetReadOnlyMode()
     {
         _isEditing = false;
+        _isEditingReport = false;
+        _newlyCreatedReportId = null;
         SetFormEnabled(false);
     }
 
@@ -525,12 +572,21 @@ public partial class ProjectWindow : DXWindow
         SelectAssistantBtn.IsEnabled = enabled;
         ClearAssistantBtn.IsEnabled = enabled; // 此前漏了，只读模式下仍能清除助理
 
-        // 报告编辑
-        AddReportBtn.IsEnabled = enabled;
-        DeleteReportBtn.IsEnabled = enabled;
-        SaveReportBtn.IsEnabled = enabled;
-        SelectReportServiceBtn.IsEnabled = enabled;
-        SelectReportSignBtn.IsEnabled = enabled;
+        // 报告编辑：报告页有独立的编辑态与权限位（新增/删除不依赖项目编辑态）
+        SetReportFormEnabled(enabled || _isEditingReport);
+    }
+
+    /// <summary>报告页表单/按钮启用：新增、删除只看各自权限位 + 项目状态门禁；
+    /// 保存还要求处于报告编辑态；只有新增权限的用户只能保存“刚添加的那条”。</summary>
+    private void SetReportFormEnabled(bool enabled)
+    {
+        AddReportBtn.IsEnabled = CanCreateReport && CanEditReportByStatus;
+        DeleteReportBtn.IsEnabled = CanDeleteReport && CanEditReportByStatus;
+        SaveReportBtn.IsEnabled = enabled
+            && (CanModifyReport || (CanCreateReport && IsNewlyCreatedReportSelected));
+        SelectReportServiceBtn.IsEnabled = enabled && CanEditReportForm;
+        SelectReportSignBtn.IsEnabled = enabled && CanEditReportForm;
+
         ReportSubServiceComboBox.IsReadOnly = !enabled;
         ReportTypeComboBox.IsReadOnly = !enabled;
         ReportPickupTypeComboBox.IsReadOnly = !enabled;
@@ -543,6 +599,9 @@ public partial class ProjectWindow : DXWindow
         ReportEndTimePicker.IsReadOnly = !enabled;
         ReportServiceCompanyTextBox.IsReadOnly = true;
         ReportSignTextBox.IsReadOnly = true;
+        ReportProjectNumberTextBox.IsReadOnly = true;   // 项目编号始终只读展示
+
+        if (enabled) ApplyReportFieldPermissions();
     }
 
     private void DisableOtherTabs()
@@ -593,7 +652,16 @@ public partial class ProjectWindow : DXWindow
 
             var moduleCode = Session.CurrentModuleId + CurrentSubModuleId;
             // 无模块权限记录 → 禁止编辑（匹配老系统 GetModulePermission 返回空数组的行为）
-            if (!Session.RolePermissions.ContainsKey(moduleCode)) return false;
+            if (!Session.RolePermissions.TryGetValue(moduleCode, out var access)) return false;
+
+            // 报告 Tab：003002002 独立规则。流程中/审核中要求当前处理人或项目修改角色；
+            // 完成态可进入编辑，但字段级锁定只留领取信息（ApplyReportFieldPermissions）。
+            if (CurrentSubModuleId == "002")
+            {
+                return IsSuperUser
+                    || ReportPermission.CanCrud(_project?.Status, IsProjectChangeUser,
+                        IsCurrentProjectHandler(), access.CanModify);
+            }
 
             // 匹配老系统 SetToolbarStatus：
             // 项目状态为"完成"/"结束"/"终止" → 不能修改
@@ -615,9 +683,44 @@ public partial class ProjectWindow : DXWindow
                     return false;
             }
 
-            return Session.CanModify(moduleCode);
+            return access.CanModify;
         }
     }
+
+    /// <summary>当前用户是否是项目流程当前节点的待处理人。报告 Tab 在流程中/审核中据此放行。</summary>
+    private bool IsCurrentProjectHandler()
+    {
+        if (_project == null || string.IsNullOrEmpty(_project.TransationGuid)) return false;
+        var user = Session.CurrentUser;
+        if (user == null) return false;
+
+        var todo = _db.FlowDealTransations.AsNoTracking()
+            .Where(t => t.TransationGuid == _project.TransationGuid && t.IsCurrentDeal)
+            .Select(t => t.ToDoUser)
+            .FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(todo)) return false;
+
+        return todo.Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Any(x => int.TryParse(x.Trim(), out var id) && id == user.UserId);
+    }
+
+    /// <summary>报告页模块号固定 003002002。</summary>
+    private string ReportModuleCode => Session.CurrentModuleId + "002";
+
+    // 报告页三个动作各自的权限位（超管/离线放行）。项目状态与处理人限制在 CanEdit/CanDeleteThisProject。
+    private bool CanCreateReport => !Session.IsLoggedIn || IsSuperUser || Session.CanCreate(ReportModuleCode);
+    private bool CanModifyReport => !Session.IsLoggedIn || IsSuperUser || Session.CanModify(ReportModuleCode);
+    private bool CanDeleteReport => !Session.IsLoggedIn || IsSuperUser || Session.CanDelete(ReportModuleCode);
+    private bool CanEditReportForm => CanCreateReport || CanModifyReport;
+
+    /// <summary>项目状态/处理人是否允许报告增删改（权限位另判）。</summary>
+    private bool CanEditReportByStatus =>
+        !Session.IsLoggedIn || IsSuperUser
+        || ReportPermission.CanCrud(_project?.Status, IsProjectChangeUser, IsCurrentProjectHandler(), true);
+
+    /// <summary>当前选中的是不是本次“添加报告”刚创建的那条（供只有新增权限的用户保存）。</summary>
+    private bool IsNewlyCreatedReportSelected =>
+        _newlyCreatedReportId.HasValue && _selectedReport?.ReportId == _newlyCreatedReportId.Value;
 
     /// <summary>文件管理面板权限（spec 2026-09-16 §4）：与 CanEditThisProject 同规则、固定基本信息子模块；
     /// 面板在 tab 外不随选中页切换，上传是后台传输、不要求编辑模式。</summary>
@@ -630,6 +733,8 @@ public partial class ProjectWindow : DXWindow
     private void MountRightColumn()
     {
         RightColumn.CanManageResolver = () => CanManageProjectFiles;
+        // 报告/修改文件夹的群成员上传权限：项目状态由宿主提供
+        RightColumn.FilePanel.ProjectStatusResolver = () => _project?.Status;
         if (!_isNew && _project.ProjectId > 0)
             _ = RightColumn.SelectProjectAsync(_project.ProjectId, _project.Name ?? "");
         else
@@ -645,6 +750,16 @@ public partial class ProjectWindow : DXWindow
         {
             if (_project == null || _project.ProjectId == 0) return false;
             if (!Session.IsLoggedIn) return true;
+
+            var moduleCode = Session.CurrentModuleId + CurrentSubModuleId;
+            // 报告 Tab：003002002 的 CanDelete；删除报告仍有 HasSignReport 保护。
+            if (CurrentSubModuleId == "002")
+            {
+                if (IsSuperUser) return true;
+                if (!Session.RolePermissions.TryGetValue(moduleCode, out var reportAccess)) return false;
+                return ReportPermission.CanCrud(_project.Status, IsProjectChangeUser,
+                    IsCurrentProjectHandler(), reportAccess.CanDelete);
+            }
 
             var ps = DataConfigModel.Instance.ProjectStatus;
             var status = _project.Status;
@@ -669,7 +784,6 @@ public partial class ProjectWindow : DXWindow
             if (notStartValue != null && status == notStartValue.Value)
                 return true;
 
-            var moduleCode = Session.CurrentModuleId + CurrentSubModuleId;
             if (!Session.RolePermissions.ContainsKey(moduleCode)) return false;
             return Session.CanDelete(moduleCode);
         }
@@ -700,9 +814,12 @@ public partial class ProjectWindow : DXWindow
             SaveButton.IsEnabled = false;  // 匹配老系统：只读模式下保存按钮禁用
             DeleteButton.IsEnabled = !_isNew && CanDeleteThisProject;
             RefreshButton.IsEnabled = !_isNew;
-            CancelButton.IsEnabled = false;
+            CancelButton.IsEnabled = _isEditingReport;
             // 只读模式下由 SetCurrentUserControl 控制流程按钮可见性
         }
+
+        if ((_isEditing || _isEditingReport) && CurrentSubModuleId == "002")
+            ApplyReportFieldPermissions();
     }
 
     /// <summary>
@@ -726,6 +843,7 @@ public partial class ProjectWindow : DXWindow
             RefreshButton.Visibility = Visibility.Visible;
             CancelButton.Visibility = Visibility.Visible;
             // Start/Goto/BBS 由 SetCurrentUserControl 按流程状态控制
+            HideProjectLevelButtonsOnReportTab();
             return;
         }
 
@@ -751,9 +869,9 @@ public partial class ProjectWindow : DXWindow
             DeleteButton.Visibility = Visibility.Collapsed;
         }
 
-        // 基本信息Tab禁用"新增"（匹配老系统逻辑：
-        // 基本信息Tab属于已有项目详情页，不允许在此Tab内新建）
-        if (CurrentSubModuleId == "001" && !_isNew)
+        // 基本信息/报告信息 Tab 禁用顶部“新增”：前者是已有项目详情页，
+        // 后者的新增报告入口是报告页自己的“添加报告”按钮（顶部新增会新建项目）。
+        if (!_isNew && (CurrentSubModuleId == "001" || CurrentSubModuleId == "002"))
         {
             CreateButton.Visibility = Visibility.Collapsed;
         }
@@ -761,6 +879,17 @@ public partial class ProjectWindow : DXWindow
         // Refresh和Cancel始终可见
         RefreshButton.Visibility = Visibility.Visible;
         CancelButton.Visibility = Visibility.Visible;
+        HideProjectLevelButtonsOnReportTab();
+    }
+
+    /// <summary>报告 Tab 的增删改由页内按钮承担；顶部“新增/保存/删除”是项目级操作，
+    /// 隐藏以免在报告页误删项目或误存项目。顶部“修改”保留，用于进入报告编辑态。</summary>
+    private void HideProjectLevelButtonsOnReportTab()
+    {
+        if (CurrentSubModuleId != "002") return;
+        CreateButton.Visibility = Visibility.Collapsed;
+        SaveButton.Visibility = Visibility.Collapsed;
+        DeleteButton.Visibility = Visibility.Collapsed;
     }
 
     /// <summary>
@@ -830,6 +959,11 @@ public partial class ProjectWindow : DXWindow
 
     private void BtnModify_Click(object sender, RoutedEventArgs e)
     {
+        if (CurrentSubModuleId == "002")
+        {
+            EnterReportEditMode();
+            return;
+        }
         EnterEditMode();
         SetToolbarState();
     }
@@ -905,6 +1039,18 @@ public partial class ProjectWindow : DXWindow
 
     private void BtnCancel_Click(object sender, RoutedEventArgs e)
     {
+        // 报告页独立编辑态：只退出报告编辑，不影响项目基本信息
+        if (_isEditingReport && !_isEditing)
+        {
+            _isEditingReport = false;
+            _newlyCreatedReportId = null;
+            LoadReports();
+            ClearReportEditForm();
+            SetReportFormEnabled(false);
+            SetToolbarState();
+            return;
+        }
+
         if (_isNew)
         {
             DialogResult = false;
@@ -1487,6 +1633,7 @@ public partial class ProjectWindow : DXWindow
             if (header == "报告信息")
             {
                 FilterReportSubServices();
+                if (_isEditing) ApplyReportFieldPermissions();
             }
             // 切换到基本信息Tab时，刷新流程权限（匹配老系统 SetCurrentUserControl）
             else if (header == "基本信息")
@@ -1608,11 +1755,19 @@ public partial class ProjectWindow : DXWindow
                 .Where(r => r.ProjectId == _project.ProjectId)
                 .ToList();
 
+            // 一次分组查完本项目所有报告的修改次数，避免逐行 N+1（匹配老系统“修改N次”）
+            var signCounts = (from s in _db.ProjSignReports.AsNoTracking()
+                              join r in _db.ProjReportInfos.AsNoTracking()
+                                  on s.ReportId equals r.ReportId
+                              where r.ProjectId == _project.ProjectId
+                              group s by s.ReportId into g
+                              select new { ReportId = g.Key, Count = g.Count() })
+                             .ToDictionary(x => x.ReportId, x => x.Count);
+
             _reports.Clear();
             foreach (var r in reports)
             {
-                // 查询报告修改历史次数（匹配老系统 HistoryRecordButton_Loaded）
-                var signCount = _db.ProjSignReports.Count(s => s.ReportId == r.ReportId);
+                var signCount = signCounts.GetValueOrDefault(r.ReportId);
 
                 _reports.Add(new ReportRow
                 {
@@ -1671,10 +1826,13 @@ public partial class ProjectWindow : DXWindow
         _selectedReport = ReportGrid.GetFocusedRow() as ReportRow;
         if (_selectedReport != null)
             BindReportEditForm(_selectedReport);
+        // 选中行变化会影响“只能保存刚新增记录”的判断
+        SetReportFormEnabled(_isEditing || _isEditingReport);
     }
 
     private void BindReportEditForm(ReportRow row)
     {
+        ReportProjectNumberTextBox.Text = _project?.ProjectNumber ?? "";
         ReportSubNumberTextBox.Text = row.SunReportNumber;
         ReportServiceCompanyTextBox.Text = row.ServiceCampanyName;
         ReportServiceCompanyTextBox.Tag = row.ServiceCampanyId;
@@ -1693,6 +1851,7 @@ public partial class ProjectWindow : DXWindow
 
     private void ClearReportEditForm()
     {
+        ReportProjectNumberTextBox.Text = _project?.ProjectNumber ?? "";
         ReportSubNumberTextBox.Text = "";
         ReportServiceCompanyTextBox.Text = "";
         ReportServiceCompanyTextBox.Tag = null;
@@ -1722,16 +1881,33 @@ public partial class ProjectWindow : DXWindow
         {
             ProjectId = _project.ProjectId,
             CreateTime = DateTime.Now,
-            CreateUserId = null
+            CreateUserId = Session.CurrentUser?.UserId
         };
 
         try
         {
             _db.ProjReportInfos.Add(newReport);
             _db.SaveChanges();
+            _newlyCreatedReportId = newReport.ReportId;
             LoadReports();
-            ClearReportEditForm();
-            MessageBox.Show("报告已添加，请在下方编辑详情。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+
+            var newRow = _reports.FirstOrDefault(r => r.ReportId == newReport.ReportId);
+            if (newRow != null)
+            {
+                _selectedReport = newRow;
+                BindReportEditForm(newRow);
+                var index = _reports.IndexOf(newRow);
+                if (index >= 0)
+                    ReportGridView.FocusedRowHandle = index;   // 无分组/过滤时行句柄=列表索引
+            }
+            else
+            {
+                ClearReportEditForm();
+            }
+
+            EnterReportEditMode();
+            MessageBox.Show("报告已添加，请填写后点击“保存报告”。", "提示",
+                MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
@@ -1748,6 +1924,14 @@ public partial class ProjectWindow : DXWindow
             return;
         }
 
+        // 匹配老系统 HasSignReport：存在修改记录的报告不能删除
+        if (_db.ProjSignReports.AsNoTracking().Any(s => s.ReportId == row.ReportId))
+        {
+            MessageBox.Show("报告中有修改记录，不能被删除。", "提示",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
         var result = MessageBox.Show("确认删除该报告？", "确认删除",
             MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (result != MessageBoxResult.Yes) return;
@@ -1760,7 +1944,9 @@ public partial class ProjectWindow : DXWindow
                 _db.ProjReportInfos.Remove(report);
                 _db.SaveChanges();
                 _reports.Remove(row);
+                _newlyCreatedReportId = null;
                 ClearReportEditForm();
+                SetReportFormEnabled(_isEditing || _isEditingReport);
             }
         }
         catch (Exception ex)
@@ -1872,66 +2058,156 @@ public partial class ProjectWindow : DXWindow
     /// <summary>
     /// 保存报告按钮点击
     /// </summary>
-    private void SaveReportBtn_Click(object sender, RoutedEventArgs e)
+    private async void SaveReportBtn_Click(object sender, RoutedEventArgs e)
     {
-        SaveCurrentReport();
-        MessageBox.Show("报告保存成功！", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+        if (await SaveCurrentReportAsync())
+            MessageBox.Show("报告保存成功！", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    /// <summary>打开选中报告的文件目录：文件管理只有右列一个入口，这里只做导航。
+    /// 子报告按需建目录；主报告若还没有文件夹通知则补建/补发（幂等）。</summary>
+    private async void OpenReportFolderBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var row = ReportGrid.GetFocusedRow() as ReportRow;
+        if (row == null || row.ReportId == 0)
+        {
+            MessageBox.Show("请先保存报告后再打开文件夹。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        try
+        {
+            var report = _db.ProjReportInfos.Find(row.ReportId);
+            if (report == null) return;
+            await new ReportFolderService().EnsureReportFolderAsync(report, notifyIfMain: true);
+            await RightColumn.OpenFileFolderAsync(ProjectFileLayout.ReportFolder(report.ReportId));
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"打开报告文件夹失败：{ex.Message}", "错误",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
     /// <summary>
     /// 报告Grid双击打开修改历史窗口（匹配老系统 HistoryRecordButton_Click）
     /// </summary>
-    private void ReportGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    private void ReportGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e) =>
+        OpenReportHistory(ReportGrid.GetFocusedRow() as ReportRow);
+
+    private void ReportHistoryBtn_Click(object sender, RoutedEventArgs e) =>
+        OpenReportHistory(ReportGrid.GetFocusedRow() as ReportRow);
+
+    /// <summary>打开报告修改历史列表窗口；修改记录里的“打开修改文件夹”交回本窗口右列导航。</summary>
+    private void OpenReportHistory(ReportRow? row)
     {
-        var row = ReportGrid.GetFocusedRow() as ReportRow;
         if (row == null || row.ReportId == 0)
         {
             MessageBox.Show("请先保存报告后再查看修改历史。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
-        // 打开报告修改历史列表窗口
-        var historyWin = new ReportHistoryWindow(row.ReportId);
-        historyWin.Owner = this;
+        var historyWin = new ReportHistoryWindow(row.ReportId, OpenFileFolderFromHistory)
+        {
+            Owner = this
+        };
         historyWin.ShowDialog();
         // 刷新报告列表以更新修改次数
         LoadReports();
     }
 
-    /// <summary>
-    /// 保存当前报告编辑内容到数据库
-    /// </summary>
-    private void SaveCurrentReport()
+    /// <summary>修改历史窗口请求打开修改文件夹：切到右列文件管理并下钻。</summary>
+    private async void OpenFileFolderFromHistory(string relativePath)
     {
-        if (_selectedReport == null) return;
+        try { await RightColumn.OpenFileFolderAsync(relativePath); }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"打开修改文件夹失败：{ex.Message}", "错误",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    /// <summary>
+    /// 保存当前报告编辑内容到数据库；返回是否真的保存成功。
+    /// 主报告（子编号含“主报告”）保存后确保文件目录存在并补一条群聊通知（幂等）。
+    /// </summary>
+    private async Task<bool> SaveCurrentReportAsync()
+    {
+        if (_selectedReport == null)
+        {
+            MessageBox.Show("请先选择要保存的报告。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+            return false;
+        }
+        // 只有新增权限的用户只能保存本次刚添加的那条，不能改历史报告
+        if (!CanModifyReport && !IsNewlyCreatedReportSelected)
+        {
+            MessageBox.Show("没有修改报告的权限。", "提示",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+
+        var reportNumText = ReportNumTextBox.Text?.Trim() ?? "";
+        int? reportNum = null;
+        if (reportNumText.Length > 0)
+        {
+            if (!int.TryParse(reportNumText, out var parsedNum) || parsedNum < 0)
+            {
+                MessageBox.Show("报告份数必须是非负整数。", "提示",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return false;
+            }
+            reportNum = parsedNum;
+        }
 
         try
         {
             var report = _db.ProjReportInfos.Find(_selectedReport.ReportId);
-            if (report != null)
+            if (report == null) return false;
+
+            report.SunReportNumber = ReportSubNumberTextBox.Text;
+            report.SunServiceTypeId = ReportSubServiceComboBox.EditValue as int?;
+            report.ReportNum = reportNum;
+            report.ReportType = ReportTypeComboBox.EditValue as short?;
+            report.AccountantLeader = ReportSignTextBox.Tag as string;
+            report.PreventMark = ReportPreventMarkTextBox.Text;
+            report.TakenPerson = ReportTakenPersonTextBox.Text;
+            report.TakenType = ReportPickupTypeComboBox.EditValue as short?;
+            report.ReportTime = ReportTimePicker.EditValue as DateTime?;
+            report.BeginTime = ReportBeginTimePicker.EditValue as DateTime?;
+            report.EndTime = ReportEndTimePicker.EditValue as DateTime?;
+
+            if (ReportServiceCompanyTextBox.Tag is int custId)
+                report.ServiceCampanyId = custId;
+
+            _db.SaveChanges();
+            LoadReports();
+            // 刚新增的记录保存后即变成历史记录：只有新增权限的用户不能再改
+            _newlyCreatedReportId = null;
+            SetReportFormEnabled(_isEditing || _isEditingReport);
+
+            if (ReportRules.IsMainReport(report.SunReportNumber))
             {
-                report.SunReportNumber = ReportSubNumberTextBox.Text;
-                report.SunServiceTypeId = ReportSubServiceComboBox.EditValue as int?;
-                report.ReportNum = int.TryParse(ReportNumTextBox.Text, out var num) ? num : null;
-                report.ReportType = ReportTypeComboBox.EditValue as short?;
-                report.AccountantLeader = ReportSignTextBox.Tag as string;
-                report.PreventMark = ReportPreventMarkTextBox.Text;
-                report.TakenPerson = ReportTakenPersonTextBox.Text;
-                report.TakenType = ReportPickupTypeComboBox.EditValue as short?;
-                report.ReportTime = ReportTimePicker.EditValue as DateTime?;
-                report.BeginTime = ReportBeginTimePicker.EditValue as DateTime?;
-                report.EndTime = ReportEndTimePicker.EditValue as DateTime?;
-
-                if (ReportServiceCompanyTextBox.Tag is int custId)
-                    report.ServiceCampanyId = custId;
-
-                _db.SaveChanges();
-                LoadReports();
+                try
+                {
+                    await new ReportFolderService().EnsureReportFolderAsync(report, notifyIfMain: true);
+                    _ = RightColumn.FilePanel.RefreshAsync();
+                }
+                catch (Exception folderEx)
+                {
+                    // 业务保存已成功；文件夹/通知是附属动作，失败不回滚，可下次保存重试。
+                    MessageBox.Show(
+                        $"报告已保存，但主报告文件夹/群聊通知创建失败：{folderEx.Message}\n\n可在文件管理中手动打开或稍后重试。",
+                        "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
             }
+
+            return true;
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"保存报告失败: {ex.Message}");
+            MessageBox.Show($"保存报告失败：{ex.Message}", "错误",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+            return false;
         }
     }
 
