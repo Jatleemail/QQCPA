@@ -406,7 +406,6 @@
 
                     <!-- Report grid (top half) -->
                     <dxg:GridControl Grid.Row="1" x:Name="ReportGrid" Margin="0,5"
-                                     SelectionChanged="ReportGrid_SelectionChanged"
                                      MouseDoubleClick="ReportGrid_MouseDoubleClick">
                         <dxg:GridControl.Columns>
                             <dxg:GridColumn FieldName="HistoryButtonText" Header="修改" Width="70"
@@ -434,7 +433,8 @@
                                            AutoWidth="False"
                                            ShowGroupPanel="False"
                                            AllowEditing="False"
-                                           NavigationStyle="Row"/>
+                                           NavigationStyle="Row"
+                                           FocusedRowChanged="ReportGrid_FocusedRowChanged"/>
                         </dxg:GridControl.View>
                     </dxg:GridControl>
 

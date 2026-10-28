@@ -1042,10 +1042,14 @@ public partial class ProjectWindow : DXWindow
         // 报告页独立编辑态：只退出报告编辑，不影响项目基本信息
         if (_isEditingReport && !_isEditing)
         {
+            // 取消时回滚本次新增但从未保存的报告，避免留下空记录
+            if (_newlyCreatedReportId.HasValue)
+            {
+                ReportInfoService.Delete(_db, _newlyCreatedReportId.Value);
+                _newlyCreatedReportId = null;
+            }
             _isEditingReport = false;
-            _newlyCreatedReportId = null;
             LoadReports();
-            ClearReportEditForm();
             SetReportFormEnabled(false);
             SetToolbarState();
             return;
@@ -1064,8 +1068,18 @@ public partial class ProjectWindow : DXWindow
         {
             _project = fresh;
             BindForm();
+            // LoadReports 已保证「选中行 + 底部表单回显」一致；此处再清空会让
+            // grid 显示高亮行而表单为空、_selectedReport 为 null（点同一行不再触发
+            // FocusedRowChanged，保存报"请先选择要保存的报告"）。
             LoadReports();
-            ClearReportEditForm();
+        }
+        // 项目级取消（_isEditing == true 时也可能在报告 Tab 点过「添加报告」）
+        // 也要回滚本次新增但从未保存的报告。必须在 SetReadOnlyMode 之前删除，
+        // 否则 id 会先被清空，报告就永远留下了。
+        if (_newlyCreatedReportId.HasValue)
+        {
+            ReportInfoService.Delete(_db, _newlyCreatedReportId.Value);
+            _newlyCreatedReportId = null;
         }
         SetReadOnlyMode();
         SetToolbarState();
@@ -1210,6 +1224,8 @@ public partial class ProjectWindow : DXWindow
 
             var userId = Session.CurrentUser?.UserId ?? 0;
             ProjectContractService.EnsureContractForProject(target, _db, userId);
+            _db.SaveChanges();
+            ReportNameService.RefreshForProject(_db, target.ProjectId);
             _db.SaveChanges();
             tx.Commit();
 
@@ -1718,7 +1734,16 @@ public partial class ProjectWindow : DXWindow
         base.OnClosing(e);
     }
 
-    private void Window_Closed(object? sender, EventArgs e) => _ = RightColumn.CloseAsync();
+    private void Window_Closed(object? sender, EventArgs e)
+    {
+        // 用户直接点 X 关窗时不会走「取消」分支，本次新增且从未保存的报告同样要回滚。
+        if (_newlyCreatedReportId.HasValue)
+        {
+            ReportInfoService.Delete(_db, _newlyCreatedReportId.Value);
+            _newlyCreatedReportId = null;
+        }
+        _ = RightColumn.CloseAsync();
+    }
     #endregion
 
     #region 报告信息辅助
@@ -1748,6 +1773,8 @@ public partial class ProjectWindow : DXWindow
     private void LoadReports()
     {
         if (_project?.ProjectId == 0) return;
+
+        var keepReportId = _selectedReport?.ReportId;
 
         try
         {
@@ -1793,6 +1820,25 @@ public partial class ProjectWindow : DXWindow
                 });
             }
             ReportGrid.ItemsSource = _reports;
+
+            // 报告 Tab 的 GridControl 未设 SelectionMode（默认 None），点行只改变 FocusedRow，
+            // 不会触发 SelectionChanged；这里统一由焦点行驱动底部表单回显。
+            // 重绑 ItemsSource 后焦点会丢失，按 ReportId 恢复原选中行，没有则回落到第一条。
+            var keep = keepReportId.HasValue
+                ? _reports.FirstOrDefault(r => r.ReportId == keepReportId.Value)
+                : null;
+            keep ??= _reports.FirstOrDefault();
+            if (keep != null)
+            {
+                _selectedReport = keep;
+                BindReportEditForm(keep);
+                ReportGridView.FocusedRowHandle = _reports.IndexOf(keep);
+            }
+            else
+            {
+                _selectedReport = null;
+                ClearReportEditForm();
+            }
         }
         catch (Exception ex)
         {
@@ -1821,12 +1867,13 @@ public partial class ProjectWindow : DXWindow
         return t?.Name ?? "";
     }
 
-    private void ReportGrid_SelectionChanged(object sender, RoutedEventArgs e)
+    private void ReportGrid_FocusedRowChanged(object sender, DevExpress.Xpf.Grid.FocusedRowChangedEventArgs e)
     {
         _selectedReport = ReportGrid.GetFocusedRow() as ReportRow;
         if (_selectedReport != null)
             BindReportEditForm(_selectedReport);
-        // 选中行变化会影响“只能保存刚新增记录”的判断
+        else
+            ClearReportEditForm();
         SetReportFormEnabled(_isEditing || _isEditingReport);
     }
 
@@ -1877,17 +1924,10 @@ public partial class ProjectWindow : DXWindow
             return;
         }
 
-        var newReport = new ProjReportInfo
-        {
-            ProjectId = _project.ProjectId,
-            CreateTime = DateTime.Now,
-            CreateUserId = Session.CurrentUser?.UserId
-        };
-
         try
         {
-            _db.ProjReportInfos.Add(newReport);
-            _db.SaveChanges();
+            // 走共享服务：新报告默认 Status=90（未启动）+ TransationGuid，与老系统一致
+            var newReport = ReportInfoService.Create(_db, _project.ProjectId, Session.CurrentUser?.UserId);
             _newlyCreatedReportId = newReport.ReportId;
             LoadReports();
 
@@ -1925,7 +1965,7 @@ public partial class ProjectWindow : DXWindow
         }
 
         // 匹配老系统 HasSignReport：存在修改记录的报告不能删除
-        if (_db.ProjSignReports.AsNoTracking().Any(s => s.ReportId == row.ReportId))
+        if (ReportInfoService.HasSignRecords(_db, row.ReportId))
         {
             MessageBox.Show("报告中有修改记录，不能被删除。", "提示",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -1938,14 +1978,14 @@ public partial class ProjectWindow : DXWindow
 
         try
         {
-            var report = _db.ProjReportInfos.Find(row.ReportId);
-            if (report != null)
-            {
-                _db.ProjReportInfos.Remove(report);
-                _db.SaveChanges();
-                _reports.Remove(row);
+            var deleted = ReportInfoService.Delete(_db, row.ReportId);
+            // 只清掉被删掉的那条新增报告；删的是别的行不能影响待回滚的新增记录。
+            if (_newlyCreatedReportId == row.ReportId)
                 _newlyCreatedReportId = null;
-                ClearReportEditForm();
+            if (deleted)
+            {
+                _reports.Remove(row);
+                LoadReports();
                 SetReportFormEnabled(_isEditing || _isEditingReport);
             }
         }
@@ -2164,22 +2204,21 @@ public partial class ProjectWindow : DXWindow
             var report = _db.ProjReportInfos.Find(_selectedReport.ReportId);
             if (report == null) return false;
 
-            report.SunReportNumber = ReportSubNumberTextBox.Text;
-            report.SunServiceTypeId = ReportSubServiceComboBox.EditValue as int?;
-            report.ReportNum = reportNum;
-            report.ReportType = ReportTypeComboBox.EditValue as short?;
-            report.AccountantLeader = ReportSignTextBox.Tag as string;
-            report.PreventMark = ReportPreventMarkTextBox.Text;
-            report.TakenPerson = ReportTakenPersonTextBox.Text;
-            report.TakenType = ReportPickupTypeComboBox.EditValue as short?;
-            report.ReportTime = ReportTimePicker.EditValue as DateTime?;
-            report.BeginTime = ReportBeginTimePicker.EditValue as DateTime?;
-            report.EndTime = ReportEndTimePicker.EditValue as DateTime?;
-
-            if (ReportServiceCompanyTextBox.Tag is int custId)
-                report.ServiceCampanyId = custId;
-
-            _db.SaveChanges();
+            ReportInfoService.Save(_db, report, new ReportInfoInput
+            {
+                ServiceCompanyId = ReportServiceCompanyTextBox.Tag as int?,
+                SunReportNumber = ReportSubNumberTextBox.Text,
+                SunServiceTypeId = ReportSubServiceComboBox.EditValue as int?,
+                ReportNum = reportNum,
+                ReportType = ReportTypeComboBox.EditValue as short?,
+                AccountantLeader = ReportSignTextBox.Tag as string,
+                PreventMark = ReportPreventMarkTextBox.Text,
+                TakenPerson = ReportTakenPersonTextBox.Text,
+                TakenType = ReportPickupTypeComboBox.EditValue as short?,
+                ReportTime = ReportTimePicker.EditValue as DateTime?,
+                BeginTime = ReportBeginTimePicker.EditValue as DateTime?,
+                EndTime = ReportEndTimePicker.EditValue as DateTime?
+            });
             LoadReports();
             // 刚新增的记录保存后即变成历史记录：只有新增权限的用户不能再改
             _newlyCreatedReportId = null;

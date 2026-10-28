@@ -26,6 +26,10 @@ public partial class ProjReportInfo
     [Column("SunServiceTypeID")]
     public int? SunServiceTypeId { get; set; }
 
+    /// <summary>报告名称：项目名称 + "-" + 服务子类名称。</summary>
+    [StringLength(200)]
+    public string ReportName { get; set; }
+
     [Column(TypeName = "smalldatetime")]
     public DateTime? BeginTime { get; set; }
 

@@ -138,6 +138,8 @@ public partial class SageLightDbContext : DbContext
 
     public virtual DbSet<ContractListRow> ContractListRows { get; set; }
 
+    public virtual DbSet<ProjReportListRow> ProjectReportListRows { get; set; }
+
     public virtual DbSet<ContractFinanceListRow> ContractFinanceListRows { get; set; }
 
     public virtual DbSet<ProFinanceSummaryRow> ProFinanceSummaryRows { get; set; }
@@ -734,6 +736,7 @@ public partial class SageLightDbContext : DbContext
             entity.HasKey(e => e.ReportId).HasName("PK_Pro_ReportInfo");
 
             entity.Property(e => e.TransationGuid).HasComment("报告修改流程GUID");
+            entity.Property(e => e.ReportName).HasMaxLength(200);
 
             entity.HasOne(d => d.Project).WithMany(p => p.ProjReportInfos)
                 .OnDelete(DeleteBehavior.ClientSetNull)

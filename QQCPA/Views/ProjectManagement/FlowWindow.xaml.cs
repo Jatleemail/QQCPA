@@ -683,6 +683,9 @@ public partial class FlowWindow : DXWindow
                 var sign = _db.ProjSignReports.FirstOrDefault(s => s.TransationGuid == transationGuid);
                 if (sign != null) sign.Status = status;
                 break;
+            case "003002002": // 项目报告
+                ReportFlowService.ApplyStatus(_db, transationGuid, status);
+                break;
             case "004003001": // 发票信息
                 var invoice = _db.FinaInvoices.FirstOrDefault(i => i.TransationGuid == transationGuid);
                 if (invoice != null) invoice.Status = status;

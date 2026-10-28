@@ -1,0 +1,63 @@
+<UserControl x:Class="QQCPA.Views.ProjectManagement.ProjectReportListPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
+             xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
+             xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
+             Loaded="Page_Loaded" Unloaded="Page_Unloaded">
+    <Grid Margin="10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Background="#FFF0F0F0" BorderBrush="#FFD0D0D0"
+                BorderThickness="0,0,0,1" Padding="5">
+            <StackPanel Orientation="Horizontal">
+                <dx:SimpleButton x:Name="RefreshButton" Content="刷新" Width="80" Height="26"
+                                 Click="RefreshButton_Click"/>
+                <TextBlock Text="关键字：" VerticalAlignment="Center" Margin="15,0,5,0" Foreground="#555"/>
+                <dxe:TextEdit x:Name="TxtKeyword" Width="220" Height="26"
+                              NullText="报告名称/项目名称/子编号/防伪编号/项目编号"/>
+                <dx:SimpleButton x:Name="SearchButton" Content="查询" Width="70" Height="26"
+                                 Margin="5,0,0,0" Click="SearchButton_Click"/>
+                <TextBlock x:Name="TxtRecordCount" VerticalAlignment="Center"
+                           Margin="15,0,0,0" Foreground="#555"/>
+            </StackPanel>
+        </Border>
+
+        <dxg:GridControl Grid.Row="1" x:Name="gridControl"
+                         AutomationProperties.AutomationId="ProjectReportGrid"
+                         Margin="0,5,0,0">
+            <dxg:GridControl.Columns>
+                <dxg:GridColumn FieldName="ReportName" Header="报告名称" Width="260">
+                    <dxg:GridColumn.CellTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding RowData.Row.ReportName}"
+                                       Foreground="#FF1285C3" Cursor="Hand"
+                                       TextTrimming="CharacterEllipsis"
+                                       VerticalAlignment="Center" Margin="5,0"
+                                       MouseLeftButtonUp="ReportName_Click"/>
+                        </DataTemplate>
+                    </dxg:GridColumn.CellTemplate>
+                </dxg:GridColumn>
+                <dxg:GridColumn FieldName="ProjectName" Header="项目名称" Width="200"/>
+                <dxg:GridColumn FieldName="SunReportNumber" Header="子编号" Width="110"/>
+                <dxg:GridColumn FieldName="SunServiceTypeName" Header="服务子类" Width="120"/>
+                <dxg:GridColumn FieldName="ReportNum" Header="报告份数" Width="80"/>
+                <dxg:GridColumn FieldName="ReportTypeName" Header="报告形式" Width="100"/>
+                <dxg:GridColumn FieldName="PreventMark" Header="防伪编号" Width="120"/>
+                <dxg:GridColumn FieldName="AccountantLeaderName" Header="签字人" Width="120"/>
+                <dxg:GridColumn FieldName="TakenTypeName" Header="领取方式" Width="100"/>
+                <dxg:GridColumn FieldName="ProjectNumber" Header="编号" Width="140"/>
+                <dxg:GridColumn FieldName="CustomerName" Header="客户名称" Width="180"/>
+            </dxg:GridControl.Columns>
+            <dxg:GridControl.View>
+                <dxg:TableView x:Name="gridView" AutoWidth="False"
+                               ShowGroupPanel="False" AllowEditing="False"
+                               NavigationStyle="Row"
+                               FocusedRowChanged="GridView_FocusedRowChanged"/>
+            </dxg:GridControl.View>
+        </dxg:GridControl>
+    </Grid>
+</UserControl>

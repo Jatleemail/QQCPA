@@ -327,6 +327,8 @@ public partial class MainWindow : ThemedWindow
             "ProjectManagement/MonitorListPage" => new QQCPA.Views.ProjectManagement.MonitorListPage(),
             "ProjectManagement/StaffSchedulePage" => new QQCPA.Views.ProjectManagement.StaffSchedulePage(),
             "ProjectManagement/ServiceProjectListPage" => new QQCPA.Views.ProjectManagement.ServiceProjectListPage(),
+            "ProjectManagement/ProjectReportListPage" =>
+                new QQCPA.Views.ProjectManagement.ProjectReportListPage(),
 
             // Finance Management
             "FinanceManagement/OverviewPage" => new QQCPA.Views.FinanceManagement.OverviewPage(),
