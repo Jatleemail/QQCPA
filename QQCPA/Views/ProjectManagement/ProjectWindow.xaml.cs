@@ -465,27 +465,37 @@ public partial class ProjectWindow : DXWindow
         SetToolbarState();
     }
 
-    /// <summary>完成态且非项目修改角色：报告字段只留领取信息可编辑（匹配老系统 ModifyData）。</summary>
+    /// <summary>报告表单此刻是否真的可编辑：进入编辑态（项目整体编辑态也算）、
+    /// 拥有新增/修改权限位、且项目状态/处理人放行，三者缺一不可。
+    /// 没有修改权限的账号打开报告页时，整张表单要一眼看出是灰的。</summary>
+    private bool IsReportFormEditable =>
+        (_isEditing || _isEditingReport) && CanEditReportForm && CanEditReportByStatus;
+
+    /// <summary>完成态且非项目修改角色：报告字段只留领取信息可编辑（匹配老系统 ModifyData）。
+    /// 一律用 IsEnabled 而不是 IsReadOnly 表达「不能改」：只读的白底输入框看起来仍能编辑，
+    /// 灰显才对得上「没有权限/不在编辑态」这件事。</summary>
     private void ApplyReportFieldPermissions()
     {
         if (_project == null) return;
-        bool Locked(string field) => ReportPermission.IsFieldLockedAtComplete(
-            _project.Status, IsProjectChangeUser, field);
+        var editable = IsReportFormEditable;
+        bool Locked(string field) => !editable
+            || ReportPermission.IsFieldLockedAtComplete(_project.Status, IsProjectChangeUser, field);
 
-        ReportSubNumberTextBox.IsReadOnly = Locked("SunReportNumber");
-        ReportSubServiceComboBox.IsReadOnly = Locked("SunServiceTypeId");
-        ReportNumTextBox.IsReadOnly = Locked("ReportNum");
-        ReportTypeComboBox.IsReadOnly = Locked("ReportType");
-        ReportSignTextBox.IsReadOnly = true;   // 始终只读，通过“选择”按钮变更
-        SelectReportSignBtn.IsEnabled = CanEditReportForm && !Locked("AccountantLeader");
-        ReportServiceCompanyTextBox.IsReadOnly = true;
-        SelectReportServiceBtn.IsEnabled = CanEditReportForm && !Locked("ServiceCampanyId");
-        ReportTimePicker.IsReadOnly = Locked("ReportTime");
-        ReportBeginTimePicker.IsReadOnly = Locked("BeginTime");
-        ReportEndTimePicker.IsReadOnly = Locked("EndTime");
-        ReportTakenPersonTextBox.IsReadOnly = Locked("TakenPerson");
-        ReportPickupTypeComboBox.IsReadOnly = Locked("TakenType");
-        ReportPreventMarkTextBox.IsReadOnly = Locked("PreventMark");
+        ReportSubNumberTextBox.IsEnabled = !Locked("SunReportNumber");
+        ReportSubServiceComboBox.IsEnabled = !Locked("SunServiceTypeId");
+        ReportNumTextBox.IsEnabled = !Locked("ReportNum");
+        ReportTypeComboBox.IsEnabled = !Locked("ReportType");
+        // 服务单位/签字人始终只读展示，值靠「+」按钮选择；按钮跟字段同生共死
+        ReportServiceCompanyTextBox.IsEnabled = !Locked("ServiceCampanyId");
+        SelectReportServiceBtn.IsEnabled = !Locked("ServiceCampanyId");
+        ReportSignTextBox.IsEnabled = !Locked("AccountantLeader");
+        SelectReportSignBtn.IsEnabled = !Locked("AccountantLeader");
+        ReportTimePicker.IsEnabled = !Locked("ReportTime");
+        ReportBeginTimePicker.IsEnabled = !Locked("BeginTime");
+        ReportEndTimePicker.IsEnabled = !Locked("EndTime");
+        ReportTakenPersonTextBox.IsEnabled = !Locked("TakenPerson");
+        ReportPickupTypeComboBox.IsEnabled = !Locked("TakenType");
+        ReportPreventMarkTextBox.IsEnabled = !Locked("PreventMark");
     }
 
     /// <summary>
@@ -577,31 +587,23 @@ public partial class ProjectWindow : DXWindow
     }
 
     /// <summary>报告页表单/按钮启用：新增、删除只看各自权限位 + 项目状态门禁；
-    /// 保存还要求处于报告编辑态；只有新增权限的用户只能保存“刚添加的那条”。</summary>
+    /// 保存还要求处于报告编辑态；只有新增权限的用户只能保存“刚添加的那条”。
+    /// 表单字段的启用/灰显统一交给 <see cref="ApplyReportFieldPermissions"/>：
+    /// 无修改权限、未进入编辑态、或状态锁定，都表现为 IsEnabled=false 的灰色控件。</summary>
     private void SetReportFormEnabled(bool enabled)
     {
         AddReportBtn.IsEnabled = CanCreateReport && CanEditReportByStatus;
         DeleteReportBtn.IsEnabled = CanDeleteReport && CanEditReportByStatus;
         SaveReportBtn.IsEnabled = enabled
             && (CanModifyReport || (CanCreateReport && IsNewlyCreatedReportSelected));
-        SelectReportServiceBtn.IsEnabled = enabled && CanEditReportForm;
-        SelectReportSignBtn.IsEnabled = enabled && CanEditReportForm;
 
-        ReportSubServiceComboBox.IsReadOnly = !enabled;
-        ReportTypeComboBox.IsReadOnly = !enabled;
-        ReportPickupTypeComboBox.IsReadOnly = !enabled;
-        ReportSubNumberTextBox.IsReadOnly = !enabled;
-        ReportNumTextBox.IsReadOnly = !enabled;
-        ReportPreventMarkTextBox.IsReadOnly = !enabled;
-        ReportTakenPersonTextBox.IsReadOnly = !enabled;
-        ReportTimePicker.IsReadOnly = !enabled;
-        ReportBeginTimePicker.IsReadOnly = !enabled;
-        ReportEndTimePicker.IsReadOnly = !enabled;
+        // 三个始终只读的展示字段：值由选择器或项目回填，不直接键入
         ReportServiceCompanyTextBox.IsReadOnly = true;
         ReportSignTextBox.IsReadOnly = true;
-        ReportProjectNumberTextBox.IsReadOnly = true;   // 项目编号始终只读展示
+        ReportProjectNumberTextBox.IsReadOnly = true;
+        ReportProjectNumberTextBox.IsEnabled = false;   // 项目编号只作展示
 
-        if (enabled) ApplyReportFieldPermissions();
+        ApplyReportFieldPermissions();
     }
 
     private void DisableOtherTabs()
@@ -2147,7 +2149,9 @@ public partial class ProjectWindow : DXWindow
             return;
         }
 
-        var historyWin = new ReportHistoryWindow(row.ReportId, OpenFileFolderFromHistory)
+        // 无修改权限：仍可查看修改历史，但窗口内新增/编辑/删除/流程按钮隐藏
+        var historyWin = new ReportHistoryWindow(row.ReportId, OpenFileFolderFromHistory,
+            readOnly: !CanModifyReport)
         {
             Owner = this
         };
