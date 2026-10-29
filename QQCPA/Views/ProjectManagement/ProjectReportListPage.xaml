@@ -30,6 +30,7 @@
                          AutomationProperties.AutomationId="ProjectReportGrid"
                          Margin="0,5,0,0">
             <dxg:GridControl.Columns>
+                <dxg:GridColumn FieldName="StatusName" Header="状态" Width="80"/>
                 <dxg:GridColumn FieldName="ReportName" Header="报告名称" Width="260">
                     <dxg:GridColumn.CellTemplate>
                         <DataTemplate>

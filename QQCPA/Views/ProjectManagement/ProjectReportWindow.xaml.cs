@@ -1,5 +1,6 @@
 using DevExpress.Xpf.Core;
 using Microsoft.EntityFrameworkCore;
+using QQCPA.Config;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
@@ -7,7 +8,9 @@ using QQCPA.Services;
 using QQCPA.Views.CustomerManagement;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 
@@ -38,6 +41,17 @@ public partial class ProjectReportWindow : DXWindow
 
     private bool IsSuperUser => ProjectFilePermission.IsSuperUser(_db);
     private bool IsProjectChangeUser => ProjectFilePermission.IsProjectChangeUser(_db);
+
+    /// <summary>报告文件管理沿用项目文件管理权限：ProjectInfoPage 的 001 子模块。
+    /// 从报告列表页进来时 Session.CurrentModuleId 可能是 003002002，直接拼 "001" 会错。</summary>
+    private static string FileModuleCode =>
+        DataConfigModel.Instance.ModuleIDByPage.TryGetValue("ProjectInfoPage", out var moduleId)
+        && !string.IsNullOrWhiteSpace(moduleId)
+            ? moduleId + "001"
+            : "003002001";
+
+    private bool CanManageReportFiles =>
+        ProjectFilePermission.CanManage(_db, _project?.Status, FileModuleCode);
 
     /// <summary>报告页角色权限位（超管/离线放行）。</summary>
     private bool CanModifyRole =>
@@ -109,6 +123,23 @@ public partial class ProjectReportWindow : DXWindow
         BindForm();
         ApplyPermissions();
         LoadFlow();
+        MountReportFilePanel();
+    }
+
+    /// <summary>右栏“报告文件管理”：与 ProjectRightColumn 的“文件管理”共用同一服务、
+    /// 同一物理目录；ScopeRoot 把它锁在本报告的“历史文件/报告信息 # {ReportId}”内。</summary>
+    private void MountReportFilePanel()
+    {
+        ReportFilePanel.ScopeRoot = ProjectFileLayout.ReportFolder(_report.ReportId);
+        ReportFilePanel.CanManageResolver = () => CanManageReportFiles;
+        ReportFilePanel.ProjectStatusResolver = () => _project?.Status;
+        _ = LoadReportFilesAsync();
+    }
+
+    private async Task LoadReportFilesAsync()
+    {
+        try { await ReportFilePanel.LoadAsync(_project.ProjectId); }
+        catch (Exception ex) { Debug.WriteLine($"加载报告文件失败: {ex.Message}"); }
     }
 
     private void BindForm()

@@ -4,9 +4,18 @@
              xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
              xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
              xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
-             Title="项目报告" Width="1040" Height="780"
+             xmlns:controls="clr-namespace:QQCPA.Controls"
+             Title="项目报告" Width="1460" Height="800" MinWidth="1100"
              WindowStartupLocation="CenterOwner">
     <Grid Margin="10">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="10"/>
+            <ColumnDefinition Width="400"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- 左侧：报告表单 + 流程 -->
+        <Grid Grid.Column="0">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -189,5 +198,19 @@
                                AllowEditing="False" NavigationStyle="Row"/>
             </dxg:GridControl.View>
         </dxg:GridControl>
+        </Grid>
+
+        <!-- 右侧：本报告的文件夹（与项目文件管理同源，只管理本报告目录树） -->
+        <Border Grid.Column="2" Background="White" BorderBrush="#FFD0D0D0"
+                BorderThickness="1" CornerRadius="2">
+            <DockPanel>
+                <Border DockPanel.Dock="Top" Background="#FFF0F0F0"
+                        BorderBrush="#FFD0D0D0" BorderThickness="0,0,0,1" Padding="8,6">
+                    <TextBlock Text="报告文件管理" FontSize="13" FontWeight="SemiBold"
+                               Foreground="#FF0072C6"/>
+                </Border>
+                <controls:ProjectFilePanel x:Name="ReportFilePanel"/>
+            </DockPanel>
+        </Border>
     </Grid>
 </dx:DXWindow>

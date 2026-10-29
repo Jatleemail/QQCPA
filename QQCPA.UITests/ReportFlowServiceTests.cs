@@ -42,12 +42,18 @@ public sealed class ReportFlowServiceTests
                 db.SaveChanges();
                 var historical = ReportFlowService.Load(db, report);
                 Assert.False(historical.HasGuid);
+                // 无流程记录也有兜底节点：新建报告 Status=90 → “报告流程 / 潜在”未开始
+                var historicalNode = Assert.Single(historical.Progress);
+                Assert.Equal("报告流程", historicalNode.NodeName);
+                Assert.Equal("潜在", historicalNode.StatusText);
+                Assert.True(historicalNode.IsPending);
                 ReportFlowService.EnsureGuid(db, report);
                 Assert.False(string.IsNullOrWhiteSpace(report.TransationGuid));
 
                 var noFlow = ReportFlowService.Load(db, report);
                 Assert.True(noFlow.HasGuid);
                 Assert.False(noFlow.HasRecords);
+                Assert.Single(noFlow.Progress);
 
                 var flow = db.FlowBaseInfos.AsNoTracking()
                     .First(f => f.FlowName == "项目报告流程");
@@ -86,6 +92,55 @@ public sealed class ReportFlowServiceTests
             using var db = new SageLightDbContext();
             var t = db.FlowDealTransations.Find(transationId);
             if (t != null) db.FlowDealTransations.Remove(t);
+            var r = db.ProjReportInfos.Find(reportId);
+            if (r != null) db.ProjReportInfos.Remove(r);
+            var p = db.ProjBaseInfos.Find(projectId);
+            if (p != null) db.ProjBaseInfos.Remove(p);
+            db.SaveChanges();
+        }
+    }
+
+    [Fact(DisplayName = "TC-RPTFLOW-04 历史数据（Status=NULL）无流程记录：兜底节点为“完结”")]
+    public void Load_HistoricalWithoutStatus_ShowsCompletedFallback()
+    {
+        BackendSession.LoginAsTestUser();
+        int projectId = 0, reportId = 0;
+        try
+        {
+            using var db = new SageLightDbContext();
+            var project = new ProjBaseInfo
+            {
+                Name = "UITEST_报告流程_历史_" + Guid.NewGuid().ToString("N")[..8],
+                InstitutionId = 1,
+                ReferenceId = 1,
+                Annual = "2026",
+                ServiceTypeId = 5,
+                CreateTime = DateTime.Now,
+                Status = 0
+            };
+            db.ProjBaseInfos.Add(project);
+            db.SaveChanges();
+            projectId = project.ProjectId;
+
+            var report = ReportInfoService.Create(db, projectId, 211);
+            reportId = report.ReportId;
+            report.Status = null;
+            report.TransationGuid = null;
+            db.SaveChanges();
+
+            var state = ReportFlowService.Load(db, report);
+            Assert.False(state.HasGuid);
+            Assert.False(state.HasRecords);
+
+            var node = Assert.Single(state.Progress);
+            Assert.Equal("完结", node.NodeName);
+            Assert.True(node.IsCompleted);
+            Assert.False(node.IsPending);
+            Assert.False(node.IsCurrent);
+        }
+        finally
+        {
+            using var db = new SageLightDbContext();
             var r = db.ProjReportInfos.Find(reportId);
             if (r != null) db.ProjReportInfos.Remove(r);
             var p = db.ProjBaseInfos.Find(projectId);

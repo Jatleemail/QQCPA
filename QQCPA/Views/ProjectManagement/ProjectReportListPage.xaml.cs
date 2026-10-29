@@ -27,9 +27,13 @@ SELECT
     ISNULL(signers.Names, '') AS AccountantLeaderName,
     ISNULL(tt.Name, '') AS TakenTypeName,
     ISNULL(p.ProjectNumber, '') AS ProjectNumber,
-    ISNULL(cust.Names, '') AS CustomerName
+    ISNULL(cust.Names, '') AS CustomerName,
+    CASE WHEN r.Status IS NULL THEN '完结'
+         ELSE ISNULL(st.Name, CONVERT(varchar(10), r.Status)) END AS StatusName
 FROM Proj_ReportInfo r
 LEFT JOIN Proj_BaseInfo p ON p.ProjectID = r.ProjectID
+LEFT JOIN Sys_ProjectDictionary st
+       ON st.ProjectDictionaryID = r.Status AND st.ProjectDictionary = 'Status'
 LEFT JOIN Sys_FileDictionary sub ON sub.FileDictionaryID = r.SunServiceTypeID
 LEFT JOIN Sys_FileDictionary psub ON psub.FileDictionaryID = p.SubServiceTypeID
 LEFT JOIN Sys_ProjectDictionary rt

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Microsoft.EntityFrameworkCore;
 using QQCPA.Data;
@@ -82,6 +83,69 @@ public sealed class ProjectReportListQueryTests
         }
     }
 
+    [Fact(DisplayName = "TC-RPTLIST-03 状态列：90→潜在、93→审核、NULL→完结")]
+    public void BaseSql_MapsStatusName()
+    {
+        BackendSession.LoginAsTestUser();
+        int projectId = 0;
+        var reportIds = new List<int>();
+        try
+        {
+            using (var db = new SageLightDbContext())
+            {
+                var project = new ProjBaseInfo
+                {
+                    Name = "UITEST_报告状态_" + Guid.NewGuid().ToString("N")[..8],
+                    InstitutionId = 1,
+                    ReferenceId = 1,
+                    Annual = "2026",
+                    ServiceTypeId = 5,
+                    CreateTime = DateTime.Now,
+                    Status = 0
+                };
+                db.ProjBaseInfos.Add(project);
+                db.SaveChanges();
+                projectId = project.ProjectId;
+
+                for (var i = 0; i < 3; i++)
+                {
+                    var report = ReportInfoService.Create(db, projectId, 211);
+                    reportIds.Add(report.ReportId);
+                }
+
+                db.Database.ExecuteSqlRaw(
+                    "UPDATE Proj_ReportInfo SET Status = 93 WHERE ReportID = {0}", reportIds[1]);
+                db.Database.ExecuteSqlRaw(
+                    "UPDATE Proj_ReportInfo SET Status = NULL WHERE ReportID = {0}", reportIds[2]);
+            }
+
+            using (var db = new SageLightDbContext())
+            {
+                var rows = db.ProjectReportListRows
+                    .FromSqlRaw(ProjectReportListPage.BaseSql
+                        + " WHERE r.ReportID IN ({0},{1},{2})", reportIds[0], reportIds[1], reportIds[2])
+                    .AsNoTracking()
+                    .ToDictionary(r => r.ReportId);
+
+                Assert.Equal("潜在", rows[reportIds[0]].StatusName);
+                Assert.Equal("审核", rows[reportIds[1]].StatusName);
+                Assert.Equal("完结", rows[reportIds[2]].StatusName);
+            }
+        }
+        finally
+        {
+            using var db = new SageLightDbContext();
+            foreach (var id in reportIds)
+            {
+                var r = db.ProjReportInfos.Find(id);
+                if (r != null) db.ProjReportInfos.Remove(r);
+            }
+            var p = db.ProjBaseInfos.Find(projectId);
+            if (p != null) db.ProjBaseInfos.Remove(p);
+            db.SaveChanges();
+        }
+    }
+
     [Fact(DisplayName = "TC-RPTLIST-01 列表 SQL 映射报告名称/项目/客户/签字人")]
     public void BaseSql_MapsAllColumns()
     {
@@ -144,6 +208,7 @@ public sealed class ProjectReportListQueryTests
                 Assert.False(string.IsNullOrWhiteSpace(row.CustomerName));
                 Assert.Contains("刘建伟", row.AccountantLeaderName);
                 Assert.Contains("-", row.ReportName);
+                Assert.Equal("潜在", row.StatusName);   // ReportInfoService.Create 默认 90
             }
         }
         finally

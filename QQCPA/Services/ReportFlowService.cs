@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using QQCPA.Config;
 using QQCPA.Data;
 using QQCPA.Models;
 using QQCPA.Views.ProjectManagement;
@@ -47,7 +48,11 @@ public static class ReportFlowService
     {
         var guid = report.TransationGuid;
         if (string.IsNullOrWhiteSpace(guid))
-            return new ReportFlowState { HasGuid = false };
+            return new ReportFlowState
+            {
+                HasGuid = false,
+                Progress = BuildFallbackProgress(db, report)
+            };
 
         var reportFlowIds = GetReportFlowIds(db);
         var history = db.FlowDealTransations.AsNoTracking()
@@ -56,7 +61,12 @@ public static class ReportFlowService
             .OrderBy(t => t.CreateTime).ThenBy(t => t.TransationId)
             .ToList();
         if (history.Count == 0)
-            return new ReportFlowState { HasGuid = true, HasRecords = false };
+            return new ReportFlowState
+            {
+                HasGuid = true,
+                HasRecords = false,
+                Progress = BuildFallbackProgress(db, report)
+            };
 
         var flowId = history.First().FlowId;
         var templateNodes = flowId == null
@@ -99,6 +109,61 @@ public static class ReportFlowService
             Progress = progress,
             HistoryItems = historyItems
         };
+    }
+
+    /// <summary>没有流程记录时进度条不能空着：
+    /// 历史数据（Status = NULL）显示单个绿色「完结」；
+    /// 新建但尚未启动（Status = 90，GUID 已分配）显示单个灰色「报告流程 / 潜在」，
+    /// 其余状态按项目状态字典显示对应节点，避免把未启动报告误标成完结。</summary>
+    public static IReadOnlyList<FlowNodeItem> BuildFallbackProgress(
+        SageLightDbContext db, ProjReportInfo report)
+    {
+        if (report?.Status == null)
+            return new List<FlowNodeItem>
+            {
+                new()
+                {
+                    NodeName = "完结",
+                    StatusText = "已完成",
+                    ToolTipText = "历史数据，无流程记录",
+                    IsFirst = true,
+                    IsCompleted = true
+                }
+            };
+
+        var name = ResolveStatusName(db, report.Status.Value);
+        var ps = DataConfigModel.Instance.ProjectStatus;
+        var status = report.Status.Value;
+        var isCompleted = status == ps.GetValueOrDefault("Complete")?.DatabaseValue
+            || status == ps.GetValueOrDefault("Finish")?.DatabaseValue
+            || status == ps.GetValueOrDefault("Abort")?.DatabaseValue;
+        var isCurrent = !isCompleted
+            && (status == ps.GetValueOrDefault("Process")?.DatabaseValue
+                || status == ps.GetValueOrDefault("Verify")?.DatabaseValue);
+
+        return new List<FlowNodeItem>
+        {
+            new()
+            {
+                NodeName = "报告流程",
+                StatusText = name,
+                ToolTipText = $"无流程记录（状态：{name}）",
+                IsFirst = true,
+                IsCompleted = isCompleted,
+                IsCurrent = isCurrent,
+                IsPending = !isCompleted && !isCurrent
+            }
+        };
+    }
+
+    /// <summary>报告状态值 → 字典显示名（Sys_ProjectDictionary Status）。查不到时退回数字。</summary>
+    public static string ResolveStatusName(SageLightDbContext db, short status)
+    {
+        var name = db.SysProjectDictionaries.AsNoTracking()
+            .Where(d => d.ProjectDictionary == "Status" && d.ProjectDictionaryId == status)
+            .Select(d => d.Name)
+            .FirstOrDefault();
+        return string.IsNullOrWhiteSpace(name) ? status.ToString() : name;
     }
 
     public static string EnsureGuid(SageLightDbContext db, ProjReportInfo report)

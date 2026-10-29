@@ -73,6 +73,19 @@ public partial class ProjectFilePanel : UserControl
     /// <summary>一层导航：名称 + 所属存储域（spec 2026-09-19 §6.1）。</summary>
     private sealed record NavLevel(string Name, FileDomain Domain);
 
+    /// <summary>限定根目录（相对项目根，如“历史文件/报告信息 # 123”）。设置后只在这棵
+    /// 目录树内浏览：面包屑顶层变成该文件夹，返回上级/面包屑都不能越过它。
+    /// 空 = 项目根（既有行为，ProjectRightColumn 不变）。须在 <see cref="LoadAsync"/> 前设置。</summary>
+    public string? ScopeRoot { get; set; }
+
+    private string NormalizedScopeRoot =>
+        (ScopeRoot ?? "").Replace('\\', '/').Trim('/');
+
+    /// <summary>限定根目录的层数；0 = 不限。</summary>
+    private int ScopeDepth => NormalizedScopeRoot.Length == 0
+        ? 0
+        : NormalizedScopeRoot.Split('/', StringSplitOptions.RemoveEmptyEntries).Length;
+
     public ProjectFilePanel() : this(null, null) { }
 
     /// <summary>服务可注入：测试把 ChatFileService 指向死端口构造「服务端不可用」场景
@@ -130,6 +143,10 @@ public partial class ProjectFilePanel : UserControl
         _projectId = projectId;
         _projectLoaded = projectId > 0;
         _path.Clear();
+        // 限定根：直接从该目录开始，面包屑/返回上级都被夹在它里面
+        if (ScopeDepth > 0)
+            foreach (var part in NormalizedScopeRoot.Split('/', StringSplitOptions.RemoveEmptyEntries))
+                _path.Add(new NavLevel(part, FileDomain.Managed));
         await LoadChatAccessAsync();
         RenderBreadcrumb();
         await RefreshAsync();
@@ -295,11 +312,15 @@ public partial class ProjectFilePanel : UserControl
 
     private void RenderBreadcrumb()
     {
-        var segments = new List<BreadcrumbSegment> { new("项目根", -1) };
-        for (var i = 0; i < _path.Count; i++)
+        // 限定根生效时，面包屑顶层就是那个文件夹（Tag = 它所在下标），不再出现“项目根”。
+        var depth = Math.Min(ScopeDepth, _path.Count);
+        var segments = depth == 0
+            ? new List<BreadcrumbSegment> { new("项目根", -1) }
+            : new List<BreadcrumbSegment> { new(_path[depth - 1].Name, depth - 1) };
+        for (var i = depth; i < _path.Count; i++)
             segments.Add(new BreadcrumbSegment(_path[i].Name, i));
         Breadcrumb.ItemsSource = segments;
-        UpBtn.IsEnabled = _path.Count > 0;
+        UpBtn.IsEnabled = _path.Count > depth;
     }
 
     /// <summary>直接下钻到指定相对路径（报告/修改文件夹通知与报告页“打开文件夹”用）。
@@ -309,10 +330,24 @@ public partial class ProjectFilePanel : UserControl
         _path.Clear();
         var parts = (relativePath ?? "").Replace('\\', '/')
             .Split('/', StringSplitOptions.RemoveEmptyEntries);
+        // 限定根面板不接受越界路径：外部若传了报告目录之外的位置，落回限定根
+        if (ScopeDepth > 0 && !IsWithinScope(parts))
+            parts = NormalizedScopeRoot.Split('/', StringSplitOptions.RemoveEmptyEntries);
         foreach (var part in parts)
             _path.Add(new NavLevel(part, FileDomain.Managed));
         RenderBreadcrumb();
         await RefreshAsync();
+    }
+
+    /// <summary>目标路径是否位于限定根之内（前缀逐段比较，忽略大小写）。</summary>
+    private bool IsWithinScope(string[] parts)
+    {
+        var scope = NormalizedScopeRoot.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < scope.Length) return false;
+        for (var i = 0; i < scope.Length; i++)
+            if (!string.Equals(parts[i], scope[i], StringComparison.OrdinalIgnoreCase))
+                return false;
+        return true;
     }
 
     /// <summary>下钻一层（双击文件夹行的逻辑，抽为公开方法以便无窗口直测，spec §11.1 T4/T5）。</summary>
@@ -327,15 +362,17 @@ public partial class ProjectFilePanel : UserControl
     /// <summary>返回上级。</summary>
     public async Task GoUpAsync()
     {
-        if (_path.Count == 0) return;
+        // 限定根那一层是地板：再往上就出了本报告/本目录的范围
+        if (_path.Count <= ScopeDepth) return;
         _path.RemoveAt(_path.Count - 1);
         RenderBreadcrumb();
         await RefreshAsync();
     }
 
-    /// <summary>跳回面包屑第 index 段（-1 = 项目根）。</summary>
+    /// <summary>跳回面包屑第 index 段（-1 = 项目根）。限定根生效时最低只能回到限定根那一格。</summary>
     public async Task GoToAsync(int index)
     {
+        if (ScopeDepth > 0 && index < ScopeDepth - 1) index = ScopeDepth - 1;
         if (index < 0) _path.Clear();
         else if (index < _path.Count) _path.RemoveRange(index + 1, _path.Count - index - 1);
         RenderBreadcrumb();

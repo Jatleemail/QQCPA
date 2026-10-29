@@ -17,4 +17,6 @@ public class ProjReportListRow
     public string TakenTypeName { get; set; }
     public string ProjectNumber { get; set; }
     public string CustomerName { get; set; }
+    /// <summary>报告流程状态名（Sys_ProjectDictionary Status 映射）；历史数据 Status 为 NULL → “完结”。</summary>
+    public string StatusName { get; set; }
 }
