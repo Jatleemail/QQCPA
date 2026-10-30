@@ -1,4 +1,5 @@
 using DevExpress.Xpf.Core;
+using DevExpress.Xpf.Grid;
 using Microsoft.EntityFrameworkCore;
 using QQCPA.Config;
 using QQCPA.Data;
@@ -50,11 +51,83 @@ public partial class ReportHistoryWindow : DXWindow
 
     private void LoadData()
     {
-        gridControl.ItemsSource = _service.Load(_reportId);
+        var selectedId = SelectedRow?.SignReportId;
+        var rows = _service.Load(_reportId);
+        gridControl.ItemsSource = rows;
+
+        // 重绑 ItemsSource 会丢掉焦点行；按 SignReportId 恢复，流程图不会因为刷新/流转而消失。
+        if (selectedId.HasValue)
+        {
+            var index = rows.FindIndex(r => r.SignReportId == selectedId.Value);
+            if (index >= 0)
+                gridView.FocusedRowHandle = index;
+        }
+
+        LoadSelectedFlow();
     }
 
     private ReportModificationRow? SelectedRow =>
         gridControl.GetFocusedRow() as ReportModificationRow;
+
+    private void GridView_FocusedRowChanged(object sender, FocusedRowChangedEventArgs e)
+        => LoadSelectedFlow();
+
+    /// <summary>选中行 → 该修改记录自己的流程节点示意图（模块 003002003）。
+    /// 数据源与报告窗口一致：FlowProgressBuilder 的纯规则 + 相同的格子模板。</summary>
+    private void LoadSelectedFlow()
+    {
+        var row = SelectedRow;
+        if (row == null)
+        {
+            ShowFlowHint("");
+            return;
+        }
+
+        var state = ReportFlowService.LoadByGuid(_db, row.TransationGuid,
+            ReportFlowService.ModificationModuleId);
+
+        if (!state.HasRecords || state.Progress.Count == 0)
+        {
+            ShowFlowHint(state.HasGuid
+                ? "该修改流程尚未启动"
+                : "该修改记录没有流程实例（历史数据）");
+            return;
+        }
+
+        FlowProgressItems.ItemsSource = state.Progress;
+        FlowProgressBorder.Visibility = Visibility.Visible;
+        TxtFlowHint.Text = "";
+        TxtFlowHint.Visibility = Visibility.Collapsed;
+    }
+
+    private void ShowFlowHint(string text)
+    {
+        FlowProgressItems.ItemsSource = null;
+        FlowProgressBorder.Visibility = Visibility.Collapsed;
+        TxtFlowHint.Text = text;
+        TxtFlowHint.Visibility = string.IsNullOrEmpty(text)
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+    }
+
+    /// <summary>直测缝：选中指定修改记录并加载节点示意图（不依赖鼠标点选网格）。</summary>
+    public void SelectRowForTest(int signReportId)
+    {
+        if (gridControl.ItemsSource is System.Collections.IEnumerable items)
+        {
+            var index = 0;
+            foreach (var item in items)
+            {
+                if (item is ReportModificationRow r && r.SignReportId == signReportId)
+                {
+                    gridView.FocusedRowHandle = index;
+                    break;
+                }
+                index++;
+            }
+        }
+        LoadSelectedFlow();
+    }
 
     private void BtnAdd_Click(object sender, RoutedEventArgs e)
     {

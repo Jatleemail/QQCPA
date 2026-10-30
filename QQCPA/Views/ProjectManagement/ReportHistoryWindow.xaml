@@ -8,6 +8,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
@@ -33,7 +34,77 @@
                              ToolTip="推进/退回当前报告修改流程节点"/>
         </StackPanel>
 
-        <dxg:GridControl Grid.Row="2" x:Name="gridControl" MouseDoubleClick="Grid_MouseDoubleClick">
+        <!-- 选中修改记录的流程节点示意图（与项目窗口流程进度控件同款） -->
+        <Border Grid.Row="2" x:Name="FlowProgressBorder" Visibility="Collapsed"
+                Background="White" BorderBrush="#FFE0E0E0" BorderThickness="0,0,0,1"
+                Padding="8,6" Margin="0,0,0,6" MinHeight="42">
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                <ItemsControl x:Name="FlowProgressItems">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <!-- 箭头（第一个节点前不显示） -->
+                                <TextBlock Text="→" FontSize="16" Foreground="#CCC"
+                                           VerticalAlignment="Center" Margin="3,0"
+                                           x:Name="ArrowText"/>
+                                <!-- 流程节点 -->
+                                <Border CornerRadius="6" Padding="10,4" MinWidth="80"
+                                        x:Name="NodeBorder" Cursor="Hand"
+                                        ToolTip="{Binding ToolTipText}">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding NodeName}" FontSize="12"
+                                                   FontWeight="SemiBold" Foreground="White"
+                                                   HorizontalAlignment="Center"
+                                                   x:Name="NodeNameText"/>
+                                        <!-- 状态词：已完成 / 进行中 / 未开始 -->
+                                        <TextBlock Text="{Binding StatusText}" FontSize="10"
+                                                   Foreground="#E0E0E0" HorizontalAlignment="Center"
+                                                   x:Name="NodeStatusText"/>
+                                        <!-- 完成时间：只有已完成节点有。留空也占一行，保证各格等高 -->
+                                        <TextBlock Text="{Binding CompleteTimeText}" FontSize="10"
+                                                   Foreground="#E0E0E0" HorizontalAlignment="Center"
+                                                   x:Name="NodeTimeText"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                            <DataTemplate.Triggers>
+                                <!-- 第一个节点隐藏箭头 -->
+                                <DataTrigger Binding="{Binding IsFirst}" Value="True">
+                                    <Setter TargetName="ArrowText" Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                                <!-- 当前节点高亮 -->
+                                <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                    <Setter TargetName="NodeBorder" Property="Background" Value="#FF0072C6"/>
+                                </DataTrigger>
+                                <!-- 已完成节点 -->
+                                <DataTrigger Binding="{Binding IsCompleted}" Value="True">
+                                    <Setter TargetName="NodeBorder" Property="Background" Value="#FF4CAF50"/>
+                                </DataTrigger>
+                                <!-- 未开始节点：浅灰底上白字读不清，整格换成深灰字 -->
+                                <DataTrigger Binding="{Binding IsPending}" Value="True">
+                                    <Setter TargetName="NodeBorder" Property="Background" Value="#FFBDBDBD"/>
+                                    <Setter TargetName="NodeNameText" Property="Foreground" Value="#FF666666"/>
+                                    <Setter TargetName="NodeStatusText" Property="Foreground" Value="#FF757575"/>
+                                    <Setter TargetName="NodeTimeText" Property="Foreground" Value="#FF757575"/>
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </Border>
+
+        <!-- 没有流程实例 / 尚未启动时显示一句说明，代替空白进度条 -->
+        <TextBlock Grid.Row="2" x:Name="TxtFlowHint" Visibility="Collapsed"
+                   Foreground="#888" FontSize="12" VerticalAlignment="Center"
+                   Margin="8,6" Text=""/>
+
+        <dxg:GridControl Grid.Row="3" x:Name="gridControl" MouseDoubleClick="Grid_MouseDoubleClick">
             <dxg:GridControl.Columns>
                 <dxg:GridColumn FieldName="ModifyNumber" Header="修改编号" Width="230"/>
                 <dxg:GridColumn FieldName="Title" Header="修改原因" Width="150"/>
@@ -45,8 +116,9 @@
                 <dxg:GridColumn FieldName="ReceiveText" Header="回收报告" Width="80"/>
             </dxg:GridControl.Columns>
             <dxg:GridControl.View>
-                <dxg:TableView ShowAutoFilterRow="True" ShowSearchPanelMode="Always"
-                               AllowEditing="False" NavigationStyle="Row"/>
+                <dxg:TableView x:Name="gridView" ShowAutoFilterRow="True" ShowSearchPanelMode="Always"
+                               AllowEditing="False" NavigationStyle="Row"
+                               FocusedRowChanged="GridView_FocusedRowChanged"/>
             </dxg:GridControl.View>
         </dxg:GridControl>
     </Grid>
