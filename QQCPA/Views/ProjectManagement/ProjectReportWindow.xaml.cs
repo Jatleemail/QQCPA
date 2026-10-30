@@ -127,7 +127,7 @@ public partial class ProjectReportWindow : DXWindow
     }
 
     /// <summary>右栏“报告文件管理”：与 ProjectRightColumn 的“文件管理”共用同一服务、
-    /// 同一物理目录；ScopeRoot 把它锁在本报告的“历史文件/报告信息 # {ReportId}”内。</summary>
+    /// 同一物理目录；ScopeRoot 把它锁在本报告的文件夹内（新记录为编号名，历史为“报告信息 # ID”）。</summary>
     private void MountReportFilePanel()
     {
         ReportFilePanel.ScopeRoot = ReportFolderNaming.ReportFolder(_report);
@@ -147,6 +147,7 @@ public partial class ProjectReportWindow : DXWindow
         ReportNameTextBox.Text = _report.ReportName ?? "";
         ProjectNameTextBox.Text = _project.Name ?? "";
         ReportProjectNumberTextBox.Text = _project.ProjectNumber ?? "";
+        ReportNumberTextBox.Text = _report.ReportNumber ?? "";
 
         ReportServiceCompanyTextBox.Text = _report.ServiceCampanyId is int cid
             && _customerNames.TryGetValue(cid, out var company) ? company : "";

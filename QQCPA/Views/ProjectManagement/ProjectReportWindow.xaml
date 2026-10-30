@@ -44,6 +44,7 @@
                     <RowDefinition Height="32"/>
                     <RowDefinition Height="32"/>
                     <RowDefinition Height="32"/>
+                    <RowDefinition Height="32"/>
                 </Grid.RowDefinitions>
 
                 <TextBlock Grid.Row="0" Grid.Column="0" Text="报告名称" VerticalAlignment="Center"/>
@@ -107,6 +108,10 @@
 
                 <TextBlock Grid.Row="7" Grid.Column="0" Text="编号" VerticalAlignment="Center"/>
                 <dxe:TextEdit Grid.Row="7" Grid.Column="1" x:Name="ReportProjectNumberTextBox"
+                              IsReadOnly="True" Height="26"/>
+
+                <TextBlock Grid.Row="8" Grid.Column="0" Text="报告编号" VerticalAlignment="Center"/>
+                <dxe:TextEdit Grid.Row="8" Grid.Column="1" x:Name="ReportNumberTextBox"
                               IsReadOnly="True" Height="26"/>
             </Grid>
         </Border>
