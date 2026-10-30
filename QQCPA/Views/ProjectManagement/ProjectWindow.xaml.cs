@@ -2404,13 +2404,9 @@ public partial class ProjectWindow : DXWindow
             ProjectStatusText.Text = GetStatusText(_project.Status);
             ProjectInfoBar.Visibility = Visibility.Visible;
 
-            // 查询流程处理记录。smalldatetime 只精确到分钟，同一分钟内的多条记录
-            // 必须靠自增主键 TransationID 定序，否则进度条次序每次都可能不一样。
-            var flowTransations = _db.FlowDealTransations
-                .Where(t => t.TransationGuid == _project.TransationGuid)
-                .OrderBy(t => t.CreateTime)
-                .ThenBy(t => t.TransationId)
-                .ToList();
+            // 查询流程处理记录。必须走 AsNoTracking：FlowWindow 用另一个 DbContext
+            // 推进流程后，跟踪查询会返回本窗口内存里的旧行，进度条不刷新（见 FlowHistoryService）。
+            var flowTransations = FlowHistoryService.Load(_db, _project.TransationGuid);
 
             if (flowTransations.Count == 0)
             {
@@ -2453,11 +2449,8 @@ public partial class ProjectWindow : DXWindow
 
         try
         {
-            // 查询流程处理记录（含审批意见）
-            var flowTransations = _db.FlowDealTransations
-                .Where(t => t.TransationGuid == _project.TransationGuid)
-                .OrderBy(t => t.CreateTime)
-                .ToList();
+            // 查询流程处理记录（含审批意见）。同 LoadFlowProgress：避免跟踪器里的旧行。
+            var flowTransations = FlowHistoryService.Load(_db, _project.TransationGuid);
 
             if (flowTransations.Count == 0)
             {
@@ -2574,10 +2567,8 @@ public partial class ProjectWindow : DXWindow
 
         try
         {
-            // 查询当前流程处理记录
-            var currentTrans = _db.FlowDealTransations
-                .FirstOrDefault(t => t.TransationGuid == _project.TransationGuid
-                                  && t.IsCurrentDeal);
+            // 查询当前流程处理记录（AsNoTracking：流转后要读到最新待处理人）
+            var currentTrans = FlowHistoryService.LoadCurrent(_db, _project.TransationGuid);
 
             var currentUser = Session.CurrentUser;
             var currentUserIdStr = currentUser?.UserId.ToString() ?? "";
@@ -2685,10 +2676,9 @@ public partial class ProjectWindow : DXWindow
             var status = _project.Status;
             var ps = DataConfigModel.Instance.ProjectStatus;
 
-            // 判断是否为分配节点（匹配老系统 isAssignNode 判断）
-            var currentTrans = _db.FlowDealTransations
-                .FirstOrDefault(t => t.TransationGuid == _project.TransationGuid
-                                  && t.IsCurrentDeal);
+            // 判断是否为分配节点（匹配老系统 isAssignNode 判断）。
+            // LoadCurrent 带 Include(Node)，AsNoTracking 下导航属性才有值。
+            var currentTrans = FlowHistoryService.LoadCurrent(_db, _project.TransationGuid);
             var isAssignNode = currentTrans?.Node?.NodeName?.Contains("分配") == true;
 
             // 匹配老系统：进行中 + 分配节点 → 验证报告服务单位/服务子类/报告形式
