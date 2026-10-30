@@ -35,7 +35,7 @@ public class ReportModificationServiceTests
             Assert.False(string.IsNullOrWhiteSpace(sign.TransationGuid));
             Assert.Equal(user.UserId, sign.CreateUserId);
 
-            var path = ProjectFileLayout.ReportModFolder(sign.SignReportId);
+            var path = ReportFolderNaming.ModFolder(sign);
             Assert.True(Directory.Exists(Physical(path)), "修改文件夹未创建");
             using (var db = new SageLightDbContext())
             {
@@ -65,7 +65,7 @@ public class ReportModificationServiceTests
         {
             var svc = new ReportModificationService();
             var sign = await svc.CreateAndEnsureFolderAsync(report, "原原因", null, "原意见", false);
-            var path = ProjectFileLayout.ReportModFolder(sign.SignReportId);
+            var path = ReportFolderNaming.ModFolder(sign);
             int before;
             using (var db = new SageLightDbContext())
                 before = db.ProjChatMessages.Count(m => m.GroupId == ProjectId && m.FilePath == path);
@@ -186,6 +186,27 @@ public class ReportModificationServiceTests
         finally { Cleanup(report.ReportId); }
     }
 
+    [Fact(DisplayName = "TC-RPTMOD-NUM-01 新建修改记录自动生成编号与文件夹名")]
+    public void Create_AssignsModifyNumber()
+    {
+        var user = BackendSession.LoginAsTestUser();
+        var report = CreateTempReport(user.UserId);
+        try
+        {
+            using var db = new SageLightDbContext();
+            var svc = new ReportModificationService(db);
+
+            var first = svc.Create(report, "补充材料", DateTime.Now, "", false);
+            Assert.False(string.IsNullOrWhiteSpace(report.ReportNumber));
+            Assert.Equal(report.ReportNumber + "-修01", first.ModifyNumber);
+            Assert.Equal(first.ModifyNumber, first.ModifyFolderName);
+
+            var second = svc.Create(report, "再次补充", DateTime.Now, "", false);
+            Assert.Equal(report.ReportNumber + "-修02", second.ModifyNumber);
+        }
+        finally { Cleanup(report.ReportId); }
+    }
+
     private static ProjReportInfo CreateTempReport(int userId)
     {
         using var db = new SageLightDbContext();
@@ -216,7 +237,7 @@ public class ReportModificationServiceTests
 
         foreach (var sign in signs)
         {
-            var path = ProjectFileLayout.ReportModFolder(sign.SignReportId);
+            var path = ReportFolderNaming.ModFolder(sign);
             var msgIds = db.ProjChatMessages
                 .Where(m => m.GroupId == ProjectId && m.FilePath == path)
                 .Select(m => m.MessageId).ToList();

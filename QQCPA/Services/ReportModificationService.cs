@@ -117,6 +117,7 @@ public class ReportModificationService
 
         var notStart = (short)(DataConfigModel.Instance.ProjectStatus
             .GetValueOrDefault("NotStart")?.DatabaseValue ?? 90);
+        var modifyNumber = ReportNumberService.NextModifyNumber(_db, report);
         var sign = new ProjSignReport
         {
             ReportId = report.ReportId,
@@ -125,6 +126,10 @@ public class ReportModificationService
             Opinion = opinion,
             IsReceiveReport = isReceive,
             Status = notStart,
+            ModifyNumber = modifyNumber,
+            ModifyFolderName = string.IsNullOrWhiteSpace(modifyNumber)
+                ? null
+                : ReportNumberService.TruncateFolderName(modifyNumber),
             TransationGuid = Guid.NewGuid().ToString().ToUpperInvariant(),
             CreateTime = DateTime.Now,
             CreateUserId = Session.CurrentUser?.UserId

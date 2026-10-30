@@ -79,6 +79,44 @@ public sealed class ReportInfoServiceTests
         finally { Cleanup(reportId, projectId); }
     }
 
+    [Fact(DisplayName = "TC-RPTCRUD-NUM-01 保存报告自动生成编号且再次保存不变")]
+    public void Save_AssignsImmutableReportNumber()
+    {
+        var user = BackendSession.LoginAsTestUser();
+        int projectId = 0, reportId = 0;
+        try
+        {
+            using (var db = new SageLightDbContext())
+            {
+                var project = TestProject(db);
+                db.ProjBaseInfos.Add(project);
+                db.SaveChanges();
+                projectId = project.ProjectId;
+
+                var report = ReportInfoService.Create(db, projectId, user.UserId);
+                reportId = report.ReportId;
+
+                ReportInfoService.Save(db, report, new ReportInfoInput
+                {
+                    SunServiceTypeId = 5,
+                    SunReportNumber = "UITEST-主报告"
+                });
+                Assert.False(string.IsNullOrWhiteSpace(report.ReportNumber));
+                Assert.EndsWith("0001", report.ReportNumber);
+                Assert.False(string.IsNullOrWhiteSpace(report.ReportFolderName));
+                var first = report.ReportNumber;
+
+                ReportInfoService.Save(db, report, new ReportInfoInput
+                {
+                    SunServiceTypeId = 5,
+                    SunReportNumber = "UITEST-主报告"
+                });
+                Assert.Equal(first, report.ReportNumber);
+            }
+        }
+        finally { Cleanup(reportId, projectId); }
+    }
+
     private static ProjBaseInfo TestProject(SageLightDbContext db) => new()
     {
         Name = "UITEST_报告CRUD_" + Guid.NewGuid().ToString("N")[..8],

@@ -58,6 +58,7 @@ public static class ReportInfoService
         report.BeginTime = input.BeginTime;
         report.EndTime = input.EndTime;
         ReportNameService.RefreshForReport(db, report);
+        ReportNumberService.EnsureReportNumber(db, report);
         db.SaveChanges();
     }
 
