@@ -133,7 +133,7 @@ public partial class ReportHistoryWindow : DXWindow
             return;
         }
 
-        var relativePath = ProjectFileLayout.ReportModFolder(sign.SignReportId);
+        var relativePath = ReportFolderNaming.ModFolder(sign);
         if (_openFolder == null)
         {
             MessageBox.Show($"请在项目窗口的文件管理中打开：\n{relativePath}", "提示",

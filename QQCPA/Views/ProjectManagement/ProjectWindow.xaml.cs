@@ -2122,7 +2122,7 @@ public partial class ProjectWindow : DXWindow
             var report = _db.ProjReportInfos.Find(row.ReportId);
             if (report == null) return;
             await new ReportFolderService().EnsureReportFolderAsync(report, notifyIfMain: true);
-            await RightColumn.OpenFileFolderAsync(ProjectFileLayout.ReportFolder(report.ReportId));
+            await RightColumn.OpenFileFolderAsync(ReportFolderNaming.ReportFolder(report));
         }
         catch (Exception ex)
         {

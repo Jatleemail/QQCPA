@@ -68,6 +68,8 @@ public partial class ProjectFilePanel : UserControl
     private bool _inlineUploading;
     /// <summary>群聊可见性缓存：EnsureMembers 是写库，只在 LoadAsync 算一次（spec 2026-09-19 §6.3）。</summary>
     private bool _canSeeChatRows;
+    /// <summary>本项目报告/修改文件夹路径（新命名是编号，历史是“报告信息 # ID”）。LoadAsync 时取一次。</summary>
+    private HashSet<string> _reportFolderPaths = new(StringComparer.OrdinalIgnoreCase);
     private int _activeTaskId;
 
     /// <summary>一层导航：名称 + 所属存储域（spec 2026-09-19 §6.1）。</summary>
@@ -121,7 +123,8 @@ public partial class ProjectFilePanel : UserControl
         _projectLoaded && _canSeeChatRows && StatusAllowsReportFolderUpload(ProjectStatusResolver?.Invoke());
 
     private bool CanUploadHereInstance =>
-        CanUploadHere(CanManage, CurrentDomain, CanUploadReportFolder, IsReportFolderPath(CurrentPrefix));
+        CanUploadHere(CanManage, CurrentDomain, CanUploadReportFolder,
+            IsReportFolderPathInstance(CurrentPrefix));
 
     /// <summary>当前浏览域的公开只读视图（spec §6.1）。</summary>
     public FileDomain CurrentDomain => _path.Count == 0 ? FileDomain.Managed : _path[^1].Domain;
@@ -142,6 +145,7 @@ public partial class ProjectFilePanel : UserControl
         LoadSettledForTest = false;
         _projectId = projectId;
         _projectLoaded = projectId > 0;
+        LoadReportFolderPaths(projectId);
         _path.Clear();
         // 限定根：直接从该目录开始，面包屑/返回上级都被夹在它里面
         if (ScopeDepth > 0)
@@ -276,6 +280,34 @@ public partial class ProjectFilePanel : UserControl
                    StringComparison.OrdinalIgnoreCase)
             || p.StartsWith($"{ProjectFileLayout.HistoryRoot}/{ProjectFileLayout.ReportModCategoryPrefix}",
                    StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>新命名（编号）的报告/修改文件夹不在旧前缀里，按本项目已知路径集合匹配。</summary>
+    public static bool IsReportFolderPath(string? prefix, IReadOnlyCollection<string> knownPaths)
+    {
+        var p = (prefix ?? "").Replace('\\', '/').Trim('/');
+        if (IsReportFolderPath(p)) return true;
+        if (knownPaths == null) return false;
+        return knownPaths.Any(k =>
+            p.Equals(k, StringComparison.OrdinalIgnoreCase)
+            || p.StartsWith(k + "/", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private bool IsReportFolderPathInstance(string? prefix) =>
+        IsReportFolderPath(prefix, _reportFolderPaths);
+
+    private void LoadReportFolderPaths(int projectId)
+    {
+        try
+        {
+            using var db = new SageLightDbContext();
+            _reportFolderPaths = ReportFolderNaming.LoadFolderPaths(db, projectId);
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"加载报告文件夹名失败: {ex.Message}");
+            _reportFolderPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        }
     }
 
     /// <summary>上传门控的纯函数版本：管理域 +（CanManage 或 报告文件夹且群成员可传）。</summary>

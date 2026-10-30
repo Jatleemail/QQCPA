@@ -32,7 +32,7 @@ public class ReportFolderService
     {
         if (report == null) throw new ArgumentNullException(nameof(report));
 
-        var relative = ProjectFileLayout.ReportFolder(report.ReportId);
+        var relative = ReportFolderNaming.ReportFolder(report);
         await _files.CreateProjectDirectoryAsync(report.ProjectId, relative);
 
         if (!notifyIfMain || !ReportRules.IsMainReport(report.SunReportNumber))
@@ -40,7 +40,7 @@ public class ReportFolderService
         if (_chat.ProjectFolderMessageExists(report.ProjectId, relative))
             return new FolderEnsureResult(false);
 
-        var folderName = $"{ProjectFileLayout.ReportCategoryPrefix}{report.ReportId}";
+        var folderName = ReportFolderNaming.ReportFolderName(report);
         var description =
             $"已为报告「{report.SunReportNumber}」创建主报告文件夹，群组成员可在文件管理中上传报告文件。";
         var msg = await _chat.AddSystemProjectFolderMessageAsync(
@@ -55,13 +55,13 @@ public class ReportFolderService
         if (report == null) throw new ArgumentNullException(nameof(report));
         if (sign == null) throw new ArgumentNullException(nameof(sign));
 
-        var relative = ProjectFileLayout.ReportModFolder(sign.SignReportId);
+        var relative = ReportFolderNaming.ModFolder(sign);
         await _files.CreateProjectDirectoryAsync(report.ProjectId, relative);
 
         if (_chat.ProjectFolderMessageExists(report.ProjectId, relative))
             return;
 
-        var folderName = $"{ProjectFileLayout.ReportModCategoryPrefix}{sign.SignReportId}";
+        var folderName = ReportFolderNaming.ModFolderName(sign);
         var description =
             $"已为报告「{report.SunReportNumber}」创建修改文件夹「{sign.Title}」，群组成员可在文件管理中上传修改材料。";
         var msg = await _chat.AddSystemProjectFolderMessageAsync(

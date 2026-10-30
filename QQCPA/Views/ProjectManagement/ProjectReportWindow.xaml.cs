@@ -130,7 +130,7 @@ public partial class ProjectReportWindow : DXWindow
     /// 同一物理目录；ScopeRoot 把它锁在本报告的“历史文件/报告信息 # {ReportId}”内。</summary>
     private void MountReportFilePanel()
     {
-        ReportFilePanel.ScopeRoot = ProjectFileLayout.ReportFolder(_report.ReportId);
+        ReportFilePanel.ScopeRoot = ReportFolderNaming.ReportFolder(_report);
         ReportFilePanel.CanManageResolver = () => CanManageReportFiles;
         ReportFilePanel.ProjectStatusResolver = () => _project?.Status;
         _ = LoadReportFilesAsync();
