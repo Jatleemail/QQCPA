@@ -394,7 +394,9 @@ public partial class FlowWindow : DXWindow
             {
                 _db.FlowOpinions.Add(new FlowOpinion
                 {
-                    TransationId = transation.TransationId,
+                    // 不能用 TransationId：此时主键还是 0，会撞 FK_Flow_Opinion_Flow_DealTransation。
+                    // 挂导航属性让 EF 先插流程行，再回填外键。
+                    Transation = transation,
                     Opinion = opinion,
                     CreateTime = DateTime.Now,
                     UserId = Session.CurrentUser?.UserId

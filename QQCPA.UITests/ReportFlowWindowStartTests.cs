@@ -93,6 +93,74 @@ public sealed class ReportFlowWindowStartTests
         }
     }
 
+    [Fact(DisplayName = "TC-RPTSTART-02 启动流程填写处理意见不得触发外键错误")]
+    public void StartWithOpinion_Succeeds()
+    {
+        BackendSession.LoginAsTestUser();
+        int projectId = 0, reportId = 0;
+        string guid = "";
+
+        try
+        {
+            using (var db = new SageLightDbContext())
+            {
+                var project = new ProjBaseInfo
+                {
+                    Name = "UITEST_流程意见_" + Guid.NewGuid().ToString("N")[..8],
+                    InstitutionId = 1, ReferenceId = 1, Annual = "2026",
+                    ServiceTypeId = 5, CreateTime = DateTime.Now, Status = 90
+                };
+                db.ProjBaseInfos.Add(project);
+                db.SaveChanges();
+                projectId = project.ProjectId;
+
+                var report = ReportInfoService.Create(db, projectId, 211);
+                reportId = report.ReportId;
+                report.TransationGuid = null;
+                db.SaveChanges();
+                guid = ReportFlowService.EnsureGuid(db, report);
+            }
+
+            RunOnSta(() =>
+            {
+                var win = new FlowWindow(ReportFlowService.ModuleId, true, guid, 5);
+                try
+                {
+                    win.Show();
+                    var combo = (ComboBoxEdit)win.FindName("FlowComboBox");
+                    var opinion = (TextEdit)win.FindName("OpinionText");
+                    var confirm = (UIElement)win.FindName("ConfirmButton");
+                    PumpUntil(() => Items<FlowBaseInfo>(combo).Count > 0, TimeSpan.FromSeconds(15));
+                    var flow = Items<FlowBaseInfo>(combo).First(f => f.FlowName == ReportFlowName);
+                    combo.SelectedItem = flow;
+                    combo.EditValue = flow.FlowId;
+                    opinion.Text = "启动意见";
+                    win.UpdateLayout();
+
+                    string? error;
+                    using (var watcher = new DialogWatcher())
+                    {
+                        confirm.RaiseEvent(new RoutedEventArgs(
+                            System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                        error = watcher.Text;
+                    }
+
+                    Assert.True(win.IsSuccessStart, $"带意见启动失败：{error ?? "无弹窗"}");
+                }
+                finally { try { win.Close(); } catch { } }
+            });
+
+            using (var db = new SageLightDbContext())
+            {
+                var transation = db.FlowDealTransations.AsNoTracking()
+                    .First(t => t.TransationGuid == guid);
+                Assert.Contains(db.FlowOpinions.AsNoTracking(),
+                    o => o.TransationId == transation.TransationId && o.Opinion == "启动意见");
+            }
+        }
+        finally { Cleanup(guid, reportId, projectId); }
+    }
+
     private static void StartFlow(string guid, int? serviceTypeId)
     {
         var win = new FlowWindow(ReportFlowService.ModuleId, isStart: true, guid, serviceTypeId);
