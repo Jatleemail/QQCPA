@@ -102,6 +102,36 @@ public class ReportFolderServiceTests
         finally { Cleanup(relative); }
     }
 
+    [Fact(DisplayName = "TC-RPTFOLDER-04 新报告按编号命名建目录并通知")]
+    public async Task NewReport_CreatesNumberNamedFolder()
+    {
+        BackendSession.LoginAsTestUser();
+        var report = new ProjReportInfo
+        {
+            ReportId = 990005,
+            ProjectId = ProjectId,
+            SunReportNumber = "A测试主报告",
+            ReportNumber = "UITEST_编号文件夹0001",
+            ReportFolderName = "UITEST_编号文件夹0001"
+        };
+        var relative = ReportFolderNaming.ReportFolder(report);
+        var physical = Physical(relative);
+        Cleanup(relative);
+        try
+        {
+            var result = await new ReportFolderService().EnsureReportFolderAsync(report, notifyIfMain: true);
+
+            Assert.True(result.Notified);
+            Assert.True(Directory.Exists(physical), "编号命名的报告目录未创建");
+            using var db = new SageLightDbContext();
+            var msg = db.ProjChatMessages.AsNoTracking().Single(m =>
+                m.GroupId == ProjectId && m.MessageType == 3 && m.FilePath == relative);
+            Assert.Equal("UITEST_编号文件夹0001", msg.FileName);
+            Assert.Equal(relative, msg.FilePath);
+        }
+        finally { Cleanup(relative); }
+    }
+
     private static string Physical(string relative) =>
         Path.Combine(Root, ProjectId.ToString(), relative.Replace('/', '\\'));
 
