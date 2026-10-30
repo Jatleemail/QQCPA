@@ -35,10 +35,12 @@
 
         <dxg:GridControl Grid.Row="2" x:Name="gridControl" MouseDoubleClick="Grid_MouseDoubleClick">
             <dxg:GridControl.Columns>
-                <dxg:GridColumn FieldName="Title" Header="修改原因" Width="180"/>
+                <dxg:GridColumn FieldName="ModifyNumber" Header="修改编号" Width="230"/>
+                <dxg:GridColumn FieldName="Title" Header="修改原因" Width="150"/>
                 <dxg:GridColumn FieldName="SignTimeText" Header="修改时间" Width="130"/>
                 <dxg:GridColumn FieldName="CreatorName" Header="修改人员" Width="90"/>
                 <dxg:GridColumn FieldName="Opinion" Header="审核意见" Width="*"/>
+                <dxg:GridColumn FieldName="CurrentNodeName" Header="当前节点" Width="110"/>
                 <dxg:GridColumn FieldName="StatusName" Header="状态" Width="80"/>
                 <dxg:GridColumn FieldName="ReceiveText" Header="回收报告" Width="80"/>
             </dxg:GridControl.Columns>

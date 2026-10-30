@@ -14,6 +14,9 @@ namespace QQCPA.Services;
 public sealed class ReportModificationRow
 {
     public int SignReportId { get; init; }
+    public string ModifyNumber { get; init; } = "";
+    /// <summary>修改流程当前节点名；未启动/历史数据时为空。</summary>
+    public string CurrentNodeName { get; init; } = "";
     public string Title { get; init; } = "";
     public DateTime? SignTime { get; init; }
     public string SignTimeText => SignTime?.ToString("yyyy-MM-dd HH:mm") ?? "";
@@ -90,9 +93,23 @@ public class ReportModificationService
             .Where(d => d.ProjectDictionary == "Status")
             .ToDictionary(d => d.ProjectDictionaryId, d => d.Name);
 
+        // 修改流程节点：整项目一次批量汇总，避免逐条查流程表。
+        var projectId = _db.ProjReportInfos.AsNoTracking()
+            .Where(r => r.ReportId == reportId)
+            .Select(r => r.ProjectId)
+            .FirstOrDefault();
+        var flowBySign = projectId > 0
+            ? ReportFlowService.LoadProjectSummaries(_db, projectId)
+                .SelectMany(x => x.Signs)
+                .ToDictionary(x => x.SignReportId)
+            : new Dictionary<int, ReportFlowService.SignFlowRow>();
+
         return signs.Select(s => new ReportModificationRow
         {
             SignReportId = s.SignReportId,
+            ModifyNumber = s.ModifyNumber ?? "",
+            CurrentNodeName = flowBySign.TryGetValue(s.SignReportId, out var flow)
+                ? flow.CurrentNodeName : "",
             Title = s.Title ?? "",
             SignTime = s.SignTime,
             CreatorName = s.CreateUserId.HasValue && users.TryGetValue(s.CreateUserId.Value, out var name)

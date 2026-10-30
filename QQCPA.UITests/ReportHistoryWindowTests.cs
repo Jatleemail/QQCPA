@@ -52,8 +52,9 @@ public class ReportHistoryWindowTests
             Assert.Equal(1, result.Rows);
             Assert.Equal(new[]
             {
-                "Title=修改原因", "SignTimeText=修改时间", "CreatorName=修改人员",
-                "Opinion=审核意见", "StatusName=状态", "ReceiveText=回收报告",
+                "ModifyNumber=修改编号", "Title=修改原因", "SignTimeText=修改时间",
+                "CreatorName=修改人员", "Opinion=审核意见", "CurrentNodeName=当前节点",
+                "StatusName=状态", "ReceiveText=回收报告",
             }, result.Columns);
         }
         finally { Cleanup(report.ReportId); }
@@ -94,6 +95,61 @@ public class ReportHistoryWindowTests
             });
         }
         finally { Cleanup(report.ReportId); }
+    }
+
+    [Fact(DisplayName = "TC-RPTHIST-03 修改记录行包含修改编号与当前节点")]
+    public void Load_ReturnsModifyNumber_AndCurrentNode()
+    {
+        var user = BackendSession.LoginAsTestUser();
+        var report = CreateTempReport(user.UserId);
+        string signGuid = "";
+        string expectedNodeName = "";
+        try
+        {
+            ProjSignReport sign;
+            using (var db = new SageLightDbContext())
+            {
+                sign = new ReportModificationService(db).Create(
+                    report, "补充说明", DateTime.Now, "", false);
+                signGuid = sign.TransationGuid;
+
+                var modifyFlowId = db.FlowBaseInfos.AsNoTracking()
+                    .Where(f => f.FormType.ModuleId == ReportFlowService.ModificationModuleId)
+                    .Select(f => f.FlowId).First();
+                var node = db.FlowNodes.AsNoTracking()
+                    .First(n => n.FlowId == modifyFlowId && !n.IsStartNode);
+                expectedNodeName = node.NodeName;
+                db.FlowDealTransations.Add(new FlowDealTransation
+                {
+                    TransationGuid = signGuid,
+                    FlowId = modifyFlowId,
+                    NodeId = node.NodeId,
+                    IsCurrentDeal = true,
+                    DealFlag = 0,
+                    DealUser = "",
+                    ToDoUser = "255",
+                    CreateTime = DateTime.Now
+                });
+                db.SaveChanges();
+            }
+
+            using (var db = new SageLightDbContext())
+            {
+                var rows = new ReportModificationService(db).Load(report.ReportId);
+                Assert.Single(rows);
+                Assert.False(string.IsNullOrWhiteSpace(rows[0].ModifyNumber));
+                Assert.Equal(expectedNodeName, rows[0].CurrentNodeName);
+            }
+        }
+        finally
+        {
+            using (var db = new SageLightDbContext())
+            {
+                if (!string.IsNullOrWhiteSpace(signGuid))
+                    db.FlowDealTransations.Where(t => t.TransationGuid == signGuid).ExecuteDelete();
+            }
+            Cleanup(report.ReportId);
+        }
     }
 
     private static ProjReportInfo CreateTempReport(int userId)
