@@ -21,7 +21,8 @@ public partial class ProjectReportWindow : DXWindow
     public const string ReportModuleCode = "003002002";
 
     private readonly SageLightDbContext _db = new();
-    private readonly int _reportId;
+    private int _reportId;
+    private bool _isNew;
     private ProjReportInfo _report = null!;
     private ProjBaseInfo _project = null!;
     private List<SysFileDictionary> _subServiceTypes = new();
@@ -32,11 +33,23 @@ public partial class ProjectReportWindow : DXWindow
 
     public bool HasSavedChanges { get; private set; }
 
+    /// <summary>编辑已有报告。</summary>
     public ProjectReportWindow(int reportId)
     {
         InitializeComponent();
+        _isNew = false;
         _reportId = reportId;
         Loaded += (s, e) => ReloadAll();
+    }
+
+    /// <summary>新增报告：必须先选项目（客户、项目编号、服务子类都随项目走），
+    /// 保存时创建 Proj_ReportInfo 再写表单字段。</summary>
+    public ProjectReportWindow()
+    {
+        InitializeComponent();
+        _isNew = true;
+        _reportId = 0;
+        Loaded += (s, e) => LoadCreateMode();
     }
 
     private bool IsSuperUser => ProjectFilePermission.IsSuperUser(_db);
@@ -57,11 +70,16 @@ public partial class ProjectReportWindow : DXWindow
     private bool CanModifyRole =>
         !Session.IsLoggedIn || IsSuperUser || Session.CanModify(ReportModuleCode);
 
+    /// <summary>新增报告的角色权限位。</summary>
+    private bool CanCreateRole =>
+        !Session.IsLoggedIn || IsSuperUser || Session.CanCreate(ReportModuleCode);
+
     /// <summary>报告字段/流程启动的综合判定：角色权限位 + 项目状态/处理人门禁。
+    /// 新建窗口用 CanCreate 位；编辑窗口用 CanModify 位（与 ProjectWindow 报告 Tab 一致）。
     /// 完成态可进入编辑但受字段级锁定；Process/Verify 要求当前处理人或项目修改角色；
-    /// Finish/Abort 一律只读。</summary>
+    /// Finish/Abort 一律只读。新建时尚未选项目 → false（保存按钮灰显）。</summary>
     private bool CanModify =>
-        CanModifyRole && _project != null
+        (_isNew ? CanCreateRole : CanModifyRole) && _project != null
         && ReportPermission.CanCrud(_project.Status, IsProjectChangeUser,
             IsCurrentProjectHandler(), true);
 
@@ -102,6 +120,18 @@ public partial class ProjectReportWindow : DXWindow
             return;
         }
 
+        LoadLookups();
+
+        Title = $"项目报告 - {_report.ReportName}";
+        BindForm();
+        ApplyPermissions();
+        LoadFlow();
+        MountReportFilePanel();
+    }
+
+    /// <summary>字典/用户/客户名缓存：编辑与新建两条路径共用。</summary>
+    private void LoadLookups()
+    {
         var level2Ids = _db.SysFileDictionaries.AsNoTracking()
             .Where(d => d.FileType == "ServiceSystem" && d.Level == 2)
             .Select(d => d.FileDictionaryId)
@@ -118,12 +148,129 @@ public partial class ProjectReportWindow : DXWindow
         _users = _db.SysUsers.AsNoTracking().OrderBy(u => u.Name).ToList();
         _customerNames = _db.CustOrganizations.AsNoTracking()
             .ToDictionary(c => c.CustId, c => c.Name);
+    }
 
-        Title = $"项目报告 - {_report.ReportName}";
-        BindForm();
+    /// <summary>新建报告：还没有 Proj_ReportInfo，先让用户选项目。</summary>
+    private void LoadCreateMode()
+    {
+        LoadLookups();
+
+        Title = "新增项目报告";
+        ClearCreateForm();
         ApplyPermissions();
-        LoadFlow();
-        MountReportFilePanel();
+        LoadEmptyFlow();
+
+        // 未保存的报告没有文件夹，也不该有报告文件面板；右侧整列收起，表单占满宽度。
+        ReportFileHost.Visibility = Visibility.Collapsed;
+        ReportFileColumn.Width = new GridLength(0);
+    }
+
+    private void ClearCreateForm()
+    {
+        ReportNameTextBox.Text = "";
+        ProjectNameTextBox.Text = "";
+        ProjectNameTextBox.Tag = null;
+        ReportProjectNumberTextBox.Text = "";
+        ProjectCustomerTextBox.Text = "";
+        ReportNumberTextBox.Text = "";
+        ReportServiceCompanyTextBox.Text = "";
+        ReportServiceCompanyTextBox.Tag = null;
+        ReportSubServiceComboBox.ItemsSource = _subServiceTypes;
+        ReportSubServiceComboBox.EditValue = null;
+        ReportNumTextBox.Text = "";
+        ReportTypeComboBox.ItemsSource = _reportTypes;
+        ReportTypeComboBox.EditValue = null;
+        ReportSignTextBox.Text = "";
+        ReportSignTextBox.Tag = null;
+        ReportPreventMarkTextBox.Text = "";
+        ReportTakenPersonTextBox.Text = "";
+        ReportPickupTypeComboBox.ItemsSource = _pickupTypes;
+        ReportPickupTypeComboBox.EditValue = null;
+        ReportTimePicker.EditValue = null;
+        ReportBeginTimePicker.EditValue = null;
+        ReportEndTimePicker.EditValue = null;
+    }
+
+    /// <summary>新建态没有流程实例：进度/历史清空，启动/流转按钮藏起来。</summary>
+    private void LoadEmptyFlow()
+    {
+        FlowProgressItems.ItemsSource = null;
+        FlowHistoryGrid.ItemsSource = null;
+        FlowStateText.Text = "保存报告后可启动流程";
+        StartFlowButton.Visibility = Visibility.Collapsed;
+        GotoFlowButton.Visibility = Visibility.Collapsed;
+    }
+
+    private void SelectProjectButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_isNew || !CanCreateRole) return;
+
+        var win = new SelectionWindow("选择项目", LoadProjectSelectionItems(),
+            _project?.ProjectId.ToString())
+        {
+            Owner = this
+        };
+        if (win.ShowDialog() == true && win.SelectedItem != null
+            && int.TryParse(win.SelectedItem.Id, out var projectId))
+        {
+            SelectProject(projectId);
+        }
+    }
+
+    private static List<SelectionItem> LoadProjectSelectionItems()
+    {
+        using var db = new SageLightDbContext();
+        return db.ProjBaseInfos.AsNoTracking()
+            .OrderBy(p => p.Name)
+            .Select(p => new { p.ProjectId, p.Name, p.ProjectNumber })
+            .ToList()
+            .Select(p => new SelectionItem(
+                p.ProjectId.ToString(),
+                string.IsNullOrWhiteSpace(p.ProjectNumber)
+                    ? p.Name ?? ""
+                    : $"{p.ProjectNumber} {p.Name}".Trim()))
+            .ToList();
+    }
+
+    /// <summary>回填所选项目：客户 / 项目编号 / 服务子类过滤，并重算字段可用性。</summary>
+    private void SelectProject(int projectId)
+    {
+        var project = _db.ProjBaseInfos.AsNoTracking()
+            .FirstOrDefault(p => p.ProjectId == projectId);
+        if (project == null) return;
+
+        _project = project;
+        ProjectNameTextBox.Text = _project.Name ?? "";
+        ProjectNameTextBox.Tag = _project.ProjectId;
+        ReportProjectNumberTextBox.Text = _project.ProjectNumber ?? "";
+        ProjectCustomerTextBox.Text = ResolveProjectCustomerNames(_project);
+
+        ReportSubServiceComboBox.ItemsSource = FilteredSubServices();
+        ReportSubServiceComboBox.EditValue = null;
+
+        ApplyPermissions();
+    }
+
+    /// <summary>直测缝：等价于选完项目后的回填（跳过模态选择窗口）。</summary>
+    public void SelectProjectForTest(int projectId) => SelectProject(projectId);
+
+    /// <summary>项目关联客户（CustomerIDs）显示名；没有客户时给出明确文案。</summary>
+    private string ResolveProjectCustomerNames(ProjBaseInfo project)
+    {
+        var ids = (project.CustomerIds ?? "")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(x => int.TryParse(x.Trim(), out var id) ? id : (int?)null)
+            .Where(id => id.HasValue)
+            .Select(id => id!.Value)
+            .Distinct();
+
+        var names = ids
+            .Where(_customerNames.ContainsKey)
+            .Select(id => _customerNames[id])
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .ToList();
+
+        return names.Count > 0 ? string.Join(", ", names) : "（无客户）";
     }
 
     /// <summary>右栏“报告文件管理”：与 ProjectRightColumn 的“文件管理”共用同一服务、
@@ -146,7 +293,9 @@ public partial class ProjectReportWindow : DXWindow
     {
         ReportNameTextBox.Text = _report.ReportName ?? "";
         ProjectNameTextBox.Text = _project.Name ?? "";
+        ProjectNameTextBox.Tag = _project.ProjectId;
         ReportProjectNumberTextBox.Text = _project.ProjectNumber ?? "";
+        ProjectCustomerTextBox.Text = ResolveProjectCustomerNames(_project);
         ReportNumberTextBox.Text = _report.ReportNumber ?? "";
 
         ReportServiceCompanyTextBox.Text = _report.ServiceCampanyId is int cid
@@ -186,6 +335,11 @@ public partial class ProjectReportWindow : DXWindow
     private void ApplyPermissions()
     {
         var editable = CanModify;
+
+        // 项目选择只在新建态可用；编辑态项目由报告锁定，不允许改挂。
+        SelectProjectButton.Visibility = _isNew ? Visibility.Visible : Visibility.Collapsed;
+        SelectProjectButton.IsEnabled = _isNew && CanCreateRole;
+
         ReportSubNumberTextBox.IsReadOnly = !editable;
         ReportSubServiceComboBox.IsEnabled = editable;
         ReportNumTextBox.IsReadOnly = !editable;
@@ -245,12 +399,91 @@ public partial class ProjectReportWindow : DXWindow
         }
     }
 
-    private void SaveButton_Click(object sender, RoutedEventArgs e)
+    private async void SaveButton_Click(object sender, RoutedEventArgs e)
     {
+        if (_isNew)
+        {
+            await SaveNewReportAsync();
+            return;
+        }
+
         if (!CanModify) return;
         if (!TrySaveReport()) return;
         LoadFlow();
         MessageBox.Show("保存成功。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    /// <summary>新建保存：创建报告行 → 写表单字段 → 主报告建目录/群聊通知 → 关窗回列表。</summary>
+    private async Task SaveNewReportAsync()
+    {
+        if (!CanModify)
+        {
+            MessageBox.Show(_project == null
+                    ? "请先选择项目。"
+                    : "当前用户或项目状态不允许新增报告。",
+                "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var createdId = 0;
+        var savedOk = false;
+        try
+        {
+            var created = ReportInfoService.Create(_db, _project.ProjectId, Session.CurrentUser?.UserId);
+            createdId = created.ReportId;
+            _reportId = createdId;
+            _report = created;
+            _isNew = false;
+
+            if (!TrySaveReport())
+            {
+                // 表单校验失败：回滚刚建的空报告，窗口留在新建态继续填。
+                RollbackCreatedReport(createdId);
+                return;
+            }
+
+            savedOk = true;
+            HasSavedChanges = true;
+            var saved = _db.ProjReportInfos.AsNoTracking().First(r => r.ReportId == _reportId);
+            if (ReportRules.IsMainReport(saved.SunReportNumber))
+            {
+                try
+                {
+                    await new ReportFolderService().EnsureReportFolderAsync(saved, notifyIfMain: true);
+                }
+                catch (Exception folderEx)
+                {
+                    // 业务保存已成功；文件夹/通知是附属动作，失败不回滚。
+                    MessageBox.Show(
+                        $"报告已保存，但主报告文件夹/群聊通知创建失败：{folderEx.Message}\n\n可在文件管理中手动打开或稍后重试。",
+                        "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            }
+
+            MessageBox.Show("保存成功。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+
+            // 由列表页 ShowDialog 调用；直测里未以对话框显示时直接关窗。
+            try { DialogResult = true; }
+            catch (InvalidOperationException) { Close(); }
+        }
+        catch (Exception ex)
+        {
+            // 保存过程中抛异常：刚建的空报告不能留在库里（与 ProjectWindow 新增报告同规则）。
+            if (createdId > 0 && !savedOk) RollbackCreatedReport(createdId);
+            MessageBox.Show($"保存报告失败：{ex.Message}", "错误",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    /// <summary>回滚本次新建但未保存成功的报告行，窗口退回新建态。</summary>
+    private void RollbackCreatedReport(int reportId)
+    {
+        try { ReportInfoService.Delete(_db, reportId); }
+        catch (Exception ex) { Debug.WriteLine($"回滚新报告失败: {ex.Message}"); }
+
+        _reportId = 0;
+        _report = null!;
+        _isNew = true;
     }
 
     private bool TrySaveReport()

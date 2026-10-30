@@ -2,8 +2,11 @@ using DevExpress.Data.Linq;
 using DevExpress.Xpf.Grid;
 using Microsoft.EntityFrameworkCore;
 using QQCPA.Data;
+using QQCPA.Helpers;
 using QQCPA.Models;
+using QQCPA.Services;
 using System;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -65,6 +68,11 @@ OUTER APPLY (
     private EntityServerModeSource? _serverSource;
     private SageLightDbContext? _queryDbContext;
 
+    // 权限快照：Session 在页面生命周期内不变，避免每次焦点移动都查一遍角色表。
+    private bool _isSuperUser;
+    private bool _isProjectChangeUser;
+    private ModuleAccess? _reportAccess;
+
     public ProjectReportListPage()
     {
         InitializeComponent();
@@ -72,7 +80,9 @@ OUTER APPLY (
 
     private void Page_Loaded(object sender, RoutedEventArgs e)
     {
+        RefreshPermissions();
         if (_serverSource == null) InitializeServerMode();
+        UpdateToolbarState();
     }
 
     private void Page_Unloaded(object sender, RoutedEventArgs e) => DisposeServerMode();
@@ -106,16 +116,141 @@ OUTER APPLY (
         _queryDbContext = null;
     }
 
-    private void RefreshButton_Click(object sender, RoutedEventArgs e) => InitializeServerMode();
+    private void RefreshButton_Click(object sender, RoutedEventArgs e)
+    {
+        InitializeServerMode();
+        UpdateToolbarState();
+    }
 
-    private void SearchButton_Click(object sender, RoutedEventArgs e) => InitializeServerMode();
+    private void SearchButton_Click(object sender, RoutedEventArgs e)
+    {
+        InitializeServerMode();
+        UpdateToolbarState();
+    }
 
     private void GridView_FocusedRowChanged(object sender, FocusedRowChangedEventArgs e)
     {
         TxtRecordCount.Text = $"共 {gridControl.VisibleRowCount} 条记录";
+        UpdateToolbarState();
     }
 
+    private void GridView_MouseDoubleClick(object sender, MouseButtonEventArgs e) => OpenReport();
+
     private void ReportName_Click(object sender, MouseButtonEventArgs e) => OpenReport();
+
+    #region 工具栏权限与增删改
+
+    private void RefreshPermissions()
+    {
+        using var db = new SageLightDbContext();
+        _isSuperUser = ProjectFilePermission.IsSuperUser(db);
+        _isProjectChangeUser = ProjectFilePermission.IsProjectChangeUser(db);
+        _reportAccess = Session.RolePermissions.TryGetValue(ReportModuleCode, out var access)
+            ? access
+            : null;
+    }
+
+    // 未登录（调试/离线）沿用既有语义：视为有权限。
+    private bool CanCreateRole => !Session.IsLoggedIn || _isSuperUser || (_reportAccess?.CanCreate ?? false);
+    private bool CanModifyRole => !Session.IsLoggedIn || _isSuperUser || (_reportAccess?.CanModify ?? false);
+    private bool CanDeleteRole => !Session.IsLoggedIn || _isSuperUser || (_reportAccess?.CanDelete ?? false);
+
+    private void UpdateToolbarState()
+    {
+        var row = gridControl.GetFocusedRow() as ProjReportListRow;
+        NewButton.IsEnabled = CanCreateRole;
+        ModifyButton.IsEnabled = row != null && CanModifyRole && StatusAllowsReportCrud(row.ReportId);
+        DeleteButton.IsEnabled = row != null && CanDeleteRole && StatusAllowsReportCrud(row.ReportId);
+    }
+
+    /// <summary>项目状态/处理人门禁（与 ProjectWindow 报告 Tab 同规则）：
+    /// 未开始/完成可操作；进行中/审核中要求当前处理人或项目修改角色。</summary>
+    private bool StatusAllowsReportCrud(int reportId)
+    {
+        if (!Session.IsLoggedIn || _isSuperUser) return true;
+
+        using var db = new SageLightDbContext();
+        var project = (from r in db.ProjReportInfos.AsNoTracking()
+                       join p in db.ProjBaseInfos.AsNoTracking()
+                           on r.ProjectId equals p.ProjectId
+                       where r.ReportId == reportId
+                       select p).FirstOrDefault();
+        if (project == null) return false;
+
+        return ReportPermission.CanCrud(project.Status, _isProjectChangeUser,
+            IsCurrentProjectHandler(db, project.TransationGuid), true);
+    }
+
+    private static bool IsCurrentProjectHandler(SageLightDbContext db, string? transationGuid)
+    {
+        var user = Session.CurrentUser;
+        if (user == null || string.IsNullOrWhiteSpace(transationGuid)) return false;
+
+        var todo = db.FlowDealTransations.AsNoTracking()
+            .Where(t => t.TransationGuid == transationGuid && t.IsCurrentDeal)
+            .Select(t => t.ToDoUser)
+            .FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(todo)) return false;
+
+        return todo.Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Any(x => int.TryParse(x.Trim(), out var id) && id == user.UserId);
+    }
+
+    private void NewButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!CanCreateRole) return;
+
+        // 新建必须让用户先选项目：项目决定客户、服务子类与编号。
+        var win = new ProjectReportWindow { Owner = Window.GetWindow(this) };
+        win.ShowDialog();
+        if (win.HasSavedChanges)
+        {
+            InitializeServerMode();
+            UpdateToolbarState();
+        }
+    }
+
+    private void ModifyButton_Click(object sender, RoutedEventArgs e) => OpenReport();
+
+    private void DeleteButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (gridControl.GetFocusedRow() is not ProjReportListRow row) return;
+        if (!CanDeleteRole || !StatusAllowsReportCrud(row.ReportId)) return;
+
+        try
+        {
+            using var db = new SageLightDbContext();
+            // 匹配老系统 HasSignReport：有修改记录的报告不能删。
+            if (ReportInfoService.HasSignRecords(db, row.ReportId))
+            {
+                MessageBox.Show("报告中有修改记录，不能被删除。", "提示",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var result = MessageBox.Show(
+                $"确认删除报告【{row.ReportName}】？", "确认删除",
+                MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (result != MessageBoxResult.Yes) return;
+
+            if (!ReportInfoService.Delete(db, row.ReportId))
+            {
+                MessageBox.Show("删除失败：报告不存在或已有修改记录。", "提示",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            InitializeServerMode();
+            UpdateToolbarState();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"删除报告失败：{ex.Message}", "错误",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    #endregion
 
     private void OpenReport()
     {
@@ -125,6 +260,10 @@ OUTER APPLY (
             Owner = Window.GetWindow(this)
         };
         win.ShowDialog();
-        if (win.HasSavedChanges) InitializeServerMode();
+        if (win.HasSavedChanges)
+        {
+            InitializeServerMode();
+            UpdateToolbarState();
+        }
     }
 }

@@ -39,6 +39,7 @@ public partial class MainWindow : ThemedWindow
         ["002004"] = "svgimages/business objects/bo_sale.svg",          // 销售渠道
         // 项目管理
         ["003002"] = "svgimages/business objects/bo_project.svg",       // 项目信息
+        ["003007"] = "svgimages/business objects/bo_report.svg",        // 项目报告
         // 财务管理
         ["004001"] = "svgimages/icon builder/business_money.svg",       // 财务总表
         ["004002"] = "svgimages/outlook inspired/paymentpaid.svg",      // 收款管理
