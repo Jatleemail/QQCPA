@@ -296,6 +296,78 @@ public sealed class ProjectWindowReportSelectionTests
         }
     }
 
+    [Fact(DisplayName = "TC-PWREPORT-04 报告行带编号与流程状态，选中行显示进度节点")]
+    public void ReportRow_HasNumberAndFlowText_AndProgress()
+    {
+        var user = BackendSession.LoginAsTestUser();
+        int projectId = 0;
+        int reportId = 0;
+        try
+        {
+            using (var db = new SageLightDbContext())
+            {
+                var project = new ProjBaseInfo
+                {
+                    Name = "UITEST_报告编号行_" + Guid.NewGuid().ToString("N")[..8],
+                    InstitutionId = 1, ReferenceId = 1, Annual = "2026",
+                    ServiceTypeId = 5, CreateTime = DateTime.Now, Status = 90
+                };
+                db.ProjBaseInfos.Add(project);
+                db.SaveChanges();
+                projectId = project.ProjectId;
+
+                var report = QQCPA.Services.ReportInfoService.Create(db, projectId, user.UserId);
+                QQCPA.Services.ReportInfoService.Save(db, report,
+                    new QQCPA.Services.ReportInfoInput
+                    {
+                        SunServiceTypeId = 5,
+                        SunReportNumber = "UITEST-SUB-04"
+                    });
+                reportId = report.ReportId;
+            }
+
+            var result = RunOnSta(() =>
+            {
+                using var db = new SageLightDbContext();
+                var project = db.ProjBaseInfos.AsNoTracking().First(p => p.ProjectId == projectId);
+                var window = new ProjectWindow(project);
+                window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+                try
+                {
+                    var tabs = (DXTabControl)window.FindName("ProjectTabControl");
+                    tabs.SelectedItem = tabs.Items.OfType<DXTabItem>()
+                        .First(t => t.Header?.ToString() == "报告信息");
+                    var grid = (GridControl)window.FindName("ReportGrid");
+                    var row = ((System.Collections.IList)grid.ItemsSource).Cast<ReportRow>()
+                        .First(r => r.ReportId == reportId);
+                    var progress = (ItemsControl)window.FindName("ReportFlowProgressItems");
+                    var numberBox = (TextEdit)window.FindName("ReportNumberTextBox");
+                    return (Row: row, ProgressCount: progress.Items.Count,
+                            NumberText: numberBox.Text);
+                }
+                finally { window.Close(); }
+            });
+
+            Assert.False(string.IsNullOrWhiteSpace(result.Row.ReportNumber));
+            Assert.EndsWith("0001", result.Row.ReportNumber);
+            Assert.Equal("未启动", result.Row.ReportFlowText);
+            Assert.Equal(result.Row.ReportNumber, result.NumberText);
+            Assert.True(result.ProgressCount >= 1, "选中报告后进度条没有节点");
+        }
+        finally
+        {
+            if (projectId > 0)
+            {
+                using var db = new SageLightDbContext();
+                var ids = db.ProjReportInfos.Where(r => r.ProjectId == projectId)
+                    .Select(r => r.ReportId).ToList();
+                db.ProjSignReports.Where(s => ids.Contains(s.ReportId)).ExecuteDelete();
+                db.ProjReportInfos.Where(r => r.ProjectId == projectId).ExecuteDelete();
+                db.ProjBaseInfos.Where(p => p.ProjectId == projectId).ExecuteDelete();
+            }
+        }
+    }
+
     private static void RunOnSta(Action action)
         => RunOnSta(() =>
         {

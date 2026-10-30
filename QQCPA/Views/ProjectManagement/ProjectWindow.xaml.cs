@@ -1793,15 +1793,24 @@ public partial class ProjectWindow : DXWindow
                               select new { ReportId = g.Key, Count = g.Count() })
                              .ToDictionary(x => x.ReportId, x => x.Count);
 
+            // 报告流程/修改流程状态一次批量汇总，避免逐行查流程表。
+            var flowSummaries = ReportFlowService
+                .LoadProjectSummaries(_db, _project.ProjectId)
+                .ToDictionary(s => s.ReportId);
+
             _reports.Clear();
             foreach (var r in reports)
             {
                 var signCount = signCounts.GetValueOrDefault(r.ReportId);
+                flowSummaries.TryGetValue(r.ReportId, out var flowSummary);
 
                 _reports.Add(new ReportRow
                 {
                     ReportId = r.ReportId,
                     SunReportNumber = r.SunReportNumber ?? "",
+                    ReportNumber = r.ReportNumber ?? "",
+                    ReportFlowText = flowSummary?.ReportFlowText ?? "",
+                    ModificationFlowText = flowSummary?.ModificationFlowText ?? "",
                     ServiceCampanyId = r.ServiceCampanyId,
                     ServiceCampanyName = ResolveCompanyName(r.ServiceCampanyId),
                     SunServiceTypeId = r.SunServiceTypeId,
@@ -1841,6 +1850,8 @@ public partial class ProjectWindow : DXWindow
                 _selectedReport = null;
                 ClearReportEditForm();
             }
+
+            LoadReportFlowProgress();
         }
         catch (Exception ex)
         {
@@ -1877,11 +1888,36 @@ public partial class ProjectWindow : DXWindow
         else
             ClearReportEditForm();
         SetReportFormEnabled(_isEditing || _isEditingReport);
+        LoadReportFlowProgress();
+    }
+
+    /// <summary>选中报告的报告流程节点（数据与项目报告窗口一致）。</summary>
+    private void LoadReportFlowProgress()
+    {
+        if (_selectedReport == null || (_project?.ProjectId ?? 0) == 0)
+        {
+            ReportFlowProgressItems.ItemsSource = null;
+            return;
+        }
+        try
+        {
+            var report = _db.ProjReportInfos.AsNoTracking()
+                .FirstOrDefault(r => r.ReportId == _selectedReport.ReportId);
+            ReportFlowProgressItems.ItemsSource = report == null
+                ? null
+                : ReportFlowService.Load(_db, report).Progress;
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"加载报告流程进度失败: {ex.Message}");
+            ReportFlowProgressItems.ItemsSource = null;
+        }
     }
 
     private void BindReportEditForm(ReportRow row)
     {
         ReportProjectNumberTextBox.Text = _project?.ProjectNumber ?? "";
+        ReportNumberTextBox.Text = row.ReportNumber;
         ReportSubNumberTextBox.Text = row.SunReportNumber;
         ReportServiceCompanyTextBox.Text = row.ServiceCampanyName;
         ReportServiceCompanyTextBox.Tag = row.ServiceCampanyId;
@@ -1901,6 +1937,7 @@ public partial class ProjectWindow : DXWindow
     private void ClearReportEditForm()
     {
         ReportProjectNumberTextBox.Text = _project?.ProjectNumber ?? "";
+        ReportNumberTextBox.Text = "";
         ReportSubNumberTextBox.Text = "";
         ReportServiceCompanyTextBox.Text = "";
         ReportServiceCompanyTextBox.Tag = null;
@@ -2805,6 +2842,11 @@ public class ReportRow
 {
     public int ReportId { get; set; }
     public string SunReportNumber { get; set; } = "";
+    public string ReportNumber { get; set; } = "";
+    /// <summary>报告自身流程状态：历史数据/未启动/“状态 · 节点”/已结束。</summary>
+    public string ReportFlowText { get; set; } = "";
+    /// <summary>每次修改流程的节点与状态汇总。</summary>
+    public string ModificationFlowText { get; set; } = "";
     public int? ServiceCampanyId { get; set; }
     public string ServiceCampanyName { get; set; } = "";
     public int? SunServiceTypeId { get; set; }

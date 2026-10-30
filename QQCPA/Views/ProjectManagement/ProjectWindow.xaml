@@ -386,6 +386,7 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
                     <!-- Report toolbar -->
@@ -410,6 +411,9 @@
                         <dxg:GridControl.Columns>
                             <dxg:GridColumn FieldName="HistoryButtonText" Header="修改" Width="70"
                                             AllowBestFit="False"/>
+                            <dxg:GridColumn FieldName="ReportNumber" Header="报告编号" Width="220"/>
+                            <dxg:GridColumn FieldName="ReportFlowText" Header="报告流程状态" Width="150"/>
+                            <dxg:GridColumn FieldName="ModificationFlowText" Header="修改流程" Width="280"/>
                             <dxg:GridColumn FieldName="SunReportNumber" Header="子编号" Width="100"/>
                             <dxg:GridColumn FieldName="ServiceCampanyName" Header="服务对象" Width="130"/>
                             <dxg:GridColumn FieldName="SunServiceTypeName" Header="服务子类" Width="100"/>
@@ -438,8 +442,58 @@
                         </dxg:GridControl.View>
                     </dxg:GridControl>
 
+                    <!-- 选中报告的报告流程进度（复用项目报告窗口的节点样式） -->
+                    <Border Grid.Row="2" Background="White" BorderBrush="#FFE0E0E0"
+                            BorderThickness="0,1,0,1" Padding="8,6" MinHeight="56">
+                        <ScrollViewer HorizontalScrollBarVisibility="Auto"
+                                      VerticalScrollBarVisibility="Disabled">
+                            <ItemsControl x:Name="ReportFlowProgressItems">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal"/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="→" FontSize="16" Foreground="#CCC"
+                                                       VerticalAlignment="Center" Margin="3,0" x:Name="ArrowText"/>
+                                            <Border CornerRadius="6" Padding="10,4" MinWidth="80"
+                                                    x:Name="NodeBorder" ToolTip="{Binding ToolTipText}">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding NodeName}" FontSize="12"
+                                                               FontWeight="SemiBold" Foreground="White"
+                                                               HorizontalAlignment="Center" x:Name="NodeNameText"/>
+                                                    <TextBlock Text="{Binding StatusText}" FontSize="10"
+                                                               Foreground="#E0E0E0" HorizontalAlignment="Center"
+                                                               x:Name="NodeStatusText"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </StackPanel>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding IsFirst}" Value="True">
+                                                <Setter TargetName="ArrowText" Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                                <Setter TargetName="NodeBorder" Property="Background" Value="#FF0072C6"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsCompleted}" Value="True">
+                                                <Setter TargetName="NodeBorder" Property="Background" Value="#FF4CAF50"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsPending}" Value="True">
+                                                <Setter TargetName="NodeBorder" Property="Background" Value="#FFBDBDBD"/>
+                                                <Setter TargetName="NodeNameText" Property="Foreground" Value="#FF666666"/>
+                                                <Setter TargetName="NodeStatusText" Property="Foreground" Value="#FF757575"/>
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Border>
+
                     <!-- Report edit form (bottom) — matches old system ReportInfoControl DataForm layout -->
-                    <Border Grid.Row="2" Margin="0,8"
+                    <Border Grid.Row="3" Margin="0,8"
                             Background="White" BorderBrush="#FFD0D0D0" BorderThickness="1" CornerRadius="2">
                         <Grid Margin="10,8">
                             <Grid.ColumnDefinitions>
@@ -453,6 +507,7 @@
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
+                                <RowDefinition Height="32"/>
                                 <RowDefinition Height="32"/>
                                 <RowDefinition Height="32"/>
                                 <RowDefinition Height="32"/>
@@ -529,6 +584,11 @@
                             <!-- ===== Row 6: 编号（项目编号只读展示，不写入报告表） ===== -->
                             <TextBlock Grid.Row="6" Grid.Column="0" Text="编号" VerticalAlignment="Center" FontSize="13"/>
                             <dxe:TextEdit Grid.Row="6" Grid.Column="1" x:Name="ReportProjectNumberTextBox"
+                                          IsReadOnly="True" Height="26"/>
+
+                            <!-- ===== Row 7: 报告编号（自动生成，只读） ===== -->
+                            <TextBlock Grid.Row="7" Grid.Column="0" Text="报告编号" VerticalAlignment="Center" FontSize="13"/>
+                            <dxe:TextEdit Grid.Row="7" Grid.Column="1" x:Name="ReportNumberTextBox"
                                           IsReadOnly="True" Height="26"/>
                         </Grid>
                     </Border>
