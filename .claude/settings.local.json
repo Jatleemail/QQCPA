@@ -125,7 +125,32 @@
       "Bash(powershell -NoProfile -ExecutionPolicy Bypass -File \"C:\\\\Users\\\\jatleemail\\\\.claude\\\\jobs\\\\577d237b\\\\tmp\\\\cleanup-pollution.ps1\" 2>&1 | head -12 && echo \"=== generated sql ===\" && cat \"C:/QQCPA_Quarantine/2026-10-09-upload-pollution/generated-sql.txt\" | cat -A | head -20)",
       "Bash(rm *)",
       "Bash(powershell -NoProfile -ExecutionPolicy Bypass -File \"C:\\\\Users\\\\jatleemail\\\\.claude\\\\jobs\\\\577d237b\\\\tmp\\\\cleanup-pollution.ps1\")",
-      "Bash(command -v sqlcmd)"
+      "Bash(command -v sqlcmd)",
+      "Bash(xxd *)",
+      "Bash(unzip -l OldSageLightApplication/ClientBin/SageLightApplication.xap)",
+      "Bash(mkdir -p /tmp/xap_extract)",
+      "Bash(unzip -o /c/Work/Project/QQCPA/OldSageLightApplication/ClientBin/SageLightApplication.xap \"*.dll\")",
+      "Bash(dotnet ilspycmd *)",
+      "Bash(curl *)",
+      "Bash(grep -E \"===|CPU time|elapsed time|逻辑读取|logical reads|Cnt|---|^ *[0-9]+$\")",
+      "Bash(sed *)",
+      "Bash(/c/Program Files/Microsoft SQL Server/Client SDK/ODBC/170/Tools/Binn/sqlcmd *)",
+      "Bash(\"/c/Program Files/Microsoft SQL Server/Client SDK/ODBC/170/Tools/Binn/sqlcmd\" -S localhost -U sa -P '1qaz!QAZ' -d sagelightdb -Q \"SET NOCOUNT ON; SELECT OBJECT_DEFINITION\\(OBJECT_ID\\('spStartWorkFlow'\\)\\) AS d;\" -y 0 -Y 0 | sed -n '1,110p')",
+      "Bash(\"/c/Program Files/Microsoft SQL Server/Client SDK/ODBC/170/Tools/Binn/sqlcmd\" -S localhost -U sa -P '1qaz!QAZ' -d sagelightdb -Q \"SET NOCOUNT ON; SELECT OBJECT_DEFINITION\\(OBJECT_ID\\('spGotoNextStep'\\)\\) AS d;\" -y 0 -Y 0 | sed -n '40,110p')",
+      "Bash(grep *)",
+      "Bash(\"/c/Program Files/Microsoft SQL Server/Client SDK/ODBC/170/Tools/Binn/sqlcmd\" -S localhost -U sa -P '1qaz!QAZ' -d sagelightdb -f 65001 -Q \"SET NOCOUNT ON; SELECT ModuleID, ModuleName FROM Sys_Module WHERE ModuleID LIKE '003002%' OR ModuleID LIKE '002002%' ORDER BY ModuleID;\" -W -s \"|\" -o /c/Work/Project/QQCPA/objs.txt; file /c/Work/Project/QQCPA/objs.txt; head -20 /c/Work/Project/QQCPA/objs.txt)",
+      "Bash(powershell -NoProfile -Command \"\\\\$dir='C:\\\\Work\\\\Project\\\\QQCPA\\\\QQCPA\\\\bin\\\\Debug\\\\net9.0-windows'; \\\\$null=[System.Reflection.Assembly]::LoadFrom\\(\\(Join-Path \\\\$dir 'DevExpress.Data.v26.1.dll'\\)\\); \\\\$null=[System.Reflection.Assembly]::LoadFrom\\(\\(Join-Path \\\\$dir 'DevExpress.Utils.v26.1.dll'\\)\\); \\\\$a=[System.Reflection.Assembly]::LoadFrom\\(\\(Join-Path \\\\$dir 'DevExpress.Xpf.Core.v26.1.dll'\\)\\); \\\\$t=\\\\$a.GetType\\('DevExpress.Xpf.Editors.ComboBoxEdit'\\); \\\\$t.BaseType.FullName; \\\\$t.GetProperties\\(\\) | Where-Object { \\\\$_.Name -in @\\('EditValue','ItemsSource','DisplayMember','ValueMember','SelectionMode','IsTextEditable','ImmediatePopup','StyleSettings','EditValueType'\\) } | ForEach-Object { \\\\$_.Name + ' : ' + \\\\$_.PropertyType.FullName }; '--- CheckedComboBoxStyleSettings props ---'; \\\\$s=\\\\$a.GetType\\('DevExpress.Xpf.Editors.CheckedComboBoxStyleSettings'\\); \\\\$s.BaseType.FullName; \\\\$s.GetProperties\\(\\) | Where-Object { \\\\$_.DeclaringType -eq \\\\$s } | ForEach-Object { \\\\$_.Name }\")",
+      "Bash(git rev-parse *)",
+      "Bash(bash /c/Users/jatleemail/.claude/plugins/cache/superpowers-marketplace/superpowers/6.3.0/skills/subagent-driven-development/scripts/review-package docs/superpowers/plans/2026-10-20-contract-project-relation.md 8beff5c d9300b5)",
+      "Bash(\"/c/Program Files/Microsoft SQL Server/Client SDK/ODBC/170/Tools/Binn/sqlcmd\" -S localhost -U sa -P '1qaz!QAZ' -d sagelightdb -h -1 -W -Q \"SET NOCOUNT ON; SELECT OBJECT_DEFINITION\\(OBJECT_ID\\('dbo.trg_ContractBaseInfo_Update'\\)\\);\" 2>&1 | head -80)",
+      "Bash(\"/c/Program Files/Microsoft SQL Server/Client SDK/ODBC/170/Tools/Binn/sqlcmd\" -S localhost -U sa -P '1qaz!QAZ' -d sagelightdb -h -1 -W -Q \"SET NOCOUNT ON; SELECT 'full_table_mismatches=' + CAST\\(COUNT\\(*\\) AS varchar\\(20\\)\\) FROM dbo.Contract_BaseInfo c WHERE c.ContractNumber IS NOT NULL AND ISNULL\\(c.ContractNumber,''\\) <> ISNULL\\(dbo.F_GetContracttNumber\\(c.ContractID\\),''\\); SELECT 'null_numbers=' + CAST\\(COUNT\\(*\\) AS varchar\\(20\\)\\) FROM dbo.Contract_BaseInfo WHERE ContractNumber IS NULL; SELECT 'isAuto_nonzero=' + CAST\\(COUNT\\(*\\) AS varchar\\(20\\)\\) FROM dbo.Contract_BaseInfo WHERE IsAutoCreated <> 0;\" 2>&1 | head -20)",
+      "Bash(bash /c/Users/jatleemail/.claude/plugins/cache/superpowers-marketplace/superpowers/6.3.0/skills/subagent-driven-development/scripts/review-package docs/superpowers/plans/2026-10-20-contract-project-relation.md c09dd00 caa1d57)",
+      "Bash(bash /c/Users/jatleemail/.claude/plugins/cache/superpowers-marketplace/superpowers/6.3.0/skills/subagent-driven-development/scripts/review-package docs/superpowers/plans/2026-10-20-contract-project-relation.md caa1d57 5f2c757)",
+      "Bash(bash /c/Users/jatleemail/.claude/plugins/cache/superpowers-marketplace/superpowers/6.3.0/skills/subagent-driven-development/scripts/review-package docs/superpowers/plans/2026-10-20-contract-project-relation.md a72704f a5d71a8)",
+      "WebFetch(domain:raw.githubusercontent.com)",
+      "Bash(tail *)",
+      "Bash(bash /c/Users/jatleemail/.claude/plugins/cache/superpowers-marketplace/superpowers/6.3.0/skills/subagent-driven-development/scripts/review-package docs/superpowers/plans/2026-10-20-contract-project-relation.md a948faf cfa2062)",
+      "Bash(tasklist //FI \"IMAGENAME eq QQCPA*\")"
     ]
   }
 }
