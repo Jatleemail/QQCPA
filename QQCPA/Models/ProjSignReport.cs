@@ -51,6 +51,14 @@ public partial class ProjSignReport
     [Unicode(false)]
     public string TransationGuid { get; set; }
 
+    /// <summary>修改编号：报告编号 + "-修NN"。</summary>
+    [StringLength(300)]
+    public string ModifyNumber { get; set; }
+
+    /// <summary>FileServer 上的修改文件夹名（不含“历史文件/”）。历史数据为旧名。</summary>
+    [StringLength(300)]
+    public string ModifyFolderName { get; set; }
+
     [ForeignKey("ReportId")]
     [InverseProperty("ProjSignReports")]
     public virtual ProjReportInfo Report { get; set; }

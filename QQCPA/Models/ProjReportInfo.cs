@@ -85,6 +85,14 @@ public partial class ProjReportInfo
     [Unicode(false)]
     public string TransationGuid { get; set; }
 
+    /// <summary>报告唯一编号：项目名称 + 服务子类 + 四位序号。生成后不可变。</summary>
+    [StringLength(300)]
+    public string ReportNumber { get; set; }
+
+    /// <summary>FileServer 上的报告文件夹名（不含“历史文件/”）。历史数据为旧名。</summary>
+    [StringLength(300)]
+    public string ReportFolderName { get; set; }
+
     [Column(TypeName = "smalldatetime")]
     public DateTime? CreateTime { get; set; }
 
