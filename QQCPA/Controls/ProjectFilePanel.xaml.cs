@@ -14,6 +14,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 
 namespace QQCPA.Controls;
@@ -456,6 +457,37 @@ public partial class ProjectFilePanel : UserControl
         if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
         var items = (string[]?)e.Data.GetData(DataFormats.FileDrop) ?? Array.Empty<string>();
         await UploadPathsAsync(items.ToList());
+    }
+
+    // ---------- 粘贴上传 ----------
+
+    /// <summary>Ctrl+V：把剪贴板里的文件/文件夹/图片传到**当前浏览目录**。
+    /// PreviewKeyDown 从焦点子控件隧道到本控件，因此「只有焦点落在面板内才触发」由 WPF 路由保证；
+    /// 页签头、左侧窗口或另一个面板有焦点时收不到。纯文本不接管——群聊输入框的 Ctrl+V 仍是系统粘贴。</summary>
+    private void Panel_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.V || Keyboard.Modifiers != ModifierKeys.Control) return;
+        if (!ClipboardUploadHelper.TryReadClipboard(out var paths, out var temps)) return;
+        e.Handled = true;
+        _ = UploadPastedAsync(paths, temps);
+    }
+
+    /// <summary>直测缝：等价于在面板内按 Ctrl+V（不依赖合成按键/真实焦点），返回是否接管本次粘贴。</summary>
+    public Task<bool> PasteFromClipboardForTestAsync() => PasteFromClipboardAsync();
+
+    private async Task<bool> PasteFromClipboardAsync()
+    {
+        if (!ClipboardUploadHelper.TryReadClipboard(out var paths, out var temps)) return false;
+        await UploadPastedAsync(paths, temps);
+        return true;
+    }
+
+    /// <summary>与拖拽/按钮上传共用 <see cref="UploadPathsAsync"/>（同一道权限闸门）。
+    /// 临时图片必须在传完之后才删——上传是异步的，提前删会让服务端读到空文件。</summary>
+    private async Task UploadPastedAsync(List<string> paths, List<string> tempFiles)
+    {
+        try { await UploadPathsAsync(paths); }
+        finally { ClipboardUploadHelper.DeleteTemps(tempFiles); }
     }
 
     // ---------- 上传 ----------

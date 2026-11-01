@@ -5,6 +5,7 @@
     xmlns:local="clr-namespace:QQCPA.Controls"
     AllowDrop="True"
     DragEnter="Panel_DragEnter" DragOver="Panel_DragOver" DragLeave="Panel_DragLeave" Drop="Panel_Drop"
+    PreviewKeyDown="Panel_PreviewKeyDown"
     Loaded="Panel_Loaded" Unloaded="Panel_Unloaded">
     <UserControl.Resources>
         <dx:BooleanToVisibilityConverter x:Key="BoolToVis"/>

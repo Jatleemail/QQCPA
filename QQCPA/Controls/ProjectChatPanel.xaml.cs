@@ -406,6 +406,34 @@ public partial class ProjectChatPanel : UserControl
         await UploadPathsAsync(items.ToList());
     }
 
+    /// <summary>Ctrl+V：把剪贴板里的文件/文件夹/图片上传到群聊（与拖拽同一入口）。
+    /// PreviewKeyDown 从焦点子控件隧道到本控件，焦点在别的页签/窗口时收不到。
+    /// 纯文本不接管：焦点在 MsgInput 时的 Ctrl+V 必须保持系统默认粘贴。</summary>
+    private void Panel_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.V || Keyboard.Modifiers != ModifierKeys.Control) return;
+        if (!ClipboardUploadHelper.TryReadClipboard(out var paths, out var temps)) return;
+        e.Handled = true;
+        _ = UploadPastedAsync(paths, temps);
+    }
+
+    /// <summary>直测缝：等价于在面板内按 Ctrl+V（不依赖合成按键/真实焦点），返回是否接管本次粘贴。</summary>
+    public Task<bool> PasteFromClipboardForTestAsync() => PasteFromClipboardAsync();
+
+    private async Task<bool> PasteFromClipboardAsync()
+    {
+        if (!ClipboardUploadHelper.TryReadClipboard(out var paths, out var temps)) return false;
+        await UploadPastedAsync(paths, temps);
+        return true;
+    }
+
+    /// <summary>临时图片要等上传结束（成功或失败）才删——提前删会让服务端读到空文件。</summary>
+    private async Task UploadPastedAsync(List<string> paths, List<string> tempFiles)
+    {
+        try { await UploadPathsAsync(paths); }
+        finally { ClipboardUploadHelper.DeleteTemps(tempFiles); }
+    }
+
     private async Task UploadPathsAsync(List<string> paths)
     {
         if (_projectId <= 0 || !_canChat || paths.Count == 0) return;

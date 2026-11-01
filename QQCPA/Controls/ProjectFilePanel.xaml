@@ -5,6 +5,7 @@
     xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
     AllowDrop="True"
     DragEnter="Panel_DragEnter" DragOver="Panel_DragOver" Drop="Panel_Drop"
+    PreviewKeyDown="Panel_PreviewKeyDown"
     Loaded="Panel_Loaded" Unloaded="Panel_Unloaded">
     <Grid>
         <Grid.RowDefinitions>
