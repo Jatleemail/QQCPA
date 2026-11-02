@@ -1,6 +1,7 @@
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
+using QQCPA.Services;
 using System;
 using System.Linq;
 using System.Windows;
@@ -30,20 +31,11 @@ public partial class OverviewPage : UserControl
         var uid = Session.CurrentUser!.UserId;
 
         using var db = new SageLightDbContext();
-
-        // 发票待办：当前处理人是我的流转中的发票（Status 92~95，等价 spGetFlowBaseInfoByToDoUserID）
-        // 注意：本库兼容级别为 100，不支持 OPENJSON，因此用 SQL JOIN 代替 C# 列表 Contains。
         var uidStr = uid.ToString();
-        var currentDeals = db.FlowDealTransations
-            .Where(t => t.IsCurrentDeal == true && t.ToDoUser != null && t.ToDoUser.Contains(uidStr))
-            .Select(t => t.TransationGuid)
-            .Distinct();
 
-        LstInvoiceTodo.ItemsSource = db.FinaInvoices
-            .Join(currentDeals, i => i.TransationGuid, g => g, (i, g) => i)
-            .Where(i => i.Status >= 92 && i.Status < 96)
-            .OrderByDescending(i => i.CreateTime)
-            .Take(TopN)
+        // 发票待办：当前处理人是我、且发票仍处于申请/审核中（249/250）。
+        // 老 SP 的项目状态区间 92~95 与发票状态 249~263 不匹配，已由 InvoiceTodoService 修正。
+        LstInvoiceTodo.ItemsSource = InvoiceTodoService.Load(db, uid, TopN)
             .Select(i => new FinanceOverviewItem
             {
                 Id = i.InvoiceId,

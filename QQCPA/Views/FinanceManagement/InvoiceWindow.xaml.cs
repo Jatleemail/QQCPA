@@ -1,9 +1,11 @@
 using DevExpress.Xpf.Core;
+using Microsoft.EntityFrameworkCore;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
 using QQCPA.Services;
 using QQCPA.Views.CustomerManagement;
+using QQCPA.Views.ProjectManagement;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -14,7 +16,7 @@ namespace QQCPA.Views.FinanceManagement;
 public partial class InvoiceWindow : DXWindow
 {
     private readonly SageLightDbContext _db = new();
-    private readonly FinaInvoice? _editItem;
+    private FinaInvoice? _editItem;
     private readonly string _moduleCode;
     private bool _isEditing;
 
@@ -54,6 +56,8 @@ public partial class InvoiceWindow : DXWindow
 
         if (item == null)
             ToolbarCreate_Click(this, new RoutedEventArgs());
+
+        RefreshFlowState();
     }
 
     #region 权限控制
@@ -92,7 +96,7 @@ public partial class InvoiceWindow : DXWindow
     private void LoadComboBoxData()
     {
         _types = _db.SysDictionaries.Where(d => d.TableName == "Fina_Invoice" && d.Type == "InvoiceType").OrderBy(d => d.Sort).ToList();
-        _statuses = _db.SysDictionaries.Where(d => d.TableName == "Fina_Invoice" && d.Type == "Status").OrderBy(d => d.Sort).ToList();
+        _statuses = InvoiceStatusService.Load(_db);
         _customers = _db.CustOrganizations.OrderBy(c => c.Name).ToList();
         _contracts = _db.ContractBaseInfos.OrderByDescending(c => c.SignDate).ToList();
         _projectOptions = RealCollectionSplitService.GetProjectOptions(_db);
@@ -160,18 +164,159 @@ public partial class InvoiceWindow : DXWindow
         if (string.IsNullOrWhiteSpace(TxtTitle.Text))
         { MessageBox.Show("发票项目不能为空", "提示", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
 
-        if (_editItem != null)
-        { var iv = _db.FinaInvoices.Find(_editItem.InvoiceId); if (iv != null) { ApplyFormToEntity(iv); _db.SaveChanges(); } }
+        var isNew = _editItem == null || _editItem.InvoiceId == 0;
+
+        if (!isNew)
+        {
+            var iv = _db.FinaInvoices.Find(_editItem!.InvoiceId);
+            if (iv != null) { ApplyFormToEntity(iv); _db.SaveChanges(); _editItem = iv; }
+        }
         else
-        { var n = new FinaInvoice { CreateTime = DateTime.Now, CreateUserId = Session.CurrentUser?.UserId, TransationGuid = Guid.NewGuid().ToString() }; ApplyFormToEntity(n); _db.FinaInvoices.Add(n); _db.SaveChanges(); filePanel.Bind(n.InvoiceId, "/Finance/Invoice"); }
+        {
+            var n = new FinaInvoice
+            {
+                CreateTime = DateTime.Now,
+                CreateUserId = Session.CurrentUser?.UserId,
+                Status = InvoiceStatusService.Apply,
+                TransationGuid = Guid.NewGuid().ToString().ToUpperInvariant()
+            };
+            ApplyFormToEntity(n);
+            _db.FinaInvoices.Add(n);
+            _db.SaveChanges();
+            _editItem = n;
+            filePanel.Bind(n.InvoiceId, "/Finance/Invoice");
+        }
 
         _isEditing = false; SetFormEnabled(false); SetToolbarState();
         MessageBox.Show("保存成功", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
-        DialogResult = true; Close();
+
+        // 窗口保持打开：新增发票保存后立即关联启动发票流程；
+        // 用户若在流程窗口取消，窗口内仍保留“启动流程”按钮可重试。
+        RefreshFlowState();
+        if (isNew && _editItem?.Status == InvoiceStatusService.Apply)
+            StartInvoiceFlow();
     }
 
     private void ToolbarCancel_Click(object sender, RoutedEventArgs e)
     { _isEditing = false; SetFormEnabled(false); if (_editItem != null) FillFormFields(_editItem); else ClearFormFields(); SetToolbarState(); }
+
+    #region 发票流程
+
+    /// <summary>启动发票流程：发票创建人、状态为“发票申请”且尚无流程记录时才可见。</summary>
+    private void BtnStartFlow_Click(object sender, RoutedEventArgs e) => StartInvoiceFlow();
+
+    /// <summary>流转/退回：打开流程窗口，由当前处理人推进或退回上一个节点。</summary>
+    private void BtnGotoFlow_Click(object sender, RoutedEventArgs e)
+    {
+        if (_editItem == null || !HasFlowHistory()) return;
+        OpenFlowWindow(isStart: false);
+    }
+
+    private bool HasFlowHistory()
+        => _editItem != null
+           && FlowHistoryService.Load(_db, _editItem.TransationGuid).Count > 0;
+
+    private void StartInvoiceFlow()
+    {
+        if (_editItem == null || HasFlowHistory()) return;
+        OpenFlowWindow(isStart: true);
+    }
+
+    private void OpenFlowWindow(bool isStart)
+    {
+        if (_editItem == null) return;
+
+        var win = new FlowWindow(
+            WorkflowConfigService.InvoiceModuleId,
+            isStart,
+            _editItem.TransationGuid,
+            serviceTypeId: null,
+            businessName: "发票")
+        {
+            Owner = this
+        };
+        win.ShowDialog();
+
+        if (win.IsSuccessStart || win.IsSuccessGoto || win.IsSuccessBack)
+            ReloadInvoiceFromDb();
+
+        RefreshFlowState();
+    }
+
+    /// <summary>流程窗口用独立 DbContext 改过状态；这里清掉跟踪并重新取一行。</summary>
+    private void ReloadInvoiceFromDb()
+    {
+        if (_editItem == null) return;
+
+        var invoiceId = _editItem.InvoiceId;
+        _db.ChangeTracker.Clear();
+
+        var fresh = _db.FinaInvoices.AsNoTracking()
+            .FirstOrDefault(i => i.InvoiceId == invoiceId);
+        if (fresh == null) return;
+
+        _editItem = fresh;
+        Title = fresh.Title ?? "发票编辑";
+        FillFormFields(fresh);
+        filePanel.Bind(fresh.InvoiceId, "/Finance/Invoice");
+    }
+
+    /// <summary>刷新流程进度条与启动/流转按钮。</summary>
+    private void RefreshFlowState()
+    {
+        if (_editItem == null || _editItem.InvoiceId == 0)
+        {
+            InvoiceFlowProgress.ItemsSource = null;
+            InvoiceFlowProgress.Visibility = Visibility.Collapsed;
+            BtnStartFlow.Visibility = Visibility.Collapsed;
+            BtnGotoFlow.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var history = FlowHistoryService.Load(_db, _editItem.TransationGuid);
+
+        if (history.Count == 0)
+        {
+            InvoiceFlowProgress.ItemsSource = null;
+            InvoiceFlowProgress.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            var flowId = history.First().FlowId;
+            var templateNodes = flowId == null
+                ? new List<FlowNode>()
+                : _db.FlowNodes.AsNoTracking()
+                    .Where(n => n.FlowId == flowId.Value).ToList();
+
+            InvoiceFlowProgress.ItemsSource = FlowProgressBuilder.Build(history, templateNodes);
+            InvoiceFlowProgress.Visibility = Visibility.Visible;
+        }
+
+        UpdateFlowButtons(history);
+    }
+
+    private void UpdateFlowButtons(IReadOnlyList<FlowDealTransation> history)
+    {
+        var userId = Session.CurrentUser?.UserId;
+        var current = history.FirstOrDefault(t => t.IsCurrentDeal);
+
+        var isHandler = current != null && userId.HasValue && (
+            string.IsNullOrWhiteSpace(current.ToDoUser)
+            || ("," + current.ToDoUser + ",").Contains("," + userId.Value + ","));
+
+        var canStart = history.Count == 0
+            && _editItem != null
+            && _editItem.Status == InvoiceStatusService.Apply
+            && _editItem.CreateUserId == userId;
+
+        var canGoto = current != null
+            && (isHandler || Session.CurrentUser?.LoginName == "admin");
+
+        BtnStartFlow.Visibility = canStart ? Visibility.Visible : Visibility.Collapsed;
+        BtnGotoFlow.Visibility = canGoto ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    #endregion
 
     private void ApplyFormToEntity(FinaInvoice iv)
     {
@@ -184,7 +329,8 @@ public partial class InvoiceWindow : DXWindow
         iv.BankNumber = TxtBankNumber.Text; iv.AccountNumber = TxtAccountNumber.Text;
         iv.InvoiceDate = DatInvoiceDate.DateTime;
         iv.Type = (short?)(CmbType.SelectedItem as SysDictionary)?.DictionaryId;
-        iv.Status = (short)((CmbStatus.SelectedItem as SysDictionary)?.DictionaryId ?? 0);
+        iv.Status = (short)((CmbStatus.SelectedItem as SysDictionary)?.DictionaryId
+                            ?? InvoiceStatusService.Apply);
         iv.CustomerId = _selectedCustomerId;
         iv.ContractId = _selectedContractId > 0 ? _selectedContractId : null;
         iv.InvoicingUser = CmbInvoicingUser.EditValue as int?;

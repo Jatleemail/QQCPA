@@ -5,7 +5,9 @@ using System.Windows;
 using System.Windows.Controls;
 using DevExpress.Xpf.Editors;
 using Microsoft.EntityFrameworkCore;
+using QQCPA.Controls;
 using QQCPA.Data;
+using QQCPA.Helpers;
 using QQCPA.Models;
 using QQCPA.Services;
 using QQCPA.Views.FinanceManagement;
@@ -106,6 +108,170 @@ public sealed class InvoiceWindowTests
         Assert.True(result.IsTextEditable, "开票人员应允许输入搜索");
         Assert.True(result.IncrementalFiltering, "开票人员应启用增量过滤");
         Assert.Equal("Contains", result.FilterCondition);
+    }
+
+    [Fact(DisplayName = "TC-INVOICE-04 状态下拉来自发票状态字典且新增默认发票申请")]
+    public void TC_INVOICE_04_StatusCombo_UsesInvoiceStateDictionary()
+    {
+        var result = RunOnSta(() =>
+        {
+            var wnd = new InvoiceWindow(moduleCode: BackendSession.InvoiceModuleId);
+            try
+            {
+                var status = Find<ComboBoxEdit>(wnd, "CmbStatus");
+                var items = ((System.Collections.IEnumerable)status.ItemsSource)
+                    .Cast<SysDictionary>().ToList();
+                return (Ids: items.Select(s => s.DictionaryId).ToArray(),
+                        Selected: status.SelectedItem as SysDictionary);
+            }
+            finally { wnd.Close(); }
+        });
+
+        Assert.Equal(new short[] { 249, 250, 251, 252, 263 }, result.Ids);
+        Assert.NotNull(result.Selected);
+        Assert.Equal(InvoiceStatusService.Apply, result.Selected!.DictionaryId);
+    }
+
+    [Fact(DisplayName = "TC-INVOICE-05 流程进度区：无记录折叠、有记录显示全部节点")]
+    public void TC_INVOICE_05_FlowProgress_Visibility()
+    {
+        BackendSession.LoginAsTestUser();
+        Session.CurrentModuleId = BackendSession.InvoiceModuleId;
+
+        var noFlowId = CreateInvoiceWithFlow(withFlow: false);
+        var withFlowId = CreateInvoiceWithFlow(withFlow: true);
+
+        try
+        {
+            var result = RunOnSta(() =>
+            {
+                using var db = new SageLightDbContext();
+                var noFlow = db.FinaInvoices.AsNoTracking().First(i => i.InvoiceId == noFlowId);
+                var withFlow = db.FinaInvoices.AsNoTracking().First(i => i.InvoiceId == withFlowId);
+                var templateCount = db.FlowNodes.Count(n => n.FlowId == InvoiceFlowId(db));
+
+                var w1 = new InvoiceWindow(noFlow, BackendSession.InvoiceModuleId);
+                var w2 = new InvoiceWindow(withFlow, BackendSession.InvoiceModuleId);
+                try
+                {
+                    var p1 = Find<FlowProgressView>(w1, "InvoiceFlowProgress");
+                    var p2 = Find<FlowProgressView>(w2, "InvoiceFlowProgress");
+                    var count = p2.ItemsSource?.Cast<object>().Count() ?? 0;
+                    return (NoFlow: p1.Visibility, WithFlow: p2.Visibility,
+                            Count: count, Expected: templateCount);
+                }
+                finally { w1.Close(); w2.Close(); }
+            });
+
+            Assert.Equal(Visibility.Collapsed, result.NoFlow);
+            Assert.Equal(Visibility.Visible, result.WithFlow);
+            Assert.Equal(result.Expected, result.Count);
+        }
+        finally
+        {
+            DeleteInvoices(noFlowId, withFlowId);
+        }
+    }
+
+    [Fact(DisplayName = "TC-INVOICE-06 启动/流转按钮按流程状态显示")]
+    public void TC_INVOICE_06_FlowButtonsVisibility()
+    {
+        BackendSession.LoginAsTestUser();
+        Session.CurrentModuleId = BackendSession.InvoiceModuleId;
+        var userId = Session.CurrentUser!.UserId;
+
+        var startableId = CreateInvoiceWithFlow(
+            withFlow: false, status: InvoiceStatusService.Apply);
+        var inFlowId = CreateInvoiceWithFlow(
+            withFlow: true, status: 250, toDoUser: userId.ToString());
+
+        try
+        {
+            var result = RunOnSta(() =>
+            {
+                using var db = new SageLightDbContext();
+                var startable = db.FinaInvoices.AsNoTracking().First(i => i.InvoiceId == startableId);
+                var inFlow = db.FinaInvoices.AsNoTracking().First(i => i.InvoiceId == inFlowId);
+
+                var w1 = new InvoiceWindow(startable, BackendSession.InvoiceModuleId);
+                var w2 = new InvoiceWindow(inFlow, BackendSession.InvoiceModuleId);
+                try
+                {
+                    return (
+                        Start1: ((FrameworkElement)w1.FindName("BtnStartFlow")).Visibility,
+                        Goto1: ((FrameworkElement)w1.FindName("BtnGotoFlow")).Visibility,
+                        Start2: ((FrameworkElement)w2.FindName("BtnStartFlow")).Visibility,
+                        Goto2: ((FrameworkElement)w2.FindName("BtnGotoFlow")).Visibility);
+                }
+                finally { w1.Close(); w2.Close(); }
+            });
+
+            Assert.Equal(Visibility.Visible, result.Start1);
+            Assert.Equal(Visibility.Collapsed, result.Goto1);
+            Assert.Equal(Visibility.Collapsed, result.Start2);
+            Assert.Equal(Visibility.Visible, result.Goto2);
+        }
+        finally
+        {
+            DeleteInvoices(startableId, inFlowId);
+        }
+    }
+
+    private static int InvoiceFlowId(SageLightDbContext db)
+        => db.FlowBaseInfos.AsNoTracking()
+            .First(f => f.FormType.ModuleId == WorkflowConfigService.InvoiceModuleId)
+            .FlowId;
+
+    private static int CreateInvoiceWithFlow(
+        bool withFlow, short status = InvoiceStatusService.Apply, string? toDoUser = null)
+    {
+        using var db = new SageLightDbContext();
+        var user = Session.CurrentUser;
+        var flowId = InvoiceFlowId(db);
+        var startNodeId = db.FlowNodes.AsNoTracking()
+            .First(n => n.FlowId == flowId && n.IsStartNode).NodeId;
+
+        var guid = Guid.NewGuid().ToString().ToUpperInvariant();
+        var invoice = new FinaInvoice
+        {
+            Title = "[TEST-FLOW]" + guid.Substring(0, 8),
+            CreateTime = DateTime.Now,
+            CreateUserId = user?.UserId,
+            TransationGuid = guid,
+            Status = status
+        };
+        db.FinaInvoices.Add(invoice);
+        db.SaveChanges();
+
+        if (withFlow)
+        {
+            db.FlowDealTransations.Add(new FlowDealTransation
+            {
+                TransationGuid = guid,
+                FlowId = flowId,
+                NodeId = startNodeId,
+                IsCurrentDeal = true,
+                DealFlag = 0,
+                DealUser = "",
+                ToDoUser = toDoUser ?? "",
+                CreateTime = DateTime.Now,
+                CreateUserId = user?.UserId
+            });
+            db.SaveChanges();
+        }
+
+        return invoice.InvoiceId;
+    }
+
+    private static void DeleteInvoices(params int[] invoiceIds)
+    {
+        using var db = new SageLightDbContext();
+        var invoices = db.FinaInvoices.Where(i => invoiceIds.Contains(i.InvoiceId)).ToList();
+        var guids = invoices.Select(i => i.TransationGuid).ToList();
+        db.FlowDealTransations.RemoveRange(
+            db.FlowDealTransations.Where(t => guids.Contains(t.TransationGuid)));
+        db.FinaInvoices.RemoveRange(invoices);
+        db.SaveChanges();
     }
 
     private static SysUser PickUser()

@@ -35,10 +35,15 @@ public sealed class ReportFlowHistoryItem
 /// <summary>报告主表（Proj_ReportInfo）的项目报告流程。</summary>
 public static class ReportFlowService
 {
-    public const string ModuleId = "003002002";
+    /// <summary>
+    /// 项目报告流程对应的表单模块号：Flow_FormType(项目报告流程表单) 的 ModuleID 是 003007。
+    /// 注意 003002002 是 Sys_Module 的“报告信息”权限子模块，不是流程表单模块；
+    /// 两者混用会导致流程列表和流程状态都查不到。
+    /// </summary>
+    public const string ModuleId = "003007";
     public const string ModificationModuleId = "003002003";
 
-    /// <summary>表单模块为 003002002 的流程编号。历史遗留报告可能与其他流程
+    /// <summary>表单模块为 003007 的流程编号。历史遗留报告可能与其他流程
     /// （如 003002003 修改报告流程，FlowID 15）共享同一个 TransationGUID，
     /// 只按 GUID 查会误把别的流程记录当成本报告的流程。</summary>
     private static List<int> GetReportFlowIds(SageLightDbContext db) =>

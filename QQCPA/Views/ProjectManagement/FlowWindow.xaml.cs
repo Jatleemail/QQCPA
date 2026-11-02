@@ -23,6 +23,7 @@ public partial class FlowWindow : DXWindow
     private readonly bool _isStart;
     private readonly string _transationGuid;
     private readonly int? _serviceTypeId;
+    private readonly string _businessName;
 
     private List<FlowBaseInfo> _availableFlows = new();
     private List<FlowNode> _flowNodes = new();
@@ -34,12 +35,14 @@ public partial class FlowWindow : DXWindow
     /// <summary>退回成功</summary>
     public bool IsSuccessBack { get; private set; }
 
-    public FlowWindow(string moduleId, bool isStart, string transationGuid, int? serviceTypeId)
+    public FlowWindow(string moduleId, bool isStart, string transationGuid,
+        int? serviceTypeId, string businessName = "项目")
     {
         _moduleId = moduleId;
         _isStart = isStart;
         _transationGuid = transationGuid;
         _serviceTypeId = serviceTypeId;
+        _businessName = string.IsNullOrWhiteSpace(businessName) ? "项目" : businessName;
         InitializeComponent();
     }
 
@@ -50,7 +53,7 @@ public partial class FlowWindow : DXWindow
         if (_isStart)
         {
             // 启动模式：选择流程 → 确认后从起始节点启动
-            TitleText.Text = "启动项目流程";
+            TitleText.Text = $"启动{_businessName}流程";
             ConfirmButton.Content = "确认启动";
             BackButton.Visibility = Visibility.Collapsed;
             FlowSelectPanel.Visibility = Visibility.Visible;
@@ -60,7 +63,7 @@ public partial class FlowWindow : DXWindow
         else
         {
             // 流转模式：显示当前节点 → 选择下一节点 → 确认后推进
-            TitleText.Text = "项目流程流转";
+            TitleText.Text = $"{_businessName}流程流转";
             ConfirmButton.Content = "确认流转";
             BackButton.Visibility = Visibility.Visible;
             FlowSelectPanel.Visibility = Visibility.Collapsed;
@@ -75,37 +78,8 @@ public partial class FlowWindow : DXWindow
     {
         try
         {
-            // 匹配老系统：根据模块ID查找对应的表单类型，再获取可用流程
-            var formTypeIds = _db.FlowFormTypes
-                .Where(ft => ft.ModuleId == _moduleId)
-                .Select(ft => ft.FormTypeId)
-                .ToList();
-
-            // 如果通过模块ID找不到，尝试通过服务类型ID查找
-            if (formTypeIds.Count == 0 && _serviceTypeId.HasValue)
-            {
-                formTypeIds = _db.FlowFormTypes
-                    .Where(ft => ft.ServiceTypeId == _serviceTypeId.Value)
-                    .Select(ft => ft.FormTypeId)
-                    .ToList();
-            }
-
-            if (formTypeIds.Count == 0)
-            {
-                // 兜底：查找所有可用流程
-                _availableFlows = _db.FlowBaseInfos
-                    .Where(f => f.Flag == true || f.Flag == null)
-                    .OrderBy(f => f.FlowName)
-                    .ToList();
-            }
-            else
-            {
-                _availableFlows = _db.FlowBaseInfos
-                    .Where(f => formTypeIds.Contains(f.FormTypeId)
-                             && (f.Flag == true || f.Flag == null))
-                    .OrderBy(f => f.FlowName)
-                    .ToList();
-            }
+            // 模块 → 服务类型逐级收窄；不再兜底成系统全部流程。
+            _availableFlows = FlowCandidateService.Resolve(_db, _moduleId, _serviceTypeId);
 
             if (_availableFlows.Count == 0)
             {
@@ -685,7 +659,10 @@ public partial class FlowWindow : DXWindow
                 var sign = _db.ProjSignReports.FirstOrDefault(s => s.TransationGuid == transationGuid);
                 if (sign != null) sign.Status = status;
                 break;
-            case "003002002": // 项目报告
+            // 项目报告：Flow_FormType(项目报告流程表单).ModuleID = 003007；
+            // 003002002 是 Sys_Module 的权限子模块，兼容历史配置一并识别。
+            case "003007":
+            case "003002002":
                 ReportFlowService.ApplyStatus(_db, transationGuid, status);
                 break;
             case "004003001": // 发票信息
@@ -702,6 +679,9 @@ public partial class FlowWindow : DXWindow
     private void GenerateNumbersIfNeeded(FlowNode? node)
     {
         if (!ShouldGenerateNumberForNode(node)) return;
+
+        // 编号生成只属于项目流程；发票等模块即使节点误配了“生成编号”也不应调用项目编号服务。
+        if (WorkflowConfigService.IsInvoiceModule(_moduleId)) return;
 
         var result = ProjectNumberService.GenerateForProjectByTransationGuid(_transationGuid);
         if (!result.Success && !string.IsNullOrWhiteSpace(result.ErrorMessage))

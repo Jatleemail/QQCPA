@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
+using QQCPA.Services;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -19,39 +20,6 @@ public partial class InvoiceListPage : UserControl
     private EntityServerModeSource _serverSource;
     private SageLightDbContext _queryDbContext;
     private bool _initialized;
-
-    /// <summary>
-    /// 发票列表基础SQL，匹配老系统 spGetFina_InvoiceListByCondition
-    /// </summary>
-    private const string BaseSql = @"
-SELECT
-    i.InvoiceID,
-    ISNULL(i.Title, '') AS Title,
-    ISNULL(i.InvoiceCode, '') AS InvoiceCode,
-    ISNULL(i.InvoiceNumber, '') AS InvoiceNumber,
-    i.Amount,
-    i.Type,
-    ISNULL(dt.Name, '') AS TypeName,
-    i.Status,
-    ISNULL(ds.Name, '') AS StatusName,
-    ISNULL(si.Name, '') AS InstitutionName,
-    ISNULL(co.Name, '') AS CustomerName,
-    ISNULL(cb.Name, '') AS ContractName,
-    ISNULL(su.Name, '') AS InvoicingUserName,
-    ISNULL(i.CompanyName, '') AS CompanyName,
-    i.InvoiceDate,
-    i.CreateTime,
-    i.CreateUserID,
-    ISNULL(i.EditorID, '') AS EditorId,
-    ISNULL(i.ReaderID, '') AS ReaderId,
-    CAST(CASE WHEN i.CreateUserID = {0} OR i.EditorID LIKE '%' + {1} + '%' THEN 1 ELSE 0 END AS int) AS IsEditor
-FROM Fina_Invoice i
-LEFT JOIN Sys_Dictionary dt ON dt.TableName = 'Fina_Invoice' AND dt.Type = 'InvoiceType' AND dt.DictionaryID = i.Type
-LEFT JOIN Sys_Dictionary ds ON ds.TableName = 'Fina_Invoice' AND ds.Type = 'Status' AND ds.DictionaryID = i.Status
-LEFT JOIN Sys_Institution si ON si.InstitutionID = i.InstitutionID
-LEFT JOIN Cust_Organization co ON co.CustID = i.CustomerID
-LEFT JOIN Contract_BaseInfo cb ON cb.ContractID = i.ContractID
-LEFT JOIN Sys_User su ON su.UserID = i.InvoicingUser";
 
     public InvoiceListPage()
     {
@@ -78,10 +46,8 @@ LEFT JOIN Sys_User su ON su.UserID = i.InvoicingUser";
         _queryDbContext = new SageLightDbContext();
 
         var currentUserId = Session.CurrentUser?.UserId ?? 0;
-        var currentUserIdStr = currentUserId.ToString();
 
-        var queryable = _queryDbContext.InvoiceListRows
-            .FromSqlRaw(BaseSql, currentUserId, currentUserIdStr);
+        var queryable = InvoiceListQueryService.Query(_queryDbContext, currentUserId);
 
         _serverSource = new EntityServerModeSource
         {
@@ -137,9 +103,7 @@ LEFT JOIN Sys_User su ON su.UserID = i.InvoicingUser";
         CmbCustomer.SelectedIndex = 0;
 
         // 状态
-        var statuses = db.SysDictionaries
-            .Where(d => d.TableName == "Fina_Invoice" && d.Type == "Status")
-            .OrderBy(d => d.Sort).ToList();
+        var statuses = InvoiceStatusService.Load(db);
         statuses.Insert(0, new SysDictionary { DictionaryId = -1, Name = "全部" });
         CmbStatus.ItemsSource = statuses;
         CmbStatus.DisplayMember = "Name";
@@ -180,8 +144,8 @@ LEFT JOIN Sys_User su ON su.UserID = i.InvoicingUser";
         }
 
         var window = new InvoiceWindow(moduleCode: Session.CurrentModuleId);
-        if (window.ShowDialog() == true)
-            ReloadData();
+        window.ShowDialog();
+        ReloadData();
     }
 
     private void BtnEdit_Click(object sender, ItemClickEventArgs e)
@@ -200,8 +164,8 @@ LEFT JOIN Sys_User su ON su.UserID = i.InvoicingUser";
         if (entity == null) return;
 
         var window = new InvoiceWindow(entity, Session.CurrentModuleId);
-        if (window.ShowDialog() == true)
-            ReloadData();
+        window.ShowDialog();
+        ReloadData();
     }
 
     private void BtnDelete_Click(object sender, ItemClickEventArgs e)
@@ -266,8 +230,8 @@ LEFT JOIN Sys_User su ON su.UserID = i.InvoicingUser";
         if (entity == null) return;
 
         var window = new InvoiceWindow(entity, Session.CurrentModuleId);
-        if (window.ShowDialog() == true)
-            ReloadData();
+        window.ShowDialog();
+        ReloadData();
     }
 
     private void GridView_FocusedRowChanged(object sender, FocusedRowChangedEventArgs e)
@@ -306,7 +270,8 @@ LEFT JOIN Sys_User su ON su.UserID = i.InvoicingUser";
                 if (entity != null)
                 {
                     var window = new InvoiceWindow(entity, Session.CurrentModuleId);
-                    if (window.ShowDialog() == true) ReloadData();
+                    window.ShowDialog();
+                    ReloadData();
                 }
             };
             menu.Items.Add(modifyItem);
