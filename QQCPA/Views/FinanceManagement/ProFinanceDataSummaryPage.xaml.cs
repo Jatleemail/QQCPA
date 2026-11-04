@@ -16,7 +16,39 @@ public partial class ProFinanceDataSummaryPage : UserControl
 {
     private SageLightDbContext _queryDbContext;
     private bool _initialized;
-    private List<dynamic> _allRows = new();
+    private List<ProFinanceSummaryDisplayRow> _allRows = new();
+
+    /// <summary>表头全选框的三态显示（false=空 / true=全勾 / null=部分勾）。
+    /// 表头 CheckBox 在 HeaderTemplate 里，拿不到控件字段，三态经此 DP 单向推送。</summary>
+    public static readonly DependencyProperty SelectAllStateProperty = DependencyProperty.Register(
+        "SelectAllState", typeof(bool?), typeof(ProFinanceDataSummaryPage),
+        new PropertyMetadata(false));
+
+    public bool? SelectAllState
+    {
+        get => (bool?)GetValue(SelectAllStateProperty);
+        private set => SetValue(SelectAllStateProperty, value);
+    }
+
+    /// <summary>批量写库缝（本仓没有 InternalsVisibleTo，直测可替换为采集器）。</summary>
+    public static Action<IReadOnlyList<int>, bool> SavePerformanceBatch = SavePerformanceBatchToDb;
+
+    /// <summary>批量写 IsPerformance。按 1000 个 ID 分块：SQL Server 单条语句参数上限 2100，
+    /// 全选 2 万行时必须分块；整体放在一个事务里，失败整批回滚。</summary>
+    private static void SavePerformanceBatchToDb(IReadOnlyList<int> projectIds, bool value)
+    {
+        const int chunkSize = 1000;
+        using var db = new SageLightDbContext();
+        using var transaction = db.Database.BeginTransaction();
+        foreach (var chunk in projectIds.Chunk(chunkSize))
+        {
+            var ids = chunk.ToList();
+            db.ProjBaseInfos
+                .Where(p => ids.Contains(p.ProjectId))
+                .ExecuteUpdate(s => s.SetProperty(p => p.IsPerformance, value));
+        }
+        transaction.Commit();
+    }
 
     public ProFinanceDataSummaryPage()
     {
@@ -72,22 +104,21 @@ LEFT JOIN (SELECT ProjectID, SUM(Amount) AS Amount FROM Fina_HasPayable GROUP BY
 
         var summary = QuerySummary(_queryDbContext);
 
-        _allRows = summary.Select(s => (dynamic)new
+        _allRows = summary.Select(s => new ProFinanceSummaryDisplayRow
         {
-            s.ProjectId, s.Name, s.ProjectNumber,
-            s.AccountReceiveable, s.HasAmount,
-            NotHasAmount = s.AccountReceiveable - s.HasAmount,
-            RecivedBalanceAmount = 0m,
-            s.Payable, s.HasPayable,
-            NotPayable = s.Payable - s.HasPayable,
-            PayableBalanceAmount = 0m,
-            Profit = s.AccountReceiveable - s.Payable,
-            IsPerformanceDisplay = s.IsPerformance ? "是" : "否",
-            s.IsPerformance
-        }).ToList<dynamic>();
+            ProjectId = s.ProjectId,
+            Name = s.Name,
+            ProjectNumber = s.ProjectNumber,
+            AccountReceiveable = s.AccountReceiveable,
+            HasAmount = s.HasAmount,
+            Payable = s.Payable,
+            HasPayable = s.HasPayable,
+            IsPerformance = s.IsPerformance
+        }).ToList();
 
         gridControl.ItemsSource = _allRows;
         UpdateSummaryFooter();
+        UpdateSelectAllState();
 
         // 项目编号/名称长度差异很大，固定宽度会截断；按内容自适应。
         // 不用 DXGrid 的 BestFit(AllRows)：2 万行要 5~15 秒，这里在数据侧测量（毫秒级）。
@@ -188,17 +219,17 @@ LEFT JOIN (SELECT ProjectID, SUM(Amount) AS Amount FROM Fina_HasPayable GROUP BY
 
     private void UpdateSummaryFooter()
     {
-        var rows = gridControl.ItemsSource as IEnumerable<dynamic>;
+        var rows = gridControl.ItemsSource as IEnumerable<ProFinanceSummaryDisplayRow>;
         if (rows == null) return;
 
         var list = rows.ToList();
-        TxtSumReceiveable.Text = list.Sum(r => (decimal)(r.AccountReceiveable ?? 0m)).ToString("N2");
-        TxtSumHasAmount.Text = list.Sum(r => (decimal)(r.HasAmount ?? 0m)).ToString("N2");
-        TxtSumNotHasAmount.Text = list.Sum(r => (decimal)(r.NotHasAmount ?? 0m)).ToString("N2");
-        TxtSumProfit.Text = list.Sum(r => (decimal)(r.Profit ?? 0m)).ToString("N2");
-        TxtSumPayable.Text = list.Sum(r => (decimal)(r.Payable ?? 0m)).ToString("N2");
-        TxtSumHasPayable.Text = list.Sum(r => (decimal)(r.HasPayable ?? 0m)).ToString("N2");
-        TxtSumNotPayable.Text = list.Sum(r => (decimal)(r.NotPayable ?? 0m)).ToString("N2");
+        TxtSumReceiveable.Text = list.Sum(r => r.AccountReceiveable).ToString("N2");
+        TxtSumHasAmount.Text = list.Sum(r => r.HasAmount).ToString("N2");
+        TxtSumNotHasAmount.Text = list.Sum(r => r.NotHasAmount).ToString("N2");
+        TxtSumProfit.Text = list.Sum(r => r.Profit).ToString("N2");
+        TxtSumPayable.Text = list.Sum(r => r.Payable).ToString("N2");
+        TxtSumHasPayable.Text = list.Sum(r => r.HasPayable).ToString("N2");
+        TxtSumNotPayable.Text = list.Sum(r => r.NotPayable).ToString("N2");
     }
 
     #endregion
@@ -207,11 +238,11 @@ LEFT JOIN (SELECT ProjectID, SUM(Amount) AS Amount FROM Fina_HasPayable GROUP BY
 
     private void ProjectNumber_Click(object sender, MouseButtonEventArgs e)
     {
-        var row = gridControl.GetFocusedRow() as dynamic;
+        var row = gridControl.GetFocusedRow() as ProFinanceSummaryDisplayRow;
         if (row == null) return;
 
         using var db = new SageLightDbContext();
-        var project = db.ProjBaseInfos.Find((int)row.ProjectId);
+        var project = db.ProjBaseInfos.Find(row.ProjectId);
         if (project != null)
         {
             var window = new ProjectManagement.ProjectWindow(project);
@@ -220,19 +251,76 @@ LEFT JOIN (SELECT ProjectID, SUM(Amount) AS Amount FROM Fina_HasPayable GROUP BY
         }
     }
 
-    private void BtnPerformance_Click(object sender, RoutedEventArgs e)
+    /// <summary>行勾选（用户点击）：只翻这一行，立即写库，不整表重载。
+    /// 走 Click 而不是 Checked/Unchecked：表头批量改值经绑定回推也会触发 Checked，
+    /// 只有真实点击才会派发 Click，避免万行逐个写库。</summary>
+    private void PerformanceCheckBox_Click(object sender, RoutedEventArgs e)
     {
-        var row = gridControl.GetFocusedRow() as dynamic;
-        if (row == null) return;
+        if (sender is not FrameworkElement element
+            || element.DataContext is not GridCellData cellData
+            || cellData.Row is not ProFinanceSummaryDisplayRow row)
+            return;
 
-        using var db = new SageLightDbContext();
-        var project = db.ProjBaseInfos.Find((int)row.ProjectId);
-        if (project != null)
+        try
         {
-            project.IsPerformance = !(project.IsPerformance ?? false);
-            db.SaveChanges();
-            LoadData();
+            using var db = new SageLightDbContext();
+            db.ProjBaseInfos
+                .Where(p => p.ProjectId == row.ProjectId)
+                .ExecuteUpdate(s => s.SetProperty(p => p.IsPerformance, row.IsPerformance));
         }
+        catch (Exception ex)
+        {
+            // 落库失败：把勾选态翻回去（INPC 同步刷新视觉），不留下与库不一致的界面。
+            row.IsPerformance = !row.IsPerformance;
+            MessageBox.Show($"保存绩效失败：{ex.Message}", "提示",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+
+        UpdateSelectAllState();
+    }
+
+    /// <summary>表头全选/全不选点击：存在未勾行 → 全部勾上，否则全部取消。
+    /// 先改内存模型（各已渲染格的勾选框随 INPC 刷新），再一次性批量写库；
+    /// 写库失败整批回滚界面状态。</summary>
+    private void SelectAllPerformance_Click(object sender, RoutedEventArgs e)
+    {
+        if (_allRows.Count == 0)
+        {
+            UpdateSelectAllState();
+            return;
+        }
+
+        var target = _allRows.Any(r => !r.IsPerformance);
+        var changed = _allRows.Where(r => r.IsPerformance != target).ToList();
+        foreach (var row in changed)
+            row.IsPerformance = target;
+
+        if (changed.Count > 0)
+        {
+            try
+            {
+                SavePerformanceBatch(changed.Select(r => r.ProjectId).ToList(), target);
+            }
+            catch (Exception ex)
+            {
+                foreach (var row in changed)
+                    row.IsPerformance = !target;
+                MessageBox.Show($"批量保存绩效失败：{ex.Message}", "提示",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        UpdateSelectAllState();
+    }
+
+    /// <summary>表头三态刷新：无行=空；部分勾=不定；全勾=勾。</summary>
+    private void UpdateSelectAllState()
+    {
+        var total = _allRows.Count;
+        var checkedCount = _allRows.Count(r => r.IsPerformance);
+        SelectAllState = total == 0 || checkedCount == 0
+            ? false
+            : checkedCount == total ? true : null;
     }
 
     #endregion
@@ -271,4 +359,40 @@ LEFT JOIN (SELECT ProjectID, SUM(Amount) AS Amount FROM Fina_HasPayable GROUP BY
     private void SearchToggleBtn_Click(object sender, RoutedEventArgs e) => ToggleSearchPanel();
 
     #endregion
+}
+
+/// <summary>
+/// 项目财务总表行模型。原先用匿名对象，但勾选框需要可写、可通知的 IsPerformance
+/// （用户勾选 TwoWay 回写；表头批量改值时靠 INPC 刷新已渲染行的勾选态）。
+/// </summary>
+public class ProFinanceSummaryDisplayRow : System.ComponentModel.INotifyPropertyChanged
+{
+    public int ProjectId { get; set; }
+    public string Name { get; set; }
+    public string ProjectNumber { get; set; }
+    public decimal AccountReceiveable { get; set; }
+    public decimal HasAmount { get; set; }
+    public decimal NotHasAmount => AccountReceiveable - HasAmount;
+    public decimal RecivedBalanceAmount { get; set; }
+    public decimal Payable { get; set; }
+    public decimal HasPayable { get; set; }
+    public decimal NotPayable => Payable - HasPayable;
+    public decimal PayableBalanceAmount { get; set; }
+    public decimal Profit => AccountReceiveable - Payable;
+
+    private bool _isPerformance;
+
+    public bool IsPerformance
+    {
+        get => _isPerformance;
+        set
+        {
+            if (_isPerformance == value) return;
+            _isPerformance = value;
+            PropertyChanged?.Invoke(this,
+                new System.ComponentModel.PropertyChangedEventArgs(nameof(IsPerformance)));
+        }
+    }
+
+    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
 }

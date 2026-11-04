@@ -3,7 +3,8 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
     xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
-    xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core">
+    xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
+    xmlns:local="clr-namespace:QQCPA.Views.FinanceManagement">
     <UserControl.Resources>
         <SolidColorBrush x:Key="LightBlueBrush" Color="#FF1285C3"/>
         <SolidColorBrush x:Key="GreenBrush" Color="#FF008000"/>
@@ -139,15 +140,36 @@
                     </dxg:GridControl.View>
 
                     <dxg:GridControl.Columns>
-                        <!-- 1. 绩效修改按钮 -->
-                        <dxg:GridColumn Width="50" FixedWidth="True" Header="绩效">
-                            <dxg:GridColumn.CellTemplate>
+                        <!-- 1. 绩效勾选（批量）：行内 CheckBox 勾选即写库；表头三态全选。
+                             模板 DataContext 是 GridCellData，行对象经 {Binding Row.*} 取。
+                             表头必须用 HeaderTemplate(DataTemplate)——DX 轻量表头只渲染模板，
+                             Header 里直接塞 UIElement 不进可视化树。表头三态经页面 DP 单向推送
+                             （模板内 x:Name 不进页面 namescope）。
+                             行勾选走 Click 而非 Checked/Unchecked：表头批量改值会经绑定回推
+                             触发 Checked，用 Click 才能区分真实用户点击，避免万行逐个写库。
+                             AllowSorting=False：避免与表头全选点击互抢。 -->
+                        <dxg:GridColumn FieldName="IsPerformance" Header="绩效" Width="70"
+                                        FixedWidth="True" AllowSorting="False">
+                            <dxg:GridColumn.HeaderTemplate>
                                 <DataTemplate>
-                                    <dx:SimpleButton Content="{Binding RowData.Row.IsPerformanceDisplay}"
-                                                     Width="44" Height="22"
-                                                     Click="BtnPerformance_Click"/>
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
+                                                VerticalAlignment="Center">
+                                        <CheckBox x:Name="SelectAllPerformanceCheckBox"
+                                                  VerticalAlignment="Center" Margin="0,0,3,0"
+                                                  IsThreeState="True"
+                                                  IsChecked="{Binding SelectAllState, RelativeSource={RelativeSource AncestorType={x:Type local:ProFinanceDataSummaryPage}}, Mode=OneWay}"
+                                                  Click="SelectAllPerformance_Click"/>
+                                        <TextBlock Text="绩效" VerticalAlignment="Center"/>
+                                    </StackPanel>
                                 </DataTemplate>
-                            </dxg:GridColumn.CellTemplate>
+                            </dxg:GridColumn.HeaderTemplate>
+                            <dxg:GridColumn.DisplayTemplate>
+                                <ControlTemplate>
+                                    <CheckBox HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              IsChecked="{Binding Row.IsPerformance, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                              Click="PerformanceCheckBox_Click"/>
+                                </ControlTemplate>
+                            </dxg:GridColumn.DisplayTemplate>
                         </dxg:GridColumn>
 
                         <!-- 2. 项目编号 (蓝色超链接) -->
