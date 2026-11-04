@@ -2,11 +2,13 @@ using DevExpress.Data.Linq;
 using DevExpress.Xpf.Bars;
 using DevExpress.Xpf.Grid;
 using Microsoft.EntityFrameworkCore;
+using OfficeOpenXml;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -481,6 +483,90 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rc.AccountID";
 
     private void BtnRefresh_Click(object sender, ItemClickEventArgs e) => ReloadData();
 
+    /// <summary>按页面当前筛选条件导出「实收信息」「已收信息」两个 sheet。</summary>
+    public void ExportCurrentResults(string filePath)
+    {
+        using var db = new SageLightDbContext();
+        var realRows = BuildCurrentQuery(db).ToList();
+        var receivedRows = QueryMergedForCurrentFilters(db);
+        ExportToWorkbook(filePath, realRows, receivedRows);
+    }
+
+    /// <summary>导出为一个 xlsx 的两个 sheet（实收信息 + 已收信息）。</summary>
+    public static void ExportToWorkbook(
+        string filePath,
+        IEnumerable<RealCollectionListRow> realRows,
+        IEnumerable<HasReceivedMergedRow> receivedRows)
+    {
+        ExcelPackage.LicenseContext = LicenseContext.NonCommercial;
+
+        using var pkg = new ExcelPackage();
+
+        var real = pkg.Workbook.Worksheets.Add("实收信息");
+        WriteHeader(real, "实收内容", "实收金额", "收款日期", "收款机构", "收款账户", "流水号");
+        var realIndex = 2;
+        foreach (var row in realRows)
+        {
+            real.Cells[realIndex, 1].Value = row.Title;
+            SetMoney(real.Cells[realIndex, 2], row.Amount);
+            SetDate(real.Cells[realIndex, 3], row.RealCollectionTime);
+            real.Cells[realIndex, 4].Value = row.InstitutionName;
+            real.Cells[realIndex, 5].Value = row.AccountInfo;
+            real.Cells[realIndex, 6].Value = row.SerialNumber;
+            realIndex++;
+        }
+
+        var received = pkg.Workbook.Worksheets.Add("已收信息");
+        WriteHeader(received, "编号", "已收内容", "已收金额", "合同", "项目", "开始时间", "结束时间",
+            "说明", "实收内容", "实收金额", "收款日期", "收款机构", "收款账户", "流水号");
+        var receivedIndex = 2;
+        foreach (var row in receivedRows)
+        {
+            received.Cells[receivedIndex, 1].Value = row.HasReceivedNumber;
+            received.Cells[receivedIndex, 2].Value = row.Title;
+            SetMoney(received.Cells[receivedIndex, 3], row.Amount);
+            received.Cells[receivedIndex, 4].Value = row.ContractName;
+            received.Cells[receivedIndex, 5].Value = row.ProjectName;
+            SetDate(received.Cells[receivedIndex, 6], row.BeginTime);
+            SetDate(received.Cells[receivedIndex, 7], row.EndTime);
+            received.Cells[receivedIndex, 8].Value = row.Description;
+            received.Cells[receivedIndex, 9].Value = row.RealCollectionTitle;
+            SetMoney(received.Cells[receivedIndex, 10], row.RealCollectionAmount);
+            SetDate(received.Cells[receivedIndex, 11], row.RealCollectionTime);
+            received.Cells[receivedIndex, 12].Value = row.InstitutionName;
+            received.Cells[receivedIndex, 13].Value = row.AccountInfo;
+            received.Cells[receivedIndex, 14].Value = row.SerialNumber;
+            receivedIndex++;
+        }
+
+        pkg.SaveAs(new FileInfo(filePath));
+    }
+
+    private static void WriteHeader(ExcelWorksheet sheet, params string[] headers)
+    {
+        for (var i = 0; i < headers.Length; i++)
+        {
+            var cell = sheet.Cells[1, i + 1];
+            cell.Value = headers[i];
+            cell.Style.Font.Bold = true;
+        }
+        sheet.View.FreezePanes(2, 1);
+    }
+
+    private static void SetMoney(ExcelRange cell, decimal? value)
+    {
+        if (!value.HasValue) return;
+        cell.Value = value.Value;
+        cell.Style.Numberformat.Format = "N2";
+    }
+
+    private static void SetDate(ExcelRange cell, DateTime? value)
+    {
+        if (!value.HasValue) return;
+        cell.Value = value.Value;
+        cell.Style.Numberformat.Format = "yyyy-MM-dd";
+    }
+
     private void BtnExport_Click(object sender, ItemClickEventArgs e)
     {
         var dialog = new System.Windows.Forms.SaveFileDialog
@@ -489,10 +575,16 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rc.AccountID";
             FileName = $"实收列表_{DateTime.Now:yyyyMMdd}.xlsx"
         };
 
-        if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+        if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
+
+        try
         {
-            gridView.ExportToXlsx(dialog.FileName);
+            ExportCurrentResults(dialog.FileName);
             MessageBox.Show("导出成功", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"导出失败：{ex.Message}", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -574,7 +666,12 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rc.AccountID";
     private void LoadMergedDetails()
     {
         using var db = new SageLightDbContext();
-        hasReceivedMergedGrid.ItemsSource = QueryMergedDetails(
+        hasReceivedMergedGrid.ItemsSource = QueryMergedForCurrentFilters(db);
+    }
+
+    /// <summary>「已收信息」按页面当前筛选条件取数（列表刷新与导出共用）。</summary>
+    private List<HasReceivedMergedRow> QueryMergedForCurrentFilters(SageLightDbContext db)
+        => QueryMergedDetails(
             db,
             Session.CurrentUser?.UserId ?? 0,
             keyword: TxtKeyword.Text,
@@ -584,7 +681,6 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rc.AccountID";
             dateFrom: DatDateFrom.EditValue is DateTime ? DatDateFrom.DateTime : null,
             dateTo: DatDateTo.EditValue is DateTime ? DatDateTo.DateTime : null,
             projectKeyword: TxtProjectSearch.Text);
-    }
 
     private void BtnProjectSearch_Click(object sender, RoutedEventArgs e)
         => LoadMergedDetails();
