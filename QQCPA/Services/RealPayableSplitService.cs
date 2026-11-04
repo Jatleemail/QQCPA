@@ -82,6 +82,9 @@ public static class RealPayableSplitService
                 row.HasPayableDate = row.HasPayableDate ?? payableDate;
                 row.CreateTime = DateTime.Now;
                 row.CreateUserId = userId;
+                if (string.IsNullOrWhiteSpace(row.HasPayableNumber))
+                    row.HasPayableNumber = FinanceNumberService.NextNumber(
+                        db, FinanceRecordKind.HasPayable);
                 db.FinaHasPayables.Add(row);
             }
         }

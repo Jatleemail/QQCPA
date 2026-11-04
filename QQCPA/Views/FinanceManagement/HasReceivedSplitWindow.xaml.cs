@@ -28,6 +28,23 @@ public partial class HasReceivedSplitWindow : DXWindow
     {
         public int HasReceivedId { get; set; }
 
+        /// <summary>已收编号（新增行在保存时生成，这里只做展示/回传）。</summary>
+        public string? HasReceivedNumber { get; set; }
+
+        private DateTime? _beginTime;
+        public DateTime? BeginTime
+        {
+            get => _beginTime;
+            set { _beginTime = value; OnPropertyChanged(nameof(BeginTime)); }
+        }
+
+        private DateTime? _endTime;
+        public DateTime? EndTime
+        {
+            get => _endTime;
+            set { _endTime = value; OnPropertyChanged(nameof(EndTime)); }
+        }
+
         private int? _projectId;
         private decimal? _amount;
         private string? _description;
@@ -123,8 +140,11 @@ public partial class HasReceivedSplitWindow : DXWindow
                 var row = new SplitRow
                 {
                     HasReceivedId = h.HasReceivedId,
+                    HasReceivedNumber = h.HasReceivedNumber,
                     ProjectId = h.ProjectId,
                     Amount = h.Amount,
+                    BeginTime = h.BeginTime,
+                    EndTime = h.EndTime,
                     Description = h.Description
                 };
                 ApplyProjectDerivation(row);
@@ -174,6 +194,15 @@ public partial class HasReceivedSplitWindow : DXWindow
         var option = SelectedProjectOption();
         TxtContract.Text = option?.ContractName ?? "";
         RefreshProjectInfo();
+        UpdatePeriodRequirementIndicators(option);
+    }
+
+    /// <summary>财务服务项目：开始/结束时间标签显示必填星号。</summary>
+    private void UpdatePeriodRequirementIndicators(RealCollectionSplitService.ProjectOption? option)
+    {
+        var required = ContractFinanceService.IsFinancialServiceType(option?.ServiceTypeId);
+        LblBegin.Text = required ? "*开始时间" : "开始时间";
+        LblEnd.Text = required ? "*结束时间" : "结束时间";
     }
 
     private RealCollectionSplitService.ProjectOption? SelectedProjectOption()
@@ -245,12 +274,24 @@ public partial class HasReceivedSplitWindow : DXWindow
             return;
         }
 
+        var beginTime = DatBegin.EditValue as DateTime?;
+        var endTime = DatEnd.EditValue as DateTime?;
+        if (ContractFinanceService.IsFinancialServiceType(option.ServiceTypeId)
+            && (beginTime == null || endTime == null))
+        {
+            MessageBox.Show("财务服务项目的已收信息必须填写开始时间和结束时间",
+                "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
         if (_editingRow == null)
         {
             var row = new SplitRow
             {
                 ProjectId = option.ProjectId,
                 Amount = amount,
+                BeginTime = beginTime,
+                EndTime = endTime,
                 Description = TxtRowDesc.Text
             };
             ApplyProjectDerivation(row);
@@ -259,9 +300,11 @@ public partial class HasReceivedSplitWindow : DXWindow
         }
         else
         {
-            // 修改：项目可换（合同随之自动更新），金额/说明写回
+            // 修改：项目可换（合同随之自动更新），金额/说明/起止时间写回
             _editingRow.ProjectId = option.ProjectId;
             _editingRow.Amount = amount;
+            _editingRow.BeginTime = beginTime;
+            _editingRow.EndTime = endTime;
             _editingRow.Description = TxtRowDesc.Text;
         }
 
@@ -281,8 +324,12 @@ public partial class HasReceivedSplitWindow : DXWindow
         TxtRowDesc.Text = "";
         TxtContract.Text = "";
         TxtProjectInfo.Text = "";
+        TxtRowNumber.Text = "保存后自动生成";
+        DatBegin.EditValue = null;
+        DatEnd.EditValue = null;
         BtnAddOrUpdate.Content = "添加";
         BtnCancelEdit.Visibility = Visibility.Collapsed;
+        UpdatePeriodRequirementIndicators(null);
     }
 
     #endregion
@@ -313,6 +360,11 @@ public partial class HasReceivedSplitWindow : DXWindow
         CmbProject.EditValue = row.ProjectId;
         TxtRowAmount.Text = row.Amount?.ToString("F2") ?? "";
         TxtRowDesc.Text = row.Description ?? "";
+        TxtRowNumber.Text = string.IsNullOrWhiteSpace(row.HasReceivedNumber)
+            ? "保存后自动生成"
+            : row.HasReceivedNumber;
+        DatBegin.EditValue = row.BeginTime;
+        DatEnd.EditValue = row.EndTime;
         BtnAddOrUpdate.Content = "保存修改";
         BtnCancelEdit.Visibility = Visibility.Visible;
     }
@@ -375,11 +427,22 @@ public partial class HasReceivedSplitWindow : DXWindow
     private void Ok_Click(object sender, RoutedEventArgs e)
     {
         var entries = _rows.Select(r => new RealCollectionSplitService.SplitEntry(
-            r.ContractId, r.ProjectId, r.Amount, r.HasReceivedId)).ToList();
+            r.ContractId, r.ProjectId, r.Amount, r.HasReceivedId,
+            r.BeginTime, r.EndTime)).ToList();
 
         // 校验一：合计必须等于实收总额
         var error = RealCollectionSplitService.ValidateEntries(entries, _total);
-        // 校验二：项目应收（无应收 / 超应收拦截，对齐老系统）
+        // 校验二：财务服务项目的开始/结束时间必填
+        if (error == null)
+        {
+            var projectIds = _rows.Where(r => r.ProjectId != null)
+                .Select(r => r.ProjectId!.Value).Distinct().ToList();
+            var serviceTypes = _db.ProjBaseInfos
+                .Where(p => projectIds.Contains(p.ProjectId))
+                .ToDictionary(p => p.ProjectId, p => p.ServiceTypeId);
+            error = RealCollectionSplitService.ValidateFinancialPeriods(entries, serviceTypes);
+        }
+        // 校验三：项目应收（无应收 / 超应收拦截，对齐老系统）
         if (error == null)
             error = RealCollectionSplitService.ValidateProjectReceivable(entries, _realCollectionId);
         if (error != null)
@@ -391,10 +454,13 @@ public partial class HasReceivedSplitWindow : DXWindow
         Result = _rows.Select(r => new FinaHasReceived
         {
             HasReceivedId = r.HasReceivedId,
+            HasReceivedNumber = r.HasReceivedNumber,
             ContractId = r.ContractId,
             ProjectId = r.ProjectId,
             Amount = r.Amount,
             BalanceAmount = r.Amount,
+            BeginTime = r.BeginTime,
+            EndTime = r.EndTime,
             Description = r.Description,
             // 拆分行标题默认取项目名（同老系统已收信息标题语义）
             Title = r.ProjectName ?? ""

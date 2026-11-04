@@ -22,6 +22,10 @@ public sealed class RealCollectionTabsTests : IDisposable
     private readonly int _collectionId;
     private readonly int _otherCollectionId;
     private readonly int _otherDetailId;
+    private readonly string _collectionTitle;
+    private readonly string _serialNumber;
+    private readonly string _projectName;
+    private readonly string _projectNumber;
 
     public RealCollectionTabsTests(ITestOutputHelper output)
     {
@@ -29,19 +33,28 @@ public sealed class RealCollectionTabsTests : IDisposable
         _out = output;
 
         using var db = new SageLightDbContext();
-        var project = db.ProjBaseInfos.Where(p => p.ContractId > 0).OrderBy(p => p.ProjectId).First();
+        var project = db.ProjBaseInfos
+            .Where(p => p.ContractId > 0
+                        && p.ProjectNumber != null && p.ProjectNumber != "")
+            .OrderBy(p => p.ProjectId)
+            .First();
         var contractName = db.ContractBaseInfos.Find(project.ContractId)?.Name ?? "";
         var projectName = project.Name ?? "";
 
         var token = Guid.NewGuid().ToString("N")[..8];
         var now = DateTime.Now;
 
+        _collectionTitle = Prefix + "主_" + token;
+        _serialNumber = "TAB" + token;
+        _projectName = projectName;
+        _projectNumber = project.ProjectNumber ?? "";
+
         var collection = new FinaRealCollection
         {
-            Title = Prefix + "主_" + token,
+            Title = _collectionTitle,
             Amount = 1000m,
             RealCollectionTime = now,
-            SerialNumber = "TAB" + token,
+            SerialNumber = _serialNumber,
             CreateTime = now,
             CreateUserId = 1,
             RelationId = Guid.NewGuid().ToString()
@@ -149,6 +162,71 @@ public sealed class RealCollectionTabsTests : IDisposable
         Assert.Empty(RealCollectionListPage.QueryDetails(db, 0));
         Assert.Empty(RealCollectionListPage.QueryDetails(db, _otherCollectionId)
             .Where(r => r.HasReceivedId != _otherDetailId));
+    }
+
+    // ============================ 合并列表（已收明细 + 实收单字段） ============================
+
+    [Fact(DisplayName = "TC-TAB-MERGE-01 以已收明细为主并带出实收单字段")]
+    public void TC_TAB_MERGE_01_ReturnsDetailRowsWithMasterFields()
+    {
+        using var db = new SageLightDbContext();
+        var rows = RealCollectionListPage.QueryMergedDetails(db, 1, serialNumber: _serialNumber);
+
+        Assert.Equal(2, rows.Count);
+        Assert.All(rows, r => Assert.Equal(_collectionId, r.RealCollectionId));
+        Assert.All(rows, r => Assert.Equal(_collectionTitle, r.RealCollectionTitle));
+        Assert.All(rows, r => Assert.Equal(1000m, r.RealCollectionAmount));
+        Assert.All(rows, r => Assert.NotNull(r.RealCollectionTime));
+        Assert.Contains(rows, r => r.Title == Prefix + "一期款" && r.HasReceivedNumber.Length > 0);
+    }
+
+    [Fact(DisplayName = "TC-TAB-MERGE-02 按项目名称搜索命中/未命中")]
+    public void TC_TAB_MERGE_02_FiltersByProjectName()
+    {
+        using var db = new SageLightDbContext();
+
+        var rows = RealCollectionListPage.QueryMergedDetails(db, 1, projectKeyword: _projectName);
+        Assert.Contains(rows, r => r.Title == Prefix + "一期款");
+        Assert.Contains(rows, r => r.Title == Prefix + "二期款");
+        Assert.DoesNotContain(rows, r => r.RealCollectionId == _otherCollectionId);
+
+        var missing = RealCollectionListPage.QueryMergedDetails(db, 1,
+            projectKeyword: "UITEST_无此项目_" + Guid.NewGuid().ToString("N"));
+        Assert.Empty(missing);
+    }
+
+    [Fact(DisplayName = "TC-TAB-MERGE-05 搜索框同时按项目编号匹配")]
+    public void TC_TAB_MERGE_05_AlsoMatchesProjectNumber()
+    {
+        using var db = new SageLightDbContext();
+        var rows = RealCollectionListPage.QueryMergedDetails(db, 1, projectKeyword: _projectNumber);
+
+        Assert.Contains(rows, r => r.Title == Prefix + "一期款");
+        Assert.Contains(rows, r => r.Title == Prefix + "二期款");
+    }
+
+    [Fact(DisplayName = "TC-TAB-MERGE-03 明细的合同/项目/起止时间/说明完整带出")]
+    public void TC_TAB_MERGE_03_CarriesDetailFields()
+    {
+        using var db = new SageLightDbContext();
+        var rows = RealCollectionListPage.QueryMergedDetails(db, 1, serialNumber: _serialNumber);
+
+        var first = rows.Single(r => r.Title == Prefix + "一期款");
+        Assert.False(string.IsNullOrEmpty(first.ContractName));
+        Assert.Equal(_projectName, first.ProjectName);
+        Assert.NotNull(first.BeginTime);
+        Assert.NotNull(first.EndTime);
+        Assert.Equal(Prefix + "说明1", first.Description);
+    }
+
+    [Fact(DisplayName = "TC-TAB-MERGE-04 左侧搜索面板关键字继续作用于实收单")]
+    public void TC_TAB_MERGE_04_SharedKeywordStillApplies()
+    {
+        using var db = new SageLightDbContext();
+        var rows = RealCollectionListPage.QueryMergedDetails(db, 1, keyword: _collectionTitle);
+
+        Assert.Equal(2, rows.Count);
+        Assert.DoesNotContain(rows, r => r.RealCollectionId == _otherCollectionId);
     }
 
     public void Dispose()

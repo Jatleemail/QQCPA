@@ -23,9 +23,11 @@
         <dxg:GridControl x:Name="gridHasReceived" Grid.Row="1" Margin="5">
             <dxg:GridControl.View>
                 <dxg:TableView ShowGroupPanel="False" AllowEditing="False"
-                               NavigationStyle="Row" ShowIndicator="False"/>
+                               NavigationStyle="Row" ShowIndicator="False"
+                               RowDoubleClick="Grid_RowDoubleClick"/>
             </dxg:GridControl.View>
             <dxg:GridControl.Columns>
+                <dxg:GridColumn FieldName="HasReceivedNumber" Header="编号" Width="90"/>
                 <dxg:GridColumn FieldName="Title" Header="已收内容" Width="180"/>
                 <dxg:GridColumn FieldName="Amount" Header="金额" Width="120">
                     <dxg:GridColumn.EditSettings>
@@ -34,6 +36,16 @@
                 </dxg:GridColumn>
                 <dxg:GridColumn FieldName="ProjectId" Header="项目" Width="80"/>
                 <dxg:GridColumn FieldName="PaymentsReceivedDate" Header="收款日期" Width="100">
+                    <dxg:GridColumn.EditSettings>
+                        <dxe:DateEditSettings DisplayFormat="yyyy-MM-dd"/>
+                    </dxg:GridColumn.EditSettings>
+                </dxg:GridColumn>
+                <dxg:GridColumn FieldName="BeginTime" Header="开始时间" Width="100">
+                    <dxg:GridColumn.EditSettings>
+                        <dxe:DateEditSettings DisplayFormat="yyyy-MM-dd"/>
+                    </dxg:GridColumn.EditSettings>
+                </dxg:GridColumn>
+                <dxg:GridColumn FieldName="EndTime" Header="结束时间" Width="100">
                     <dxg:GridColumn.EditSettings>
                         <dxe:DateEditSettings DisplayFormat="yyyy-MM-dd"/>
                     </dxg:GridColumn.EditSettings>

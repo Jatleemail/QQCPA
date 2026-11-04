@@ -2,8 +2,10 @@ using System;
 using System.Linq;
 using System.Windows;
 using DevExpress.Xpf.Core;
+using Microsoft.EntityFrameworkCore;
 using QQCPA.Data;
 using QQCPA.Helpers;
+using QQCPA.Models;
 using QQCPA.Views.FinanceManagement;
 
 namespace QQCPA.Controls.Finance;
@@ -64,5 +66,34 @@ public partial class HasReceivedTabControl : ContractFinanceTabBase
         };
         if (window.ShowDialog() == true)
             Load();
+    }
+
+    /// <summary>
+    /// 双击已收行：打开所属实收单（含拆分明细）查看详情；
+    /// 未关联实收单的历史记录（直接从已收维护页录入）回退打开单条编辑窗。
+    /// </summary>
+    private void Grid_RowDoubleClick(
+        object sender, DevExpress.Xpf.Grid.RowDoubleClickEventArgs e)
+    {
+        if (gridHasReceived.GetFocusedRow() is not FinaHasReceived row) return;
+
+        if (row.RealCollectionId is int realId && realId > 0)
+        {
+            using var db = new SageLightDbContext();
+            var real = db.FinaRealCollections.AsNoTracking()
+                .FirstOrDefault(r => r.RealCollectionId == realId);
+            if (real != null)
+            {
+                var window = new RealCollectionInfoWindow(real)
+                {
+                    Owner = Window.GetWindow(this)
+                };
+                if (window.ShowDialog() == true) Load();
+                return;
+            }
+        }
+
+        var fallback = new HasReceivedWindow(row) { Owner = Window.GetWindow(this) };
+        if (fallback.ShowDialog() == true) Load();
     }
 }

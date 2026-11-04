@@ -20,6 +20,13 @@ public partial class FinaHasPayable
     public int HasPayableId { get; set; }
 
     /// <summary>
+    /// 已付编号（创建时自动生成，格式 FK001，生成后不变）
+    /// </summary>
+    [Column("HasPayableNumber")]
+    [StringLength(20)]
+    public string HasPayableNumber { get; set; }
+
+    /// <summary>
     /// 实付（编号）
     /// </summary>
     [Column("RealPayableID")]

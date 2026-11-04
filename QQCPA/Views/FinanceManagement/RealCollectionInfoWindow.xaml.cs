@@ -33,12 +33,15 @@ public partial class RealCollectionInfoWindow : DXWindow
     public class HasReceivedDisplay
     {
         public int HasReceivedId { get; set; }
+        public string HasReceivedNumber { get; set; }
         public string Title { get; set; }
         public decimal? Amount { get; set; }
         public string ContractName { get; set; }
         public string ProjectName { get; set; }
         public string Description { get; set; }
         public DateTime? PaymentsReceivedDate { get; set; }
+        public DateTime? BeginTime { get; set; }
+        public DateTime? EndTime { get; set; }
 
         /// <summary>对应的暂存明细对象（新增行 HasReceivedId 同为 0，删除时按引用定位）。</summary>
         public FinaHasReceived? Source { get; set; }
@@ -192,12 +195,15 @@ public partial class RealCollectionInfoWindow : DXWindow
         hasReceivedGrid.ItemsSource = _pendingDetails.Select(h => new HasReceivedDisplay
         {
             HasReceivedId = h.HasReceivedId,
+            HasReceivedNumber = h.HasReceivedNumber ?? "",
             Title = h.Title,
             Amount = h.Amount,
             ContractName = h.ContractId is int cid ? contracts.GetValueOrDefault(cid, "") : "",
             ProjectName = h.ProjectId is int pid ? projects.GetValueOrDefault(pid, "") : "",
             Description = h.Description,
             PaymentsReceivedDate = h.PaymentsReceivedDate,
+            BeginTime = h.BeginTime,
+            EndTime = h.EndTime,
             Source = h
         }).ToList();
     }
@@ -205,6 +211,7 @@ public partial class RealCollectionInfoWindow : DXWindow
     private static FinaHasReceived CloneDetail(FinaHasReceived h) => new()
     {
         HasReceivedId = h.HasReceivedId,
+        HasReceivedNumber = h.HasReceivedNumber,
         RealCollectionId = h.RealCollectionId,
         Title = h.Title,
         ContractId = h.ContractId,
@@ -212,6 +219,8 @@ public partial class RealCollectionInfoWindow : DXWindow
         Amount = h.Amount,
         BalanceAmount = h.BalanceAmount,
         PaymentsReceivedDate = h.PaymentsReceivedDate,
+        BeginTime = h.BeginTime,
+        EndTime = h.EndTime,
         Description = h.Description,
         CreateTime = h.CreateTime,
         CreateUserId = h.CreateUserId
@@ -276,11 +285,29 @@ public partial class RealCollectionInfoWindow : DXWindow
             return;
         }
         var entries = _pendingDetails.Select(h =>
-            new RealCollectionSplitService.SplitEntry(h.ContractId, h.ProjectId, h.Amount, h.HasReceivedId)).ToList();
+            new RealCollectionSplitService.SplitEntry(
+                h.ContractId, h.ProjectId, h.Amount, h.HasReceivedId,
+                h.BeginTime, h.EndTime)).ToList();
         var error = RealCollectionSplitService.ValidateEntries(entries, totalAmount);
         if (error != null)
         {
             MessageBox.Show(error, "拆分错误", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        // 财务服务项目：明细开始/结束时间必填（兜底校验，拆分对话框已做第一道）
+        var projectIds = _pendingDetails
+            .Where(h => h.ProjectId != null)
+            .Select(h => h.ProjectId!.Value)
+            .Distinct()
+            .ToList();
+        var serviceTypes = _db.ProjBaseInfos
+            .Where(p => projectIds.Contains(p.ProjectId))
+            .ToDictionary(p => p.ProjectId, p => p.ServiceTypeId);
+        var periodError = RealCollectionSplitService.ValidateFinancialPeriods(entries, serviceTypes);
+        if (periodError != null)
+        {
+            MessageBox.Show(periodError, "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 

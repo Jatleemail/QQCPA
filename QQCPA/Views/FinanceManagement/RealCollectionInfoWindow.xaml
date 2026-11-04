@@ -99,7 +99,7 @@
                                    UseLightweightTemplates="None"/>
                 </dxg:GridControl.View>
                 <dxg:GridControl.Columns>
-                    <dxg:GridColumn Width="30" FixedWidth="True">
+                    <dxg:GridColumn Width="56" FixedWidth="True">
                         <dxg:GridColumn.CellTemplate>
                             <DataTemplate>
                                 <StackPanel Orientation="Horizontal">
@@ -115,6 +115,7 @@
                             </DataTemplate>
                         </dxg:GridColumn.CellTemplate>
                     </dxg:GridColumn>
+                    <dxg:GridColumn FieldName="HasReceivedNumber" Header="编号" Width="90"/>
                     <dxg:GridColumn FieldName="Title" Header="已收内容" Width="200"/>
                     <dxg:GridColumn FieldName="Amount" Header="金额" Width="100">
                         <dxg:GridColumn.EditSettings>
@@ -123,6 +124,16 @@
                     </dxg:GridColumn>
                     <dxg:GridColumn FieldName="ContractName" Header="合同" Width="150"/>
                     <dxg:GridColumn FieldName="ProjectName" Header="项目" Width="150"/>
+                    <dxg:GridColumn FieldName="BeginTime" Header="开始时间" Width="100">
+                        <dxg:GridColumn.EditSettings>
+                            <dxe:DateEditSettings DisplayFormat="yyyy-MM-dd"/>
+                        </dxg:GridColumn.EditSettings>
+                    </dxg:GridColumn>
+                    <dxg:GridColumn FieldName="EndTime" Header="结束时间" Width="100">
+                        <dxg:GridColumn.EditSettings>
+                            <dxe:DateEditSettings DisplayFormat="yyyy-MM-dd"/>
+                        </dxg:GridColumn.EditSettings>
+                    </dxg:GridColumn>
                     <dxg:GridColumn FieldName="Description" Header="说明" Width="150"/>
                 </dxg:GridControl.Columns>
             </dxg:GridControl>

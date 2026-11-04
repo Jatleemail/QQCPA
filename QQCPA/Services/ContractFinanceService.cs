@@ -12,6 +12,13 @@ namespace QQCPA.Services;
 /// </summary>
 public static class ContractFinanceService
 {
+    /// <summary>Sys_FileDictionary 中「财务服务」的服务类型编号（Level 2）。</summary>
+    public const int FinancialServiceTypeId = 68;
+
+    /// <summary>项目服务类型是否为「财务服务」（决定应收/已收是否强制填写起止时间）。</summary>
+    public static bool IsFinancialServiceType(int? serviceTypeId)
+        => serviceTypeId == FinancialServiceTypeId;
+
     #region 应收
 
     public static List<ContractReceiveable> ListReceiveables(int contractId)
@@ -24,12 +31,15 @@ public static class ContractFinanceService
             .ToList();
     }
 
-    public static string? ValidateReceiveable(string? title, decimal? amount, int? projectId)
+    public static string? ValidateReceiveable(string? title, decimal? amount, int? projectId,
+        DateTime? beginTime = null, DateTime? endTime = null, bool requirePeriod = false)
     {
         if (string.IsNullOrWhiteSpace(title)) return "请填写应收内容";
         if (amount == null) return "请填写金额";
         if (amount < 0) return "金额不能小于 0";
         if (projectId == null) return "请选择项目";
+        if (requirePeriod && (beginTime == null || endTime == null))
+            return "财务服务项目的应收信息必须填写开始时间和结束时间";
         return null;
     }
 
@@ -42,6 +52,9 @@ public static class ContractFinanceService
         {
             item.CreateTime = DateTime.Now;
             item.CreateUserId = userId;
+            if (string.IsNullOrWhiteSpace(item.ReceiveableNumber))
+                item.ReceiveableNumber = FinanceNumberService.NextNumber(
+                    db, FinanceRecordKind.Receiveable);
             db.ContractReceiveables.Add(item);
             db.SaveChanges();
             return item.ReceiveableId;
@@ -107,6 +120,9 @@ public static class ContractFinanceService
         {
             item.CreateTime = DateTime.Now;
             item.CreateUserId = userId;
+            if (string.IsNullOrWhiteSpace(item.PayableNumber))
+                item.PayableNumber = FinanceNumberService.NextNumber(
+                    db, FinanceRecordKind.Payable);
             db.ContractPayables.Add(item);
             db.SaveChanges();
             return item.PayableId;

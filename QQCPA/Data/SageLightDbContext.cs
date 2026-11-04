@@ -48,6 +48,8 @@ public partial class SageLightDbContext : DbContext
 
     public virtual DbSet<FinaRealPayable> FinaRealPayables { get; set; }
 
+    public virtual DbSet<FinNumberSequence> FinNumberSequences { get; set; }
+
     public virtual DbSet<FlowBaseInfo> FlowBaseInfos { get; set; }
 
     public virtual DbSet<FlowDealTransation> FlowDealTransations { get; set; }

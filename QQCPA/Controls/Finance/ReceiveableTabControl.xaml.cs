@@ -126,9 +126,11 @@ public partial class ReceiveableTabControl : ContractFinanceTabBase
         datBegin.EditValue = null;
         datEnd.EditValue = null;
         txtDescription.Text = "";
+        txtNumber.Text = "保存后自动生成";
 
         _projectId = DefaultProjectId;
         txtProjectName.Text = ProjectNameOf(_projectId);
+        UpdatePeriodRequirementIndicators();
     }
 
     private void FillForm(ContractReceiveable source)
@@ -141,8 +143,12 @@ public partial class ReceiveableTabControl : ContractFinanceTabBase
         datBegin.EditValue = source.BeginTime;
         datEnd.EditValue = source.EndTime;
         txtDescription.Text = source.Description ?? "";
+        txtNumber.Text = string.IsNullOrWhiteSpace(source.ReceiveableNumber)
+            ? "（历史记录无编号）"
+            : source.ReceiveableNumber;
         _projectId = source.ProjectId;
         txtProjectName.Text = ProjectNameOf(_projectId);
+        UpdatePeriodRequirementIndicators();
     }
 
     private void Grid_FocusedRowChanged(
@@ -190,8 +196,10 @@ public partial class ReceiveableTabControl : ContractFinanceTabBase
     private void BtnSave_Click(object sender, RoutedEventArgs e)
     {
         decimal? amount = decimal.TryParse(txtAmount.Text, out var parsed) ? parsed : null;
+        var requirePeriod = IsFinancialProject(_projectId);
         var error = ContractFinanceService.ValidateReceiveable(
-            txtTitle.Text, amount, _projectId);
+            txtTitle.Text, amount, _projectId,
+            datBegin.EditValue as DateTime?, datEnd.EditValue as DateTime?, requirePeriod);
         if (error != null)
         {
             MessageBox.Show(error, "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -260,7 +268,27 @@ public partial class ReceiveableTabControl : ContractFinanceTabBase
         {
             _projectId = int.Parse(win.SelectedItem.Id);
             txtProjectName.Text = win.SelectedItem.Name;
+            UpdatePeriodRequirementIndicators();
         }
+    }
+
+    /// <summary>项目服务类型为「财务服务」时，开始/结束时间标签显示必填星号。</summary>
+    private void UpdatePeriodRequirementIndicators()
+    {
+        var required = IsFinancialProject(_projectId);
+        lblBegin.Text = required ? "*开始时间" : "开始时间";
+        lblEnd.Text = required ? "*结束时间" : "结束时间";
+    }
+
+    private bool IsFinancialProject(int? projectId)
+    {
+        if (projectId == null) return false;
+        using var db = new SageLightDbContext();
+        var serviceTypeId = db.ProjBaseInfos
+            .Where(p => p.ProjectId == projectId.Value)
+            .Select(p => (int?)p.ServiceTypeId)
+            .FirstOrDefault();
+        return ContractFinanceService.IsFinancialServiceType(serviceTypeId);
     }
 
     private List<SelectionItem> LoadProjectSelectionItems()

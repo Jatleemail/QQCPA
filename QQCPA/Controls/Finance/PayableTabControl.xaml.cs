@@ -130,6 +130,7 @@ public partial class PayableTabControl : ContractFinanceTabBase
         cmbType.SelectedItem = null;
         cmbWay.SelectedItem = null;
         txtDescription.Text = "";
+        txtNumber.Text = "保存后自动生成";
         _projectId = DefaultProjectId;
         txtProjectName.Text = ProjectNameOf(_projectId);
     }
@@ -145,6 +146,9 @@ public partial class PayableTabControl : ContractFinanceTabBase
             ? _ways.FirstOrDefault(d => d.DictionaryId == w)
             : null;
         txtDescription.Text = source.Description ?? "";
+        txtNumber.Text = string.IsNullOrWhiteSpace(source.PayableNumber)
+            ? "（历史记录无编号）"
+            : source.PayableNumber;
         _projectId = source.ProjectId;
         txtProjectName.Text = ProjectNameOf(_projectId);
     }

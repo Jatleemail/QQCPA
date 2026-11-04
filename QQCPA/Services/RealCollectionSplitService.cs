@@ -13,8 +13,9 @@ namespace QQCPA.Services;
 /// </summary>
 public static class RealCollectionSplitService
 {
-    /// <summary>一行拆分明细（合同/项目/金额）。HasReceivedId 供 UI 行编辑使用，不参与校验。</summary>
-    public record SplitEntry(int? ContractId, int? ProjectId, decimal? Amount, int HasReceivedId = 0);
+    /// <summary>一行拆分明细（合同/项目/金额/起止时间）。HasReceivedId 供 UI 行编辑使用，不参与校验。</summary>
+    public record SplitEntry(int? ContractId, int? ProjectId, decimal? Amount, int HasReceivedId = 0,
+        DateTime? BeginTime = null, DateTime? EndTime = null);
 
     /// <summary>
     /// 校验拆分明细：非空、每行合同/项目已选且金额 &gt; 0、合计等于实收金额。
@@ -37,6 +38,25 @@ public static class RealCollectionSplitService
         var sum = list.Sum(e => e.Amount ?? 0);
         if (sum != total)
             return $"拆分错误：已分配 {sum:F2} 元，应等于实收金额 {total:F2} 元";
+
+        return null;
+    }
+
+    /// <summary>
+    /// 按行项目的服务类型校验起止时间：项目为「财务服务」(68) 时必须填写开始和结束时间。
+    /// projectServiceTypes = 项目编号 → ServiceTypeID。通过返回 null。
+    /// </summary>
+    public static string? ValidateFinancialPeriods(
+        IEnumerable<SplitEntry> entries, IReadOnlyDictionary<int, int> projectServiceTypes)
+    {
+        foreach (var entry in entries ?? Enumerable.Empty<SplitEntry>())
+        {
+            if (entry.ProjectId is not int projectId) continue;
+            if (!projectServiceTypes.TryGetValue(projectId, out var serviceTypeId)) continue;
+            if (!ContractFinanceService.IsFinancialServiceType(serviceTypeId)) continue;
+            if (entry.BeginTime == null || entry.EndTime == null)
+                return "财务服务项目的已收信息必须填写开始时间和结束时间";
+        }
 
         return null;
     }
@@ -67,6 +87,8 @@ public static class RealCollectionSplitService
                 entity.ProjectId = row.ProjectId;
                 entity.Amount = row.Amount;
                 entity.BalanceAmount = row.Amount;
+                entity.BeginTime = row.BeginTime;
+                entity.EndTime = row.EndTime;
                 entity.PaymentsReceivedDate = row.PaymentsReceivedDate ?? receivedDate;
                 entity.Description = row.Description;
             }
@@ -77,6 +99,9 @@ public static class RealCollectionSplitService
                 row.PaymentsReceivedDate = row.PaymentsReceivedDate ?? receivedDate;
                 row.CreateTime = DateTime.Now;
                 row.CreateUserId = userId;
+                if (string.IsNullOrWhiteSpace(row.HasReceivedNumber))
+                    row.HasReceivedNumber = FinanceNumberService.NextNumber(
+                        db, FinanceRecordKind.HasReceived);
                 db.FinaHasReceiveds.Add(row);
             }
         }
@@ -102,6 +127,7 @@ public static class RealCollectionSplitService
         public string StatusText { get; set; } = "";
         public int ContractId { get; set; }
         public string ContractName { get; set; } = "";
+        public int ServiceTypeId { get; set; }
     }
 
     /// <summary>加载项目下拉选项（状态文案取 Sys_ProjectDictionary，人名取 Sys_User，与项目列表页同口径）。</summary>
@@ -133,7 +159,8 @@ public static class RealCollectionSplitService
                 PmUserName = p.PmuserId is int mid && users.TryGetValue(mid, out var pm) ? pm : "",
                 StatusText = statusNames.TryGetValue(p.Status, out var st) ? st : p.Status.ToString(),
                 ContractId = p.ContractId,
-                ContractName = contractNames.GetValueOrDefault(p.ContractId, "")
+                ContractName = contractNames.GetValueOrDefault(p.ContractId, ""),
+                ServiceTypeId = p.ServiceTypeId
             })
             .ToList();
     }

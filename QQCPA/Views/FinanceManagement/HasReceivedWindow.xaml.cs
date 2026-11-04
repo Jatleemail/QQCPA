@@ -2,6 +2,7 @@ using DevExpress.Xpf.Core;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
+using QQCPA.Services;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -27,6 +28,7 @@ public partial class HasReceivedWindow : DXWindow
         _moduleCode = moduleCode;
 
         LoadComboBoxData();
+        CmbProject.EditValueChanged += (_, _) => UpdatePeriodRequirementIndicators();
 
         if (item != null)
         {
@@ -83,6 +85,12 @@ public partial class HasReceivedWindow : DXWindow
         CmbRealCollection.SelectedItem = _realCollections.FirstOrDefault(r => r.RealCollectionId == item.RealCollectionId);
         CmbContract.SelectedItem = _contracts.FirstOrDefault(c => c.ContractId == item.ContractId);
         CmbProject.SelectedItem = _projects.FirstOrDefault(p => p.ProjectId == item.ProjectId);
+        TxtNumber.Text = string.IsNullOrWhiteSpace(item.HasReceivedNumber)
+            ? "（历史记录无编号）"
+            : item.HasReceivedNumber;
+        DatBegin.EditValue = item.BeginTime;
+        DatEnd.EditValue = item.EndTime;
+        UpdatePeriodRequirementIndicators();
     }
 
     private void ToolbarCreate_Click(object sender, RoutedEventArgs e)
@@ -109,6 +117,18 @@ public partial class HasReceivedWindow : DXWindow
             return;
         }
 
+        var project = CmbProject.SelectedItem as ProjBaseInfo;
+        var beginTime = DatBegin.EditValue as DateTime?;
+        var endTime = DatEnd.EditValue as DateTime?;
+        if (project != null
+            && ContractFinanceService.IsFinancialServiceType(project.ServiceTypeId)
+            && (beginTime == null || endTime == null))
+        {
+            MessageBox.Show("财务服务项目的已收信息必须填写开始时间和结束时间",
+                "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
         if (_editItem != null)
         {
             var p = _db.FinaHasReceiveds.Find(_editItem.HasReceivedId);
@@ -118,6 +138,9 @@ public partial class HasReceivedWindow : DXWindow
         {
             var n = new FinaHasReceived { CreateTime = DateTime.Now, CreateUserId = Session.CurrentUser?.UserId };
             ApplyFormToEntity(n);
+            if (string.IsNullOrWhiteSpace(n.HasReceivedNumber))
+                n.HasReceivedNumber = FinanceNumberService.NextNumber(
+                    _db, FinanceRecordKind.HasReceived);
             _db.FinaHasReceiveds.Add(n);
             _db.SaveChanges();
             filePanel.Bind(n.HasReceivedId, "/Finance/HasReceived");
@@ -146,6 +169,8 @@ public partial class HasReceivedWindow : DXWindow
         p.BalanceAmount = decimal.TryParse(TxtBalance.Text, out var b) ? b : 0;
         p.Description = TxtDesc.Text;
         p.PaymentsReceivedDate = DatReceived.DateTime;
+        p.BeginTime = DatBegin.EditValue as DateTime?;
+        p.EndTime = DatEnd.EditValue as DateTime?;
         p.RealCollectionId = (CmbRealCollection.SelectedItem as FinaRealCollection)?.RealCollectionId;
         p.ContractId = (CmbContract.SelectedItem as ContractBaseInfo)?.ContractId;
         p.ProjectId = (CmbProject.SelectedItem as ProjBaseInfo)?.ProjectId;
@@ -156,13 +181,26 @@ public partial class HasReceivedWindow : DXWindow
         TxtTitle.IsEnabled = enabled; TxtAmount.IsEnabled = enabled;
         TxtBalance.IsEnabled = enabled; TxtDesc.IsEnabled = enabled;
         DatReceived.IsEnabled = enabled;
+        DatBegin.IsEnabled = enabled; DatEnd.IsEnabled = enabled;
         CmbRealCollection.IsEnabled = enabled; CmbContract.IsEnabled = enabled; CmbProject.IsEnabled = enabled;
     }
 
     private void ClearFormFields()
     {
         TxtTitle.Text = ""; TxtAmount.Text = ""; TxtBalance.Text = ""; TxtDesc.Text = "";
+        TxtNumber.Text = "保存后自动生成";
         DatReceived.DateTime = DateTime.Now;
+        DatBegin.EditValue = null; DatEnd.EditValue = null;
         CmbRealCollection.SelectedItem = null; CmbContract.SelectedItem = null; CmbProject.SelectedItem = null;
+        UpdatePeriodRequirementIndicators();
+    }
+
+    /// <summary>财务服务项目：开始/结束时间标签显示必填星号。</summary>
+    private void UpdatePeriodRequirementIndicators()
+    {
+        var project = CmbProject.SelectedItem as ProjBaseInfo;
+        var required = ContractFinanceService.IsFinancialServiceType(project?.ServiceTypeId);
+        LblBegin.Text = required ? "*开始时间" : "开始时间";
+        LblEnd.Text = required ? "*结束时间" : "结束时间";
     }
 }

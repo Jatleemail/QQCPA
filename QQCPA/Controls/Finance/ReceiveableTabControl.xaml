@@ -37,6 +37,7 @@
                                FocusedRowChanged="Grid_FocusedRowChanged"/>
             </dxg:GridControl.View>
             <dxg:GridControl.Columns>
+                <dxg:GridColumn FieldName="ReceiveableNumber" Header="编号" Width="90"/>
                 <dxg:GridColumn FieldName="Title" Header="应收内容" Width="180"/>
                 <dxg:GridColumn FieldName="ProjectDisplay" Header="项目" Width="180"/>
                 <dxg:GridColumn FieldName="Amount" Header="金额" Width="120">
@@ -93,19 +94,25 @@
             <dxe:ComboBoxEdit Grid.Row="1" Grid.Column="3" x:Name="cmbType"
                               Height="26" Margin="4,4" IsTextEditable="False" IsEnabled="False"/>
 
-            <TextBlock Grid.Row="2" Grid.Column="0" Text="开始时间"
+            <TextBlock Grid.Row="2" Grid.Column="0" x:Name="lblBegin" Text="开始时间"
                        VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
             <dxe:DateEdit Grid.Row="2" Grid.Column="1" x:Name="datBegin"
                           Height="26" Margin="4,4" AllowNullInput="True" IsEnabled="False"/>
 
-            <TextBlock Grid.Row="2" Grid.Column="2" Text="结束时间"
+            <TextBlock Grid.Row="2" Grid.Column="2" x:Name="lblEnd" Text="结束时间"
                        VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
             <dxe:DateEdit Grid.Row="2" Grid.Column="3" x:Name="datEnd"
                           Height="26" Margin="4,4" AllowNullInput="True" IsEnabled="False"/>
 
-            <TextBlock Grid.Row="3" Grid.Column="0" Text="说明"
+            <TextBlock Grid.Row="3" Grid.Column="0" Text="编号"
                        VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-            <dxe:TextEdit Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" x:Name="txtDescription"
+            <dxe:TextEdit Grid.Row="3" Grid.Column="1" x:Name="txtNumber"
+                          Height="26" Margin="4,4" IsReadOnly="True"
+
+                          ToolTip="保存后自动生成，生成后不可修改"/>
+            <TextBlock Grid.Row="3" Grid.Column="2" Text="说明"
+                       VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+            <dxe:TextEdit Grid.Row="3" Grid.Column="3" x:Name="txtDescription"
                           Height="26" Margin="4,4" IsEnabled="False"/>
         </Grid>
     </Grid>

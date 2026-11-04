@@ -17,9 +17,7 @@ namespace QQCPA.Views.FinanceManagement;
 public partial class RealCollectionListPage : UserControl
 {
     private EntityServerModeSource _serverSource;
-    private EntityServerModeSource _detailMasterSource;
     private SageLightDbContext _queryDbContext;
-    private SageLightDbContext _detailQueryDbContext;
     private bool _initialized;
 
     private const string BaseSql = @"
@@ -165,6 +163,145 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rc.AccountID";
         }).ToList();
     }
 
+    /// <summary>
+    /// 「已收信息」tab 合并行：以已收明细为主，追加所属实收单字段。
+    /// </summary>
+    public sealed class HasReceivedMergedRow
+    {
+        // 已收明细字段
+        public int HasReceivedId { get; init; }
+        public int RealCollectionId { get; init; }
+        public string HasReceivedNumber { get; init; } = "";
+        public string Title { get; init; } = "";
+        public decimal? Amount { get; init; }
+        public string ContractName { get; init; } = "";
+        public string ProjectName { get; init; } = "";
+        public DateTime? BeginTime { get; init; }
+        public DateTime? EndTime { get; init; }
+        public string Description { get; init; } = "";
+        public DateTime? DetailCreateTime { get; init; }
+
+        // 关联实收单字段
+        public string RealCollectionTitle { get; init; } = "";
+        public decimal? RealCollectionAmount { get; init; }
+        public DateTime? RealCollectionTime { get; init; }
+        public string InstitutionName { get; init; } = "";
+        public string AccountInfo { get; init; } = "";
+        public string SerialNumber { get; init; } = "";
+    }
+
+    /// <summary>
+    /// 「已收信息」tab 合并查询：以 Fina_HasReceived 为主表关联 Fina_RealCollection。
+    /// 左侧搜索面板条件仍作用于实收单；projectKeyword 按项目编号或项目名称包含匹配
+    /// （与 ProjectListPage 搜索框口径一致）。
+    /// 排序：实收收款日期倒序，同实收内按明细创建时间正序。
+    /// </summary>
+    public static List<HasReceivedMergedRow> QueryMergedDetails(
+        SageLightDbContext db,
+        int currentUserId,
+        string? keyword = null,
+        string? serialNumber = null,
+        byte? institutionId = null,
+        int? accountId = null,
+        DateTime? dateFrom = null,
+        DateTime? dateTo = null,
+        string? projectKeyword = null)
+    {
+        var realIds = QueryRows(db, currentUserId, keyword, serialNumber,
+                institutionId, accountId, dateFrom, dateTo)
+            .Select(r => r.RealCollectionId)
+            .ToList();
+        if (realIds.Count == 0) return new List<HasReceivedMergedRow>();
+
+        var masters = db.FinaRealCollections.AsNoTracking()
+            .Where(rc => realIds.Contains(rc.RealCollectionId))
+            .ToList();
+        if (masters.Count == 0) return new List<HasReceivedMergedRow>();
+
+        var realIdSet = masters.Select(m => m.RealCollectionId).ToHashSet();
+
+        List<int>? matchingProjectIds = null;
+        if (!string.IsNullOrWhiteSpace(projectKeyword))
+        {
+            var text = projectKeyword.Trim();
+            matchingProjectIds = db.ProjBaseInfos.AsNoTracking()
+                .Where(p => (p.ProjectNumber != null && p.ProjectNumber.Contains(text))
+                            || (p.Name != null && p.Name.Contains(text)))
+                .Select(p => p.ProjectId)
+                .ToList();
+            if (matchingProjectIds.Count == 0) return new List<HasReceivedMergedRow>();
+        }
+
+        var detailQuery = db.FinaHasReceiveds.AsNoTracking()
+            .Where(h => h.RealCollectionId != null
+                        && realIdSet.Contains(h.RealCollectionId.Value));
+        if (matchingProjectIds != null)
+            detailQuery = detailQuery.Where(h => h.ProjectId != null
+                                                 && matchingProjectIds.Contains(h.ProjectId.Value));
+
+        var details = detailQuery.ToList();
+        if (details.Count == 0) return new List<HasReceivedMergedRow>();
+
+        var contractIds = details.Where(h => h.ContractId.HasValue)
+            .Select(h => h.ContractId!.Value).Distinct().ToList();
+        var projectIds = details.Where(h => h.ProjectId.HasValue)
+            .Select(h => h.ProjectId!.Value).Distinct().ToList();
+
+        var contracts = contractIds.Count == 0
+            ? new Dictionary<int, string>()
+            : db.ContractBaseInfos.AsNoTracking()
+                .Where(c => contractIds.Contains(c.ContractId))
+                .Select(c => new { c.ContractId, c.Name })
+                .ToDictionary(c => c.ContractId, c => c.Name ?? "");
+        var projects = projectIds.Count == 0
+            ? new Dictionary<int, string>()
+            : db.ProjBaseInfos.AsNoTracking()
+                .Where(p => projectIds.Contains(p.ProjectId))
+                .Select(p => new { p.ProjectId, p.Name })
+                .ToDictionary(p => p.ProjectId, p => p.Name ?? "");
+        var institutions = db.SysInstitutions.AsNoTracking()
+            .ToDictionary(i => i.InstitutionId, i => i.Name ?? "");
+        var accounts = db.BankAccounts.AsNoTracking()
+            .ToDictionary(a => a.AccountId,
+                a => a.AccountName + " (" + a.AccountNumber + ")");
+
+        var masterById = masters.ToDictionary(m => m.RealCollectionId);
+
+        return details
+            .Select(h =>
+            {
+                var master = masterById[h.RealCollectionId!.Value];
+                return new HasReceivedMergedRow
+                {
+                    HasReceivedId = h.HasReceivedId,
+                    RealCollectionId = master.RealCollectionId,
+                    HasReceivedNumber = h.HasReceivedNumber ?? "",
+                    Title = h.Title ?? "",
+                    Amount = h.Amount,
+                    ContractName = h.ContractId is int cid ? contracts.GetValueOrDefault(cid, "") : "",
+                    ProjectName = h.ProjectId is int pid ? projects.GetValueOrDefault(pid, "") : "",
+                    BeginTime = h.BeginTime,
+                    EndTime = h.EndTime,
+                    Description = h.Description ?? "",
+                    DetailCreateTime = h.CreateTime,
+                    RealCollectionTitle = master.Title ?? "",
+                    RealCollectionAmount = master.Amount,
+                    RealCollectionTime = master.RealCollectionTime,
+                    InstitutionName = master.InstitutionId is byte instId
+                        ? institutions.GetValueOrDefault(instId, "")
+                        : "",
+                    AccountInfo = master.AccountId is int acctId
+                        ? accounts.GetValueOrDefault(acctId, "")
+                        : "",
+                    SerialNumber = master.SerialNumber ?? ""
+                };
+            })
+            .OrderByDescending(r => r.RealCollectionTime)
+            .ThenBy(r => r.DetailCreateTime)
+            .ThenBy(r => r.HasReceivedId)
+            .ToList();
+    }
+
     /// <summary>按搜索面板当前值构造查询（页面初始化与直测共用）。</summary>
     private IQueryable<RealCollectionListRow> BuildCurrentQuery(SageLightDbContext db)
         => QueryRows(
@@ -199,17 +336,8 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rc.AccountID";
         };
         gridControl.ItemsSource = _serverSource;
 
-        // 「已收信息」tab 的主表与 Tab1 共用同一套筛选条件，但各自持有独立上下文/数据源。
-        _detailQueryDbContext = new SageLightDbContext();
-        _detailMasterSource = new EntityServerModeSource
-        {
-            ElementType = typeof(RealCollectionListRow),
-            KeyExpression = nameof(RealCollectionListRow.RealCollectionId),
-            DefaultSorting = nameof(RealCollectionListRow.RealCollectionTime) + " DESC",
-            QueryableSource = BuildCurrentQuery(_detailQueryDbContext)
-        };
-        detailMasterGrid.ItemsSource = _detailMasterSource;
-        hasReceivedDetailGrid.ItemsSource = Array.Empty<HasReceivedDetailRow>();
+        // 「已收信息」tab：已收明细 + 实收单字段的合并列表（与 Tab1 共用左侧筛选条件）
+        LoadMergedDetails();
     }
 
     private void ReloadData() => InitializeServerMode();
@@ -217,13 +345,9 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rc.AccountID";
     private void DisposeServerMode()
     {
         _serverSource?.Dispose();
-        _detailMasterSource?.Dispose();
         _queryDbContext?.Dispose();
-        _detailQueryDbContext?.Dispose();
         _serverSource = null;
-        _detailMasterSource = null;
         _queryDbContext = null;
-        _detailQueryDbContext = null;
     }
 
     #endregion
@@ -304,7 +428,7 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rc.AccountID";
             return;
         }
 
-        if (GetActiveRow() is not RealCollectionListRow row) return;
+        if (GetActiveRow() is not { } row) return;
 
         using var db = new SageLightDbContext();
         var entity = db.FinaRealCollections.Find(row.RealCollectionId);
@@ -322,7 +446,7 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rc.AccountID";
             return;
         }
 
-        if (GetActiveRow() is not RealCollectionListRow row) return;
+        if (GetActiveRow() is not { } row) return;
 
         var result = MessageBox.Show($"确定要删除实收「{row.Title}」吗？",
             "确认删除", MessageBoxButton.YesNo, MessageBoxImage.Question);
@@ -338,11 +462,22 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rc.AccountID";
         }
     }
 
-    /// <summary>工具栏操作对象：当前选中的 tab 的主表行。</summary>
-    private RealCollectionListRow? GetActiveRow()
-        => tabMain.SelectedIndex == 1
-            ? detailMasterGrid.GetFocusedRow() as RealCollectionListRow
-            : gridControl.GetFocusedRow() as RealCollectionListRow;
+    /// <summary>工具栏操作对象：当前选中行所属的实收单（两个 tab 都指向实收单）。</summary>
+    private sealed record ActiveCollectionRow(int RealCollectionId, string Title);
+
+    private ActiveCollectionRow? GetActiveRow()
+    {
+        if (tabMain.SelectedIndex == 1)
+        {
+            return hasReceivedMergedGrid.GetFocusedRow() is HasReceivedMergedRow merged
+                ? new ActiveCollectionRow(merged.RealCollectionId, merged.RealCollectionTitle)
+                : null;
+        }
+
+        return gridControl.GetFocusedRow() is RealCollectionListRow row
+            ? new ActiveCollectionRow(row.RealCollectionId, row.Title)
+            : null;
+    }
 
     private void BtnRefresh_Click(object sender, ItemClickEventArgs e) => ReloadData();
 
@@ -433,31 +568,37 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rc.AccountID";
 
     #endregion
 
-    #region 已收信息 tab（主从表）
+    #region 已收信息 tab（合并列表）
 
-    /// <summary>主表选中实收变化时，刷新其已收明细。</summary>
-    private void DetailMasterGrid_FocusedRowChanged(object sender, FocusedRowChangedEventArgs e)
-        => LoadSelectedDetails();
-
-    private void LoadSelectedDetails()
+    /// <summary>按左侧搜索面板 + 项目名称搜索框刷新合并列表。</summary>
+    private void LoadMergedDetails()
     {
-        if (detailMasterGrid.GetFocusedRow() is not RealCollectionListRow row)
-        {
-            hasReceivedDetailGrid.ItemsSource = Array.Empty<HasReceivedDetailRow>();
-            return;
-        }
-
         using var db = new SageLightDbContext();
-        hasReceivedDetailGrid.ItemsSource = QueryDetails(db, row.RealCollectionId);
+        hasReceivedMergedGrid.ItemsSource = QueryMergedDetails(
+            db,
+            Session.CurrentUser?.UserId ?? 0,
+            keyword: TxtKeyword.Text,
+            serialNumber: TxtSerial.Text,
+            institutionId: (CmbInstitution.SelectedItem as InstitutionFilterOption)?.InstitutionId,
+            accountId: (CmbAccount.SelectedItem as AccountFilterOption)?.AccountId,
+            dateFrom: DatDateFrom.EditValue is DateTime ? DatDateFrom.DateTime : null,
+            dateTo: DatDateTo.EditValue is DateTime ? DatDateTo.DateTime : null,
+            projectKeyword: TxtProjectSearch.Text);
     }
 
-    /// <summary>切到「已收信息」tab 时若尚未选行，自动选中主表第一行。</summary>
+    private void BtnProjectSearch_Click(object sender, RoutedEventArgs e)
+        => LoadMergedDetails();
+
+    private void TxtProjectSearch_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) LoadMergedDetails();
+    }
+
+    /// <summary>切到「已收信息」tab 时刷新合并列表（搜索条件可能已变化）。</summary>
     private void TabMain_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (e.Source != tabMain || tabMain.SelectedIndex != 1) return;
-        if (detailMasterGrid.GetFocusedRow() != null) return;
-        if (detailMasterGrid.VisibleRowCount > 0)
-            detailMasterGridView.FocusedRowHandle = 0;
+        LoadMergedDetails();
     }
 
     #endregion

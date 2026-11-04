@@ -2,6 +2,7 @@ using DevExpress.Xpf.Core;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
+using QQCPA.Services;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -78,6 +79,9 @@ public partial class HasPayableWindow : DXWindow
         CmbRealPayable.SelectedItem = _realPayables.FirstOrDefault(r => r.RealPayableId == item.RealPayableId);
         CmbContract.SelectedItem = _contracts.FirstOrDefault(c => c.ContractId == item.ContractId);
         CmbProject.SelectedItem = _projects.FirstOrDefault(p => p.ProjectId == item.ProjectId);
+        TxtNumber.Text = string.IsNullOrWhiteSpace(item.HasPayableNumber)
+            ? "（历史记录无编号）"
+            : item.HasPayableNumber;
     }
 
     private void ToolbarCreate_Click(object sender, RoutedEventArgs e) { ClearFormFields(); SetFormEnabled(true); _isEditing = true; SetToolbarState(); }
@@ -89,7 +93,16 @@ public partial class HasPayableWindow : DXWindow
         if (_editItem != null)
         { var p = _db.FinaHasPayables.Find(_editItem.HasPayableId); if (p != null) { ApplyFormToEntity(p); _db.SaveChanges(); } }
         else
-        { var n = new FinaHasPayable { CreateTime = DateTime.Now, CreateUserId = Session.CurrentUser?.UserId }; ApplyFormToEntity(n); _db.FinaHasPayables.Add(n); _db.SaveChanges(); filePanel.Bind(n.HasPayableId, "/Finance/HasPayable"); }
+        {
+            var n = new FinaHasPayable { CreateTime = DateTime.Now, CreateUserId = Session.CurrentUser?.UserId };
+            ApplyFormToEntity(n);
+            if (string.IsNullOrWhiteSpace(n.HasPayableNumber))
+                n.HasPayableNumber = FinanceNumberService.NextNumber(
+                    _db, FinanceRecordKind.HasPayable);
+            _db.FinaHasPayables.Add(n);
+            _db.SaveChanges();
+            filePanel.Bind(n.HasPayableId, "/Finance/HasPayable");
+        }
         _isEditing = false; SetFormEnabled(false); SetToolbarState();
         MessageBox.Show("保存成功", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
         DialogResult = true; Close();
@@ -122,6 +135,7 @@ public partial class HasPayableWindow : DXWindow
     private void ClearFormFields()
     {
         TxtTitle.Text = ""; TxtAmount.Text = ""; TxtBalance.Text = ""; TxtTargetOther.Text = ""; TxtDesc.Text = "";
+        TxtNumber.Text = "保存后自动生成";
         DatPayDate.DateTime = DateTime.Now;
         CmbPayType.SelectedItem = null; CmbTargetType.SelectedItem = null;
         CmbRealPayable.SelectedItem = null; CmbContract.SelectedItem = null; CmbProject.SelectedItem = null;

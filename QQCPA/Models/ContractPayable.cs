@@ -20,6 +20,13 @@ public partial class ContractPayable
     public int PayableId { get; set; }
 
     /// <summary>
+    /// 应付编号（创建时自动生成，格式 YF001，生成后不变）
+    /// </summary>
+    [Column("PayableNumber")]
+    [StringLength(20)]
+    public string PayableNumber { get; set; }
+
+    /// <summary>
     /// 应付款项
     /// </summary>
     [StringLength(200)]

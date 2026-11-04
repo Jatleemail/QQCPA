@@ -20,6 +20,25 @@ public partial class FinaHasReceived
     public int HasReceivedId { get; set; }
 
     /// <summary>
+    /// 已收编号（创建时自动生成，格式 SK001，生成后不变）
+    /// </summary>
+    [Column("HasReceivedNumber")]
+    [StringLength(20)]
+    public string HasReceivedNumber { get; set; }
+
+    /// <summary>
+    /// 开始时间（项目服务类型为「财务服务」时必填）
+    /// </summary>
+    [Column(TypeName = "smalldatetime")]
+    public DateTime? BeginTime { get; set; }
+
+    /// <summary>
+    /// 结束时间（项目服务类型为「财务服务」时必填）
+    /// </summary>
+    [Column(TypeName = "smalldatetime")]
+    public DateTime? EndTime { get; set; }
+
+    /// <summary>
     /// 实收款项（编号）
     /// </summary>
     [Column("RealCollectionID")]

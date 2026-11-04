@@ -37,6 +37,7 @@
                                FocusedRowChanged="Grid_FocusedRowChanged"/>
             </dxg:GridControl.View>
             <dxg:GridControl.Columns>
+                <dxg:GridColumn FieldName="PayableNumber" Header="编号" Width="90"/>
                 <dxg:GridColumn FieldName="Title" Header="应付内容" Width="180"/>
                 <dxg:GridColumn FieldName="ProjectDisplay" Header="项目" Width="180"/>
                 <dxg:GridColumn FieldName="Amount" Header="金额" Width="120">
@@ -53,7 +54,7 @@
         <Grid x:Name="EditForm" Grid.Row="2" Margin="10,6">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="80"/><ColumnDefinition Width="*"/>
@@ -93,6 +94,12 @@
                        VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
             <dxe:TextEdit Grid.Row="2" Grid.Column="3" x:Name="txtDescription"
                           Height="26" Margin="4,4" IsEnabled="False"/>
+
+            <TextBlock Grid.Row="3" Grid.Column="0" Text="编号"
+                       VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+            <dxe:TextEdit Grid.Row="3" Grid.Column="1" x:Name="txtNumber"
+                          Height="26" Margin="4,4" IsReadOnly="True"
+                          ToolTip="保存后自动生成，生成后不可修改"/>
         </Grid>
     </Grid>
 </finance:ContractFinanceTabBase>

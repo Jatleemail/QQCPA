@@ -4,7 +4,7 @@
     xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
     xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
     xmlns:ctrls="clr-namespace:QQCPA.Controls"
-    Title="已付信息编辑" Height="530" Width="800"
+    Title="已付信息编辑" Height="580" Width="800"
     FontSize="13" FontFamily="Microsoft YaHei, SimSun"
     WindowStartupLocation="CenterScreen">
     <Grid>
@@ -31,7 +31,7 @@
                 <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/><RowDefinition Height="*"/>
             </Grid.RowDefinitions>
             <Grid.ColumnDefinitions><ColumnDefinition Width="80"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
             <TextBlock Grid.Row="0" Grid.Column="0" Text="*款项" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,3"/>
@@ -56,6 +56,9 @@
             <dxe:DateEdit Grid.Row="9" Grid.Column="1" x:Name="DatPayDate" Height="28" Margin="0,3" IsEnabled="False"/>
             <TextBlock Grid.Row="10" Grid.Column="0" Text="说明" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,3"/>
             <dxe:TextEdit Grid.Row="10" Grid.Column="1" x:Name="TxtDesc" Height="28" Margin="0,3" IsEnabled="False"/>
+            <TextBlock Grid.Row="11" Grid.Column="0" Text="编号" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,3"/>
+            <dxe:TextEdit Grid.Row="11" Grid.Column="1" x:Name="TxtNumber" Height="28" Margin="0,3"
+                          IsReadOnly="True" ToolTip="保存后自动生成，生成后不可修改"/>
         </Grid>
         </Grid>
 

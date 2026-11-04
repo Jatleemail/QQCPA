@@ -204,54 +204,41 @@
                     </Grid>
                 </TabItem>
 
-                <!-- 已收信息：上方为实收主表（实收内容/金额/日期/机构/账户），
-                     选中后下方显示该实收的全部已收明细（一对多） -->
+                <!-- 已收信息：以已收明细为主的单表，右侧追加所属实收单字段；
+                     顶部按项目名称搜索 -->
                 <TabItem Header="已收信息">
                     <Grid Margin="0,5,0,0">
                         <Grid.RowDefinitions>
-                            <RowDefinition Height="*" MinHeight="120"/>
-                            <RowDefinition Height="6"/>
-                            <RowDefinition Height="*" MinHeight="120"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
 
-                        <Border Grid.Row="0" BorderThickness="0,2,0,0" BorderBrush="{StaticResource LightBlueBrush}">
-                            <dxg:GridControl x:Name="detailMasterGrid"
-                                             FontFamily="Microsoft YaHei, SimSun" FontSize="13" Background="#FFFFFFFF">
+                        <!-- 搜索框（与 ProjectListPage 搜索框一致：项目编号或项目名称包含匹配） -->
+                        <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Right"
+                                    Margin="0,0,0,6">
+                            <TextBox x:Name="TxtProjectSearch" Width="240" Height="28"
+                                     VerticalAlignment="Center" Margin="0,0,10,0"
+                                     KeyDown="TxtProjectSearch_KeyDown"/>
+                            <Button x:Name="BtnProjectSearch" Click="BtnProjectSearch_Click"
+                                    Padding="15,3,15,3" Height="30" VerticalAlignment="Center">
+                                <Button.Content>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Image Margin="0,0,5,0"
+                                               Source="/Assets/Icons/ActionIcon/search.png"
+                                               Width="20" Height="20"/>
+                                        <TextBlock VerticalAlignment="Center" Text="搜索"/>
+                                    </StackPanel>
+                                </Button.Content>
+                            </Button>
+                        </StackPanel>
+
+                        <Border Grid.Row="1" BorderThickness="0,2,0,0"
+                                BorderBrush="{StaticResource LightBlueBrush}">
+                            <dxg:GridControl x:Name="hasReceivedMergedGrid"
+                                             FontFamily="Microsoft YaHei, SimSun" FontSize="13"
+                                             Background="#FFFFFFFF">
                                 <dxg:GridControl.View>
-                                    <dxg:TableView x:Name="detailMasterGridView"
-                                                   ShowHorizontalLines="False" ShowVerticalLines="False"
-                                                   ShowIndicator="False" ShowGroupPanel="False"
-                                                   AutoWidth="False" AllowEditing="False"
-                                                   NavigationStyle="Row"
-                                                   FocusedRowChanged="DetailMasterGrid_FocusedRowChanged"/>
-                                </dxg:GridControl.View>
-
-                                <dxg:GridControl.Columns>
-                                    <dxg:GridColumn FieldName="Title" Header="实收内容" Width="200"/>
-                                    <dxg:GridColumn FieldName="Amount" Header="实收金额" Width="110">
-                                        <dxg:GridColumn.EditSettings>
-                                            <dxe:TextEditSettings Mask="N2" MaskType="Numeric"/>
-                                        </dxg:GridColumn.EditSettings>
-                                    </dxg:GridColumn>
-                                    <dxg:GridColumn FieldName="RealCollectionTime" Header="收款日期" Width="110">
-                                        <dxg:GridColumn.EditSettings>
-                                            <dxe:DateEditSettings DisplayFormat="yyyy-MM-dd"/>
-                                        </dxg:GridColumn.EditSettings>
-                                    </dxg:GridColumn>
-                                    <dxg:GridColumn FieldName="InstitutionName" Header="收款机构" Width="120"/>
-                                    <dxg:GridColumn FieldName="AccountInfo" Header="收款账户" Width="150"/>
-                                </dxg:GridControl.Columns>
-                            </dxg:GridControl>
-                        </Border>
-
-                        <GridSplitter Grid.Row="1" Height="6" HorizontalAlignment="Stretch"
-                                      VerticalAlignment="Center" Background="#FFD0D0D0"/>
-
-                        <Border Grid.Row="2" BorderThickness="0,2,0,0" BorderBrush="{StaticResource LightBlueBrush}">
-                            <dxg:GridControl x:Name="hasReceivedDetailGrid"
-                                             FontFamily="Microsoft YaHei, SimSun" FontSize="13" Background="#FFFFFFFF">
-                                <dxg:GridControl.View>
-                                    <dxg:TableView x:Name="hasReceivedDetailView"
+                                    <dxg:TableView x:Name="hasReceivedMergedView"
                                                    ShowHorizontalLines="False" ShowVerticalLines="False"
                                                    ShowIndicator="False" ShowGroupPanel="False"
                                                    AutoWidth="False" AllowEditing="False"
@@ -259,9 +246,10 @@
                                 </dxg:GridControl.View>
 
                                 <dxg:GridControl.Columns>
+                                    <!-- 已收明细字段 -->
                                     <dxg:GridColumn FieldName="HasReceivedNumber" Header="编号" Width="90"/>
-                                    <dxg:GridColumn FieldName="Title" Header="已收内容" Width="200"/>
-                                    <dxg:GridColumn FieldName="Amount" Header="金额" Width="100">
+                                    <dxg:GridColumn FieldName="Title" Header="已收内容" Width="180"/>
+                                    <dxg:GridColumn FieldName="Amount" Header="已收金额" Width="100">
                                         <dxg:GridColumn.EditSettings>
                                             <dxe:TextEditSettings Mask="N2" MaskType="Numeric"/>
                                         </dxg:GridColumn.EditSettings>
@@ -279,6 +267,22 @@
                                         </dxg:GridColumn.EditSettings>
                                     </dxg:GridColumn>
                                     <dxg:GridColumn FieldName="Description" Header="说明" Width="150"/>
+
+                                    <!-- 关联实收单字段 -->
+                                    <dxg:GridColumn FieldName="RealCollectionTitle" Header="实收内容" Width="180"/>
+                                    <dxg:GridColumn FieldName="RealCollectionAmount" Header="实收金额" Width="110">
+                                        <dxg:GridColumn.EditSettings>
+                                            <dxe:TextEditSettings Mask="N2" MaskType="Numeric"/>
+                                        </dxg:GridColumn.EditSettings>
+                                    </dxg:GridColumn>
+                                    <dxg:GridColumn FieldName="RealCollectionTime" Header="收款日期" Width="110">
+                                        <dxg:GridColumn.EditSettings>
+                                            <dxe:DateEditSettings DisplayFormat="yyyy-MM-dd"/>
+                                        </dxg:GridColumn.EditSettings>
+                                    </dxg:GridColumn>
+                                    <dxg:GridColumn FieldName="InstitutionName" Header="收款机构" Width="120"/>
+                                    <dxg:GridColumn FieldName="AccountInfo" Header="收款账户" Width="150"/>
+                                    <dxg:GridColumn FieldName="SerialNumber" Header="流水号" Width="120"/>
                                 </dxg:GridControl.Columns>
                             </dxg:GridControl>
                         </Border>

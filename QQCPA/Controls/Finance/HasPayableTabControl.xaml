@@ -11,6 +11,7 @@
                            NavigationStyle="Row" ShowIndicator="False"/>
         </dxg:GridControl.View>
         <dxg:GridControl.Columns>
+            <dxg:GridColumn FieldName="HasPayableNumber" Header="编号" Width="90"/>
             <dxg:GridColumn FieldName="Title" Header="已付内容" Width="180"/>
             <dxg:GridColumn FieldName="Amount" Header="金额" Width="120">
                 <dxg:GridColumn.EditSettings>

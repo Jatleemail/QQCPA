@@ -20,6 +20,13 @@ public partial class ContractReceiveable
     public int ReceiveableId { get; set; }
 
     /// <summary>
+    /// 应收编号（创建时自动生成，格式 YS001，生成后不变）
+    /// </summary>
+    [Column("ReceiveableNumber")]
+    [StringLength(20)]
+    public string ReceiveableNumber { get; set; }
+
+    /// <summary>
     /// 合同（编号）
     /// </summary>
     [Column("ContractID")]

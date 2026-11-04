@@ -4,7 +4,7 @@
     xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
     xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
     xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
-    Title="收款拆分" Height="520" Width="760"
+    Title="收款拆分" Height="560" Width="1000"
     FontSize="13" FontFamily="Microsoft YaHei, SimSun"
     WindowStartupLocation="CenterOwner">
     <dx:DXWindow.Resources>
@@ -48,6 +48,8 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>
@@ -73,19 +75,28 @@
             <dxe:TextEdit Grid.Row="1" Grid.Column="1" x:Name="TxtRowAmount" Height="26"/>
 
             <TextBlock Grid.Row="1" Grid.Column="2" Text="说明" VerticalAlignment="Center" Margin="10,3,6,3"/>
-            <Grid Grid.Row="1" Grid.Column="3">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <dxe:TextEdit x:Name="TxtRowDesc" Height="26"/>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="6,0,0,0" VerticalAlignment="Center">
-                    <dx:SimpleButton x:Name="BtnAddOrUpdate" Content="添加" Width="76" Height="26"
-                                     Click="AddOrUpdate_Click"/>
-                    <dx:SimpleButton x:Name="BtnCancelEdit" Content="取消编辑" Width="76" Height="26"
-                                     Margin="4,0,0,0" Visibility="Collapsed" Click="CancelEdit_Click"/>
-                </StackPanel>
-            </Grid>
+            <dxe:TextEdit Grid.Row="1" Grid.Column="3" x:Name="TxtRowDesc" Height="26"/>
+
+            <TextBlock Grid.Row="2" Grid.Column="0" Text="编号" VerticalAlignment="Center" Margin="0,3,6,3"/>
+            <dxe:TextEdit Grid.Row="2" Grid.Column="1" x:Name="TxtRowNumber" Height="26"
+                          IsReadOnly="True" ToolTip="保存后自动生成，生成后不可修改"/>
+
+            <TextBlock Grid.Row="2" Grid.Column="2" x:Name="LblBegin" Text="开始时间"
+                       VerticalAlignment="Center" Margin="10,3,6,3"/>
+            <dxe:DateEdit Grid.Row="2" Grid.Column="3" x:Name="DatBegin" Height="26"
+                          AllowNullInput="True"/>
+
+            <TextBlock Grid.Row="3" Grid.Column="0" x:Name="LblEnd" Text="结束时间"
+                       VerticalAlignment="Center" Margin="0,3,6,3"/>
+            <dxe:DateEdit Grid.Row="3" Grid.Column="1" x:Name="DatEnd" Height="26"
+                          AllowNullInput="True"/>
+            <StackPanel Grid.Row="3" Grid.Column="2" Grid.ColumnSpan="2"
+                        Orientation="Horizontal" VerticalAlignment="Center" Margin="10,3,6,3">
+                <dx:SimpleButton x:Name="BtnAddOrUpdate" Content="添加" Width="76" Height="26"
+                                 Click="AddOrUpdate_Click"/>
+                <dx:SimpleButton x:Name="BtnCancelEdit" Content="取消编辑" Width="76" Height="26"
+                                 Margin="4,0,0,0" Visibility="Collapsed" Click="CancelEdit_Click"/>
+            </StackPanel>
         </Grid>
 
         <!-- 选中项目的应收信息（移植老系统 ProjectRe 文案） -->
@@ -117,12 +128,23 @@
                         </DataTemplate>
                     </dxg:GridColumn.CellTemplate>
                 </dxg:GridColumn>
-                <dxg:GridColumn FieldName="ProjectName" Header="*项目" Width="220"/>
-                <dxg:GridColumn FieldName="ProjectNumber" Header="项目编号" Width="130"/>
-                <dxg:GridColumn FieldName="ContractName" Header="合同（自动）" Width="170"/>
-                <dxg:GridColumn FieldName="Amount" Header="*金额" Width="110">
+                <dxg:GridColumn FieldName="HasReceivedNumber" Header="编号" Width="90"/>
+                <dxg:GridColumn FieldName="ProjectName" Header="*项目" Width="180"/>
+                <dxg:GridColumn FieldName="ProjectNumber" Header="项目编号" Width="110"/>
+                <dxg:GridColumn FieldName="ContractName" Header="合同（自动）" Width="140"/>
+                <dxg:GridColumn FieldName="Amount" Header="*金额" Width="100">
                     <dxg:GridColumn.EditSettings>
                         <dxe:TextEditSettings Mask="N2" MaskType="Numeric" MaskUseAsDisplayFormat="True"/>
+                    </dxg:GridColumn.EditSettings>
+                </dxg:GridColumn>
+                <dxg:GridColumn FieldName="BeginTime" Header="开始时间" Width="95">
+                    <dxg:GridColumn.EditSettings>
+                        <dxe:DateEditSettings DisplayFormat="yyyy-MM-dd"/>
+                    </dxg:GridColumn.EditSettings>
+                </dxg:GridColumn>
+                <dxg:GridColumn FieldName="EndTime" Header="结束时间" Width="95">
+                    <dxg:GridColumn.EditSettings>
+                        <dxe:DateEditSettings DisplayFormat="yyyy-MM-dd"/>
                     </dxg:GridColumn.EditSettings>
                 </dxg:GridColumn>
                 <dxg:GridColumn FieldName="Description" Header="说明" Width="*"/>
