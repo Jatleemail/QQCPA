@@ -17,7 +17,9 @@ namespace QQCPA.Views.FinanceManagement;
 public partial class RealCollectionListPage : UserControl
 {
     private EntityServerModeSource _serverSource;
+    private EntityServerModeSource _detailMasterSource;
     private SageLightDbContext _queryDbContext;
+    private SageLightDbContext _detailQueryDbContext;
     private bool _initialized;
 
     private const string BaseSql = @"
@@ -100,6 +102,69 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rc.AccountID";
         return db.RealCollectionListRows.FromSqlRaw(sql, args.ToArray());
     }
 
+    /// <summary>「已收信息」tab 主从表的明细行（只读展示）。</summary>
+    public sealed class HasReceivedDetailRow
+    {
+        public int HasReceivedId { get; init; }
+        public int RealCollectionId { get; init; }
+        public string HasReceivedNumber { get; init; } = "";
+        public string Title { get; init; } = "";
+        public decimal? Amount { get; init; }
+        public string ContractName { get; init; } = "";
+        public string ProjectName { get; init; } = "";
+        public DateTime? BeginTime { get; init; }
+        public DateTime? EndTime { get; init; }
+        public string Description { get; init; } = "";
+    }
+
+    /// <summary>
+    /// 查询某条实收下的全部已收明细（一对多的「多」方），带出合同名/项目名。
+    /// 只查当前实收涉及的合同与项目，避免整表加载。供页面与直测共用。
+    /// </summary>
+    public static List<HasReceivedDetailRow> QueryDetails(SageLightDbContext db, int realCollectionId)
+    {
+        if (realCollectionId <= 0) return new List<HasReceivedDetailRow>();
+
+        var details = db.FinaHasReceiveds.AsNoTracking()
+            .Where(h => h.RealCollectionId == realCollectionId)
+            .OrderBy(h => h.CreateTime)
+            .ThenBy(h => h.HasReceivedId)
+            .ToList();
+        if (details.Count == 0) return new List<HasReceivedDetailRow>();
+
+        var contractIds = details.Where(h => h.ContractId.HasValue)
+            .Select(h => h.ContractId!.Value).Distinct().ToList();
+        var projectIds = details.Where(h => h.ProjectId.HasValue)
+            .Select(h => h.ProjectId!.Value).Distinct().ToList();
+
+        var contracts = contractIds.Count == 0
+            ? new Dictionary<int, string>()
+            : db.ContractBaseInfos.AsNoTracking()
+                .Where(c => contractIds.Contains(c.ContractId))
+                .Select(c => new { c.ContractId, c.Name })
+                .ToDictionary(c => c.ContractId, c => c.Name ?? "");
+        var projects = projectIds.Count == 0
+            ? new Dictionary<int, string>()
+            : db.ProjBaseInfos.AsNoTracking()
+                .Where(p => projectIds.Contains(p.ProjectId))
+                .Select(p => new { p.ProjectId, p.Name })
+                .ToDictionary(p => p.ProjectId, p => p.Name ?? "");
+
+        return details.Select(h => new HasReceivedDetailRow
+        {
+            HasReceivedId = h.HasReceivedId,
+            RealCollectionId = h.RealCollectionId ?? 0,
+            HasReceivedNumber = h.HasReceivedNumber ?? "",
+            Title = h.Title ?? "",
+            Amount = h.Amount,
+            ContractName = h.ContractId is int cid ? contracts.GetValueOrDefault(cid, "") : "",
+            ProjectName = h.ProjectId is int pid ? projects.GetValueOrDefault(pid, "") : "",
+            BeginTime = h.BeginTime,
+            EndTime = h.EndTime,
+            Description = h.Description ?? ""
+        }).ToList();
+    }
+
     /// <summary>按搜索面板当前值构造查询（页面初始化与直测共用）。</summary>
     private IQueryable<RealCollectionListRow> BuildCurrentQuery(SageLightDbContext db)
         => QueryRows(
@@ -122,22 +187,29 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rc.AccountID";
 
     private void InitializeServerMode()
     {
-        _serverSource?.Dispose();
-        _queryDbContext?.Dispose();
+        DisposeServerMode();
 
         _queryDbContext = new SageLightDbContext();
-
-        var queryable = BuildCurrentQuery(_queryDbContext);
-
         _serverSource = new EntityServerModeSource
         {
             ElementType = typeof(RealCollectionListRow),
             KeyExpression = nameof(RealCollectionListRow.RealCollectionId),
             DefaultSorting = nameof(RealCollectionListRow.RealCollectionTime) + " DESC",
-            QueryableSource = queryable
+            QueryableSource = BuildCurrentQuery(_queryDbContext)
         };
-
         gridControl.ItemsSource = _serverSource;
+
+        // 「已收信息」tab 的主表与 Tab1 共用同一套筛选条件，但各自持有独立上下文/数据源。
+        _detailQueryDbContext = new SageLightDbContext();
+        _detailMasterSource = new EntityServerModeSource
+        {
+            ElementType = typeof(RealCollectionListRow),
+            KeyExpression = nameof(RealCollectionListRow.RealCollectionId),
+            DefaultSorting = nameof(RealCollectionListRow.RealCollectionTime) + " DESC",
+            QueryableSource = BuildCurrentQuery(_detailQueryDbContext)
+        };
+        detailMasterGrid.ItemsSource = _detailMasterSource;
+        hasReceivedDetailGrid.ItemsSource = Array.Empty<HasReceivedDetailRow>();
     }
 
     private void ReloadData() => InitializeServerMode();
@@ -145,9 +217,13 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rc.AccountID";
     private void DisposeServerMode()
     {
         _serverSource?.Dispose();
+        _detailMasterSource?.Dispose();
         _queryDbContext?.Dispose();
+        _detailQueryDbContext?.Dispose();
         _serverSource = null;
+        _detailMasterSource = null;
         _queryDbContext = null;
+        _detailQueryDbContext = null;
     }
 
     #endregion
@@ -228,7 +304,7 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rc.AccountID";
             return;
         }
 
-        if (gridControl.GetFocusedRow() is not RealCollectionListRow row) return;
+        if (GetActiveRow() is not RealCollectionListRow row) return;
 
         using var db = new SageLightDbContext();
         var entity = db.FinaRealCollections.Find(row.RealCollectionId);
@@ -246,7 +322,7 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rc.AccountID";
             return;
         }
 
-        if (gridControl.GetFocusedRow() is not RealCollectionListRow row) return;
+        if (GetActiveRow() is not RealCollectionListRow row) return;
 
         var result = MessageBox.Show($"确定要删除实收「{row.Title}」吗？",
             "确认删除", MessageBoxButton.YesNo, MessageBoxImage.Question);
@@ -261,6 +337,12 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rc.AccountID";
             ReloadData();
         }
     }
+
+    /// <summary>工具栏操作对象：当前选中的 tab 的主表行。</summary>
+    private RealCollectionListRow? GetActiveRow()
+        => tabMain.SelectedIndex == 1
+            ? detailMasterGrid.GetFocusedRow() as RealCollectionListRow
+            : gridControl.GetFocusedRow() as RealCollectionListRow;
 
     private void BtnRefresh_Click(object sender, ItemClickEventArgs e) => ReloadData();
 
@@ -347,6 +429,35 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rc.AccountID";
         }
 
         if (menu.Items.Count > 0) menu.IsOpen = true;
+    }
+
+    #endregion
+
+    #region 已收信息 tab（主从表）
+
+    /// <summary>主表选中实收变化时，刷新其已收明细。</summary>
+    private void DetailMasterGrid_FocusedRowChanged(object sender, FocusedRowChangedEventArgs e)
+        => LoadSelectedDetails();
+
+    private void LoadSelectedDetails()
+    {
+        if (detailMasterGrid.GetFocusedRow() is not RealCollectionListRow row)
+        {
+            hasReceivedDetailGrid.ItemsSource = Array.Empty<HasReceivedDetailRow>();
+            return;
+        }
+
+        using var db = new SageLightDbContext();
+        hasReceivedDetailGrid.ItemsSource = QueryDetails(db, row.RealCollectionId);
+    }
+
+    /// <summary>切到「已收信息」tab 时若尚未选行，自动选中主表第一行。</summary>
+    private void TabMain_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (e.Source != tabMain || tabMain.SelectedIndex != 1) return;
+        if (detailMasterGrid.GetFocusedRow() != null) return;
+        if (detailMasterGrid.VisibleRowCount > 0)
+            detailMasterGridView.FocusedRowHandle = 0;
     }
 
     #endregion
