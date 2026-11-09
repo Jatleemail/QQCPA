@@ -23,6 +23,8 @@ public sealed class PerformanceBatchLogTests
 
         var importPath = Path.Combine(Path.GetTempPath(), $"perf-log-{Guid.NewGuid():N}.xlsx");
         var exportPath = Path.Combine(Path.GetTempPath(), $"perf-log-out-{Guid.NewGuid():N}.xlsx");
+        // 与 RunImport 传入的文件名一致，用于 SaveBatch 中途失败时按唯一文件名兜底清理。
+        var fileName = Path.GetFileName(importPath);
         int? batchId = null;
         try
         {
@@ -38,7 +40,7 @@ public sealed class PerformanceBatchLogTests
             }
 
             batchId = PerformanceBatchService.RunImport(
-                importPath, null, Path.GetFileName(importPath), 211, "刘建伟");
+                importPath, null, fileName, 211, "刘建伟");
 
             var header = PerformanceBatchService.LoadBatches().Single(b => b.BatchId == batchId);
             Assert.Equal(1, header.TotalCount);
@@ -67,6 +69,17 @@ public sealed class PerformanceBatchLogTests
                     .ExecuteDelete();
                 cleanup.SysPerformanceBatchLogs
                     .Where(b => b.BatchId == batchId.Value)
+                    .ExecuteDelete();
+            }
+            // SaveBatch 中途失败时 batchId 仍为 null，按本次唯一文件名兜底清理。
+            using (var cleanup = new SageLightDbContext())
+            {
+                cleanup.SysPerformanceBatchLogDetails
+                    .Where(d => cleanup.SysPerformanceBatchLogs
+                        .Any(b => b.BatchId == d.BatchId && b.FileName == fileName))
+                    .ExecuteDelete();
+                cleanup.SysPerformanceBatchLogs
+                    .Where(b => b.FileName == fileName)
                     .ExecuteDelete();
             }
             using (var restore = new SageLightDbContext())

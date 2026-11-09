@@ -298,38 +298,50 @@ public static class PerformanceBatchService
         int? userId, string userName)
     {
         using var db = new SageLightDbContext();
-        var header = new SysPerformanceBatchLog
+        using var tx = db.Database.BeginTransaction();
+        try
         {
-            CreateTime = DateTime.Now,
-            UserId = userId,
-            UserName = userName,
-            FileName = fileName,
-            TotalCount = result.Total,
-            SuccessCount = result.Success,
-            FailCount = result.Fail
-        };
-        db.SysPerformanceBatchLogs.Add(header);
-        db.SaveChanges();
-
-        foreach (var chunk in result.Rows.Chunk(1000))
-        {
-            var details = chunk.Select(r => new SysPerformanceBatchLogDetail
+            var header = new SysPerformanceBatchLog
             {
-                BatchId = header.BatchId,
-                RowNo = r.RowNo,
-                ProjectId = r.ProjectId,
-                ProjectNumber = r.ProjectNumber,
-                ProjectName = r.ProjectName,
-                OldValue = r.OldValue,
-                NewValue = r.NewValue,
-                IsSuccess = r.IsSuccess,
-                Message = r.Message
-            }).ToList();
-            db.SysPerformanceBatchLogDetails.AddRange(details);
+                CreateTime = DateTime.Now,
+                UserId = userId,
+                UserName = userName,
+                FileName = fileName,
+                // 计数一律从明细派生，不信任调用方传入的聚合字段。
+                TotalCount = result.Rows.Count,
+                SuccessCount = result.Rows.Count(r => r.IsSuccess),
+                FailCount = result.Rows.Count(r => !r.IsSuccess)
+            };
+            db.SysPerformanceBatchLogs.Add(header);
             db.SaveChanges();
-            db.ChangeTracker.Clear();
+
+            foreach (var chunk in result.Rows.Chunk(1000))
+            {
+                var details = chunk.Select(r => new SysPerformanceBatchLogDetail
+                {
+                    BatchId = header.BatchId,
+                    RowNo = r.RowNo,
+                    ProjectId = r.ProjectId,
+                    ProjectNumber = r.ProjectNumber,
+                    ProjectName = r.ProjectName,
+                    OldValue = r.OldValue,
+                    NewValue = r.NewValue,
+                    IsSuccess = r.IsSuccess,
+                    Message = r.Message
+                }).ToList();
+                db.SysPerformanceBatchLogDetails.AddRange(details);
+                db.SaveChanges();
+                db.ChangeTracker.Clear();
+            }
+
+            tx.Commit();
+            return header.BatchId;
         }
-        return header.BatchId;
+        catch
+        {
+            tx.Rollback();
+            throw;
+        }
     }
 
     /// <summary>导入 + 落库，返回批次ID。UI 的进度框直接消费 progress。</summary>
