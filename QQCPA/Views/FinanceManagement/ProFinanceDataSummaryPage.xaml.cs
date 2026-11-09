@@ -144,11 +144,13 @@ LEFT JOIN (SELECT ProjectID, SUM(Amount) AS Amount FROM Fina_HasPayable GROUP BY
         CmbInstitution.DisplayMember = "Name";
         CmbInstitution.SelectedIndex = 0;
 
-        // 服务类型
-        var serviceTypes = db.SysDictionaries
-            .Where(d => d.TableName == "Proj_BaseInfo" && d.Type == "ServiceType")
+        // 服务类型：服务体系字典的二级节点（与老系统 DictionaryModel.ServiceSystemLevel2、
+        // 本仓 ProjectWindow/ProjectListPage 同口径）。此前误查 Sys_Dictionary 的
+        // TableName='Proj_BaseInfo' + Type='ServiceType'，该组合在库里 0 行 → 下拉永远为空。
+        var serviceTypes = db.SysFileDictionaries
+            .Where(d => d.FileType == "ServiceSystem" && d.Level == 2)
             .OrderBy(d => d.Sort).ToList();
-        serviceTypes.Insert(0, new SysDictionary { DictionaryId = 0, Name = "全部" });
+        serviceTypes.Insert(0, new SysFileDictionary { FileDictionaryId = 0, Name = "全部" });
         CmbServiceType.ItemsSource = serviceTypes;
         CmbServiceType.DisplayMember = "Name";
         CmbServiceType.SelectedIndex = 0;
@@ -164,11 +166,13 @@ LEFT JOIN (SELECT ProjectID, SUM(Amount) AS Amount FROM Fina_HasPayable GROUP BY
         CmbAnnual.ItemsSource = annuals;
         CmbAnnual.SelectedIndex = 0;
 
-        // 状态
-        var statuses = db.SysDictionaries
-            .Where(d => d.TableName == "Proj_BaseInfo" && d.Type == "Status")
+        // 状态：项目状态字典（与老系统 DictionaryModel.ProjectStatus、
+        // 本仓 WorkflowConfigService.LoadProjectStatuses 同口径）。此前误查 Sys_Dictionary
+        // 的 TableName='Proj_BaseInfo' + Type='Status'，库里 0 行 → 下拉永远为空。
+        var statuses = db.SysProjectDictionaries
+            .Where(d => d.ProjectDictionary == "Status")
             .OrderBy(d => d.Sort).ToList();
-        statuses.Insert(0, new SysDictionary { DictionaryId = 0, Name = "全部" });
+        statuses.Insert(0, new SysProjectDictionary { ProjectDictionaryId = 0, Name = "全部" });
         CmbStatus.ItemsSource = statuses;
         CmbStatus.DisplayMember = "Name";
         CmbStatus.SelectedIndex = 0;
