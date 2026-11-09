@@ -2,12 +2,29 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Microsoft.EntityFrameworkCore;
 using OfficeOpenXml;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Views.FinanceManagement;
 
 namespace QQCPA.Services;
+
+/// <summary>导入进度：Done/Total + 当前处理的项目描述。</summary>
+public sealed record PerformanceBatchProgress(int Done, int Total, string Current = null);
+
+/// <summary>导入结果的一行。</summary>
+public sealed record PerformanceImportRow(
+    int RowNo, int? ProjectId, string ProjectNumber, string ProjectName,
+    bool? OldValue, bool? NewValue, bool IsSuccess, string Message);
+
+public sealed class PerformanceImportResult
+{
+    public int Total { get; init; }
+    public int Success { get; init; }
+    public int Fail { get; init; }
+    public List<PerformanceImportRow> Rows { get; init; } = new();
+}
 
 /// <summary>
 /// 项目财务总表的绩效导出/导入与批处理日志。
@@ -88,5 +105,190 @@ public static class PerformanceBatchService
         sheet.Cells[1, 1, fitRows, headers.Length].AutoFitColumns(10, 40);
 
         pkg.SaveAs(new FileInfo(path));
+    }
+
+    /// <summary>读取第一个工作表，逐行校验并更新；单行失败不影响其他行。</summary>
+    public static PerformanceImportResult Import(
+        string path, IProgress<PerformanceBatchProgress> progress = null)
+    {
+        ExcelPackage.LicenseContext = LicenseContext.NonCommercial;
+
+        using var pkg = new ExcelPackage(new FileInfo(path));
+        var sheet = pkg.Workbook.Worksheets.FirstOrDefault()
+            ?? throw new InvalidDataException("Excel 中没有工作表");
+        if (sheet.Dimension == null)
+            throw new InvalidDataException("Excel 工作表为空");
+
+        var idCol = FindHeaderColumn(sheet, t =>
+            t.StartsWith("项目ID", StringComparison.OrdinalIgnoreCase));
+        var perfCol = FindHeaderColumn(sheet, t => t == PerformanceHeader);
+        if (idCol == 0 || perfCol == 0)
+            throw new InvalidDataException("缺少必需列：项目ID / 绩效");
+
+        var raw = new List<(int RowNo, int? ProjectId, string PerfText, bool? PerfBool)>();
+        for (var row = 2; row <= sheet.Dimension.End.Row; row++)
+        {
+            var idCell = sheet.Cells[row, idCol];
+            var perfCell = sheet.Cells[row, perfCol];
+            var perfText = perfCell.Text?.Trim() ?? "";
+            if (string.IsNullOrEmpty(idCell.Text?.Trim()) && string.IsNullOrEmpty(perfText))
+                continue;
+
+            TryReadProjectId(idCell, out var id, out var idValid);
+            bool? perfBool = perfCell.Value is bool b ? b : null;
+            raw.Add((row, idValid ? id : (int?)null, perfText, perfBool));
+        }
+
+        var duplicateIds = raw.Where(x => x.ProjectId.HasValue)
+            .GroupBy(x => x.ProjectId!.Value)
+            .Where(g => g.Count() > 1)
+            .Select(g => g.Key)
+            .ToHashSet();
+
+        using var db = new SageLightDbContext();
+        var projects = LoadProjectSnapshots(db,
+            raw.Where(x => x.ProjectId.HasValue).Select(x => x.ProjectId!.Value).Distinct().ToList());
+
+        var rows = new List<PerformanceImportRow>(raw.Count);
+        var success = 0;
+        var total = raw.Count;
+
+        for (var i = 0; i < raw.Count; i++)
+        {
+            var item = raw[i];
+            var label = $"第 {item.RowNo} 行";
+            if (item.ProjectId.HasValue && projects.TryGetValue(item.ProjectId.Value, out var snap))
+                label = $"{snap.ProjectNumber} {snap.Name}".Trim();
+
+            progress?.Report(new PerformanceBatchProgress(i, total, label));
+
+            projects.TryGetValue(item.ProjectId ?? -1, out var project);
+            var rowResult = ImportOne(db, item, project, duplicateIds);
+            rows.Add(rowResult);
+            if (rowResult.IsSuccess) success++;
+        }
+        progress?.Report(new PerformanceBatchProgress(total, total, ""));
+
+        return new PerformanceImportResult
+        {
+            Total = total,
+            Success = success,
+            Fail = total - success,
+            Rows = rows
+        };
+    }
+
+    private sealed record ProjectSnapshot(
+        int ProjectId, string ProjectNumber, string Name, bool? IsPerformance);
+
+    private static Dictionary<int, ProjectSnapshot> LoadProjectSnapshots(
+        SageLightDbContext db, List<int> ids)
+    {
+        var result = new Dictionary<int, ProjectSnapshot>();
+        foreach (var chunk in ids.Chunk(1000))
+        {
+            var chunkIds = chunk.ToList();
+            var rows = db.ProjBaseInfos.AsNoTracking()
+                .Where(p => chunkIds.Contains(p.ProjectId))
+                .Select(p => new { p.ProjectId, p.ProjectNumber, p.Name, p.IsPerformance })
+                .ToList();
+            foreach (var r in rows)
+                result[r.ProjectId] = new ProjectSnapshot(
+                    r.ProjectId, r.ProjectNumber ?? "", r.Name ?? "", r.IsPerformance);
+        }
+        return result;
+    }
+
+    private static PerformanceImportRow ImportOne(
+        SageLightDbContext db,
+        (int RowNo, int? ProjectId, string PerfText, bool? PerfBool) item,
+        ProjectSnapshot project,
+        HashSet<int> duplicateIds)
+    {
+        string number = project?.ProjectNumber ?? "";
+        string name = project?.Name ?? "";
+        bool? oldValue = project?.IsPerformance;
+
+        PerformanceImportRow Fail(string message) => new(
+            item.RowNo, item.ProjectId, number, name, oldValue, null, false, message);
+
+        if (!item.ProjectId.HasValue)
+            return Fail("项目ID无效");
+
+        if (!TryParsePerformance(item.PerfBool, item.PerfText, out var target))
+            return Fail("绩效值应为 是/否");
+
+        if (duplicateIds.Contains(item.ProjectId.Value))
+            return Fail("文件内项目ID重复");
+
+        if (project == null)
+            return Fail("项目不存在");
+
+        if ((project.IsPerformance ?? false) == target)
+            return new PerformanceImportRow(item.RowNo, item.ProjectId, number, name,
+                oldValue, target, true, "成功（无变化）");
+
+        try
+        {
+            db.Database.ExecuteSqlRaw(
+                "UPDATE Proj_BaseInfo SET IsPerformance = @p0 WHERE ProjectID = @p1",
+                target, item.ProjectId.Value);
+            return new PerformanceImportRow(item.RowNo, item.ProjectId, number, name,
+                oldValue, target, true, "成功");
+        }
+        catch (Exception ex)
+        {
+            var message = ex.Message.Length > 200 ? ex.Message[..200] : ex.Message;
+            return new PerformanceImportRow(item.RowNo, item.ProjectId, number, name,
+                oldValue, null, false, message);
+        }
+    }
+
+    private static int FindHeaderColumn(ExcelWorksheet sheet, Func<string, bool> match)
+    {
+        for (var c = 1; c <= sheet.Dimension.End.Column; c++)
+        {
+            var text = sheet.Cells[1, c].Text?.Trim() ?? "";
+            if (match(text)) return c;
+        }
+        return 0;
+    }
+
+    private static void TryReadProjectId(ExcelRange cell, out int id, out bool valid)
+    {
+        id = 0;
+        valid = false;
+        switch (cell.Value)
+        {
+            case int i:
+                id = i;
+                valid = true;
+                break;
+            case double d when d == Math.Floor(d) && d >= int.MinValue && d <= int.MaxValue:
+                id = (int)d;
+                valid = true;
+                break;
+            default:
+                valid = int.TryParse((cell.Text ?? "").Trim(), out id);
+                break;
+        }
+    }
+
+    private static bool TryParsePerformance(bool? boolValue, string text, out bool value)
+    {
+        if (boolValue.HasValue)
+        {
+            value = boolValue.Value;
+            return true;
+        }
+        switch ((text ?? "").Trim().ToLowerInvariant())
+        {
+            case "是": case "y": case "yes": case "true": case "1":
+                value = true; return true;
+            case "否": case "n": case "no": case "false": case "0":
+                value = false; return true;
+            default:
+                value = false; return false;
+        }
     }
 }
