@@ -82,4 +82,6 @@ public partial class PerformanceBatchLogWindow : Window
     // ---- 直测钩子 ----
     public IEnumerable BatchItemsForTest => gridBatches.ItemsSource as IEnumerable;
     public IEnumerable DetailItemsForTest => gridDetails.ItemsSource as IEnumerable;
+    public SysPerformanceBatchLog SelectedBatchForTest
+        => gridBatches.SelectedItem as SysPerformanceBatchLog;
 }
