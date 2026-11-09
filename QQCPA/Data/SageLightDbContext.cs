@@ -114,6 +114,10 @@ public partial class SageLightDbContext : DbContext
 
     public virtual DbSet<SysOrganization> SysOrganizations { get; set; }
 
+    public virtual DbSet<SysPerformanceBatchLog> SysPerformanceBatchLogs { get; set; }
+
+    public virtual DbSet<SysPerformanceBatchLogDetail> SysPerformanceBatchLogDetails { get; set; }
+
     public virtual DbSet<SysPosition> SysPositions { get; set; }
 
     public virtual DbSet<SysProjectDictionary> SysProjectDictionaries { get; set; }
