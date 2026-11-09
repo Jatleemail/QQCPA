@@ -118,18 +118,27 @@
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
-            <!-- 搜索面板开关：本页没有工具栏，放在网格上方右侧 -->
-            <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,3">
-                <Button x:Name="SearchToggleBtn" Click="SearchToggleBtn_Click"
-                        Padding="10,3,10,3" Height="28">
-                    <Button.Content>
-                        <StackPanel Orientation="Horizontal">
-                            <Image Margin="0,0,3,0" Source="/Assets/Icons/ActionIcon/configure.png" Width="16" Height="16"/>
-                            <TextBlock VerticalAlignment="Center" Text="搜索面板" FontSize="12"/>
-                        </StackPanel>
-                    </Button.Content>
-                </Button>
-            </StackPanel>
+            <!-- 关键字查询（左） + 搜索面板开关（右）：本页没有工具栏，放在网格上方 -->
+            <Grid Grid.Row="0" Margin="0,0,0,3">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                    <TextBlock Text="关键字：" VerticalAlignment="Center" Margin="0,0,5,0" Foreground="#555"/>
+                    <dxe:TextEdit x:Name="TxtKeyword" Width="220" Height="26"
+                                  NullText="项目编号/项目名称"/>
+                    <dx:SimpleButton x:Name="BtnKeywordSearch" Content="查询" Width="70" Height="26"
+                                     Margin="5,0,0,0" Click="BtnKeywordSearch_Click"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button x:Name="SearchToggleBtn" Click="SearchToggleBtn_Click"
+                            Padding="10,3,10,3" Height="28">
+                        <Button.Content>
+                            <StackPanel Orientation="Horizontal">
+                                <Image Margin="0,0,3,0" Source="/Assets/Icons/ActionIcon/configure.png" Width="16" Height="16"/>
+                                <TextBlock VerticalAlignment="Center" Text="搜索面板" FontSize="12"/>
+                            </StackPanel>
+                        </Button.Content>
+                    </Button>
+                </StackPanel>
+            </Grid>
 
             <Border Grid.Row="1" Margin="0,5,0,0" BorderThickness="0,2,0,0" BorderBrush="{StaticResource LightBlueBrush}">
                 <dxg:GridControl x:Name="gridControl"

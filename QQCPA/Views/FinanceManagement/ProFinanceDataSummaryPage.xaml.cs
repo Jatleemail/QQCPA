@@ -17,6 +17,7 @@ public partial class ProFinanceDataSummaryPage : UserControl
     private SageLightDbContext _queryDbContext;
     private bool _initialized;
     private List<ProFinanceSummaryDisplayRow> _allRows = new();
+    private string _keyword = string.Empty;
 
     /// <summary>表头全选框的三态显示（false=空 / true=全勾 / null=部分勾）。
     /// 表头 CheckBox 在 HeaderTemplate 里，拿不到控件字段，三态经此 DP 单向推送。</summary>
@@ -116,8 +117,7 @@ LEFT JOIN (SELECT ProjectID, SUM(Amount) AS Amount FROM Fina_HasPayable GROUP BY
             IsPerformance = s.IsPerformance
         }).ToList();
 
-        gridControl.ItemsSource = _allRows;
-        UpdateSummaryFooter();
+        ApplyKeywordFilter(_keyword);
         UpdateSelectAllState();
 
         // 项目编号/名称长度差异很大，固定宽度会截断；按内容自适应。
@@ -209,6 +209,35 @@ LEFT JOIN (SELECT ProjectID, SUM(Amount) AS Amount FROM Fina_HasPayable GROUP BY
     private void Filter_Changed(object sender, RoutedEventArgs e) => ApplyMemoryFilter();
 
     private void BtnSearch_Click(object sender, RoutedEventArgs e) => LoadData();
+
+    private void BtnKeywordSearch_Click(object sender, RoutedEventArgs e)
+        => ApplyKeywordFilter(TxtKeyword.Text);
+
+    /// <summary>按项目编号/名称过滤当前全量行；空关键字恢复全量。</summary>
+    public void ApplyKeywordFilter(string keyword)
+    {
+        _keyword = (keyword ?? string.Empty).Trim();
+        if (_keyword.Length == 0)
+        {
+            gridControl.ItemsSource = _allRows;
+        }
+        else
+        {
+            gridControl.ItemsSource = _allRows
+                .Where(r => Contains(r.ProjectNumber, _keyword) || Contains(r.Name, _keyword))
+                .ToList();
+        }
+        UpdateSummaryFooter();
+    }
+
+    private static bool Contains(string value, string keyword)
+        => (value ?? string.Empty).Contains(keyword, StringComparison.OrdinalIgnoreCase);
+
+    public IReadOnlyList<ProFinanceSummaryDisplayRow> DisplayRowsForTest
+        => (gridControl.ItemsSource as IEnumerable<ProFinanceSummaryDisplayRow>)?.ToList()
+           ?? new List<ProFinanceSummaryDisplayRow>();
+
+    public string SummaryReceiveableForTest => TxtSumReceiveable.Text;
 
     private void ApplyMemoryFilter()
     {
