@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using OfficeOpenXml;
 using QQCPA.Data;
 using QQCPA.Helpers;
+using QQCPA.Models;
 using QQCPA.Views.FinanceManagement;
 
 namespace QQCPA.Services;
@@ -290,5 +291,102 @@ public static class PerformanceBatchService
             default:
                 value = false; return false;
         }
+    }
+
+    /// <summary>把一次导入结果写成批次头 + 明细，返回批次ID。</summary>
+    public static int SaveBatch(PerformanceImportResult result, string fileName,
+        int? userId, string userName)
+    {
+        using var db = new SageLightDbContext();
+        var header = new SysPerformanceBatchLog
+        {
+            CreateTime = DateTime.Now,
+            UserId = userId,
+            UserName = userName,
+            FileName = fileName,
+            TotalCount = result.Total,
+            SuccessCount = result.Success,
+            FailCount = result.Fail
+        };
+        db.SysPerformanceBatchLogs.Add(header);
+        db.SaveChanges();
+
+        foreach (var chunk in result.Rows.Chunk(1000))
+        {
+            var details = chunk.Select(r => new SysPerformanceBatchLogDetail
+            {
+                BatchId = header.BatchId,
+                RowNo = r.RowNo,
+                ProjectId = r.ProjectId,
+                ProjectNumber = r.ProjectNumber,
+                ProjectName = r.ProjectName,
+                OldValue = r.OldValue,
+                NewValue = r.NewValue,
+                IsSuccess = r.IsSuccess,
+                Message = r.Message
+            }).ToList();
+            db.SysPerformanceBatchLogDetails.AddRange(details);
+            db.SaveChanges();
+            db.ChangeTracker.Clear();
+        }
+        return header.BatchId;
+    }
+
+    /// <summary>导入 + 落库，返回批次ID。UI 的进度框直接消费 progress。</summary>
+    public static int RunImport(string path, IProgress<PerformanceBatchProgress> progress,
+        string fileName, int? userId, string userName)
+    {
+        var result = Import(path, progress);
+        return SaveBatch(result, fileName, userId, userName);
+    }
+
+    public static List<SysPerformanceBatchLog> LoadBatches()
+    {
+        using var db = new SageLightDbContext();
+        return db.SysPerformanceBatchLogs.AsNoTracking()
+            .OrderByDescending(b => b.BatchId)
+            .ToList();
+    }
+
+    public static List<SysPerformanceBatchLogDetail> LoadDetails(int batchId)
+    {
+        using var db = new SageLightDbContext();
+        return db.SysPerformanceBatchLogDetails.AsNoTracking()
+            .Where(d => d.BatchId == batchId)
+            .OrderBy(d => d.RowNo)
+            .ToList();
+    }
+
+    /// <summary>由明细实时生成可下载的日志 Excel。</summary>
+    public static void ExportBatchLog(int batchId, string path)
+    {
+        ExcelPackage.LicenseContext = LicenseContext.NonCommercial;
+        var details = LoadDetails(batchId);
+
+        using var pkg = new ExcelPackage();
+        var sheet = pkg.Workbook.Worksheets.Add("批处理日志");
+        var headers = new[] { "行号", "项目ID", "项目编号", "项目名称", "原绩效", "新绩效", "结果", "失败原因" };
+        for (var c = 0; c < headers.Length; c++)
+            sheet.Cells[1, c + 1].Value = headers[c];
+
+        for (var i = 0; i < details.Count; i++)
+        {
+            var d = details[i];
+            var row = i + 2;
+            sheet.Cells[row, 1].Value = d.RowNo;
+            sheet.Cells[row, 2].Value = d.ProjectId;
+            sheet.Cells[row, 3].Value = d.ProjectNumber;
+            sheet.Cells[row, 4].Value = d.ProjectName;
+            sheet.Cells[row, 5].Value = d.OldText;
+            sheet.Cells[row, 6].Value = d.NewText;
+            sheet.Cells[row, 7].Value = d.ResultText;
+            sheet.Cells[row, 8].Value = d.Message;
+        }
+        sheet.Cells[1, 1, 1, headers.Length].Style.Font.Bold = true;
+        sheet.View.FreezePanes(2, 1);
+        var fitRows = Math.Min(details.Count + 1, 200);
+        sheet.Cells[1, 1, fitRows, headers.Length].AutoFitColumns(10, 60);
+
+        pkg.SaveAs(new FileInfo(path));
     }
 }
