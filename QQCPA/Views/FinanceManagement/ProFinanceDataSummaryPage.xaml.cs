@@ -227,11 +227,22 @@ LEFT JOIN (SELECT ProjectID, SUM(Amount) AS Amount FROM Fina_HasPayable GROUP BY
                 .Where(r => Contains(r.ProjectNumber, _keyword) || Contains(r.Name, _keyword))
                 .ToList();
         }
+
+        // 输入框与内部关键字保持一致：搜索面板「搜索」触发 LoadData() 时用到的是框内文本。
+        if (!string.Equals(TxtKeyword.Text, _keyword, StringComparison.Ordinal))
+            TxtKeyword.Text = _keyword;
+
         UpdateSummaryFooter();
+        UpdateSelectAllState();
     }
 
     private static bool Contains(string value, string keyword)
         => (value ?? string.Empty).Contains(keyword, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>当前展示行（过滤后可能是全量子集）；ItemsSource 未设置时回退全量。</summary>
+    private List<ProFinanceSummaryDisplayRow> CurrentDisplayRows()
+        => (gridControl.ItemsSource as IEnumerable<ProFinanceSummaryDisplayRow>)?.ToList()
+           ?? _allRows;
 
     public IReadOnlyList<ProFinanceSummaryDisplayRow> DisplayRowsForTest
         => (gridControl.ItemsSource as IEnumerable<ProFinanceSummaryDisplayRow>)?.ToList()
@@ -239,12 +250,12 @@ LEFT JOIN (SELECT ProjectID, SUM(Amount) AS Amount FROM Fina_HasPayable GROUP BY
 
     public string SummaryReceiveableForTest => TxtSumReceiveable.Text;
 
-    private void ApplyMemoryFilter()
-    {
-        if (_allRows == null || _allRows.Count == 0) return;
-        gridControl.ItemsSource = _allRows;
-        UpdateSummaryFooter();
-    }
+    public bool? SelectAllStateForTest => SelectAllState;
+
+    public void SelectAllPerformanceForTest()
+        => SelectAllPerformance_Click(this, new RoutedEventArgs());
+
+    private void ApplyMemoryFilter() => ApplyKeywordFilter(_keyword);
 
     #endregion
 
@@ -314,17 +325,18 @@ LEFT JOIN (SELECT ProjectID, SUM(Amount) AS Amount FROM Fina_HasPayable GROUP BY
 
     /// <summary>表头全选/全不选点击：存在未勾行 → 全部勾上，否则全部取消。
     /// 先改内存模型（各已渲染格的勾选框随 INPC 刷新），再一次性批量写库；
-    /// 写库失败整批回滚界面状态。</summary>
+    /// 写库失败整批回滚界面状态。只作用于当前展示行：过滤态下不写被隐藏的行。</summary>
     private void SelectAllPerformance_Click(object sender, RoutedEventArgs e)
     {
-        if (_allRows.Count == 0)
+        var rows = CurrentDisplayRows();
+        if (rows.Count == 0)
         {
             UpdateSelectAllState();
             return;
         }
 
-        var target = _allRows.Any(r => !r.IsPerformance);
-        var changed = _allRows.Where(r => r.IsPerformance != target).ToList();
+        var target = rows.Any(r => !r.IsPerformance);
+        var changed = rows.Where(r => r.IsPerformance != target).ToList();
         foreach (var row in changed)
             row.IsPerformance = target;
 
@@ -346,11 +358,12 @@ LEFT JOIN (SELECT ProjectID, SUM(Amount) AS Amount FROM Fina_HasPayable GROUP BY
         UpdateSelectAllState();
     }
 
-    /// <summary>表头三态刷新：无行=空；部分勾=不定；全勾=勾。</summary>
+    /// <summary>表头三态刷新：无行=空；部分勾=不定；全勾=勾。按当前展示行计算。</summary>
     private void UpdateSelectAllState()
     {
-        var total = _allRows.Count;
-        var checkedCount = _allRows.Count(r => r.IsPerformance);
+        var rows = CurrentDisplayRows();
+        var total = rows.Count;
+        var checkedCount = rows.Count(r => r.IsPerformance);
         SelectAllState = total == 0 || checkedCount == 0
             ? false
             : checkedCount == total ? true : null;
