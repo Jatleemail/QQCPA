@@ -3,9 +3,11 @@ using Microsoft.EntityFrameworkCore;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
+using QQCPA.Services;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -386,6 +388,73 @@ LEFT JOIN (SELECT ProjectID, SUM(Amount) AS Amount FROM Fina_HasPayable GROUP BY
             gridView.ExportToXlsx(dialog.FileName);
             MessageBox.Show("导出成功", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
         }
+    }
+
+    /// <summary>绩效导出：全部展示字段 + 项目ID，绩效列为可编辑的 是/否。</summary>
+    public void ExportPerformance()
+    {
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Filter = "Excel Files (*.xlsx)|*.xlsx",
+            FileName = $"项目财务绩效_{DateTime.Now:yyyyMMddHHmm}.xlsx"
+        };
+        if (dialog.ShowDialog() != true) return;
+
+        try
+        {
+            PerformanceBatchService.Export(DisplayRowsForTest, dialog.FileName);
+            MessageBox.Show("导出成功", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"导出失败：{ex.Message}", "提示",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    /// <summary>批处理绩效导入：进度框 + 结果/日志窗口。</summary>
+    public async Task ImportPerformanceAsync()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Filter = "Excel Files (*.xlsx)|*.xlsx",
+            CheckFileExists = true
+        };
+        if (dialog.ShowDialog() != true) return;
+
+        int batchId;
+        try
+        {
+            batchId = await KnowledgeManagement.ProgressDialog.RunModalAsync(
+                "正在批量更新绩效",
+                dlg => Task.Run(() => PerformanceBatchService.RunImport(
+                    dialog.FileName,
+                    new Progress<PerformanceBatchProgress>(p =>
+                        dlg.Report(new KnowledgeManagement.ProgressState(
+                            p.Done, p.Total, p.Current))),
+                    System.IO.Path.GetFileName(dialog.FileName),
+                    Session.CurrentUser?.UserId,
+                    Session.CurrentUser?.Name)));
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"批量导入失败：{ex.Message}", "提示",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        LoadData();
+        ShowOwnedWindow(new PerformanceBatchLogWindow(batchId));
+    }
+
+    public void OpenPerformanceBatchLog()
+        => ShowOwnedWindow(new PerformanceBatchLogWindow());
+
+    private static void ShowOwnedWindow(Window window)
+    {
+        window.Owner = KnowledgeManagement.ProgressDialog.PickOwnerWindow(
+            Application.Current?.Windows?.OfType<Window>() ?? System.Linq.Enumerable.Empty<Window>());
+        window.ShowDialog();
     }
 
     #endregion

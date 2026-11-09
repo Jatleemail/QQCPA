@@ -17,6 +17,9 @@
                     <dxb:Bar.ItemLinks>
                         <dxb:BarButtonItemLink BarItemName="btnRefresh"/>
                         <dxb:BarButtonItemLink BarItemName="btnExport"/>
+                        <dxb:BarButtonItemLink BarItemName="btnPerformanceExport"/>
+                        <dxb:BarButtonItemLink BarItemName="btnPerformanceImport"/>
+                        <dxb:BarButtonItemLink BarItemName="btnPerformanceLog"/>
                     </dxb:Bar.ItemLinks>
                 </dxb:Bar>
             </dxb:BarManager.Bars>
@@ -33,12 +36,31 @@
                                    GlyphSize="Small"
                                    BarItemDisplayMode="ContentAndGlyph"
                                    ItemClick="BtnExport_Click"/>
+                <dxb:BarButtonItem x:Name="btnPerformanceExport"
+                                   Content="绩效导出"
+                                   Glyph="/QQCPA;component/Assets/Icons/ActionIcon/export.png"
+                                   GlyphSize="Small"
+                                   BarItemDisplayMode="ContentAndGlyph"
+                                   ItemClick="BtnPerformanceExport_Click"/>
+                <dxb:BarButtonItem x:Name="btnPerformanceImport"
+                                   Content="批处理绩效导入"
+                                   Glyph="/QQCPA;component/Assets/Icons/ActionIcon/upload.png"
+                                   GlyphSize="Small"
+                                   BarItemDisplayMode="ContentAndGlyph"
+                                   ItemClick="BtnPerformanceImport_Click"/>
+                <dxb:BarButtonItem x:Name="btnPerformanceLog"
+                                   Content="批处理日志"
+                                   Glyph="/QQCPA;component/Assets/Icons/ActionIcon/download.png"
+                                   GlyphSize="Small"
+                                   BarItemDisplayMode="ContentAndGlyph"
+                                   ItemClick="BtnPerformanceLog_Click"/>
             </dxb:BarManager.Items>
             <Grid/>
         </dxb:BarManager>
 
         <!-- TabControl: 项目财务总表在前并默认选中，合同财务总表次之 -->
-        <TabControl Grid.Row="1" x:Name="tabControl" Margin="5" Padding="5">
+        <TabControl Grid.Row="1" x:Name="tabControl" Margin="5" Padding="5"
+                    SelectionChanged="TabControl_SelectionChanged">
             <TabItem x:Name="tabProject" Header="项目财务总表" IsSelected="True">
                 <local:ProFinanceDataSummaryPage x:Name="projectPage"/>
             </TabItem>
