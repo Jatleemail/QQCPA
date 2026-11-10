@@ -658,8 +658,18 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rc.AccountID";
             return;
         }
 
-        if (ShowOwnedWindow(new RealCollectionImportPreviewWindow(preview)) != true)
+        bool? confirmed;
+        try
+        {
+            confirmed = ShowOwnedWindow(new RealCollectionImportPreviewWindow(preview));
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"无法打开导入预览：{ex.Message}", "提示",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
+        }
+        if (confirmed != true) return;
 
         var userId = Session.CurrentUser?.UserId ?? 0;
         RealCollectionImportResult result;
@@ -680,12 +690,13 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rc.AccountID";
             return;
         }
 
+        var fileName = System.IO.Path.GetFileName(dialog.FileName);
         int? batchId = null;
         string? logError = null;
         try
         {
             batchId = RealCollectionImportLogService.SaveBatch(
-                result, System.IO.Path.GetFileName(dialog.FileName),
+                result, fileName,
                 Session.CurrentUser?.UserId, Session.CurrentUser?.Name);
         }
         catch (Exception ex)
@@ -703,27 +714,38 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rc.AccountID";
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 
-        var fileName = System.IO.Path.GetFileName(dialog.FileName);
-        bool canViewHistory;
-        using (var permDb = new SageLightDbContext())
-            canViewHistory = RealCollectionImportLogService.CanUse(permDb);
+        // async void 的调用方（工具栏按钮）没法 catch：数据已提交，后续任何异常
+        // 都不能让它逃出事件处理器（应用没有全局 DispatcherUnhandledException 兜底）。
+        try
+        {
+            bool canViewHistory;
+            using (var permDb = new SageLightDbContext())
+                canViewHistory = RealCollectionImportLogService.CanUse(permDb);
 
-        if (batchId.HasValue && canViewHistory)
-        {
-            ShowOwnedWindow(new RealCollectionImportLogWindow(batchId));
-        }
-        else
-        {
-            if (!batchId.HasValue)
+            if (batchId.HasValue && canViewHistory)
             {
-                MessageBox.Show(
-                    $"实收已写入 {result.Success} 单（成功 {result.Success} / 失败 {result.Fail}），" +
-                    $"但导入日志保存失败：{logError}",
-                    "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+                ShowOwnedWindow(new RealCollectionImportLogWindow(batchId));
             }
+            else
+            {
+                if (!batchId.HasValue)
+                {
+                    MessageBox.Show(
+                        $"实收已写入 {result.Total} 单（成功 {result.Success} / 失败 {result.Fail}），" +
+                        $"但导入日志保存失败：{logError}",
+                        "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
 
-            // 无历史日志权限时只展示本次结果，不暴露其他批次。
-            ShowOwnedWindow(new RealCollectionImportLogWindow(result, fileName));
+                // 无历史日志权限时只展示本次结果，不暴露其他批次。
+                ShowOwnedWindow(new RealCollectionImportLogWindow(result, fileName));
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                $"实收已写入 {result.Total} 单（成功 {result.Success} / 失败 {result.Fail}），" +
+                $"但打开导入日志失败：{ex.Message}",
+                "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
