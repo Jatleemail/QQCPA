@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using QQCPA.Data;
 using QQCPA.Models;
 using System;
@@ -172,7 +173,7 @@ public static class RealCollectionSplitService
     /// realCollectionId &gt; 0 时排除该实收单的明细（其正在被本次拆分替换）。
     /// </summary>
     public static (decimal Receivable, decimal Remaining) GetProjectReceivableInfo(
-        SageLightDbContext db, int projectId, int realCollectionId)
+        SageLightDbContext db, int projectId, int realCollectionId, decimal pendingAmount = 0m)
     {
         var receivable = db.ContractReceiveables
             .Where(r => r.ProjectId == projectId)
@@ -183,7 +184,7 @@ public static class RealCollectionSplitService
                 && (realCollectionId <= 0 || h.RealCollectionId != realCollectionId))
             .Sum(h => h.Amount ?? 0);
 
-        return (receivable, receivable - otherHas);
+        return (receivable, receivable - otherHas - pendingAmount);
     }
 
     /// <summary>
@@ -191,32 +192,49 @@ public static class RealCollectionSplitService
     /// 按项目聚合拆分行金额，逐项目比对——无应收信息 / 余额已用尽 / 分配额超过应收余额，均拦截。
     /// 通过返回 null，否则返回提示文案。
     /// </summary>
-    public static string? ValidateProjectReceivable(IEnumerable<SplitEntry> entries, int realCollectionId)
+    public static string? ValidateProjectReceivable(
+        IEnumerable<SplitEntry> entries,
+        int realCollectionId,
+        SageLightDbContext? db = null,
+        IReadOnlyDictionary<int, decimal>? pendingByProject = null)
     {
         var groups = entries.Where(e => e.ProjectId != null)
             .GroupBy(e => e.ProjectId!.Value)
             .ToList();
         if (groups.Count == 0) return null;
 
-        using var db = new SageLightDbContext();
-        var names = db.ProjBaseInfos.ToDictionary(p => p.ProjectId, p => p.Name ?? "");
-
-        foreach (var g in groups)
+        var owned = db == null;
+        db ??= new SageLightDbContext();
+        try
         {
-            var projectId = g.Key;
-            var name = names.GetValueOrDefault(projectId, $"#{projectId}");
+            var projectIds = groups.Select(g => g.Key).ToList();
+            var names = db.ProjBaseInfos.AsNoTracking()
+                .Where(p => projectIds.Contains(p.ProjectId))
+                .ToDictionary(p => p.ProjectId, p => p.Name ?? "");
 
-            var (receivable, remaining) = GetProjectReceivableInfo(db, projectId, realCollectionId);
-            if (receivable == 0)
-                return $"项目「{name}」暂无应收信息，无法分配收款";
-            if (remaining <= 0)
-                return $"项目「{name}」已收金额已达到应收金额，无法继续分配";
+            foreach (var g in groups)
+            {
+                var projectId = g.Key;
+                var name = names.GetValueOrDefault(projectId, $"#{projectId}");
+                var pending = pendingByProject?.GetValueOrDefault(projectId) ?? 0m;
 
-            var sum = g.Sum(e => e.Amount ?? 0);
-            if (sum > remaining)
-                return $"拆分错误：项目「{name}」分配 {sum:F2} 元超过项目应收余额 {remaining:F2} 元";
+                var (receivable, remaining) =
+                    GetProjectReceivableInfo(db, projectId, realCollectionId, pending);
+                if (receivable == 0)
+                    return $"项目「{name}」暂无应收信息，无法分配收款";
+                if (remaining <= 0)
+                    return $"项目「{name}」已收金额已达到应收金额，无法继续分配";
+
+                var sum = g.Sum(e => e.Amount ?? 0);
+                if (sum > remaining)
+                    return $"拆分错误：项目「{name}」分配 {sum:F2} 元超过项目应收余额 {remaining:F2} 元";
+            }
+
+            return null;
         }
-
-        return null;
+        finally
+        {
+            if (owned) db.Dispose();
+        }
     }
 }
