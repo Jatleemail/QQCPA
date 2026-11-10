@@ -27,6 +27,19 @@ public sealed class PerformanceImportResult
     public List<PerformanceImportRow> Rows { get; init; } = new();
 }
 
+/// <summary>绩效已写库、但批处理日志落库失败。Result 携带已经发生的导入结果，
+/// 让 UI 能如实告知用户「数据已更新、只是审计日志失败」。</summary>
+public sealed class PerformanceBatchLogException : Exception
+{
+    public PerformanceImportResult Result { get; }
+
+    public PerformanceBatchLogException(PerformanceImportResult result, Exception inner)
+        : base(inner.Message, inner)
+    {
+        Result = result;
+    }
+}
+
 /// <summary>
 /// 项目财务总表的绩效导出/导入与批处理日志。
 /// 所有方法不依赖 UI，测试直接传临时文件路径。
@@ -85,25 +98,27 @@ public static class PerformanceBatchService
         }
 
         var lastRow = Math.Max(rows.Count + 1, 2);
-        sheet.Cells[2, 4, lastRow, 12].Style.Numberformat.Format = "#,##0.00";
-
         var headerRange = sheet.Cells[1, 1, 1, headers.Length];
         headerRange.Style.Font.Bold = true;
         headerRange.Style.Fill.PatternType = OfficeOpenXml.Style.ExcelFillStyle.Solid;
         headerRange.Style.Fill.BackgroundColor.SetColor(System.Drawing.Color.LightGray);
         if (rows.Count > 0)
         {
+            // 没有数据行时不写数字格式/数据有效性，避免空文件出现格式区间与校验下拉。
+            sheet.Cells[2, 4, lastRow, 12].Style.Numberformat.Format = "#,##0.00";
+
             var validation = sheet.DataValidations.AddListValidation($"A2:A{rows.Count + 1}");
             validation.Formula.Values.Add("是");
             validation.Formula.Values.Add("否");
             validation.ShowErrorMessage = true;
             validation.ErrorTitle = "绩效";
             validation.Error = "请选择 是 或 否";
+
+            // 只按前 200 行估宽：2 万行全量 AutoFit 会变成秒级操作。
+            var fitRows = Math.Min(rows.Count + 1, 200);
+            sheet.Cells[1, 1, fitRows, headers.Length].AutoFitColumns(10, 40);
         }
         sheet.View.FreezePanes(2, 1);
-        // 只按前 200 行估宽：2 万行全量 AutoFit 会变成秒级操作。
-        var fitRows = Math.Min(rows.Count + 1, 200);
-        sheet.Cells[1, 1, fitRows, headers.Length].AutoFitColumns(10, 40);
 
         pkg.SaveAs(new FileInfo(path));
     }
@@ -157,9 +172,9 @@ public static class PerformanceBatchService
         for (var i = 0; i < raw.Count; i++)
         {
             var item = raw[i];
-            var label = $"第 {item.RowNo} 行";
+            var label = $"正在更新：第 {item.RowNo} 行";
             if (item.ProjectId.HasValue && projects.TryGetValue(item.ProjectId.Value, out var snap))
-                label = $"{snap.ProjectNumber} {snap.Name}".Trim();
+                label = $"正在更新：{snap.ProjectNumber} {snap.Name}".Trim();
 
             progress?.Report(new PerformanceBatchProgress(i, total, label));
 
@@ -213,8 +228,13 @@ public static class PerformanceBatchService
         PerformanceImportRow Fail(string message) => new(
             item.RowNo, item.ProjectId, number, name, oldValue, null, false, message);
 
+        // 校验顺序按 spec §5.2：ID 无效 → 项目不存在 → 绩效值非法 → 文件内重复。
+        // 不存在的项目先报「项目不存在」，避免非法绩效值掩盖真正的问题。
         if (!item.ProjectId.HasValue)
             return Fail("项目ID无效");
+
+        if (project == null)
+            return Fail("项目不存在");
 
         if (!TryParsePerformance(item.PerfBool, item.PerfText, out var target))
             return Fail("绩效值应为 是/否");
@@ -222,18 +242,18 @@ public static class PerformanceBatchService
         if (duplicateIds.Contains(item.ProjectId.Value))
             return Fail("文件内项目ID重复");
 
-        if (project == null)
-            return Fail("项目不存在");
-
         if ((project.IsPerformance ?? false) == target)
             return new PerformanceImportRow(item.RowNo, item.ProjectId, number, name,
                 oldValue, target, true, "成功（无变化）");
 
         try
         {
-            db.Database.ExecuteSqlRaw(
+            var affected = db.Database.ExecuteSqlRaw(
                 "UPDATE Proj_BaseInfo SET IsPerformance = @p0 WHERE ProjectID = @p1",
                 target, item.ProjectId.Value);
+            // 快照之后项目被删/改 ID：未命中任何行，按「项目不存在」处理而不是假装成功。
+            if (affected == 0)
+                return Fail("项目不存在");
             return new PerformanceImportRow(item.RowNo, item.ProjectId, number, name,
                 oldValue, target, true, "成功");
         }
@@ -305,8 +325,8 @@ public static class PerformanceBatchService
             {
                 CreateTime = DateTime.Now,
                 UserId = userId,
-                UserName = userName,
-                FileName = fileName,
+                UserName = Truncate(userName, 50),
+                FileName = Truncate(fileName, 260),
                 // 计数一律从明细派生，不信任调用方传入的聚合字段。
                 TotalCount = result.Rows.Count,
                 SuccessCount = result.Rows.Count(r => r.IsSuccess),
@@ -322,12 +342,13 @@ public static class PerformanceBatchService
                     BatchId = header.BatchId,
                     RowNo = r.RowNo,
                     ProjectId = r.ProjectId,
-                    ProjectNumber = r.ProjectNumber,
-                    ProjectName = r.ProjectName,
+                    // 列宽按 DDL/实体约束截断：单条超长值不应让整批日志回滚。
+                    ProjectNumber = Truncate(r.ProjectNumber, 100),
+                    ProjectName = Truncate(r.ProjectName, 200),
                     OldValue = r.OldValue,
                     NewValue = r.NewValue,
                     IsSuccess = r.IsSuccess,
-                    Message = r.Message
+                    Message = Truncate(r.Message, 200)
                 }).ToList();
                 db.SysPerformanceBatchLogDetails.AddRange(details);
                 db.SaveChanges();
@@ -344,12 +365,23 @@ public static class PerformanceBatchService
         }
     }
 
-    /// <summary>导入 + 落库，返回批次ID。UI 的进度框直接消费 progress。</summary>
+    private static string Truncate(string value, int max)
+        => string.IsNullOrEmpty(value) || value.Length <= max ? value : value[..max];
+
+    /// <summary>导入 + 落库，返回批次ID。UI 的进度框直接消费 progress。
+    /// 日志落库失败时抛 <see cref="PerformanceBatchLogException"/>，携带已完成的导入结果。</summary>
     public static int RunImport(string path, IProgress<PerformanceBatchProgress> progress,
         string fileName, int? userId, string userName)
     {
         var result = Import(path, progress);
-        return SaveBatch(result, fileName, userId, userName);
+        try
+        {
+            return SaveBatch(result, fileName, userId, userName);
+        }
+        catch (Exception ex)
+        {
+            throw new PerformanceBatchLogException(result, ex);
+        }
     }
 
     public static List<SysPerformanceBatchLog> LoadBatches()

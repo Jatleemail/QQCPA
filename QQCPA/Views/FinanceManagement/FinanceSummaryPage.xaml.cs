@@ -8,6 +8,10 @@ namespace QQCPA.Views.FinanceManagement;
 
 public partial class FinanceSummaryPage : UserControl
 {
+    // 权限在登录会话内不变：首次算一次并缓存，避免每次 tab 切换都查库。
+    private bool _canBatch;
+    private bool _canBatchInitialized;
+
     public FinanceSummaryPage()
     {
         InitializeComponent();
@@ -41,7 +45,8 @@ public partial class FinanceSummaryPage : UserControl
 
     private void TabControl_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        // 不做 OriginalSource 过滤：子控件的选择变化冒泡上来时重算一次也无副作用。
+        // 子控件（如下拉框）的 SelectionChanged 也会冒泡到这里；只处理本 TabControl 的事件。
+        if (!ReferenceEquals(e.OriginalSource, tabControl)) return;
         UpdateProjectToolsState();
     }
 
@@ -51,10 +56,15 @@ public partial class FinanceSummaryPage : UserControl
         var onProject = tabProject.IsSelected;
         btnPerformanceExport.IsEnabled = onProject;
 
-        using var db = new SageLightDbContext();
-        var canBatch = PerformanceBatchService.CanUse(db);
-        btnPerformanceImport.IsVisible = canBatch;
-        btnPerformanceLog.IsVisible = canBatch;
+        if (!_canBatchInitialized)
+        {
+            _canBatchInitialized = true;
+            using var db = new SageLightDbContext();
+            _canBatch = PerformanceBatchService.CanUse(db);
+        }
+
+        btnPerformanceImport.IsVisible = _canBatch;
+        btnPerformanceLog.IsVisible = _canBatch;
         btnPerformanceImport.IsEnabled = onProject;
         btnPerformanceLog.IsEnabled = onProject;
     }

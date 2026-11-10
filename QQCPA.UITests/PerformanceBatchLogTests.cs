@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Microsoft.EntityFrameworkCore;
@@ -90,6 +91,55 @@ public sealed class PerformanceBatchLogTests
             }
             if (File.Exists(importPath)) File.Delete(importPath);
             if (File.Exists(exportPath)) File.Delete(exportPath);
+        }
+    }
+
+    [Fact(DisplayName = "TC-PBATCH-LOG-02 超长明细/头字段落库前截断")]
+    public void SaveBatch_TruncatesOverlongColumns()
+    {
+        TestConfigBootstrap.Ensure();
+        var result = new PerformanceImportResult
+        {
+            Total = 1,
+            Success = 1,
+            Fail = 0,
+            Rows = new List<PerformanceImportRow>
+            {
+                new(2, null, new string('N', 300), new string('名', 300),
+                    null, true, true, new string('M', 300))
+            }
+        };
+
+        int? batchId = null;
+        try
+        {
+            // 超长值不应让整批日志写库失败（SQL Server 会按列宽截断报错并回滚）。
+            batchId = PerformanceBatchService.SaveBatch(
+                result, new string('F', 300) + ".xlsx", null, new string('U', 60));
+
+            var details = PerformanceBatchService.LoadDetails(batchId.Value);
+            Assert.Single(details);
+            Assert.Equal(100, details[0].ProjectNumber.Length);
+            Assert.Equal(200, details[0].ProjectName.Length);
+            Assert.Equal(200, details[0].Message.Length);
+
+            var header = PerformanceBatchService.LoadBatches()
+                .Single(b => b.BatchId == batchId.Value);
+            Assert.Equal(260, header.FileName.Length);
+            Assert.Equal(50, header.UserName.Length);
+        }
+        finally
+        {
+            if (batchId.HasValue)
+            {
+                using var cleanup = new SageLightDbContext();
+                cleanup.SysPerformanceBatchLogDetails
+                    .Where(d => d.BatchId == batchId.Value)
+                    .ExecuteDelete();
+                cleanup.SysPerformanceBatchLogs
+                    .Where(b => b.BatchId == batchId.Value)
+                    .ExecuteDelete();
+            }
         }
     }
 }

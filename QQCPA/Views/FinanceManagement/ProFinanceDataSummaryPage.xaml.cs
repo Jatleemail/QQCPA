@@ -393,6 +393,15 @@ LEFT JOIN (SELECT ProjectID, SUM(Amount) AS Amount FROM Fina_HasPayable GROUP BY
     /// <summary>绩效导出：全部展示字段 + 项目ID，绩效列为可编辑的 是/否。</summary>
     public void ExportPerformance()
     {
+        // 当前展示行（过滤后）为空时不弹保存框，直接提示。
+        var rows = CurrentDisplayRows();
+        if (rows.Count == 0)
+        {
+            MessageBox.Show("没有可导出的数据", "提示",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
         var dialog = new Microsoft.Win32.SaveFileDialog
         {
             Filter = "Excel Files (*.xlsx)|*.xlsx",
@@ -402,7 +411,7 @@ LEFT JOIN (SELECT ProjectID, SUM(Amount) AS Amount FROM Fina_HasPayable GROUP BY
 
         try
         {
-            PerformanceBatchService.Export(DisplayRowsForTest, dialog.FileName);
+            PerformanceBatchService.Export(rows, dialog.FileName);
             MessageBox.Show("导出成功", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
@@ -436,6 +445,15 @@ LEFT JOIN (SELECT ProjectID, SUM(Amount) AS Amount FROM Fina_HasPayable GROUP BY
                     Session.CurrentUser?.UserId,
                     Session.CurrentUser?.Name)));
         }
+        catch (PerformanceBatchLogException ex)
+        {
+            // 绩效已经写库，只是审计日志没落上：必须如实告知，不能报「导入失败」。
+            MessageBox.Show(
+                $"绩效已更新 {ex.Result.Total} 行（成功 {ex.Result.Success} / 失败 {ex.Result.Fail}），" +
+                $"但批处理日志写入失败：{ex.InnerException?.Message ?? ex.Message}",
+                "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
         catch (Exception ex)
         {
             MessageBox.Show($"批量导入失败：{ex.Message}", "提示",
@@ -443,8 +461,17 @@ LEFT JOIN (SELECT ProjectID, SUM(Amount) AS Amount FROM Fina_HasPayable GROUP BY
             return;
         }
 
-        LoadData();
-        ShowOwnedWindow(new PerformanceBatchLogWindow(batchId));
+        // async void 的调用方（工具栏按钮）没法 catch：刷新/弹窗异常在这里兜住。
+        try
+        {
+            LoadData();
+            ShowOwnedWindow(new PerformanceBatchLogWindow(batchId));
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"导入已完成，但刷新列表或打开日志失败：{ex.Message}", "提示",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     public void OpenPerformanceBatchLog()

@@ -29,6 +29,9 @@ public sealed class PerformanceBatchSchemaTests
             .Select(rm => rm.RoleId)
             .OrderBy(x => x)
             .ToArray();
-        Assert.Equal(new short[] { 3, 34, 35 }, roleIds);
+        // 只钉住必须有的三个角色；运营中新增授权不应让测试变红。
+        Assert.Contains((short)3, roleIds);
+        Assert.Contains((short)34, roleIds);
+        Assert.Contains((short)35, roleIds);
     }
 }

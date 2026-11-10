@@ -12,6 +12,9 @@ namespace QQCPA.Views.FinanceManagement;
 /// <summary>批处理日志：上方批次历史、下方选中批次明细，可下载明细 Excel。</summary>
 public partial class PerformanceBatchLogWindow : Window
 {
+    // 程序化设置 SelectedItem 期间抑制 CurrentItemChanged，避免同一批次明细加载两次。
+    private bool _suppressDetailLoad;
+
     public PerformanceBatchLogWindow() : this(null) { }
 
     public PerformanceBatchLogWindow(int? initialBatchId)
@@ -25,21 +28,34 @@ public partial class PerformanceBatchLogWindow : Window
         var batches = PerformanceBatchService.LoadBatches();
         gridBatches.ItemsSource = batches;
 
+        // 指定的批次不存在时回落到第一条，而不是清空明细。
         var target = selectBatchId.HasValue
             ? batches.FirstOrDefault(b => b.BatchId == selectBatchId.Value)
-            : batches.FirstOrDefault();
+            : null;
+        target ??= batches.FirstOrDefault();
         if (target == null)
         {
             gridDetails.ItemsSource = null;
             return;
         }
 
-        gridBatches.SelectedItem = target;
+        _suppressDetailLoad = true;
+        try
+        {
+            gridBatches.SelectedItem = target;
+        }
+        finally
+        {
+            _suppressDetailLoad = false;
+        }
+
+        // 显式加载一次明细：抑制了 CurrentItemChanged 后不能依赖事件。
         gridDetails.ItemsSource = PerformanceBatchService.LoadDetails(target.BatchId);
     }
 
     private void GridBatches_CurrentItemChanged(object sender, CurrentItemChangedEventArgs e)
     {
+        if (_suppressDetailLoad) return;
         gridDetails.ItemsSource = e.NewItem is SysPerformanceBatchLog batch
             ? PerformanceBatchService.LoadDetails(batch.BatchId)
             : null;
