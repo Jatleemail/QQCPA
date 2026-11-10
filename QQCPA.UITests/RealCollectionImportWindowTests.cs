@@ -93,4 +93,77 @@ public sealed class RealCollectionImportWindowTests
             db.SaveChanges();
         }
     }
+
+    [Fact(DisplayName = "TC-RC-IMP-WIN-03 预览窗口显示汇总与可导入状态")]
+    public void PreviewWindow_ShowsSummaryAndRows()
+    {
+        var preview = new RealCollectionImportPreview
+        {
+            Groups = new List<RealCollectionImportGroup>
+            {
+                new()
+                {
+                    Identifier = "A001", Title = "可导入", Amount = 10m,
+                    DetailCount = 1, DetailAmount = 10m, CanImport = true
+                },
+                new()
+                {
+                    Identifier = "A002", Title = "失败", Amount = 100m,
+                    DetailCount = 1, DetailAmount = 90m, CanImport = false,
+                    Message = "明细合计 90.00 不等于实收金额 100.00"
+                }
+            }
+        };
+
+        var state = RealCollectionImportTestData.RunOnSta(() =>
+        {
+            var window = new RealCollectionImportPreviewWindow(preview);
+            try
+            {
+                // x:Name 字段是 internal（本仓没有 InternalsVisibleTo），测试用 FindName。
+                var summary = (System.Windows.Controls.TextBlock)window.FindName("TxtSummary");
+                var confirm = (DevExpress.Xpf.Core.SimpleButton)window.FindName("BtnConfirm");
+                return (
+                    Rows: window.RowsForTest.Count,
+                    Summary: summary.Text,
+                    ConfirmEnabled: confirm.IsEnabled);
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.Equal(2, state.Rows);
+        Assert.Contains("可导入 1", state.Summary);
+        Assert.Contains("失败 1", state.Summary);
+        Assert.True(state.ConfirmEnabled);
+    }
+
+    [Fact(DisplayName = "TC-RC-IMP-WIN-04 无任何可导入组时禁用确认")]
+    public void PreviewWindow_NoImportable_DisablesConfirm()
+    {
+        var preview = new RealCollectionImportPreview
+        {
+            Groups = new List<RealCollectionImportGroup>
+            {
+                new()
+                {
+                    Identifier = "A001", Title = "失败", Amount = 100m,
+                    DetailCount = 1, DetailAmount = 90m, CanImport = false,
+                    Message = "明细合计 90.00 不等于实收金额 100.00"
+                }
+            }
+        };
+
+        var enabled = RealCollectionImportTestData.RunOnSta(() =>
+        {
+            var window = new RealCollectionImportPreviewWindow(preview);
+            try
+            {
+                var confirm = (DevExpress.Xpf.Core.SimpleButton)window.FindName("BtnConfirm");
+                return confirm.IsEnabled;
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.False(enabled);
+    }
 }
