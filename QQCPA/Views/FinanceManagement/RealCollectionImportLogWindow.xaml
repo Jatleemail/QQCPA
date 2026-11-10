@@ -54,13 +54,13 @@
                 <dxg:GridColumn FieldName="Title" Header="实收内容" Width="180"/>
                 <dxg:GridColumn FieldName="Amount" Header="金额" Width="100">
                     <dxg:GridColumn.EditSettings>
-                        <dxe:TextEditSettings Mask="N2" MaskType="Numeric"/>
+                        <dxe:TextEditSettings Mask="N2" MaskType="Numeric" MaskUseAsDisplayFormat="True"/>
                     </dxg:GridColumn.EditSettings>
                 </dxg:GridColumn>
                 <dxg:GridColumn FieldName="DetailCount" Header="明细数" Width="70"/>
                 <dxg:GridColumn FieldName="DetailAmount" Header="明细合计" Width="100">
                     <dxg:GridColumn.EditSettings>
-                        <dxe:TextEditSettings Mask="N2" MaskType="Numeric"/>
+                        <dxe:TextEditSettings Mask="N2" MaskType="Numeric" MaskUseAsDisplayFormat="True"/>
                     </dxg:GridColumn.EditSettings>
                 </dxg:GridColumn>
                 <dxg:GridColumn FieldName="RealCollectionId" Header="实收单ID" Width="90"/>

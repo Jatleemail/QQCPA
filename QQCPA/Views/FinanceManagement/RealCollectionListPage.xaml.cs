@@ -751,15 +751,23 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rc.AccountID";
 
     private void BtnImportLog_Click(object sender, ItemClickEventArgs e)
     {
-        using var db = new SageLightDbContext();
-        if (!RealCollectionImportLogService.CanUse(db))
+        try
         {
-            MessageBox.Show("您没有查看导入日志的权限", "提示",
-                MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
-        }
+            using var db = new SageLightDbContext();
+            if (!RealCollectionImportLogService.CanUse(db))
+            {
+                MessageBox.Show("您没有查看导入日志的权限", "提示",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
 
-        ShowOwnedWindow(new RealCollectionImportLogWindow());
+            ShowOwnedWindow(new RealCollectionImportLogWindow());
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"打开导入日志失败：{ex.Message}", "提示",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private static bool? ShowOwnedWindow(Window window)

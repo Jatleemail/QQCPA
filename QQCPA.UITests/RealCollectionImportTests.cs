@@ -605,4 +605,69 @@ public sealed class RealCollectionImportTests
             RealCollectionImportTestData.CleanupByTitlePrefix(ImportTitlePrefix);
         }
     }
+
+    [Fact(DisplayName = "TC-RC-IMP-24 实收单标识超过 50 字符整组失败")]
+    public void Parse_IdentifierTooLong_FailsGroup()
+    {
+        var project = RealCollectionImportTestData.PickProjects(1)[0];
+        var longId = new string('A', 51);
+        var path = RealCollectionImportTestData.WriteWorkbook(pkg =>
+        {
+            var real = RealCollectionImportTestData.AddSheet(pkg, "实收信息",
+                "实收单标识", "实收内容", "实收金额");
+            RealCollectionImportTestData.AddRow(real, 2, longId, "长标识", 10m);
+
+            var detail = RealCollectionImportTestData.AddSheet(pkg, "已收信息",
+                "实收单标识", "项目ID（勿修改）", "金额");
+            RealCollectionImportTestData.AddRow(detail, 2, longId, project.ProjectId, 10m);
+        });
+        try
+        {
+            var preview = RealCollectionImportService.ParseAndValidate(path);
+            var group = preview.Groups.Single();
+            Assert.False(group.CanImport);
+            Assert.Contains("50", group.Message);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact(DisplayName = "TC-RC-IMP-25 提交中途失败回滚且不留下主表")]
+    public void Commit_MidWriteFailure_RollsBackWithoutOrphanMaster()
+    {
+        var project = RealCollectionImportTestData.PickProjects(1)[0];
+        // 210 chars > Fina_RealCollection.Title NVARCHAR(100)，让主表 SaveChanges 在事务内失败，
+        // 从而覆盖「写入中途异常 → 回滚 → 不留下无明细主表」路径。
+        var longTitle = ImportTitlePrefix + new string('长', 200);
+        var preview = new RealCollectionImportPreview();
+        preview.Groups.Add(new RealCollectionImportGroup
+        {
+            Identifier = "ROLLBACK",
+            Title = longTitle,
+            Amount = 10m,
+            RealCollectionDate = DateTime.Today,
+            DetailCount = 1,
+            DetailAmount = 10m,
+            Details = new List<RealCollectionImportDetail>
+            {
+                new() { ProjectId = project.ProjectId, Amount = 10m, Description = "rollback" }
+            },
+            CanImport = true
+        });
+
+        try
+        {
+            var result = RealCollectionImportService.Commit(preview, userId: 1);
+            var row = result.Rows.Single();
+            Assert.False(row.IsSuccess);
+            Assert.False(string.IsNullOrWhiteSpace(row.Message));
+
+            using var db = new SageLightDbContext();
+            Assert.False(db.FinaRealCollections.AsNoTracking()
+                .Any(r => r.Title != null && r.Title.StartsWith(ImportTitlePrefix + "长")));
+        }
+        finally
+        {
+            RealCollectionImportTestData.CleanupByTitlePrefix(ImportTitlePrefix);
+        }
+    }
 }

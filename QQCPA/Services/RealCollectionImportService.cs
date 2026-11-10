@@ -292,6 +292,7 @@ public static class RealCollectionImportService
             }
 
             var errors = new List<string>();
+            if (id.Length > 50) errors.Add("实收单标识不能超过 50 个字符");
             var title = (sheet.Cells[row, titleCol].Text ?? "").Trim();
             if (string.IsNullOrWhiteSpace(title))
                 errors.Add("实收内容不能为空");
@@ -380,6 +381,7 @@ public static class RealCollectionImportService
             }
 
             var errors = new List<string>();
+            if (id.Length > 50) errors.Add("实收单标识不能超过 50 个字符");
             if (!TryReadInt(sheet.Cells[row, projectCol], out var projectId) || projectId <= 0)
                 errors.Add("项目ID必须为大于 0 的整数");
 
