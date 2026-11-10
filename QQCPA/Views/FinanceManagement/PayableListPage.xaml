@@ -111,83 +111,166 @@
             <GridSplitter Grid.Column="1" x:Name="SearchSplitter" Width="3" Visibility="Collapsed"
                           VerticalAlignment="Stretch" Background="#FFD0D0D0"/>
 
-            <Grid Grid.Column="2" Margin="15,10,0,0">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*"/>
-                    <RowDefinition Height="Auto"/>
-                </Grid.RowDefinitions>
+            <!-- 两个 tab 共用左侧搜索条件：Tab1=实付列表；Tab2=已付列表（明细 + 实付单） -->
+            <TabControl Grid.Column="2" x:Name="tabMain" Margin="15,10,0,0" Padding="5"
+                        SelectionChanged="TabMain_SelectionChanged">
+                <TabItem Header="实付列表">
+                    <Grid Margin="0,5,0,0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
 
-                <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Right">
-                    <TextBlock x:Name="TxtRecordCount" Text="" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                </StackPanel>
+                        <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Right">
+                            <TextBlock x:Name="TxtRecordCount" Text="" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        </StackPanel>
 
-                <Border Grid.Row="1" Margin="0,5,0,0" BorderThickness="0,2,0,0" BorderBrush="{StaticResource LightBlueBrush}">
-                    <dxg:GridControl x:Name="gridControl"
-                                     FontFamily="Microsoft YaHei, SimSun" FontSize="13" Background="#FFFFFFFF">
-                        <dxg:GridControl.View>
-                            <dxg:TableView x:Name="gridView"
-                                           ShowHorizontalLines="False" ShowVerticalLines="False"
-                                           ShowIndicator="False" ShowGroupPanel="False"
-                                           AutoWidth="False" AllowEditing="False"
-                                           NavigationStyle="Row"
-                                           FocusedRowChanged="GridView_FocusedRowChanged"/>
-                        </dxg:GridControl.View>
+                        <Border Grid.Row="1" Margin="0,5,0,0" BorderThickness="0,2,0,0" BorderBrush="{StaticResource LightBlueBrush}">
+                            <dxg:GridControl x:Name="gridControl"
+                                             FontFamily="Microsoft YaHei, SimSun" FontSize="13" Background="#FFFFFFFF">
+                                <dxg:GridControl.View>
+                                    <dxg:TableView x:Name="gridView"
+                                                   ShowHorizontalLines="False" ShowVerticalLines="False"
+                                                   ShowIndicator="False" ShowGroupPanel="False"
+                                                   AutoWidth="False" AllowEditing="False"
+                                                   NavigationStyle="Row"
+                                                   FocusedRowChanged="GridView_FocusedRowChanged"/>
+                                </dxg:GridControl.View>
 
-                        <dxg:GridControl.Columns>
-                            <dxg:GridColumn Width="30" FixedWidth="True">
-                                <dxg:GridColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <Image Source="/QQCPA;component/Assets/Icons/MenuIcon/menu.png"
-                                               Width="16" Height="16" Cursor="Hand"
-                                               MouseLeftButtonUp="MenuIcon_Click"/>
-                                    </DataTemplate>
-                                </dxg:GridColumn.CellTemplate>
-                            </dxg:GridColumn>
+                                <dxg:GridControl.Columns>
+                                    <dxg:GridColumn Width="30" FixedWidth="True">
+                                        <dxg:GridColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <Image Source="/QQCPA;component/Assets/Icons/MenuIcon/menu.png"
+                                                       Width="16" Height="16" Cursor="Hand"
+                                                       MouseLeftButtonUp="MenuIcon_Click"/>
+                                            </DataTemplate>
+                                        </dxg:GridColumn.CellTemplate>
+                                    </dxg:GridColumn>
 
-                            <dxg:GridColumn FieldName="Title" Header="实付内容" Width="200">
-                                <dxg:GridColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <TextBlock Text="{Binding RowData.Row.Title}"
-                                                   Foreground="#FF1285C3" VerticalAlignment="Center" Margin="5,0"
-                                                   Cursor="Hand" MouseLeftButtonUp="Title_Click"/>
-                                    </DataTemplate>
-                                </dxg:GridColumn.CellTemplate>
-                            </dxg:GridColumn>
+                                    <dxg:GridColumn FieldName="Title" Header="实付内容" Width="200">
+                                        <dxg:GridColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding RowData.Row.Title}"
+                                                           Foreground="#FF1285C3" VerticalAlignment="Center" Margin="5,0"
+                                                           Cursor="Hand" MouseLeftButtonUp="Title_Click"/>
+                                            </DataTemplate>
+                                        </dxg:GridColumn.CellTemplate>
+                                    </dxg:GridColumn>
 
-                            <dxg:GridColumn FieldName="Amount" Header="实付金额" Width="110">
-                                <dxg:GridColumn.EditSettings>
-                                    <dxe:TextEditSettings Mask="N2" MaskType="Numeric"/>
-                                </dxg:GridColumn.EditSettings>
-                            </dxg:GridColumn>
+                                    <dxg:GridColumn FieldName="Amount" Header="实付金额" Width="110">
+                                        <dxg:GridColumn.EditSettings>
+                                            <dxe:TextEditSettings Mask="N2" MaskType="Numeric"/>
+                                        </dxg:GridColumn.EditSettings>
+                                    </dxg:GridColumn>
 
-                            <dxg:GridColumn FieldName="PayableTime" Header="付款日期" Width="110">
-                                <dxg:GridColumn.EditSettings>
-                                    <dxe:DateEditSettings DisplayFormat="yyyy-MM-dd"/>
-                                </dxg:GridColumn.EditSettings>
-                            </dxg:GridColumn>
+                                    <dxg:GridColumn FieldName="PayableTime" Header="付款日期" Width="110">
+                                        <dxg:GridColumn.EditSettings>
+                                            <dxe:DateEditSettings DisplayFormat="yyyy-MM-dd"/>
+                                        </dxg:GridColumn.EditSettings>
+                                    </dxg:GridColumn>
 
-                            <dxg:GridColumn FieldName="RealPayableWayName" Header="付款方式" Width="80"/>
+                                    <dxg:GridColumn FieldName="RealPayableWayName" Header="付款方式" Width="80"/>
 
-                            <dxg:GridColumn FieldName="InstitutionName" Header="付款机构" Width="120"/>
+                                    <dxg:GridColumn FieldName="InstitutionName" Header="付款机构" Width="120"/>
 
-                            <dxg:GridColumn FieldName="AccountInfo" Header="付款账户" Width="150"/>
+                                    <dxg:GridColumn FieldName="AccountInfo" Header="付款账户" Width="150"/>
 
-                            <dxg:GridColumn FieldName="SerialNumber" Header="流水号" Width="120"/>
+                                    <dxg:GridColumn FieldName="SerialNumber" Header="流水号" Width="120"/>
 
-                            <dxg:GridColumn FieldName="PayableTarget" Header="收款对象" Width="100"/>
-                        </dxg:GridControl.Columns>
-                    </dxg:GridControl>
-                </Border>
+                                    <dxg:GridColumn FieldName="PayableTarget" Header="收款对象" Width="100"/>
+                                </dxg:GridControl.Columns>
+                            </dxg:GridControl>
+                        </Border>
 
-                <!-- 底部汇总 -->
-                <Border Grid.Row="2" Background="#FFF5F5F5" BorderBrush="#FFD0D0D0" BorderThickness="0,1,0,0" Padding="5">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="实付合计:" FontWeight="Bold" Margin="5,0"/>
-                        <TextBlock x:Name="TxtSumAmount" Width="120" Text="0.00" Foreground="{StaticResource LightBlueBrush}"/>
-                    </StackPanel>
-                </Border>
-            </Grid>
+                        <!-- 底部汇总 -->
+                        <Border Grid.Row="2" Background="#FFF5F5F5" BorderBrush="#FFD0D0D0" BorderThickness="0,1,0,0" Padding="5">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="实付合计:" FontWeight="Bold" Margin="5,0"/>
+                                <TextBlock x:Name="TxtSumAmount" Width="120" Text="0.00" Foreground="{StaticResource LightBlueBrush}"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </TabItem>
+
+                <!-- 已付列表：以已付明细为主的合并行，右侧追加所属实付单字段；
+                     顶部按项目名称/编号搜索 -->
+                <TabItem Header="已付列表">
+                    <Grid Margin="0,5,0,0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Right"
+                                    Margin="0,0,0,6">
+                            <TextBox x:Name="TxtProjectSearch" Width="240" Height="28"
+                                     VerticalAlignment="Center" Margin="0,0,10,0"
+                                     KeyDown="TxtProjectSearch_KeyDown"/>
+                            <Button x:Name="BtnProjectSearch" Click="BtnProjectSearch_Click"
+                                    Padding="15,3,15,3" Height="30" VerticalAlignment="Center">
+                                <Button.Content>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Image Margin="0,0,5,0"
+                                               Source="/Assets/Icons/ActionIcon/search.png"
+                                               Width="20" Height="20"/>
+                                        <TextBlock VerticalAlignment="Center" Text="搜索"/>
+                                    </StackPanel>
+                                </Button.Content>
+                            </Button>
+                        </StackPanel>
+
+                        <Border Grid.Row="1" BorderThickness="0,2,0,0"
+                                BorderBrush="{StaticResource LightBlueBrush}">
+                            <dxg:GridControl x:Name="hasPayableMergedGrid"
+                                             FontFamily="Microsoft YaHei, SimSun" FontSize="13"
+                                             Background="#FFFFFFFF">
+                                <dxg:GridControl.View>
+                                    <dxg:TableView x:Name="hasPayableMergedView"
+                                                   ShowHorizontalLines="False" ShowVerticalLines="False"
+                                                   ShowIndicator="False" ShowGroupPanel="False"
+                                                   AutoWidth="False" AllowEditing="False"
+                                                   NavigationStyle="Row"/>
+                                </dxg:GridControl.View>
+
+                                <dxg:GridControl.Columns>
+                                    <!-- 已付明细字段 -->
+                                    <dxg:GridColumn FieldName="HasPayableNumber" Header="编号" Width="90"/>
+                                    <dxg:GridColumn FieldName="Title" Header="已付内容" Width="180"/>
+                                    <dxg:GridColumn FieldName="Amount" Header="金额" Width="100">
+                                        <dxg:GridColumn.EditSettings>
+                                            <dxe:TextEditSettings Mask="N2" MaskType="Numeric"/>
+                                        </dxg:GridColumn.EditSettings>
+                                    </dxg:GridColumn>
+                                    <dxg:GridColumn FieldName="ContractName" Header="合同" Width="150"/>
+                                    <dxg:GridColumn FieldName="ProjectName" Header="项目" Width="150"/>
+                                    <dxg:GridColumn FieldName="PayTypeName" Header="付款类型" Width="90"/>
+                                    <dxg:GridColumn FieldName="Description" Header="说明" Width="150"/>
+
+                                    <!-- 关联实付单字段 -->
+                                    <dxg:GridColumn FieldName="RealPayableTitle" Header="实付内容" Width="180"/>
+                                    <dxg:GridColumn FieldName="RealPayableAmount" Header="实付金额" Width="110">
+                                        <dxg:GridColumn.EditSettings>
+                                            <dxe:TextEditSettings Mask="N2" MaskType="Numeric"/>
+                                        </dxg:GridColumn.EditSettings>
+                                    </dxg:GridColumn>
+                                    <dxg:GridColumn FieldName="PayableTime" Header="付款日期" Width="110">
+                                        <dxg:GridColumn.EditSettings>
+                                            <dxe:DateEditSettings DisplayFormat="yyyy-MM-dd"/>
+                                        </dxg:GridColumn.EditSettings>
+                                    </dxg:GridColumn>
+                                    <dxg:GridColumn FieldName="RealPayableWayName" Header="付款方式" Width="90"/>
+                                    <dxg:GridColumn FieldName="InstitutionName" Header="付款机构" Width="120"/>
+                                    <dxg:GridColumn FieldName="AccountInfo" Header="付款账户" Width="150"/>
+                                    <dxg:GridColumn FieldName="SerialNumber" Header="流水号" Width="120"/>
+                                    <dxg:GridColumn FieldName="PayableTarget" Header="收款对象" Width="120"/>
+                                </dxg:GridControl.Columns>
+                            </dxg:GridControl>
+                        </Border>
+                    </Grid>
+                </TabItem>
+            </TabControl>
         </Grid>
     </Grid>
 </UserControl>

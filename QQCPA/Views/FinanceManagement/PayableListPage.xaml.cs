@@ -2,11 +2,13 @@ using DevExpress.Data.Linq;
 using DevExpress.Xpf.Bars;
 using DevExpress.Xpf.Grid;
 using Microsoft.EntityFrameworkCore;
+using OfficeOpenXml;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -43,6 +45,194 @@ LEFT JOIN Sys_Dictionary dw ON dw.TableName = 'Fina_RealPayable' AND dw.Type = '
 LEFT JOIN Sys_Institution si ON si.InstitutionID = rp.InstitutionID
 LEFT JOIN BankAccount ba ON ba.AccountID = rp.AccountID";
 
+    /// <summary>「已付列表」tab 合并行：以已付明细为主，追加所属实付单字段。</summary>
+    public sealed class HasPayableMergedRow
+    {
+        // 已付明细字段
+        public int HasPayableId { get; init; }
+        public int RealPayableId { get; init; }
+        public string HasPayableNumber { get; init; } = "";
+        public string Title { get; init; } = "";
+        public decimal? Amount { get; init; }
+        public string ContractName { get; init; } = "";
+        public string ProjectName { get; init; } = "";
+        public string PayTypeName { get; init; } = "";
+        public string Description { get; init; } = "";
+        public DateTime? DetailCreateTime { get; init; }
+
+        // 关联实付单字段
+        public string RealPayableTitle { get; init; } = "";
+        public decimal? RealPayableAmount { get; init; }
+        public DateTime? PayableTime { get; init; }
+        public string RealPayableWayName { get; init; } = "";
+        public string InstitutionName { get; init; } = "";
+        public string AccountInfo { get; init; } = "";
+        public string SerialNumber { get; init; } = "";
+        public string PayableTarget { get; init; } = "";
+    }
+
+    /// <summary>
+    /// 列表查询（搜索条件真正作用到 SQL；供页面与直测共用）。
+    /// 关键字/流水号用 CHARINDEX 做包含匹配，避免用户输入的 % _ 被当通配符。
+    /// </summary>
+    public static IQueryable<RealPayableListRow> QueryRows(
+        SageLightDbContext db,
+        int currentUserId,
+        string? keyword = null,
+        string? serialNumber = null,
+        byte? institutionId = null,
+        int? accountId = null,
+        DateTime? dateFrom = null,
+        DateTime? dateTo = null)
+    {
+        var args = new List<object> { currentUserId, currentUserId.ToString() };
+        var conditions = new List<string>();
+
+        void AddCondition(string condition, object value)
+        {
+            // 把条件里的 {0} 换成当前参数序号的字面量（如 {2}），供 FromSqlRaw 占位符替换。
+            conditions.Add(condition.Replace("{0}", "{" + args.Count + "}"));
+            args.Add(value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(keyword))
+            AddCondition("CHARINDEX({0}, ISNULL(rp.Title, '')) > 0", keyword.Trim());
+        if (!string.IsNullOrWhiteSpace(serialNumber))
+            AddCondition("CHARINDEX({0}, ISNULL(rp.SerialNumber, '')) > 0", serialNumber.Trim());
+        if (institutionId is > 0)
+            AddCondition("rp.InstitutionID = {0}", institutionId.Value);
+        if (accountId is > 0)
+            AddCondition("rp.AccountID = {0}", accountId.Value);
+        if (dateFrom != null)
+            AddCondition("rp.PayableTime >= {0}", dateFrom.Value.Date);
+        if (dateTo != null)
+            AddCondition("rp.PayableTime < {0}", dateTo.Value.Date.AddDays(1));
+
+        var sql = conditions.Count == 0
+            ? BaseSql
+            : BaseSql + Environment.NewLine + "WHERE " + string.Join(" AND ", conditions);
+
+        return db.RealPayableListRows.FromSqlRaw(sql, args.ToArray());
+    }
+
+    /// <summary>
+    /// 「已付列表」tab 合并查询：以 Fina_HasPayable 为主表关联 Fina_RealPayable。
+    /// 左侧搜索面板条件仍作用于实付单；projectKeyword 按项目编号或项目名称包含匹配。
+    /// 排序：实付日期倒序，同实付内按明细创建时间正序。
+    /// </summary>
+    public static List<HasPayableMergedRow> QueryMergedDetails(
+        SageLightDbContext db,
+        int currentUserId,
+        string? keyword = null,
+        string? serialNumber = null,
+        byte? institutionId = null,
+        int? accountId = null,
+        DateTime? dateFrom = null,
+        DateTime? dateTo = null,
+        string? projectKeyword = null)
+    {
+        var realIds = QueryRows(db, currentUserId, keyword, serialNumber,
+                institutionId, accountId, dateFrom, dateTo)
+            .Select(r => r.RealPayableId)
+            .ToList();
+        if (realIds.Count == 0) return new List<HasPayableMergedRow>();
+
+        var masters = db.FinaRealPayables.AsNoTracking()
+            .Where(rp => realIds.Contains(rp.RealPayableId))
+            .ToList();
+        if (masters.Count == 0) return new List<HasPayableMergedRow>();
+
+        var realIdSet = masters.Select(m => m.RealPayableId).ToHashSet();
+
+        List<int>? matchingProjectIds = null;
+        if (!string.IsNullOrWhiteSpace(projectKeyword))
+        {
+            var text = projectKeyword.Trim();
+            matchingProjectIds = db.ProjBaseInfos.AsNoTracking()
+                .Where(p => (p.ProjectNumber != null && p.ProjectNumber.Contains(text))
+                            || (p.Name != null && p.Name.Contains(text)))
+                .Select(p => p.ProjectId)
+                .ToList();
+            if (matchingProjectIds.Count == 0) return new List<HasPayableMergedRow>();
+        }
+
+        var detailQuery = db.FinaHasPayables.AsNoTracking()
+            .Where(h => h.RealPayableId != null
+                        && realIdSet.Contains(h.RealPayableId.Value));
+        if (matchingProjectIds != null)
+            detailQuery = detailQuery.Where(h => h.ProjectId != null
+                                                 && matchingProjectIds.Contains(h.ProjectId.Value));
+
+        var details = detailQuery.ToList();
+        if (details.Count == 0) return new List<HasPayableMergedRow>();
+
+        var contractIds = details.Where(h => h.ContractId.HasValue)
+            .Select(h => h.ContractId!.Value).Distinct().ToList();
+        var projectIds = details.Where(h => h.ProjectId.HasValue)
+            .Select(h => h.ProjectId!.Value).Distinct().ToList();
+
+        var contracts = contractIds.Count == 0
+            ? new Dictionary<int, string>()
+            : db.ContractBaseInfos.AsNoTracking()
+                .Where(c => contractIds.Contains(c.ContractId))
+                .Select(c => new { c.ContractId, c.Name })
+                .ToDictionary(c => c.ContractId, c => c.Name ?? "");
+        var projects = projectIds.Count == 0
+            ? new Dictionary<int, string>()
+            : db.ProjBaseInfos.AsNoTracking()
+                .Where(p => projectIds.Contains(p.ProjectId))
+                .Select(p => new { p.ProjectId, p.Name })
+                .ToDictionary(p => p.ProjectId, p => p.Name ?? "");
+        var payTypes = db.SysDictionaries.AsNoTracking()
+            .Where(d => d.TableName == "Fina_HasPayableType" && d.Type == "HasPayableType")
+            .ToDictionary(d => d.DictionaryId, d => d.Name ?? "");
+        var payWays = db.SysDictionaries.AsNoTracking()
+            .Where(d => d.TableName == "Fina_RealPayable" && d.Type == "RealPayableWay")
+            .ToDictionary(d => d.DictionaryId, d => d.Name ?? "");
+        var institutions = db.SysInstitutions.AsNoTracking()
+            .ToDictionary(i => i.InstitutionId, i => i.Name ?? "");
+        var accounts = db.BankAccounts.AsNoTracking()
+            .ToDictionary(a => a.AccountId,
+                a => a.AccountName + " (" + a.AccountNumber + ")");
+
+        var masterById = masters.ToDictionary(m => m.RealPayableId);
+
+        return details
+            .Select(h =>
+            {
+                var master = masterById[h.RealPayableId!.Value];
+                return new HasPayableMergedRow
+                {
+                    HasPayableId = h.HasPayableId,
+                    RealPayableId = master.RealPayableId,
+                    HasPayableNumber = h.HasPayableNumber ?? "",
+                    Title = h.Title ?? "",
+                    Amount = h.Amount,
+                    ContractName = h.ContractId is int cid ? contracts.GetValueOrDefault(cid, "") : "",
+                    ProjectName = h.ProjectId is int pid ? projects.GetValueOrDefault(pid, "") : "",
+                    PayTypeName = h.HasPayableType is short t ? payTypes.GetValueOrDefault(t, "") : "",
+                    Description = h.Description ?? "",
+                    DetailCreateTime = h.CreateTime,
+                    RealPayableTitle = master.Title ?? "",
+                    RealPayableAmount = master.Amount,
+                    PayableTime = master.PayableTime,
+                    RealPayableWayName = master.RealPayableWay is short w ? payWays.GetValueOrDefault(w, "") : "",
+                    InstitutionName = master.InstitutionId is byte instId
+                        ? institutions.GetValueOrDefault(instId, "")
+                        : "",
+                    AccountInfo = master.AccountId is int acctId
+                        ? accounts.GetValueOrDefault(acctId, "")
+                        : "",
+                    SerialNumber = master.SerialNumber ?? "",
+                    PayableTarget = master.PayableTarget ?? ""
+                };
+            })
+            .OrderByDescending(r => r.PayableTime)
+            .ThenBy(r => r.DetailCreateTime)
+            .ThenBy(r => r.HasPayableId)
+            .ToList();
+    }
+
     public PayableListPage()
     {
         InitializeComponent();
@@ -60,27 +250,42 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rp.AccountID";
 
     #region EntityServerModeSource
 
+    /// <summary>按搜索面板当前值构造查询（页面初始化与直测共用）。</summary>
+    private IQueryable<RealPayableListRow> BuildCurrentQuery(SageLightDbContext db)
+        => QueryRows(
+            db,
+            Session.CurrentUser?.UserId ?? 0,
+            keyword: TxtKeyword.Text,
+            serialNumber: TxtSerial.Text,
+            institutionId: (CmbInstitution.SelectedItem as InstitutionFilterOption)?.InstitutionId,
+            accountId: (CmbAccount.SelectedItem as AccountFilterOption)?.AccountId,
+            // DateEdit.DateTime 是非空类型且默认返回当天；只有 EditValue 被用户实际设置时才启用日期筛选。
+            dateFrom: DatDateFrom.EditValue is DateTime ? DatDateFrom.DateTime : null,
+            dateTo: DatDateTo.EditValue is DateTime ? DatDateTo.DateTime : null);
+
+    /// <summary>直测缝：按页面当前筛选条件取行（本仓没有 InternalsVisibleTo）。</summary>
+    public List<RealPayableListRow> QueryCurrentRowsForTest(int take = 50)
+    {
+        using var db = new SageLightDbContext();
+        return BuildCurrentQuery(db).Take(take).ToList();
+    }
+
     private void InitializeServerMode()
     {
-        _serverSource?.Dispose();
-        _queryDbContext?.Dispose();
+        DisposeServerMode();
+
         _queryDbContext = new SageLightDbContext();
-
-        var currentUserId = Session.CurrentUser?.UserId ?? 0;
-        var currentUserIdStr = currentUserId.ToString();
-
-        var queryable = _queryDbContext.RealPayableListRows
-            .FromSqlRaw(BaseSql, currentUserId, currentUserIdStr);
-
         _serverSource = new EntityServerModeSource
         {
             ElementType = typeof(RealPayableListRow),
             KeyExpression = nameof(RealPayableListRow.RealPayableId),
             DefaultSorting = nameof(RealPayableListRow.PayableTime) + " DESC",
-            QueryableSource = queryable
+            QueryableSource = BuildCurrentQuery(_queryDbContext)
         };
-
         gridControl.ItemsSource = _serverSource;
+
+        // 「已付列表」tab：已付明细 + 实付单字段的合并列表（与 Tab1 共用左侧筛选条件）。
+        LoadMergedDetails();
     }
 
     private void ReloadData() => InitializeServerMode();
@@ -97,20 +302,38 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rp.AccountID";
 
     #region 筛选面板
 
+    private sealed class InstitutionFilterOption
+    {
+        public byte InstitutionId { get; init; }
+        public string Name { get; init; } = "";
+    }
+
+    private sealed class AccountFilterOption
+    {
+        public int AccountId { get; init; }
+        public string DisplayName { get; init; } = "";
+    }
+
     private void InitializeFilters()
     {
         using var db = new SageLightDbContext();
 
         var institutions = db.SysInstitutions.OrderBy(i => i.Name)
-            .Select(i => new { i.InstitutionId, i.Name }).ToList();
-        institutions.Insert(0, new { InstitutionId = (byte)0, Name = "全部" });
+            .Select(i => new InstitutionFilterOption { InstitutionId = i.InstitutionId, Name = i.Name })
+            .ToList();
+        institutions.Insert(0, new InstitutionFilterOption { InstitutionId = 0, Name = "全部" });
         CmbInstitution.ItemsSource = institutions;
         CmbInstitution.DisplayMember = "Name";
         CmbInstitution.SelectedIndex = 0;
 
         var accounts = db.BankAccounts.OrderBy(a => a.AccountName)
-            .Select(a => new { a.AccountId, DisplayName = $"{a.AccountName} ({a.AccountNumber})" }).ToList();
-        accounts.Insert(0, new { AccountId = 0, DisplayName = "全部" });
+            .Select(a => new AccountFilterOption
+            {
+                AccountId = a.AccountId,
+                DisplayName = a.AccountName + " (" + a.AccountNumber + ")"
+            })
+            .ToList();
+        accounts.Insert(0, new AccountFilterOption { AccountId = 0, DisplayName = "全部" });
         CmbAccount.ItemsSource = accounts;
         CmbAccount.DisplayMember = "DisplayName";
         CmbAccount.SelectedIndex = 0;
@@ -148,7 +371,7 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rp.AccountID";
             return;
         }
 
-        if (gridControl.GetFocusedRow() is not RealPayableListRow row) return;
+        if (GetActiveRow() is not { } row) return;
 
         using var db = new SageLightDbContext();
         var entity = db.FinaRealPayables.Find(row.RealPayableId);
@@ -166,7 +389,7 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rp.AccountID";
             return;
         }
 
-        if (gridControl.GetFocusedRow() is not RealPayableListRow row) return;
+        if (GetActiveRow() is not { } row) return;
 
         var result = MessageBox.Show($"确定要删除付款「{row.Title}」吗？",
             "确认删除", MessageBoxButton.YesNo, MessageBoxImage.Question);
@@ -182,7 +405,111 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rp.AccountID";
         }
     }
 
+    /// <summary>工具栏操作对象：当前选中行所属的实付单（两个 tab 都指向实付单）。</summary>
+    private sealed record ActivePayableRow(int RealPayableId, string Title);
+
+    private ActivePayableRow? GetActiveRow()
+    {
+        if (tabMain.SelectedIndex == 1)
+        {
+            return hasPayableMergedGrid.GetFocusedRow() is HasPayableMergedRow merged
+                ? new ActivePayableRow(merged.RealPayableId, merged.RealPayableTitle)
+                : null;
+        }
+
+        return gridControl.GetFocusedRow() is RealPayableListRow row
+            ? new ActivePayableRow(row.RealPayableId, row.Title)
+            : null;
+    }
+
     private void BtnRefresh_Click(object sender, ItemClickEventArgs e) => ReloadData();
+
+    /// <summary>按页面当前筛选条件导出「实付列表」「已付列表」两个 sheet。</summary>
+    public void ExportCurrentResults(string filePath)
+    {
+        using var db = new SageLightDbContext();
+        var payableRows = BuildCurrentQuery(db).ToList();
+        var hasPayableRows = QueryMergedForCurrentFilters(db);
+        ExportToWorkbook(filePath, payableRows, hasPayableRows);
+    }
+
+    /// <summary>导出为一个 xlsx 的两个 sheet（实付列表 + 已付列表）。</summary>
+    public static void ExportToWorkbook(
+        string filePath,
+        IEnumerable<RealPayableListRow> payableRows,
+        IEnumerable<HasPayableMergedRow> hasPayableRows)
+    {
+        ExcelPackage.LicenseContext = LicenseContext.NonCommercial;
+
+        using var pkg = new ExcelPackage();
+
+        var payable = pkg.Workbook.Worksheets.Add("实付列表");
+        WriteHeader(payable, "实付内容", "实付金额", "付款日期", "付款方式", "付款机构", "付款账户", "流水号", "收款对象");
+        var payableIndex = 2;
+        foreach (var row in payableRows)
+        {
+            payable.Cells[payableIndex, 1].Value = row.Title;
+            SetMoney(payable.Cells[payableIndex, 2], row.Amount);
+            SetDate(payable.Cells[payableIndex, 3], row.PayableTime);
+            payable.Cells[payableIndex, 4].Value = row.RealPayableWayName;
+            payable.Cells[payableIndex, 5].Value = row.InstitutionName;
+            payable.Cells[payableIndex, 6].Value = row.AccountInfo;
+            payable.Cells[payableIndex, 7].Value = row.SerialNumber;
+            payable.Cells[payableIndex, 8].Value = row.PayableTarget;
+            payableIndex++;
+        }
+
+        var hasPayable = pkg.Workbook.Worksheets.Add("已付列表");
+        WriteHeader(hasPayable, "编号", "已付内容", "金额", "合同", "项目", "付款类型", "说明",
+            "实付内容", "实付金额", "付款日期", "付款方式", "付款机构", "付款账户", "流水号", "收款对象");
+        var hasIndex = 2;
+        foreach (var row in hasPayableRows)
+        {
+            hasPayable.Cells[hasIndex, 1].Value = row.HasPayableNumber;
+            hasPayable.Cells[hasIndex, 2].Value = row.Title;
+            SetMoney(hasPayable.Cells[hasIndex, 3], row.Amount);
+            hasPayable.Cells[hasIndex, 4].Value = row.ContractName;
+            hasPayable.Cells[hasIndex, 5].Value = row.ProjectName;
+            hasPayable.Cells[hasIndex, 6].Value = row.PayTypeName;
+            hasPayable.Cells[hasIndex, 7].Value = row.Description;
+            hasPayable.Cells[hasIndex, 8].Value = row.RealPayableTitle;
+            SetMoney(hasPayable.Cells[hasIndex, 9], row.RealPayableAmount);
+            SetDate(hasPayable.Cells[hasIndex, 10], row.PayableTime);
+            hasPayable.Cells[hasIndex, 11].Value = row.RealPayableWayName;
+            hasPayable.Cells[hasIndex, 12].Value = row.InstitutionName;
+            hasPayable.Cells[hasIndex, 13].Value = row.AccountInfo;
+            hasPayable.Cells[hasIndex, 14].Value = row.SerialNumber;
+            hasPayable.Cells[hasIndex, 15].Value = row.PayableTarget;
+            hasIndex++;
+        }
+
+        pkg.SaveAs(new FileInfo(filePath));
+    }
+
+    private static void WriteHeader(ExcelWorksheet sheet, params string[] headers)
+    {
+        for (var i = 0; i < headers.Length; i++)
+        {
+            var cell = sheet.Cells[1, i + 1];
+            cell.Value = headers[i];
+            cell.Style.Font.Bold = true;
+        }
+        sheet.View.FreezePanes(2, 1);
+    }
+
+    private static void SetMoney(ExcelRange cell, decimal? value)
+    {
+        if (!value.HasValue) return;
+        cell.Value = value.Value;
+        cell.Style.Numberformat.Format = "N2";
+    }
+
+    private static void SetDate(ExcelRange cell, DateTime? value)
+    {
+        if (!value.HasValue) return;
+        cell.Value = value.Value;
+        cell.Style.Numberformat.Format = "yyyy-MM-dd";
+    }
 
     private void BtnExport_Click(object sender, ItemClickEventArgs e)
     {
@@ -192,10 +519,16 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rp.AccountID";
             FileName = $"付款列表_{DateTime.Now:yyyyMMdd}.xlsx"
         };
 
-        if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+        if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
+
+        try
         {
-            gridView.ExportToXlsx(dialog.FileName);
+            ExportCurrentResults(dialog.FileName);
             MessageBox.Show("导出成功", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"导出失败：{ex.Message}", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -259,6 +592,45 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rp.AccountID";
         }
 
         if (menu.Items.Count > 0) menu.IsOpen = true;
+    }
+
+    #endregion
+
+    #region 已付列表 tab（合并列表）
+
+    /// <summary>按左侧搜索面板 + 项目名称搜索框刷新合并列表。</summary>
+    private void LoadMergedDetails()
+    {
+        using var db = new SageLightDbContext();
+        hasPayableMergedGrid.ItemsSource = QueryMergedForCurrentFilters(db);
+    }
+
+    /// <summary>「已付列表」按页面当前筛选条件取数（列表刷新与导出共用）。</summary>
+    private List<HasPayableMergedRow> QueryMergedForCurrentFilters(SageLightDbContext db)
+        => QueryMergedDetails(
+            db,
+            Session.CurrentUser?.UserId ?? 0,
+            keyword: TxtKeyword.Text,
+            serialNumber: TxtSerial.Text,
+            institutionId: (CmbInstitution.SelectedItem as InstitutionFilterOption)?.InstitutionId,
+            accountId: (CmbAccount.SelectedItem as AccountFilterOption)?.AccountId,
+            dateFrom: DatDateFrom.EditValue is DateTime ? DatDateFrom.DateTime : null,
+            dateTo: DatDateTo.EditValue is DateTime ? DatDateTo.DateTime : null,
+            projectKeyword: TxtProjectSearch.Text);
+
+    private void BtnProjectSearch_Click(object sender, RoutedEventArgs e)
+        => LoadMergedDetails();
+
+    private void TxtProjectSearch_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) LoadMergedDetails();
+    }
+
+    /// <summary>切到「已付列表」tab 时刷新合并列表（搜索条件可能已变化）。</summary>
+    private void TabMain_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (e.Source != tabMain || tabMain.SelectedIndex != 1) return;
+        LoadMergedDetails();
     }
 
     #endregion
