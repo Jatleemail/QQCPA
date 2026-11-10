@@ -2,14 +2,17 @@ using DevExpress.Data.Linq;
 using DevExpress.Xpf.Bars;
 using DevExpress.Xpf.Grid;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Win32;
 using OfficeOpenXml;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
+using QQCPA.Services;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -340,6 +343,9 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rc.AccountID";
 
         // 「已收信息」tab：已收明细 + 实收单字段的合并列表（与 Tab1 共用左侧筛选条件）
         LoadMergedDetails();
+
+        using (var permDb = new SageLightDbContext())
+            btnImportLog.IsVisible = RealCollectionImportLogService.CanUse(permDb);
     }
 
     private void ReloadData() => InitializeServerMode();
@@ -586,6 +592,159 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rc.AccountID";
         {
             MessageBox.Show($"导出失败：{ex.Message}", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
+    }
+
+    /// <summary>直测缝：不经过文件对话框，按页面同一服务路径解析并提交。</summary>
+    public RealCollectionImportResult ImportFileForTest(string path)
+    {
+        var preview = RealCollectionImportService.ParseAndValidate(path);
+        return RealCollectionImportService.Commit(preview, Session.CurrentUser?.UserId ?? 0);
+    }
+
+    // 直测缝：x:Name 字段是 internal，测试程序集用属性取按钮。
+    public DevExpress.Xpf.Bars.BarButtonItem ImportButtonForTest => btnImport;
+
+    public DevExpress.Xpf.Bars.BarButtonItem ImportTemplateButtonForTest => btnImportTemplate;
+
+    public DevExpress.Xpf.Bars.BarButtonItem ImportLogButtonForTest => btnImportLog;
+
+    private void BtnImportTemplate_Click(object sender, ItemClickEventArgs e)
+    {
+        var dialog = new System.Windows.Forms.SaveFileDialog
+        {
+            Filter = "Excel Files (*.xlsx)|*.xlsx",
+            FileName = $"实收导入模板_{DateTime.Now:yyyyMMdd}.xlsx"
+        };
+        if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
+
+        try
+        {
+            RealCollectionImportService.CreateTemplate(dialog.FileName);
+            MessageBox.Show("模板生成成功", "提示", MessageBoxButton.OK,
+                MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"模板生成失败：{ex.Message}", "提示",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private async void BtnImport_Click(object sender, ItemClickEventArgs e)
+    {
+        if (!Session.CanCreate(Session.CurrentModuleId))
+        {
+            MessageBox.Show("您没有导入实收的权限", "提示",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Filter = "Excel Files (*.xlsx)|*.xlsx",
+            CheckFileExists = true
+        };
+        if (dialog.ShowDialog() != true) return;
+
+        RealCollectionImportPreview preview;
+        try
+        {
+            preview = RealCollectionImportService.ParseAndValidate(dialog.FileName);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"导入文件解析失败：{ex.Message}", "提示",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        if (ShowOwnedWindow(new RealCollectionImportPreviewWindow(preview)) != true)
+            return;
+
+        var userId = Session.CurrentUser?.UserId ?? 0;
+        RealCollectionImportResult result;
+        try
+        {
+            result = await KnowledgeManagement.ProgressDialog.RunModalAsync(
+                "正在导入实收数据",
+                dlg => Task.Run(() => RealCollectionImportService.Commit(
+                    preview, userId,
+                    new Progress<RealCollectionImportProgress>(p =>
+                        dlg.Report(new KnowledgeManagement.ProgressState(
+                            p.Done, p.Total, p.Current))))));
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"导入失败：{ex.Message}", "提示",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        int? batchId = null;
+        string? logError = null;
+        try
+        {
+            batchId = RealCollectionImportLogService.SaveBatch(
+                result, System.IO.Path.GetFileName(dialog.FileName),
+                Session.CurrentUser?.UserId, Session.CurrentUser?.Name);
+        }
+        catch (Exception ex)
+        {
+            logError = ex.Message;
+        }
+
+        try
+        {
+            ReloadData();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"导入已完成，但刷新列表失败：{ex.Message}", "提示",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+
+        var fileName = System.IO.Path.GetFileName(dialog.FileName);
+        bool canViewHistory;
+        using (var permDb = new SageLightDbContext())
+            canViewHistory = RealCollectionImportLogService.CanUse(permDb);
+
+        if (batchId.HasValue && canViewHistory)
+        {
+            ShowOwnedWindow(new RealCollectionImportLogWindow(batchId));
+        }
+        else
+        {
+            if (!batchId.HasValue)
+            {
+                MessageBox.Show(
+                    $"实收已写入 {result.Success} 单（成功 {result.Success} / 失败 {result.Fail}），" +
+                    $"但导入日志保存失败：{logError}",
+                    "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+
+            // 无历史日志权限时只展示本次结果，不暴露其他批次。
+            ShowOwnedWindow(new RealCollectionImportLogWindow(result, fileName));
+        }
+    }
+
+    private void BtnImportLog_Click(object sender, ItemClickEventArgs e)
+    {
+        using var db = new SageLightDbContext();
+        if (!RealCollectionImportLogService.CanUse(db))
+        {
+            MessageBox.Show("您没有查看导入日志的权限", "提示",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        ShowOwnedWindow(new RealCollectionImportLogWindow());
+    }
+
+    private static bool? ShowOwnedWindow(Window window)
+    {
+        window.Owner = KnowledgeManagement.ProgressDialog.PickOwnerWindow(
+            Application.Current?.Windows?.OfType<Window>() ?? Enumerable.Empty<Window>());
+        return window.ShowDialog();
     }
 
     #endregion

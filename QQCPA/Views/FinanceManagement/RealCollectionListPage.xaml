@@ -25,6 +25,9 @@
                         <dxb:BarButtonItemLink BarItemName="btnDelete"/>
                         <dxb:BarButtonItemLink BarItemName="btnRefresh"/>
                         <dxb:BarButtonItemLink BarItemName="btnExport"/>
+                        <dxb:BarButtonItemLink BarItemName="btnImport"/>
+                        <dxb:BarButtonItemLink BarItemName="btnImportTemplate"/>
+                        <dxb:BarButtonItemLink BarItemName="btnImportLog"/>
                         <dxb:BarButtonItemLink BarItemName="btnSearchPanel"/>
                     </dxb:Bar.ItemLinks>
                 </dxb:Bar>
@@ -50,6 +53,19 @@
                                    Glyph="/QQCPA;component/Assets/Icons/ActionIcon/export.png"
                                    GlyphSize="Small" BarItemDisplayMode="ContentAndGlyph"
                                    ItemClick="BtnExport_Click"/>
+                <dxb:BarButtonItem x:Name="btnImport" Content="导入"
+                                   Glyph="/QQCPA;component/Assets/Icons/ActionIcon/upload.png"
+                                   GlyphSize="Small" BarItemDisplayMode="ContentAndGlyph"
+                                   ItemClick="BtnImport_Click"/>
+                <dxb:BarButtonItem x:Name="btnImportTemplate" Content="导入模板"
+                                   Glyph="/QQCPA;component/Assets/Icons/ActionIcon/download.png"
+                                   GlyphSize="Small" BarItemDisplayMode="ContentAndGlyph"
+                                   ItemClick="BtnImportTemplate_Click"/>
+                <dxb:BarButtonItem x:Name="btnImportLog" Content="导入日志"
+                                   Glyph="/QQCPA;component/Assets/Icons/ActionIcon/download.png"
+                                   GlyphSize="Small" BarItemDisplayMode="ContentAndGlyph"
+                                   IsVisible="False"
+                                   ItemClick="BtnImportLog_Click"/>
                 <dxb:BarButtonItem x:Name="btnSearchPanel" Content="搜索面板"
                                    Glyph="/QQCPA;component/Assets/Icons/ActionIcon/configure.png"
                                    GlyphSize="Small" BarItemDisplayMode="ContentAndGlyph"
