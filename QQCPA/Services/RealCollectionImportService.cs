@@ -685,7 +685,126 @@ public static class RealCollectionImportService
 
     public static RealCollectionImportResult Commit(RealCollectionImportPreview preview,
         int userId, IProgress<RealCollectionImportProgress>? progress = null)
-        => throw new NotImplementedException("Task 6 实现提交");
+    {
+        var rows = new List<RealCollectionImportResultRow>();
+        var total = preview.Groups.Count(g => g.CanImport);
+        var done = 0;
+
+        using var db = new SageLightDbContext();
+        foreach (var group in preview.Groups)
+        {
+            if (!group.CanImport)
+            {
+                rows.Add(ToFailureRow(group));
+                continue;
+            }
+
+            progress?.Report(new RealCollectionImportProgress(done, total,
+                $"正在导入：{group.Identifier} {group.Title}"));
+            rows.Add(CommitOne(db, group, userId));
+            done++;
+        }
+
+        progress?.Report(new RealCollectionImportProgress(done, total, ""));
+        return new RealCollectionImportResult { Rows = rows };
+    }
+
+    private static RealCollectionImportResultRow ToFailureRow(
+        RealCollectionImportGroup group, string? message = null)
+        => new()
+        {
+            Identifier = group.Identifier,
+            Title = group.Title,
+            Amount = group.Amount,
+            DetailCount = group.DetailCount,
+            DetailAmount = group.DetailAmount,
+            RealCollectionId = null,
+            IsSuccess = false,
+            Message = Truncate(message ?? group.Message, 1000)
+        };
+
+    private static RealCollectionImportResultRow CommitOne(
+        SageLightDbContext db, RealCollectionImportGroup group, int userId)
+    {
+        Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? tx = null;
+        try
+        {
+            tx = db.Database.BeginTransaction();
+
+            var error = ValidateGroup(db, group, pendingByProject: null);
+            if (error != null)
+            {
+                tx.Rollback();
+                return ToFailureRow(group, error);
+            }
+
+            var projectIds = group.Details.Select(d => d.ProjectId).Distinct().ToList();
+            var projects = db.ProjBaseInfos.AsNoTracking()
+                .Where(p => projectIds.Contains(p.ProjectId))
+                .Select(p => new { p.ProjectId, p.ContractId, p.Name })
+                .ToDictionary(p => p.ProjectId);
+
+            var receivedDate = group.RealCollectionDate ?? DateTime.Today;
+            var master = new FinaRealCollection
+            {
+                Title = group.Title,
+                Amount = group.Amount,
+                RealCollectionTime = receivedDate,
+                InstitutionId = group.InstitutionId,
+                AccountId = group.AccountId,
+                SerialNumber = group.SerialNumber,
+                Description = group.Description,
+                CreateTime = DateTime.Now,
+                CreateUserId = userId,
+                RelationId = Guid.NewGuid().ToString()
+            };
+            db.FinaRealCollections.Add(master);
+            db.SaveChanges();
+
+            var details = group.Details.Select(d => new FinaHasReceived
+            {
+                HasReceivedId = 0,
+                ContractId = projects[d.ProjectId].ContractId,
+                ProjectId = d.ProjectId,
+                Amount = d.Amount,
+                BalanceAmount = d.Amount,
+                BeginTime = d.BeginTime,
+                EndTime = d.EndTime,
+                Description = d.Description,
+                Title = Truncate(projects[d.ProjectId].Name ?? "", 100)
+            }).ToList();
+
+            RealCollectionSplitService.ApplyPendingDetails(
+                db, master.RealCollectionId, details, receivedDate, userId);
+
+            tx.Commit();
+            db.ChangeTracker.Clear();
+            return new RealCollectionImportResultRow
+            {
+                Identifier = group.Identifier,
+                Title = group.Title,
+                Amount = group.Amount,
+                DetailCount = group.DetailCount,
+                DetailAmount = group.DetailAmount,
+                RealCollectionId = master.RealCollectionId,
+                IsSuccess = true,
+                Message = ""
+            };
+        }
+        catch (Exception ex)
+        {
+            try { tx?.Rollback(); } catch { }
+            db.ChangeTracker.Clear();
+            return ToFailureRow(group, ex.Message);
+        }
+        finally
+        {
+            tx?.Dispose();
+        }
+    }
+
+    private static string Truncate(string? value, int max)
+        => string.IsNullOrEmpty(value) || value.Length <= max ? value ?? "" : value[..max];
 
     private static void WriteHeaders(ExcelWorksheet sheet, string[] headers)
     {

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Microsoft.EntityFrameworkCore;
 using OfficeOpenXml;
 using QQCPA.Data;
 using QQCPA.Services;
@@ -445,5 +446,163 @@ public sealed class RealCollectionImportTests
             Assert.Equal(accountId, preview.Groups.Single().AccountId);
         }
         finally { File.Delete(path); }
+    }
+
+    private const string ImportTitlePrefix = "UITEST_导入_";
+
+    [Fact(DisplayName = "TC-RC-IMP-20 提交写入主表与明细并生成已收编号")]
+    public void Commit_WritesMasterAndDetails()
+    {
+        var project = RealCollectionImportTestData.PickProjects(1)[0];
+        var title = ImportTitlePrefix + Guid.NewGuid().ToString("N")[..8];
+        var path = WriteValidWorkbook(project, amount: 10m, title: title);
+        try
+        {
+            var preview = RealCollectionImportService.ParseAndValidate(path);
+            var result = RealCollectionImportService.Commit(preview, userId: 1);
+
+            var row = result.Rows.Single();
+            Assert.True(row.IsSuccess);
+            Assert.NotNull(row.RealCollectionId);
+
+            using var db = new SageLightDbContext();
+            var master = db.FinaRealCollections.AsNoTracking()
+                .Single(r => r.RealCollectionId == row.RealCollectionId!.Value);
+            Assert.Equal(title, master.Title);
+            Assert.Equal(10m, master.Amount);
+            Assert.Equal(DateTime.Today, master.RealCollectionTime!.Value.Date);
+
+            var detail = db.FinaHasReceiveds.AsNoTracking()
+                .Single(h => h.RealCollectionId == master.RealCollectionId);
+            Assert.Equal(project.ProjectId, detail.ProjectId);
+            Assert.Equal(project.ContractId, detail.ContractId);
+            Assert.Equal(10m, detail.Amount);
+            Assert.Equal(10m, detail.BalanceAmount);
+            Assert.Equal(project.Name, detail.Title);
+            Assert.StartsWith("SK", detail.HasReceivedNumber);
+            Assert.Equal(master.RealCollectionTime, detail.PaymentsReceivedDate);
+        }
+        finally
+        {
+            File.Delete(path);
+            RealCollectionImportTestData.CleanupByTitlePrefix(ImportTitlePrefix);
+        }
+    }
+
+    [Fact(DisplayName = "TC-RC-IMP-21 部分成功只写入合法组")]
+    public void Commit_PartialSuccess_WritesOnlyValidGroup()
+    {
+        var project = RealCollectionImportTestData.PickProjects(1)[0];
+        var goodTitle = ImportTitlePrefix + "好_" + Guid.NewGuid().ToString("N")[..6];
+        var badTitle = ImportTitlePrefix + "坏_" + Guid.NewGuid().ToString("N")[..6];
+        var path = RealCollectionImportTestData.WriteWorkbook(pkg =>
+        {
+            var real = RealCollectionImportTestData.AddSheet(pkg, "实收信息",
+                "实收单标识", "实收内容", "实收金额");
+            RealCollectionImportTestData.AddRow(real, 2, "A001", goodTitle, 10m);
+            RealCollectionImportTestData.AddRow(real, 3, "A002", badTitle, 100m);
+
+            var detail = RealCollectionImportTestData.AddSheet(pkg, "已收信息",
+                "实收单标识", "项目ID（勿修改）", "金额");
+            RealCollectionImportTestData.AddRow(detail, 2, "A001", project.ProjectId, 10m);
+            RealCollectionImportTestData.AddRow(detail, 3, "A002", project.ProjectId, 90m);
+        });
+        try
+        {
+            var preview = RealCollectionImportService.ParseAndValidate(path);
+            var result = RealCollectionImportService.Commit(preview, userId: 1);
+
+            Assert.Equal(1, result.Success);
+            Assert.Equal(1, result.Fail);
+
+            using var db = new SageLightDbContext();
+            Assert.True(db.FinaRealCollections.AsNoTracking().Any(r => r.Title == goodTitle));
+            Assert.False(db.FinaRealCollections.AsNoTracking().Any(r => r.Title == badTitle));
+        }
+        finally
+        {
+            File.Delete(path);
+            RealCollectionImportTestData.CleanupByTitlePrefix(ImportTitlePrefix);
+        }
+    }
+
+    [Fact(DisplayName = "TC-RC-IMP-22 提交前复校验失败不留下无明细主表")]
+    public void Commit_RevalidationFailure_LeavesNoOrphanMaster()
+    {
+        var project = RealCollectionImportTestData.PickProjects(1)[0];
+        var title = ImportTitlePrefix + "复校验_" + Guid.NewGuid().ToString("N")[..6];
+        var path = WriteValidWorkbook(project, amount: 10m, title: title);
+        int? consumedId = null;
+        try
+        {
+            var preview = RealCollectionImportService.ParseAndValidate(path);
+            Assert.Equal(1, preview.ImportableCount);
+
+            // 预览后把项目剩余应收全部占掉，使提交前复校验失败。
+            using (var db = new SageLightDbContext())
+            {
+                var consumed = new QQCPA.Models.FinaHasReceived
+                {
+                    ProjectId = project.ProjectId,
+                    Amount = project.Remaining,
+                    BalanceAmount = project.Remaining,
+                    Title = ImportTitlePrefix + "占用",
+                    CreateTime = DateTime.Now
+                };
+                db.FinaHasReceiveds.Add(consumed);
+                db.SaveChanges();
+                consumedId = consumed.HasReceivedId;
+            }
+
+            var result = RealCollectionImportService.Commit(preview, userId: 1);
+            Assert.False(result.Rows.Single().IsSuccess);
+
+            using (var db = new SageLightDbContext())
+                Assert.False(db.FinaRealCollections.AsNoTracking()
+                    .Any(r => r.Title == title));
+        }
+        finally
+        {
+            if (consumedId.HasValue)
+            {
+                using var db = new SageLightDbContext();
+                var row = db.FinaHasReceiveds.Find(consumedId.Value);
+                if (row != null)
+                {
+                    db.FinaHasReceiveds.Remove(row);
+                    db.SaveChanges();
+                }
+            }
+            File.Delete(path);
+            RealCollectionImportTestData.CleanupByTitlePrefix(ImportTitlePrefix);
+        }
+    }
+
+    private sealed class CollectProgress : IProgress<RealCollectionImportProgress>
+    {
+        public List<RealCollectionImportProgress> Items { get; } = new();
+        public void Report(RealCollectionImportProgress value) => Items.Add(value);
+    }
+
+    [Fact(DisplayName = "TC-RC-IMP-23 提交进度按可导入组报告")]
+    public void Commit_ReportsProgress()
+    {
+        var project = RealCollectionImportTestData.PickProjects(1)[0];
+        var title = ImportTitlePrefix + "进度_" + Guid.NewGuid().ToString("N")[..6];
+        var path = WriteValidWorkbook(project, amount: 10m, title: title);
+        try
+        {
+            var preview = RealCollectionImportService.ParseAndValidate(path);
+            var progress = new CollectProgress();
+            RealCollectionImportService.Commit(preview, userId: 1, progress: progress);
+
+            Assert.Contains(progress.Items, p => p.Total == 1);
+            Assert.Equal(1, progress.Items.Last().Done);
+        }
+        finally
+        {
+            File.Delete(path);
+            RealCollectionImportTestData.CleanupByTitlePrefix(ImportTitlePrefix);
+        }
     }
 }
