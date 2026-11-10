@@ -66,4 +66,201 @@ public sealed class RealCollectionImportTests
             File.Delete(path);
         }
     }
+
+    private static string WriteValidWorkbook(
+        RealCollectionImportTestData.ProjectFixture project,
+        string identifier = "A001",
+        decimal amount = 10m,
+        string title = "UITEST_导入_测试",
+        string? masterIdentifier = null)
+    {
+        return RealCollectionImportTestData.WriteWorkbook(pkg =>
+        {
+            var real = RealCollectionImportTestData.AddSheet(pkg, "实收信息",
+                "实收单标识", "实收内容", "实收金额", "收款日期",
+                "收款机构ID", "收款账户ID", "流水号", "说明");
+            RealCollectionImportTestData.AddRow(real, 2, identifier, title, amount,
+                DateTime.Today, null, null, null, null);
+
+            var detail = RealCollectionImportTestData.AddSheet(pkg, "已收信息",
+                "实收单标识", "项目ID（勿修改）", "项目编号", "项目名称",
+                "合同名称", "金额", "开始时间", "结束时间", "说明");
+            RealCollectionImportTestData.AddRow(detail, 2, masterIdentifier ?? identifier,
+                project.ProjectId, project.ProjectNumber, project.Name, "", amount, null, null, null);
+        });
+    }
+
+    [Fact(DisplayName = "TC-RC-IMP-04 正常文件解析为可导入分组")]
+    public void Parse_ValidFile_ReturnsImportableGroup()
+    {
+        var project = RealCollectionImportTestData.PickProjects(1)[0];
+        var path = WriteValidWorkbook(project);
+        try
+        {
+            var preview = RealCollectionImportService.ParseAndValidate(path);
+            Assert.Empty(preview.FileErrors);
+            Assert.Equal(1, preview.ImportableCount);
+            var group = preview.Groups.Single();
+            Assert.Equal("A001", group.Identifier);
+            Assert.Equal(10m, group.Amount);
+            Assert.Equal(1, group.DetailCount);
+            Assert.Equal(10m, group.DetailAmount);
+            Assert.Equal(project.ProjectId, group.Details.Single().ProjectId);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact(DisplayName = "TC-RC-IMP-05 缺少工作表抛格式错误")]
+    public void Parse_MissingSheet_Throws()
+    {
+        var path = RealCollectionImportTestData.WriteWorkbook(pkg =>
+            RealCollectionImportTestData.AddSheet(pkg, "实收信息",
+                "实收单标识", "实收内容", "实收金额"));
+        try
+        {
+            Assert.Throws<InvalidDataException>(() =>
+                RealCollectionImportService.ParseAndValidate(path));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact(DisplayName = "TC-RC-IMP-06 缺少必需列抛格式错误")]
+    public void Parse_MissingRequiredColumn_Throws()
+    {
+        var path = RealCollectionImportTestData.WriteWorkbook(pkg =>
+        {
+            RealCollectionImportTestData.AddSheet(pkg, "实收信息", "实收单标识", "实收内容");
+            RealCollectionImportTestData.AddSheet(pkg, "已收信息",
+                "实收单标识", "项目ID（勿修改）", "金额");
+        });
+        try
+        {
+            var ex = Assert.Throws<InvalidDataException>(() =>
+                RealCollectionImportService.ParseAndValidate(path));
+            Assert.Contains("实收金额", ex.Message);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact(DisplayName = "TC-RC-IMP-07 空行跳过、空标识记入文件级问题")]
+    public void Parse_BlankRowsAndBlankIdentifier()
+    {
+        var project = RealCollectionImportTestData.PickProjects(1)[0];
+        var path = RealCollectionImportTestData.WriteWorkbook(pkg =>
+        {
+            var real = RealCollectionImportTestData.AddSheet(pkg, "实收信息",
+                "实收单标识", "实收内容", "实收金额");
+            RealCollectionImportTestData.AddRow(real, 2, "A001", "有效", 10m);
+            RealCollectionImportTestData.AddRow(real, 3, null, null, null);
+            RealCollectionImportTestData.AddRow(real, 4, "", "空标识", 10m);
+
+            var detail = RealCollectionImportTestData.AddSheet(pkg, "已收信息",
+                "实收单标识", "项目ID（勿修改）", "金额");
+            RealCollectionImportTestData.AddRow(detail, 2, "A001", project.ProjectId, 10m);
+        });
+        try
+        {
+            var preview = RealCollectionImportService.ParseAndValidate(path);
+            Assert.Equal(1, preview.ImportableCount);
+            Assert.Contains(preview.FileErrors, e => e.Contains("第 4 行"));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact(DisplayName = "TC-RC-IMP-08 标识重复整组失败")]
+    public void Parse_DuplicateIdentifier_FailsGroup()
+    {
+        var project = RealCollectionImportTestData.PickProjects(1)[0];
+        var path = RealCollectionImportTestData.WriteWorkbook(pkg =>
+        {
+            var real = RealCollectionImportTestData.AddSheet(pkg, "实收信息",
+                "实收单标识", "实收内容", "实收金额");
+            RealCollectionImportTestData.AddRow(real, 2, "A001", "第一条", 10m);
+            RealCollectionImportTestData.AddRow(real, 3, "A001", "第二条", 10m);
+
+            var detail = RealCollectionImportTestData.AddSheet(pkg, "已收信息",
+                "实收单标识", "项目ID（勿修改）", "金额");
+            RealCollectionImportTestData.AddRow(detail, 2, "A001", project.ProjectId, 10m);
+        });
+        try
+        {
+            var preview = RealCollectionImportService.ParseAndValidate(path);
+            var group = preview.Groups.Single();
+            Assert.False(group.CanImport);
+            Assert.Contains("重复", group.Message);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact(DisplayName = "TC-RC-IMP-09 孤儿明细形成失败组")]
+    public void Parse_OrphanDetail_FailsGroup()
+    {
+        var project = RealCollectionImportTestData.PickProjects(1)[0];
+        var path = RealCollectionImportTestData.WriteWorkbook(pkg =>
+        {
+            var real = RealCollectionImportTestData.AddSheet(pkg, "实收信息",
+                "实收单标识", "实收内容", "实收金额");
+            RealCollectionImportTestData.AddRow(real, 2, "A001", "有效", 10m);
+
+            var detail = RealCollectionImportTestData.AddSheet(pkg, "已收信息",
+                "实收单标识", "项目ID（勿修改）", "金额");
+            RealCollectionImportTestData.AddRow(detail, 2, "A001", project.ProjectId, 10m);
+            RealCollectionImportTestData.AddRow(detail, 3, "B001", project.ProjectId, 10m);
+        });
+        try
+        {
+            var preview = RealCollectionImportService.ParseAndValidate(path);
+            Assert.Equal(1, preview.ImportableCount);
+            var orphan = preview.Groups.Single(g => g.Identifier == "B001");
+            Assert.False(orphan.CanImport);
+            Assert.Contains("不存在", orphan.Message);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact(DisplayName = "TC-RC-IMP-10 金额/日期非法整组失败")]
+    public void Parse_BadMoneyAndDate_FailsGroup()
+    {
+        var project = RealCollectionImportTestData.PickProjects(1)[0];
+        var path = RealCollectionImportTestData.WriteWorkbook(pkg =>
+        {
+            var real = RealCollectionImportTestData.AddSheet(pkg, "实收信息",
+                "实收单标识", "实收内容", "实收金额", "收款日期");
+            RealCollectionImportTestData.AddRow(real, 2, "A001", "坏值", "abc", "not-a-date");
+
+            var detail = RealCollectionImportTestData.AddSheet(pkg, "已收信息",
+                "实收单标识", "项目ID（勿修改）", "金额");
+            RealCollectionImportTestData.AddRow(detail, 2, "A001", project.ProjectId, 10m);
+        });
+        try
+        {
+            var preview = RealCollectionImportService.ParseAndValidate(path);
+            var group = preview.Groups.Single();
+            Assert.False(group.CanImport);
+            Assert.Contains("实收金额", group.Message);
+            Assert.Contains("收款日期", group.Message);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact(DisplayName = "TC-RC-IMP-11 主表无明细整组失败")]
+    public void Parse_MasterWithoutDetails_FailsGroup()
+    {
+        var path = RealCollectionImportTestData.WriteWorkbook(pkg =>
+        {
+            var real = RealCollectionImportTestData.AddSheet(pkg, "实收信息",
+                "实收单标识", "实收内容", "实收金额");
+            RealCollectionImportTestData.AddRow(real, 2, "A001", "无明细", 10m);
+            RealCollectionImportTestData.AddSheet(pkg, "已收信息",
+                "实收单标识", "项目ID（勿修改）", "金额");
+        });
+        try
+        {
+            var preview = RealCollectionImportService.ParseAndValidate(path);
+            var group = preview.Groups.Single();
+            Assert.False(group.CanImport);
+            Assert.Contains("未拆分", group.Message);
+        }
+        finally { File.Delete(path); }
+    }
 }
