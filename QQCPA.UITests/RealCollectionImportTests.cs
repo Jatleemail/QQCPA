@@ -263,4 +263,187 @@ public sealed class RealCollectionImportTests
         }
         finally { File.Delete(path); }
     }
+
+    [Fact(DisplayName = "TC-RC-IMP-12 明细合计不等于实收金额整组失败")]
+    public void Parse_SumMismatch_FailsGroup()
+    {
+        var project = RealCollectionImportTestData.PickProjects(1)[0];
+        var path = RealCollectionImportTestData.WriteWorkbook(pkg =>
+        {
+            var real = RealCollectionImportTestData.AddSheet(pkg, "实收信息",
+                "实收单标识", "实收内容", "实收金额");
+            RealCollectionImportTestData.AddRow(real, 2, "A001", "合计不符", 100m);
+
+            var detail = RealCollectionImportTestData.AddSheet(pkg, "已收信息",
+                "实收单标识", "项目ID（勿修改）", "金额");
+            RealCollectionImportTestData.AddRow(detail, 2, "A001", project.ProjectId, 90m);
+        });
+        try
+        {
+            var preview = RealCollectionImportService.ParseAndValidate(path);
+            var group = preview.Groups.Single();
+            Assert.False(group.CanImport);
+            Assert.Contains("不等于实收金额", group.Message);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact(DisplayName = "TC-RC-IMP-13 项目不存在整组失败")]
+    public void Parse_UnknownProject_FailsGroup()
+    {
+        var path = RealCollectionImportTestData.WriteWorkbook(pkg =>
+        {
+            var real = RealCollectionImportTestData.AddSheet(pkg, "实收信息",
+                "实收单标识", "实收内容", "实收金额");
+            RealCollectionImportTestData.AddRow(real, 2, "A001", "坏项目", 10m);
+
+            var detail = RealCollectionImportTestData.AddSheet(pkg, "已收信息",
+                "实收单标识", "项目ID（勿修改）", "金额");
+            RealCollectionImportTestData.AddRow(detail, 2, "A001", 999999, 10m);
+        });
+        try
+        {
+            var preview = RealCollectionImportService.ParseAndValidate(path);
+            var group = preview.Groups.Single();
+            Assert.False(group.CanImport);
+            Assert.Contains("不存在", group.Message);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact(DisplayName = "TC-RC-IMP-14 项目无合同整组失败")]
+    public void Parse_ProjectWithoutContract_FailsGroup()
+    {
+        var projectId = RealCollectionImportTestData.PickProjectWithoutContract();
+        var path = RealCollectionImportTestData.WriteWorkbook(pkg =>
+        {
+            var real = RealCollectionImportTestData.AddSheet(pkg, "实收信息",
+                "实收单标识", "实收内容", "实收金额");
+            RealCollectionImportTestData.AddRow(real, 2, "A001", "无合同", 10m);
+
+            var detail = RealCollectionImportTestData.AddSheet(pkg, "已收信息",
+                "实收单标识", "项目ID（勿修改）", "金额");
+            RealCollectionImportTestData.AddRow(detail, 2, "A001", projectId, 10m);
+        });
+        try
+        {
+            var preview = RealCollectionImportService.ParseAndValidate(path);
+            var group = preview.Groups.Single();
+            Assert.False(group.CanImport);
+            Assert.Contains("没有关联合同", group.Message);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact(DisplayName = "TC-RC-IMP-15 财务服务项目缺起止时间整组失败")]
+    public void Parse_FinancialServiceMissingPeriod_FailsGroup()
+    {
+        var project = RealCollectionImportTestData.PickProjects(1, financialService: true)[0];
+        var path = WriteValidWorkbook(project);
+        try
+        {
+            var preview = RealCollectionImportService.ParseAndValidate(path);
+            var group = preview.Groups.Single();
+            Assert.False(group.CanImport);
+            Assert.Contains("开始时间和结束时间", group.Message);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact(DisplayName = "TC-RC-IMP-16 项目应收超限整组失败")]
+    public void Parse_ReceivableExceeded_FailsGroup()
+    {
+        var project = RealCollectionImportTestData.PickProjects(1)[0];
+        var amount = project.Remaining + 1m;
+        var path = WriteValidWorkbook(project, amount: amount);
+        try
+        {
+            var preview = RealCollectionImportService.ParseAndValidate(path);
+            var group = preview.Groups.Single();
+            Assert.False(group.CanImport);
+            Assert.Contains("超过项目应收余额", group.Message);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact(DisplayName = "TC-RC-IMP-17 同文件两组占用同一项目时第二组失败")]
+    public void Parse_SameFileCumulativeAllocation_SecondGroupFails()
+    {
+        var project = RealCollectionImportTestData.PickProjects(1)[0];
+        // 预留 0.50 元，保证第一组通过、第二组仍有正余额但因 1 元超限而失败。
+        var firstAmount = project.Remaining - 0.5m;
+        Assert.True(firstAmount > 0);
+        var path = RealCollectionImportTestData.WriteWorkbook(pkg =>
+        {
+            var real = RealCollectionImportTestData.AddSheet(pkg, "实收信息",
+                "实收单标识", "实收内容", "实收金额");
+            RealCollectionImportTestData.AddRow(real, 2, "A001", "第一组", firstAmount);
+            RealCollectionImportTestData.AddRow(real, 3, "A002", "第二组", 1m);
+
+            var detail = RealCollectionImportTestData.AddSheet(pkg, "已收信息",
+                "实收单标识", "项目ID（勿修改）", "金额");
+            RealCollectionImportTestData.AddRow(detail, 2, "A001", project.ProjectId, firstAmount);
+            RealCollectionImportTestData.AddRow(detail, 3, "A002", project.ProjectId, 1m);
+        });
+        try
+        {
+            var preview = RealCollectionImportService.ParseAndValidate(path);
+            Assert.True(preview.Groups.Single(g => g.Identifier == "A001").CanImport);
+            var second = preview.Groups.Single(g => g.Identifier == "A002");
+            Assert.False(second.CanImport);
+            Assert.Contains("超过项目应收余额", second.Message);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact(DisplayName = "TC-RC-IMP-18 机构/账户不存在整组失败")]
+    public void Parse_InvalidInstitutionAndAccount_FailsGroup()
+    {
+        var project = RealCollectionImportTestData.PickProjects(1)[0];
+        var path = RealCollectionImportTestData.WriteWorkbook(pkg =>
+        {
+            var real = RealCollectionImportTestData.AddSheet(pkg, "实收信息",
+                "实收单标识", "实收内容", "实收金额", "收款机构ID", "收款账户ID");
+            RealCollectionImportTestData.AddRow(real, 2, "A001", "坏机构", 10m, 250, 999999);
+
+            var detail = RealCollectionImportTestData.AddSheet(pkg, "已收信息",
+                "实收单标识", "项目ID（勿修改）", "金额");
+            RealCollectionImportTestData.AddRow(detail, 2, "A001", project.ProjectId, 10m);
+        });
+        try
+        {
+            var preview = RealCollectionImportService.ParseAndValidate(path);
+            var group = preview.Groups.Single();
+            Assert.False(group.CanImport);
+            Assert.Contains("收款机构ID", group.Message);
+            Assert.Contains("收款账户ID", group.Message);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact(DisplayName = "TC-RC-IMP-19 有效机构/账户可通过")]
+    public void Parse_ValidInstitutionAndAccount_Passes()
+    {
+        var project = RealCollectionImportTestData.PickProjects(1)[0];
+        var (institutionId, accountId) = RealCollectionImportTestData.PickInstitutionAndAccount();
+        var path = RealCollectionImportTestData.WriteWorkbook(pkg =>
+        {
+            var real = RealCollectionImportTestData.AddSheet(pkg, "实收信息",
+                "实收单标识", "实收内容", "实收金额", "收款机构ID", "收款账户ID");
+            RealCollectionImportTestData.AddRow(real, 2, "A001", "有效机构", 10m,
+                institutionId, accountId);
+
+            var detail = RealCollectionImportTestData.AddSheet(pkg, "已收信息",
+                "实收单标识", "项目ID（勿修改）", "金额");
+            RealCollectionImportTestData.AddRow(detail, 2, "A001", project.ProjectId, 10m);
+        });
+        try
+        {
+            var preview = RealCollectionImportService.ParseAndValidate(path);
+            Assert.Equal(1, preview.ImportableCount);
+            Assert.Equal(institutionId, preview.Groups.Single().InstitutionId);
+            Assert.Equal(accountId, preview.Groups.Single().AccountId);
+        }
+        finally { File.Delete(path); }
+    }
 }

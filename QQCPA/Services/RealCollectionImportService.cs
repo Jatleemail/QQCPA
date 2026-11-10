@@ -504,7 +504,89 @@ public static class RealCollectionImportService
 
     private static void ValidateGroups(SageLightDbContext db, RealCollectionImportPreview preview)
     {
-        // Task 5 实现逐组业务校验。
+        var pending = new Dictionary<int, decimal>();
+        foreach (var group in preview.Groups)
+        {
+            if (!group.CanImport) continue;
+            var error = ValidateGroup(db, group, pending);
+            if (error != null)
+            {
+                group.CanImport = false;
+                group.Message = string.IsNullOrWhiteSpace(group.Message)
+                    ? error
+                    : group.Message + "；" + error;
+                continue;
+            }
+
+            foreach (var detail in group.Details)
+                pending[detail.ProjectId] =
+                    pending.GetValueOrDefault(detail.ProjectId) + detail.Amount;
+        }
+    }
+
+    private static string? ValidateGroup(SageLightDbContext db, RealCollectionImportGroup group,
+        IReadOnlyDictionary<int, decimal>? pendingByProject)
+    {
+        if (group.Amount is not decimal masterAmount || masterAmount <= 0)
+            return "实收金额无效";
+        if (group.Details.Count == 0)
+            return "未拆分任何明细";
+
+        var errors = new List<string>();
+        var sum = group.Details.Sum(d => d.Amount);
+        if (sum != masterAmount)
+            errors.Add($"明细合计 {sum:F2} 不等于实收金额 {masterAmount:F2}");
+
+        var projectIds = group.Details.Select(d => d.ProjectId).Distinct().ToList();
+        var projects = db.ProjBaseInfos.AsNoTracking()
+            .Where(p => projectIds.Contains(p.ProjectId))
+            .Select(p => new { p.ProjectId, p.ContractId, p.ServiceTypeId, p.Name })
+            .ToDictionary(p => p.ProjectId);
+
+        foreach (var detail in group.Details)
+        {
+            if (!projects.TryGetValue(detail.ProjectId, out var project))
+                errors.Add($"项目ID {detail.ProjectId} 不存在");
+            else if (project.ContractId <= 0)
+                errors.Add($"项目「{project.Name}」没有关联合同");
+        }
+
+        var validDetails = group.Details
+            .Where(d => projects.ContainsKey(d.ProjectId))
+            .ToList();
+        if (validDetails.Count > 0)
+        {
+            var entries = validDetails.Select(d =>
+                new RealCollectionSplitService.SplitEntry(
+                    projects[d.ProjectId].ContractId, d.ProjectId, d.Amount, 0,
+                    d.BeginTime, d.EndTime)).ToList();
+
+            var serviceTypes = projects.Values
+                .ToDictionary(p => p.ProjectId, p => p.ServiceTypeId);
+            var periodError = RealCollectionSplitService.ValidateFinancialPeriods(
+                entries, serviceTypes);
+            if (periodError != null) errors.Add(periodError);
+
+            if (sum == masterAmount)
+            {
+                var receivableError = RealCollectionSplitService.ValidateProjectReceivable(
+                    entries, realCollectionId: 0, db: db,
+                    pendingByProject: pendingByProject);
+                if (receivableError != null) errors.Add(receivableError);
+            }
+        }
+
+        if (group.InstitutionId is byte institutionId
+            && !db.SysInstitutions.AsNoTracking()
+                .Any(i => i.InstitutionId == institutionId))
+            errors.Add($"收款机构ID {institutionId} 不存在");
+
+        if (group.AccountId is int accountId
+            && !db.BankAccounts.AsNoTracking()
+                .Any(a => a.AccountId == accountId))
+            errors.Add($"收款账户ID {accountId} 不存在");
+
+        return errors.Count == 0 ? null : string.Join("；", errors);
     }
 
     private static bool IsRowEmpty(ExcelWorksheet sheet, int row)
