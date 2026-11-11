@@ -1700,17 +1700,31 @@ public partial class ProjectWindow : DXWindow
         payableTab.DefaultProjectId = projectId;
     }
 
-    /// <summary>财务 Tab 权限：无对应模块 CanLook 的用户看不到对应 Tab。
-    /// 应收/已收/发票沿用合同页权限码；应付/已付改按付款管理(004004)权限（spec 2026-11-12，
+    /// <summary>财务 Tab → 权限码映射（public 测试缝：本仓没有 InternalsVisibleTo）。
+    /// 应收/已收/发票沿用合同页权限码；应付/已付按付款管理(004004)权限（spec 2026-11-12，
     /// 仅系统管理员、主任会计师、行政总监、会计、出纳可见）。
+    /// 注意：会计在 004004 下 CanCreate/CanModify=1，但 Tab 内按钮仍按老合同码
+    /// 002002003 判定（PayableTabControl），故会计实际是只读——若日后把按钮判定
+    /// 也对齐 004004，会计会静默获得增删改权限，需业务确认。</summary>
+    public static IReadOnlyDictionary<string, string> FinanceTabModuleCodes { get; } =
+        new Dictionary<string, string>
+        {
+            [nameof(tabReceiveable)] = "002002002",
+            [nameof(tabPayable)] = "004004",
+            [nameof(tabHasReceived)] = "002002004",
+            [nameof(tabHasPayable)] = "004004",
+            [nameof(tabInvoice)] = "002002006",
+        };
+
+    /// <summary>财务 Tab 权限：无对应模块 CanLook 的用户看不到对应 Tab。
     /// 未登录（调试直测）沿用现有语义，视为有权限。</summary>
     private void ApplyFinanceTabPermissions()
     {
-        tabReceiveable.Visibility = CanLook("002002002") ? Visibility.Visible : Visibility.Collapsed;
-        tabPayable.Visibility = CanLook("004004") ? Visibility.Visible : Visibility.Collapsed;
-        tabHasReceived.Visibility = CanLook("002002004") ? Visibility.Visible : Visibility.Collapsed;
-        tabHasPayable.Visibility = CanLook("004004") ? Visibility.Visible : Visibility.Collapsed;
-        tabInvoice.Visibility = CanLook("002002006") ? Visibility.Visible : Visibility.Collapsed;
+        tabReceiveable.Visibility = CanLook(FinanceTabModuleCodes[nameof(tabReceiveable)]) ? Visibility.Visible : Visibility.Collapsed;
+        tabPayable.Visibility = CanLook(FinanceTabModuleCodes[nameof(tabPayable)]) ? Visibility.Visible : Visibility.Collapsed;
+        tabHasReceived.Visibility = CanLook(FinanceTabModuleCodes[nameof(tabHasReceived)]) ? Visibility.Visible : Visibility.Collapsed;
+        tabHasPayable.Visibility = CanLook(FinanceTabModuleCodes[nameof(tabHasPayable)]) ? Visibility.Visible : Visibility.Collapsed;
+        tabInvoice.Visibility = CanLook(FinanceTabModuleCodes[nameof(tabInvoice)]) ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>必须是 public：本仓没有 InternalsVisibleTo，直测走这里（同各页面的 *ForTest 缝）。</summary>

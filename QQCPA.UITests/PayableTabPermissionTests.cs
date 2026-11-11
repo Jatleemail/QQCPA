@@ -54,6 +54,19 @@ public class PayableTabPermissionTests
         }
     }
 
+    [Fact(DisplayName = "TC-PAYTAB-04 财务Tab权限码映射锁定：应付/已付绑定 004004，其余沿用合同码")]
+    public void FinanceTabModuleCodes_PayableTabsBoundTo_004004()
+    {
+        var codes = ProjectWindow.FinanceTabModuleCodes;
+        // 本提交的核心行为：若把任一 Tab 改回老码（002002003/002002005），这里必须红
+        Assert.Equal("004004", codes["tabPayable"]);
+        Assert.Equal("004004", codes["tabHasPayable"]);
+        // 其余 Tab 沿用合同码，不受本次改动影响
+        Assert.Equal("002002002", codes["tabReceiveable"]);
+        Assert.Equal("002002004", codes["tabHasReceived"]);
+        Assert.Equal("002002006", codes["tabInvoice"]);
+    }
+
     [Fact(DisplayName = "TC-PAYTAB-03 老合同码语义不变：仅看 ModulePermissions，不因码特判")]
     public void CanLook_LegacyContractCodes_Unchanged()
     {
