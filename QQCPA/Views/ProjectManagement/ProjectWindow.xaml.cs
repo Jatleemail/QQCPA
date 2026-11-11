@@ -1700,18 +1700,21 @@ public partial class ProjectWindow : DXWindow
         payableTab.DefaultProjectId = projectId;
     }
 
-    /// <summary>财务 Tab 与合同页共用权限码：无 CanLook 的用户看不到对应 Tab。
+    /// <summary>财务 Tab 权限：无对应模块 CanLook 的用户看不到对应 Tab。
+    /// 应收/已收/发票沿用合同页权限码；应付/已付改按付款管理(004004)权限（spec 2026-11-12，
+    /// 仅系统管理员、主任会计师、行政总监、会计、出纳可见）。
     /// 未登录（调试直测）沿用现有语义，视为有权限。</summary>
     private void ApplyFinanceTabPermissions()
     {
         tabReceiveable.Visibility = CanLook("002002002") ? Visibility.Visible : Visibility.Collapsed;
-        tabPayable.Visibility = CanLook("002002003") ? Visibility.Visible : Visibility.Collapsed;
+        tabPayable.Visibility = CanLook("004004") ? Visibility.Visible : Visibility.Collapsed;
         tabHasReceived.Visibility = CanLook("002002004") ? Visibility.Visible : Visibility.Collapsed;
-        tabHasPayable.Visibility = CanLook("002002005") ? Visibility.Visible : Visibility.Collapsed;
+        tabHasPayable.Visibility = CanLook("004004") ? Visibility.Visible : Visibility.Collapsed;
         tabInvoice.Visibility = CanLook("002002006") ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private static bool CanLook(string moduleId) =>
+    /// <summary>必须是 public：本仓没有 InternalsVisibleTo，直测走这里（同各页面的 *ForTest 缝）。</summary>
+    public static bool CanLook(string moduleId) =>
         Session.CurrentUser == null || Session.HasPermission(moduleId);
 
     protected override void OnClosing(CancelEventArgs e)
