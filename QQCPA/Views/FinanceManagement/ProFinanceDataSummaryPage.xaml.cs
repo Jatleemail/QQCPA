@@ -272,7 +272,7 @@ LEFT JOIN (SELECT ProjectID, SUM(Amount) AS Amount FROM Fina_HasPayable GROUP BY
         TxtSumReceiveable.Text = list.Sum(r => r.AccountReceiveable).ToString("N2");
         TxtSumHasAmount.Text = list.Sum(r => r.HasAmount).ToString("N2");
         TxtSumNotHasAmount.Text = list.Sum(r => r.NotHasAmount).ToString("N2");
-        TxtSumProfit.Text = list.Sum(r => r.Profit).ToString("N2");
+        // 利润合计暂时隐藏（业务确认后再开放）：TxtSumProfit.Text = list.Sum(r => r.Profit).ToString("N2");
         TxtSumPayable.Text = list.Sum(r => r.Payable).ToString("N2");
         TxtSumHasPayable.Text = list.Sum(r => r.HasPayable).ToString("N2");
         TxtSumNotPayable.Text = list.Sum(r => r.NotPayable).ToString("N2");

@@ -239,11 +239,13 @@
                                 <dxe:TextEditSettings Mask="N2" MaskType="Numeric"/>
                             </dxg:GridColumn.EditSettings>
                         </dxg:GridColumn>
+                        <!-- 利润列暂时隐藏，业务确认后再开放
                         <dxg:GridColumn FieldName="Profit" Header="利润" Width="100">
                             <dxg:GridColumn.EditSettings>
                                 <dxe:TextEditSettings Mask="N2" MaskType="Numeric"/>
                             </dxg:GridColumn.EditSettings>
                         </dxg:GridColumn>
+                        -->
                     </dxg:GridControl.Columns>
                 </dxg:GridControl>
             </Border>
@@ -261,8 +263,10 @@
                         <TextBlock x:Name="TxtSumHasAmount" Width="100" Text="0.00" Foreground="{StaticResource GreenBrush}"/>
                         <TextBlock Text="未收合计:" FontWeight="Bold" Margin="15,0,5,0"/>
                         <TextBlock x:Name="TxtSumNotHasAmount" Width="100" Text="0.00" Foreground="Red"/>
+                        <!-- 利润合计暂时隐藏，业务确认后再开放
                         <TextBlock Text="利润合计:" FontWeight="Bold" Margin="15,0,5,0"/>
                         <TextBlock x:Name="TxtSumProfit" Width="100" Text="0.00" Foreground="Purple"/>
+                        -->
                     </StackPanel>
                     <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,2">
                         <TextBlock Text="应付合计:" FontWeight="Bold" Margin="5,0"/>
