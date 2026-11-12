@@ -257,6 +257,7 @@ public sealed class InvoiceWindowTests
                     project.EditValue = option.ProjectId;
 
                     string? blockedText;
+                    MessageBoxWatcher.DismissExisting();
                     using (var watcher = new MessageBoxWatcher())
                     {
                         amount.Text = "100.01";
@@ -266,6 +267,7 @@ public sealed class InvoiceWindowTests
                     }
 
                     string? savedText;
+                    MessageBoxWatcher.DismissExisting();
                     using (var watcher = new MessageBoxWatcher())
                     {
                         amount.Text = "90";

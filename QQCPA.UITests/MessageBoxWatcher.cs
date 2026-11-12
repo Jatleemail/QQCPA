@@ -39,6 +39,37 @@ internal sealed class MessageBoxWatcher : IDisposable
         _thread.Start();
     }
 
+    /// <summary>
+    /// 点掉进程内已存在的模态对话框（前序测试超时泄漏的确认框），
+    /// 避免随后启动的监看误读别的测试遗留弹窗。
+    /// </summary>
+    public static void DismissExisting(int maxRounds = 5)
+    {
+        for (var i = 0; i < maxRounds; i++)
+        {
+            var dialog = FindProcessDialog();
+            if (dialog == IntPtr.Zero) return;
+
+            var button = IntPtr.Zero;
+            EnumChildWindows(dialog, (child, _) =>
+            {
+                if (IsButton(child)) { button = child; return false; }
+                return true;
+            }, IntPtr.Zero);
+
+            if (button == IntPtr.Zero) return;
+            SendMessage(button, BmClick, IntPtr.Zero, IntPtr.Zero);
+            Thread.Sleep(100);
+        }
+    }
+
+    private static bool IsButton(IntPtr hWnd)
+    {
+        var className = new StringBuilder(64);
+        GetClassName(hWnd, className, className.Capacity);
+        return className.ToString() == "Button";
+    }
+
     private void Watch()
     {
         while (!_cts.IsCancellationRequested)
