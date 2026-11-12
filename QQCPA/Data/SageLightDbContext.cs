@@ -413,6 +413,9 @@ public partial class SageLightDbContext : DbContext
             entity.Property(e => e.Title).HasComment("项目");
             entity.Property(e => e.TransationGuid)
                 .HasDefaultValueSql("(newid())")
+                // 显式哨兵：null 不再是“未赋值”，需要写入 NULL 的场景（如冲销红字发票）
+                // 会真正插入 NULL；其他新增发票仍由调用方写流程 GUID。
+                .HasSentinel("")
                 .HasComment("流程（编号）");
         });
 
