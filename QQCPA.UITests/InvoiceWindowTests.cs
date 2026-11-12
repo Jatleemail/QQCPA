@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using DevExpress.Xpf.Editors;
 using Microsoft.EntityFrameworkCore;
 using QQCPA.Controls;
@@ -215,6 +216,160 @@ public sealed class InvoiceWindowTests
         {
             DeleteInvoices(startableId, inFlowId);
         }
+    }
+
+    [Fact(DisplayName = "TC-INVOICE-07 开票金额不得超过所选项目应收合计")]
+    public void TC_INVOICE_07_AmountExceedsProjectReceivable_Blocked()
+    {
+        BackendSession.LoginAsTestUser();
+        Session.CurrentModuleId = BackendSession.InvoiceModuleId;
+
+        // 独立夹具：自建合同+项目，项目应收只有本用例种子的一条 100 元，
+        // 不受真实项目已有应收数据影响。
+        var fixture = CreateContractProjectWithReceivable(100m);
+        var option = new RealCollectionSplitService.ProjectOption
+        {
+            ProjectId = fixture.ProjectId,
+            Name = fixture.ProjectName,
+            ContractId = fixture.ContractId,
+            ContractName = fixture.ContractName
+        };
+
+        var invoiceId = CreateDraftInvoice();
+        try
+        {
+            var result = RunOnSta(() =>
+            {
+                FinaInvoice source;
+                using (var db = new SageLightDbContext())
+                {
+                    source = db.FinaInvoices.AsNoTracking().First(i => i.InvoiceId == invoiceId);
+                }
+
+                var wnd = new InvoiceWindow(source, BackendSession.InvoiceModuleId);
+                try
+                {
+                    // 进入编辑态
+                    ((UIElement)wnd.FindName("BtnToolbarModify"))
+                        .RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                    var project = Find<DevExpress.Xpf.Grid.LookUp.LookUpEdit>(wnd, "CmbProject");
+                    var amount = Find<TextEdit>(wnd, "TxtAmount");
+                    project.EditValue = option.ProjectId;
+
+                    string? blockedText;
+                    using (var watcher = new MessageBoxWatcher())
+                    {
+                        amount.Text = "100.01";
+                        ((UIElement)wnd.FindName("BtnToolbarSave"))
+                            .RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                        blockedText = watcher.Text;
+                    }
+
+                    string? savedText;
+                    using (var watcher = new MessageBoxWatcher())
+                    {
+                        amount.Text = "90";
+                        ((UIElement)wnd.FindName("BtnToolbarSave"))
+                            .RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                        savedText = watcher.Text;
+                    }
+
+                    return (Blocked: blockedText, Saved: savedText,
+                            InvoiceId: source.InvoiceId);
+                }
+                finally
+                {
+                    wnd.Close();
+                }
+            });
+
+            Assert.Contains("不能超过项目应收金额", result.Blocked ?? "", StringComparison.Ordinal);
+            Assert.Contains("保存成功", result.Saved ?? "", StringComparison.Ordinal);
+            using var db2 = new SageLightDbContext();
+            var row = db2.FinaInvoices.AsNoTracking().First(i => i.InvoiceId == result.InvoiceId);
+            Assert.Equal(90m, row.Amount);
+        }
+        finally
+        {
+            DeleteInvoices(invoiceId);
+            DeleteContractProjectFixture(fixture);
+        }
+    }
+
+    private sealed record Fixture(
+        int ContractId, string ContractName, int ProjectId, string ProjectName);
+
+    /// <summary>创建带合同的测试项目，并种一条指定金额的应收记录。</summary>
+    private static Fixture CreateContractProjectWithReceivable(decimal receivableAmount)
+    {
+        using var db = new SageLightDbContext();
+        var inst = db.SysInstitutions.OrderBy(i => i.InstitutionId).First();
+        var stamp = Guid.NewGuid().ToString("N")[..8];
+        var contract = new ContractBaseInfo
+        {
+            Name = "UITEST_INVAMT_C_" + stamp,
+            ContractNumber = "IA-" + stamp,
+            InstitutionId = inst.InstitutionId.ToString(),
+            InstitutionName = inst.Name,
+            Status = 0,
+            CreateTime = DateTime.Now,
+            CreateUserId = Session.CurrentUser?.UserId
+        };
+        db.ContractBaseInfos.Add(contract);
+        db.SaveChanges();
+
+        var project = new ProjBaseInfo
+        {
+            Name = "UITEST_INVAMT_P_" + stamp,
+            InstitutionId = 1, ReferenceId = 1, Annual = "2026",
+            ServiceTypeId = 5, CreateTime = DateTime.Now, Status = 90,
+            ContractId = contract.ContractId
+        };
+        db.ProjBaseInfos.Add(project);
+        db.SaveChanges();
+
+        db.ContractReceiveables.Add(new ContractReceiveable
+        {
+            ContractId = contract.ContractId,
+            ProjectId = project.ProjectId,
+            Title = "[TEST-INV-AMT]",
+            Amount = receivableAmount,
+            CreateTime = DateTime.Now,
+            CreateUserId = Session.CurrentUser?.UserId
+        });
+        db.SaveChanges();
+
+        return new Fixture(contract.ContractId, contract.Name, project.ProjectId, project.Name);
+    }
+
+    private static void DeleteContractProjectFixture(Fixture fixture)
+    {
+        using var db = new SageLightDbContext();
+        db.ContractReceiveables.RemoveRange(
+            db.ContractReceiveables.Where(r => r.ProjectId == fixture.ProjectId
+                                               && r.Title == "[TEST-INV-AMT]"));
+        var project = db.ProjBaseInfos.Find(fixture.ProjectId);
+        if (project != null) db.ProjBaseInfos.Remove(project);
+        var contract = db.ContractBaseInfos.Find(fixture.ContractId);
+        if (contract != null) db.ContractBaseInfos.Remove(contract);
+        db.SaveChanges();
+    }
+
+    /// <summary>插入一条草稿发票（无流程记录），返回 InvoiceId；由调用方负责删除。</summary>
+    private static int CreateDraftInvoice()
+    {
+        using var db = new SageLightDbContext();
+        var invoice = new FinaInvoice
+        {
+            Title = "[TEST-INV-AMT]" + Guid.NewGuid().ToString("N")[..8],
+            CreateTime = DateTime.Now,
+            CreateUserId = Session.CurrentUser?.UserId,
+            Status = InvoiceStatusService.Apply,
+            TransationGuid = Guid.NewGuid().ToString().ToUpperInvariant()
+        };
+        db.FinaInvoices.Add(invoice);
+        db.SaveChanges();
+        return invoice.InvoiceId;
     }
 
     private static int InvoiceFlowId(SageLightDbContext db)

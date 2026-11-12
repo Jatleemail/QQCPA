@@ -164,6 +164,13 @@ public partial class InvoiceWindow : DXWindow
         if (string.IsNullOrWhiteSpace(TxtTitle.Text))
         { MessageBox.Show("发票项目不能为空", "提示", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
 
+        // 已选项目时，开票金额不得超过该项目应收金额合计
+        var projectId = CmbProject.EditValue as int?;
+        var invoiceAmount = decimal.TryParse(TxtAmount.Text, out var amt) ? amt : 0m;
+        var amountError = ContractFinanceService.ValidateInvoiceAmount(_db, projectId, invoiceAmount);
+        if (amountError != null)
+        { MessageBox.Show(amountError, "提示", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+
         var isNew = _editItem == null || _editItem.InvoiceId == 0;
 
         if (!isNew)
