@@ -43,6 +43,24 @@ public static class ContractFinanceService
         return null;
     }
 
+    /// <summary>
+    /// 开票金额校验：已选项目时，金额不得超过该项目应收记录的金额合计。
+    /// 未选项目不校验；项目无应收记录或合计为 0 时禁止开票。
+    /// </summary>
+    public static string? ValidateInvoiceAmount(SageLightDbContext db, int? projectId, decimal? amount)
+    {
+        if (projectId == null) return null;
+
+        var rows = db.ContractReceiveables.Where(r => r.ProjectId == projectId);
+        if (!rows.Any()) return "该项目无应收金额，不能开票";
+
+        var sum = rows.Sum(r => (decimal?)r.Amount) ?? 0m;
+        var value = amount ?? 0m;
+        if (value > sum)
+            return $"开票金额 {value:F2} 不能超过项目应收金额 {sum:F2}";
+        return null;
+    }
+
     /// <summary>新增（ReceiveableId == 0）或修改应收，返回主键。</summary>
     public static int SaveReceiveable(ContractReceiveable item, int userId)
     {

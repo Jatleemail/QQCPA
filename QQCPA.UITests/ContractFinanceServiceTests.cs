@@ -152,6 +152,37 @@ public sealed class ContractFinanceServiceTests : IDisposable
         Assert.Single(ContractFinanceService.ListPayables(_contractId));
     }
 
+    [Fact(DisplayName = "TC-CFS-06 开票金额不得超过项目应收合计")]
+    public void ValidateInvoiceAmount_AgainstProjectReceivableSum()
+    {
+        var projectId = _contractId; // ProjectID 无 FK 约束，fixture id 即测试项目号
+        ContractFinanceService.SaveReceiveable(new ContractReceiveable
+        {
+            ContractId = _contractId, ProjectId = projectId, Title = "应收A", Amount = 100m
+        }, _userId);
+        ContractFinanceService.SaveReceiveable(new ContractReceiveable
+        {
+            ContractId = _contractId, ProjectId = projectId, Title = "应收B", Amount = 50.30m
+        }, _userId);
+        // 其他项目的应收不应计入
+        ContractFinanceService.SaveReceiveable(new ContractReceiveable
+        {
+            ContractId = _contractId, ProjectId = projectId + 1000000, Title = "他项目", Amount = 9999m
+        }, _userId);
+
+        using var db = new SageLightDbContext();
+        Assert.Null(ContractFinanceService.ValidateInvoiceAmount(db, null, 999m)); // 未选项目不校验
+        Assert.Null(ContractFinanceService.ValidateInvoiceAmount(db, projectId, 150.30m)); // 恰好等于
+        Assert.Null(ContractFinanceService.ValidateInvoiceAmount(db, projectId, 0m));       // 空/非法输入按 0
+        Assert.Null(ContractFinanceService.ValidateInvoiceAmount(db, projectId, null));
+        var over = ContractFinanceService.ValidateInvoiceAmount(db, projectId, 150.31m);
+        Assert.NotNull(over);
+        Assert.Contains("不能超过项目应收金额", over!, StringComparison.Ordinal);
+        Assert.Contains("150.30", over, StringComparison.Ordinal);
+        Assert.Equal("该项目无应收金额，不能开票",
+            ContractFinanceService.ValidateInvoiceAmount(db, projectId + 2000000, 1m));
+    }
+
     public void Dispose()
     {
         using var db = new SageLightDbContext();
