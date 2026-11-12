@@ -26,6 +26,9 @@ public static class WorkflowConfigService
     /// <summary>发票表单类型的模块编号（决定节点状态取 Sys_Dictionary 的 Fina_InvoiceState）。</summary>
     public const string InvoiceModuleId = "004003001";
 
+    /// <summary>发票冲销表单类型的模块编号（与发票共用 Fina_InvoiceState 状态字典）。</summary>
+    public const string ReversalFormTypeModuleId = "004005001";
+
     /// <summary>
     /// 名称校验：必填、长度、不得含标点。
     /// 返回 null 表示通过；否则返回给用户看的错误消息。
@@ -109,9 +112,10 @@ public static class WorkflowConfigService
         return nodes.OrderBy(n => n.Sort ?? 0).ThenBy(n => n.NodeId);
     }
 
-    /// <summary>该表单类型是否属于发票模块（决定节点状态字典）。</summary>
+    /// <summary>该表单类型是否属于发票模块（决定节点状态字典；冲销流程同属发票模块）。</summary>
     public static bool IsInvoiceModule(string moduleId)
-        => string.Equals(moduleId, InvoiceModuleId, StringComparison.OrdinalIgnoreCase);
+        => string.Equals(moduleId, InvoiceModuleId, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(moduleId, ReversalFormTypeModuleId, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>项目类节点状态：Sys_ProjectDictionary.ProjectDictionary = "Status"。</summary>
     public static List<SysProjectDictionary> LoadProjectStatuses(SageLightDbContext db)

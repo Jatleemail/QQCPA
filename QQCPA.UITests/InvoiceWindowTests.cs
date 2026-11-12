@@ -128,7 +128,8 @@ public sealed class InvoiceWindowTests
             finally { wnd.Close(); }
         });
 
-        Assert.Equal(new short[] { 249, 250, 251, 252, 263 }, result.Ids);
+        // 276 = 已冲销（发票冲销功能新增的 Fina_InvoiceState 字典项）。
+        Assert.Equal(new short[] { 249, 250, 251, 252, 263, 276 }, result.Ids);
         Assert.NotNull(result.Selected);
         Assert.Equal(InvoiceStatusService.Apply, result.Selected!.DictionaryId);
     }
