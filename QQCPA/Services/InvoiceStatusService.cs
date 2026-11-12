@@ -29,6 +29,9 @@ public static class InvoiceStatusService
     public const short Terminated = 252;
     public const short Abolished = 263;
 
+    /// <summary>已冲销：冲销流程终态，原发票不再计入应收 / 待办。</summary>
+    public const short Reversed = 276;
+
     public static List<SysDictionary> Load(SageLightDbContext db)
         => db.SysDictionaries.AsNoTracking()
             .Where(d => d.TableName == TableName && d.Type == Type)

@@ -20,13 +20,14 @@ public sealed class InvoiceStatusServiceTests
 
         var states = InvoiceStatusService.Load(db);
 
-        Assert.Equal(5, states.Count);
+        Assert.Equal(6, states.Count);
         Assert.All(states, s => Assert.Equal("Fina_InvoiceState", s.TableName));
         Assert.All(states, s => Assert.Equal("Fina_Invoice", s.Type));
         Assert.Contains(states, s => s.DictionaryId == 249 && s.Name == "发票申请");
         Assert.Contains(states, s => s.DictionaryId == 263 && s.Name == "发票作废");
+        Assert.Contains(states, s => s.DictionaryId == InvoiceStatusService.Reversed && s.Name == "已冲销");
         Assert.Equal(
-            new short[] { 249, 250, 251, 252, 263 },
+            new short[] { 249, 250, 251, 252, 263, 276 },
             states.Select(s => s.DictionaryId).ToArray());
     }
 }

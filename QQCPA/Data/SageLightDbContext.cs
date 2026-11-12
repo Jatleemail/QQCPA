@@ -44,6 +44,8 @@ public partial class SageLightDbContext : DbContext
 
     public virtual DbSet<FinaInvoiceDetail> FinaInvoiceDetails { get; set; }
 
+    public virtual DbSet<FinaInvoiceReversal> FinaInvoiceReversals { get; set; }
+
     public virtual DbSet<FinaRealCollection> FinaRealCollections { get; set; }
 
     public virtual DbSet<FinaRealPayable> FinaRealPayables { get; set; }
