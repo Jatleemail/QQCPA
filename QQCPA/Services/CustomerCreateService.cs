@@ -1,0 +1,58 @@
+using System.Collections.Generic;
+using System;
+using System.Linq;
+using QQCPA.Data;
+using QQCPA.Models;
+
+namespace QQCPA.Services;
+
+/// <summary>客户新增结果。</summary>
+public sealed record CustomerCreateResult(bool Success, int CustId, string Error);
+
+/// <summary>
+/// 客户新增向导落库服务：重名校验 + 客户/联系人单次 SaveChanges 原子落库。
+/// 由 CustomerWindow 向导「确认创建」步骤调用；后端直测（CustomerCreateServiceTests）
+/// 覆盖同一契约。
+/// </summary>
+public static class CustomerCreateService
+{
+    /// <summary>
+    /// 名称查重：与 CustomerWindow.SaveBaseInfo 相同语义（等值比较，
+    /// 库排序规则 Chinese_PRC_CI_AS：大小写不敏感、忽略尾随空格；含已删除客户）。
+    /// </summary>
+    public static bool IsDuplicateName(SageLightDbContext db, string name, int excludeCustId = 0)
+        => db.CustOrganizations.Any(c => c.Name == name && c.CustId != excludeCustId);
+
+    /// <summary>
+    /// 新建客户：校验名称非空、不与既有客户重名，然后客户 + 全部联系人在
+    /// <b>一次</b> SaveChanges 中落库（失败整体回滚，不残留部分数据）。
+    /// 联系人 CustId 由本方法回填为新生成的客户 ID。
+    /// CreateTime/CreateUserId 由调用方设置。
+    /// </summary>
+    public static CustomerCreateResult Create(
+        SageLightDbContext db, CustOrganization customer, IList<CustConnectionPerson> contacts)
+    {
+        var name = customer.Name?.Trim();
+        if (string.IsNullOrWhiteSpace(name))
+            return new CustomerCreateResult(false, 0, "名称不能为空");
+
+        customer.Name = name;
+        if (IsDuplicateName(db, name))
+            return new CustomerCreateResult(false, 0, "客户名称已存在");
+
+        try
+        {
+            // 经导航属性关联：EF 按依赖顺序插入并在 SaveChanges 后回填联系人 CustId
+            foreach (var cp in contacts)
+                customer.CustConnectionPeople.Add(cp);
+            db.CustOrganizations.Add(customer);
+            db.SaveChanges();
+            return new CustomerCreateResult(true, customer.CustId, "");
+        }
+        catch (Exception ex)
+        {
+            var msg = ex.InnerException?.Message ?? ex.Message;
+            return new CustomerCreateResult(false, 0, msg);
+        }
+    }
+}
