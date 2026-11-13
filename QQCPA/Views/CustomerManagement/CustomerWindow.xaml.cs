@@ -3,6 +3,7 @@ using DevExpress.Xpf.Grid;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
+using QQCPA.Services;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -76,10 +77,10 @@ public partial class CustomerWindow : DXWindow
 
         _initialized = true;
 
-        // 新客户：自动进入编辑模式
+        // 新客户：直接进入三步向导
         if (_isNewCustomer)
         {
-            BeginBaseInfoEdit();
+            EnterWizardMode();
         }
 
         SetToolbarState();
@@ -398,10 +399,8 @@ public partial class CustomerWindow : DXWindow
     /// </summary>
     private void CreateBaseInfo()
     {
-        _custId = -1;
-        _isNewCustomer = true;
-        ClearBaseInfoFields();
-        BeginBaseInfoEdit();
+        // 进入三步向导（原逻辑 _custId=-1 但 _editItem 非空，保存会覆盖原客户——已修复）
+        EnterWizardMode();
     }
 
     private void BeginBaseInfoEdit()
@@ -632,12 +631,147 @@ public partial class CustomerWindow : DXWindow
 
     #endregion
 
-    #region 新增向导（骨架，逻辑 Task 4 实现）
+    #region 新增向导（三步：基本信息 → 联系人 → 确认创建）
 
-    private void BtnPrevStep_Click(object sender, RoutedEventArgs e) { }
-    private void BtnNextStep_Click(object sender, RoutedEventArgs e) { }
-    private void BtnWizardSave_Click(object sender, RoutedEventArgs e) { }
-    private void BtnWizardExit_Click(object sender, RoutedEventArgs e) { }
+    /// <summary>向导期间内存暂存的联系人（未落库，最后一步与客户一起原子保存）。</summary>
+    private readonly System.Collections.ObjectModel.ObservableCollection<CustConnectionPerson> _wizardContacts = new();
+
+    /// <summary>
+    /// 进入新增向导：两个入口共用——列表页「新增」打开的全新窗口（item==null），
+    /// 以及已打开客户窗口的工具栏「新增」（修复原 bug：旧逻辑 _editItem 非空导致保存覆盖原客户）。
+    /// 向导保存走 CustomerCreateService 的 Add 分支，永不触碰窗口原加载的客户。
+    /// </summary>
+    private void EnterWizardMode()
+    {
+        _wizardMode = true;
+        _wizardStep = 0;
+        _wizardContacts.Clear();
+        gridContacts.ItemsSource = _wizardContacts;
+        ClearBaseInfoFields();
+        ClearContactForm();
+        Title = "新增客户";
+        // 向导模式 UI：隐藏旧工具栏/附件面板，隐藏 Tab 头，显示节点条与导航栏
+        ToolbarBorder.Visibility = Visibility.Collapsed;
+        filePanel.Visibility = Visibility.Collapsed;
+        tabContacts.IsEnabled = true; // 向导第 2 步要切到联系人 Tab
+        tabControl.ItemContainerStyle = FindResource("TabHeaderHiddenStyle") as Style;
+        WizardNavBar.Visibility = Visibility.Visible;
+        RefreshWizardUi();
+    }
+
+    /// <summary>按当前步刷新节点条、内容区与按钮状态。</summary>
+    private void RefreshWizardUi()
+    {
+        FlowProgressHost.ItemsSource = CustomerWizardSteps.BuildNodes(_wizardStep);
+
+        bool confirmStep = _wizardStep == 2;
+        tabControl.Visibility = confirmStep ? Visibility.Collapsed : Visibility.Visible;
+        WizConfirmPanel.Visibility = confirmStep ? Visibility.Visible : Visibility.Collapsed;
+
+        if (confirmStep)
+        {
+            WizSummaryText.Text =
+                $"客户名称：{TxtName.Text.Trim()}\n" +
+                $"地址：{(string.IsNullOrWhiteSpace(TxtAddress.Text) ? "（未填）" : TxtAddress.Text)}\n" +
+                $"联系人：{_wizardContacts.Count} 位（保存后可在客户窗口中维护）\n\n" +
+                "点击「保存」创建客户。";
+        }
+        else
+        {
+            tabControl.SelectedIndex = _wizardStep; // 0=基本信息 1=联系人
+            // 第 2 步沿用旧工具栏的联系人 新增/修改/删除/保存/取消（按 _nowTab=CPTabItem 分发）
+            ToolbarBorder.Visibility = _wizardStep == 1 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        BtnPrevStep.IsEnabled = _wizardStep > 0;
+        BtnNextStep.Visibility = confirmStep ? Visibility.Collapsed : Visibility.Visible;
+        BtnWizardSave.Visibility = confirmStep ? Visibility.Visible : Visibility.Collapsed;
+
+        // 第 1 步启用基本信息表单（进入时已 Begin 编辑态），第 2 步联系人由工具栏按钮驱动
+        SetBaseInfoEnabled(_wizardStep == 0);
+    }
+
+    private void BtnPrevStep_Click(object sender, RoutedEventArgs e)
+    {
+        _wizardStep--;
+        RefreshWizardUi();
+    }
+
+    private void BtnNextStep_Click(object sender, RoutedEventArgs e)
+    {
+        if (_wizardStep == 0)
+        {
+            var name = TxtName.Text.Trim();
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                MessageBox.Show("名称不能为空", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            if (CustomerCreateService.IsDuplicateName(_db, name))
+            {
+                MessageBox.Show("客户名称已存在", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+        }
+        _wizardStep++;
+        RefreshWizardUi();
+    }
+
+    private void BtnWizardSave_Click(object sender, RoutedEventArgs e)
+    {
+        var cust = new CustOrganization
+        {
+            CreateTime = DateTime.Now,
+            CreateUserId = Session.CurrentUser?.UserId
+        };
+        ApplyBaseInfoToEntity(cust);
+
+        var result = CustomerCreateService.Create(_db, cust, _wizardContacts.ToList());
+        if (!result.Success)
+        {
+            MessageBox.Show($"保存失败：{result.Error}", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        _custId = result.CustId;
+        _wizardMode = false;
+        filePanel.Bind(_custId, "/Customer/Cust");
+
+        MessageBox.Show("保存成功", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+        DialogResult = true;
+        Close();
+    }
+
+    private void BtnWizardExit_Click(object sender, RoutedEventArgs e)
+    {
+        var r = MessageBox.Show("确定要退出新增向导吗？未保存的数据将丢弃。",
+            "确认退出", MessageBoxButton.OKCancel, MessageBoxImage.Question);
+        if (r != MessageBoxResult.OK) return;
+
+        // 退出路径不落库：未调用 CustomerCreateService，内存数据随窗口丢弃
+        if (_editItem != null)
+        {
+            // 编辑窗内启动的向导：退出后恢复显示原客户
+            _wizardMode = false;
+            _wizardContacts.Clear();
+            ToolbarBorder.Visibility = Visibility.Visible;
+            filePanel.Visibility = Visibility.Visible;
+            WizardNavBar.Visibility = Visibility.Collapsed;
+            FlowProgressHost.Visibility = Visibility.Collapsed;
+            WizConfirmPanel.Visibility = Visibility.Collapsed;
+            tabControl.ItemContainerStyle = null;
+            tabControl.Visibility = Visibility.Visible;
+            tabContacts.IsEnabled = true;
+            Title = _editItem.Name;
+            FillBaseInfoFields(_editItem);
+            LoadContacts();
+            SetToolbarState();
+        }
+        else
+        {
+            Close();
+        }
+    }
 
     #endregion
 
@@ -645,7 +779,7 @@ public partial class CustomerWindow : DXWindow
 
     private void CreateContact()
     {
-        if (_custId <= 0)
+        if (!_wizardMode && _custId <= 0)
         {
             MessageBox.Show("请先保存客户基本信息", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
@@ -687,6 +821,15 @@ public partial class CustomerWindow : DXWindow
             "确认删除", MessageBoxButton.OKCancel, MessageBoxImage.Question);
         if (result != MessageBoxResult.OK) return;
 
+        if (_wizardMode)
+        {
+            // 向导模式：从内存列表移除，不落库
+            _wizardContacts.Remove(cp);
+            ClearContactForm();
+            SetToolbarState();
+            return;
+        }
+
         var entity = _db.CustConnectionPeople.Find(cp.Id);
         if (entity != null)
         {
@@ -704,6 +847,33 @@ public partial class CustomerWindow : DXWindow
         if (string.IsNullOrWhiteSpace(TxtCpName.Text))
         {
             MessageBox.Show("姓名不能为空", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        if (_wizardMode)
+        {
+            // 向导模式：存内存列表，最后一步与客户一起原子落库
+            if (_editingContact != null)
+            {
+                ApplyContactFormToEntity(_editingContact);
+            }
+            else
+            {
+                var cp = new CustConnectionPerson
+                {
+                    CustId = 0, // 落库时由 CustomerCreateService 经导航属性回填
+                    CreateTime = DateTime.Now,
+                    CreateUserId = Session.CurrentUser?.UserId
+                };
+                ApplyContactFormToEntity(cp);
+                _wizardContacts.Add(cp);
+            }
+
+            _isEditingContact = false;
+            _editingContact = null;
+            SetContactFormEnabled(false);
+            ClearContactForm();
+            SetToolbarState();
             return;
         }
 
