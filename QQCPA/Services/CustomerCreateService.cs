@@ -51,6 +51,13 @@ public static class CustomerCreateService
         }
         catch (Exception ex)
         {
+            // SaveChanges 失败不会回滚变更跟踪器：客户/联系人仍是 Added 状态留在
+            // 调用方上下文里，下次 SaveChanges（无论本服务重试还是窗口其他保存）
+            // 会把幽灵数据一并落库。此处显式 Detach，保证失败后上下文干净。
+            db.Entry(customer).State = Microsoft.EntityFrameworkCore.EntityState.Detached;
+            foreach (var cp in contacts)
+                db.Entry(cp).State = Microsoft.EntityFrameworkCore.EntityState.Detached;
+
             var msg = ex.InnerException?.Message ?? ex.Message;
             return new CustomerCreateResult(false, 0, msg);
         }

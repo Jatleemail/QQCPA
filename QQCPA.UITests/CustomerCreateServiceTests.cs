@@ -166,6 +166,37 @@ public sealed class CustomerCreateServiceTests : IDisposable
         }
     }
 
+    [Fact(DisplayName = "TC-CCS-07 失败后重试：残留 Added 实体不得导致重复落库")]
+    public void TC_CCS_07_FailedThenRetryNoDuplicate()
+    {
+        var name = Prefix + Guid.NewGuid().ToString("N").Substring(0, 8);
+        var bad = new CustConnectionPerson
+        { Name = new string('长', 500), CreateTime = DateTime.Now, CreateUserId = _userId };
+
+        using (var db = new SageLightDbContext())
+        {
+            // 第一次：超长联系人 → 失败（客户已 Add 进同一上下文）
+            var r1 = CustomerCreateService.Create(db, new CustOrganization
+            { Name = name, CreateTime = DateTime.Now, CreateUserId = _userId },
+                new List<CustConnectionPerson> { bad });
+            Assert.False(r1.Success);
+
+            // 第二次：修正后同数据重试
+            var r2 = CustomerCreateService.Create(db, new CustOrganization
+            { Name = name, CreateTime = DateTime.Now, CreateUserId = _userId },
+                new List<CustConnectionPerson>
+                {
+                    new() { Name = "正常联系人", CreateTime = DateTime.Now, CreateUserId = _userId }
+                });
+            Assert.True(r2.Success, $"重试应成功，实际 Error={r2.Error}");
+        }
+
+        using (var db = new SageLightDbContext())
+        {
+            Assert.Equal(1, db.CustOrganizations.Count(c => c.Name == name));
+        }
+    }
+
     private void CleanupLeftovers()
     {
         using var db = new SageLightDbContext();

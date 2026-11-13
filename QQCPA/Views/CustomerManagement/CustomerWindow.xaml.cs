@@ -212,6 +212,15 @@ public partial class CustomerWindow : DXWindow
 
         if (newTab == _nowTab) return;
 
+        // 向导模式：Tab 头已隐藏，本事件只可能由步骤条程序化切换触发，
+        // 不走"未保存修改"弹窗（弹窗取消会造成步骤与内容错位）
+        if (_wizardMode)
+        {
+            _nowTab = newTab;
+            SetToolbarState();
+            return;
+        }
+
         // 检查未保存的修改（匹配老系统逻辑）
         bool hasUnsaved = (_nowTab == "BaseInfoTabItem" && _isEditingBaseInfo)
                        || (_nowTab == "CPTabItem" && _isEditingContact);
@@ -663,9 +672,12 @@ public partial class CustomerWindow : DXWindow
     private void RefreshWizardUi()
     {
         FlowProgressHost.ItemsSource = CustomerWizardSteps.BuildNodes(_wizardStep);
+        FlowProgressHost.Visibility = Visibility.Visible;
 
         bool confirmStep = _wizardStep == 2;
         tabControl.Visibility = confirmStep ? Visibility.Collapsed : Visibility.Visible;
+        // 确认页隐藏旧工具栏（联系人工具栏只在第 2 步出现）
+        if (confirmStep) ToolbarBorder.Visibility = Visibility.Collapsed;
         WizConfirmPanel.Visibility = confirmStep ? Visibility.Visible : Visibility.Collapsed;
 
         if (confirmStep)
@@ -693,12 +705,26 @@ public partial class CustomerWindow : DXWindow
 
     private void BtnPrevStep_Click(object sender, RoutedEventArgs e)
     {
+        if (!CanLeaveContactStep()) return;
         _wizardStep--;
         RefreshWizardUi();
     }
 
+    /// <summary>联系人编辑进行中不允许离开第 2 步（草稿会被静默丢弃）。</summary>
+    private bool CanLeaveContactStep()
+    {
+        if (_wizardMode && _wizardStep == 1 && _isEditingContact)
+        {
+            MessageBox.Show("联系人正在编辑中，请先点「保存」或「取消」完成编辑。",
+                "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+        return true;
+    }
+
     private void BtnNextStep_Click(object sender, RoutedEventArgs e)
     {
+        if (_wizardStep == 1 && !CanLeaveContactStep()) return;
         if (_wizardStep == 0)
         {
             var name = TxtName.Text.Trim();
@@ -719,6 +745,8 @@ public partial class CustomerWindow : DXWindow
 
     private void BtnWizardSave_Click(object sender, RoutedEventArgs e)
     {
+        if (!CanLeaveContactStep()) return;
+
         var cust = new CustOrganization
         {
             CreateTime = DateTime.Now,
@@ -754,6 +782,14 @@ public partial class CustomerWindow : DXWindow
             // 编辑窗内启动的向导：退出后恢复显示原客户
             _wizardMode = false;
             _wizardContacts.Clear();
+
+            // 还原联系人编辑状态（否则残留的编辑态会把向导草稿写进原客户）
+            _isEditingContact = false;
+            _editingContact = null;
+            SetContactFormEnabled(false);
+            ClearContactForm();
+
+            // 还原 UI
             ToolbarBorder.Visibility = Visibility.Visible;
             filePanel.Visibility = Visibility.Visible;
             WizardNavBar.Visibility = Visibility.Collapsed;
@@ -762,6 +798,11 @@ public partial class CustomerWindow : DXWindow
             tabControl.ItemContainerStyle = null;
             tabControl.Visibility = Visibility.Visible;
             tabContacts.IsEnabled = true;
+            SetBaseInfoEnabled(false);
+            _initialized = false;
+            tabBaseInfo.IsSelected = true;
+            _initialized = true;
+            _nowTab = "BaseInfoTabItem";
             Title = _editItem.Name;
             FillBaseInfoFields(_editItem);
             LoadContacts();
