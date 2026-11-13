@@ -45,6 +45,10 @@ public partial class CustomerWindow : DXWindow
     // 联系人编辑
     private CustConnectionPerson? _editingContact;
 
+    // 新增向导（Task 3 骨架，逻辑见 Task 4）
+    private bool _wizardMode;
+    private int _wizardStep;
+
     /// <summary>
     /// 客户编辑窗口（匹配老系统 CustomerWindow 结构）
     /// </summary>
@@ -625,6 +629,15 @@ public partial class CustomerWindow : DXWindow
             TxtOrgName.Text = win.SelectedItem.Name;
         }
     }
+
+    #endregion
+
+    #region 新增向导（骨架，逻辑 Task 4 实现）
+
+    private void BtnPrevStep_Click(object sender, RoutedEventArgs e) { }
+    private void BtnNextStep_Click(object sender, RoutedEventArgs e) { }
+    private void BtnWizardSave_Click(object sender, RoutedEventArgs e) { }
+    private void BtnWizardExit_Click(object sender, RoutedEventArgs e) { }
 
     #endregion
 
