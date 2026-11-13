@@ -1202,6 +1202,16 @@ public partial class ProjectWindow : DXWindow
             if (string.IsNullOrWhiteSpace(_project.Name))
                 _project.Name = BuildProjectName();
 
+            // 查重：同年度+同客户+同服务类型+同服务子类不允许重复保存（新建或改成都算）。
+            var duplicate = ProjectDuplicateService.FindDuplicate(_db, _project);
+            if (duplicate != null)
+            {
+                MessageBox.Show(
+                    $"已存在重复项目“{duplicate.Name}”（年度 {_project.Annual}、客户、服务类型及子类均相同），不能创建重复项目。",
+                    "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
             using var tx = _db.Database.BeginTransaction();
 
             ProjBaseInfo target;
