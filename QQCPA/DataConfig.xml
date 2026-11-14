@@ -120,6 +120,7 @@
     <PageModuleID name="ContractPage" value="002002"/>
     <PageModuleID name="SalesChannelPage" value="002004"/>
     <PageModuleID name="InvoicePage" value="004003"/>
+    <PageModuleID name="InvoiceReversalListPage" value="004005"/>
     <PageModuleID name="PayablePage" value="004004"/>
     <PageModuleID name="ReceiveablePage" value="004002"/>
     <PageModuleID name="PersonnelPage" value="005004"/>

@@ -158,6 +158,8 @@ public partial class SageLightDbContext : DbContext
 
     public virtual DbSet<InvoiceListRow> InvoiceListRows { get; set; }
 
+    public virtual DbSet<InvoiceReversalListRow> InvoiceReversalListRows { get; set; }
+
     public virtual DbSet<RealCollectionListRow> RealCollectionListRows { get; set; }
 
     public virtual DbSet<RealPayableListRow> RealPayableListRows { get; set; }
