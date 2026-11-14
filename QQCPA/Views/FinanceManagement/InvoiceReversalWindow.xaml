@@ -1,0 +1,131 @@
+<dx:DXWindow x:Class="QQCPA.Views.FinanceManagement.InvoiceReversalWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
+    xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
+    xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
+    xmlns:ctrls="clr-namespace:QQCPA.Controls"
+    Title="发票冲销" Height="520" Width="760"
+    FontSize="13" FontFamily="Microsoft YaHei, SimSun"
+    WindowStartupLocation="CenterScreen">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- 工具栏（照抄 InvoiceWindow：新增/修改/删除/保存/取消） -->
+        <Border Grid.Row="0" Background="#FFF0F0F0" BorderBrush="#FFD0D0D0" BorderThickness="0,0,0,1" Padding="4,3">
+            <StackPanel Orientation="Horizontal">
+                <dx:SimpleButton x:Name="BtnToolbarCreate" Content="新增" Width="58" Height="26" Margin="2,0" Click="ToolbarCreate_Click"/>
+                <dx:SimpleButton x:Name="BtnToolbarModify" Content="修改" Width="58" Height="26" Margin="2,0" Click="ToolbarModify_Click"/>
+                <dx:SimpleButton x:Name="BtnToolbarDelete" Content="删除" Width="58" Height="26" Margin="2,0" Click="ToolbarDelete_Click"/>
+                <Separator Margin="6,2" Width="1" Background="#FFD0D0D0"/>
+                <dx:SimpleButton x:Name="BtnToolbarSave" Content="保存" Width="58" Height="26" Margin="2,0" IsEnabled="False" Click="ToolbarSave_Click"/>
+                <dx:SimpleButton x:Name="BtnToolbarCancel" Content="取消" Width="58" Height="26" Margin="2,0" IsEnabled="False" Click="ToolbarCancel_Click"/>
+                <Separator Margin="6,2" Width="1" Background="#FFD0D0D0"/>
+                <dx:SimpleButton x:Name="BtnStartFlow" Content="启动流程" Width="70" Height="26" Margin="2,0" Visibility="Collapsed" Click="BtnStartFlow_Click"/>
+                <dx:SimpleButton x:Name="BtnGotoFlow" Content="流转" Width="58" Height="26" Margin="2,0" Visibility="Collapsed" Click="BtnGotoFlow_Click"/>
+            </StackPanel>
+        </Border>
+
+        <!-- 流程进度（与 InvoiceWindow 一致） -->
+        <ctrls:FlowProgressView Grid.Row="1" x:Name="ReversalFlowProgress"/>
+
+        <TabControl Grid.Row="2" Margin="5" Padding="5">
+            <TabItem Header="冲销信息">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <Grid Margin="10">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="80"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- 1. *项目：选中后按项目合同装载可冲销发票 -->
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="*项目" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                        <dxg:LookUpEdit Grid.Row="0" Grid.Column="1" x:Name="CmbProject" Height="26" Margin="4,4"
+                                        DisplayMember="Name" ValueMember="ProjectId" IsEnabled="False"
+                                        AutoPopulateColumns="False"
+                                        IsTextEditable="True" ValidateOnTextInput="False"
+                                        IncrementalFiltering="True" ImmediatePopup="True"
+                                        FilterCondition="Contains"
+                                        EditValueChanged="CmbProject_EditValueChanged">
+                            <dxg:LookUpEdit.PopupContentTemplate>
+                                <ControlTemplate>
+                                    <dxg:GridControl x:Name="PART_GridControl">
+                                        <dxg:GridControl.Columns>
+                                            <dxg:GridColumn FieldName="Name" Header="项目名称" Width="260"/>
+                                            <dxg:GridColumn FieldName="ProjectNumber" Header="项目编号" Width="120"/>
+                                            <dxg:GridColumn FieldName="ContractName" Header="合同" Width="220"/>
+                                        </dxg:GridControl.Columns>
+                                        <dxg:GridControl.View>
+                                            <dxg:TableView ShowGroupPanel="False" ShowIndicator="False" AllowEditing="False"/>
+                                        </dxg:GridControl.View>
+                                    </dxg:GridControl>
+                                </ControlTemplate>
+                            </dxg:LookUpEdit.PopupContentTemplate>
+                        </dxg:LookUpEdit>
+
+                        <!-- 2. *发票：只列所选项目合同下可冲销的发票 -->
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="*发票" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                        <dxg:LookUpEdit Grid.Row="1" Grid.Column="1" x:Name="CmbInvoice" Height="26" Margin="4,4"
+                                        DisplayMember="Title" ValueMember="InvoiceId" IsEnabled="False"
+                                        AutoPopulateColumns="False"
+                                        IsTextEditable="True" ValidateOnTextInput="False"
+                                        IncrementalFiltering="True" ImmediatePopup="True"
+                                        FilterCondition="Contains"
+                                        EditValueChanged="CmbInvoice_EditValueChanged">
+                            <dxg:LookUpEdit.PopupContentTemplate>
+                                <ControlTemplate>
+                                    <dxg:GridControl x:Name="PART_GridControl">
+                                        <dxg:GridControl.Columns>
+                                            <dxg:GridColumn FieldName="Title" Header="发票项目" Width="260"/>
+                                            <dxg:GridColumn FieldName="Amount" Header="金额" Width="100"/>
+                                            <dxg:GridColumn FieldName="InvoiceNumber" Header="发票号" Width="140"/>
+                                            <dxg:GridColumn FieldName="InvoiceDate" Header="开票日期" Width="100"/>
+                                        </dxg:GridControl.Columns>
+                                        <dxg:GridControl.View>
+                                            <dxg:TableView ShowGroupPanel="False" ShowIndicator="False" AllowEditing="False"/>
+                                        </dxg:GridControl.View>
+                                    </dxg:GridControl>
+                                </ControlTemplate>
+                            </dxg:LookUpEdit.PopupContentTemplate>
+                        </dxg:LookUpEdit>
+
+                        <!-- 3. 冲销金额：选发票后自动带出正数金额 -->
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="冲销金额" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                        <dxe:TextEdit Grid.Row="2" Grid.Column="1" x:Name="TxtAmount" Height="26" Margin="4,4" IsEnabled="False"/>
+
+                        <!-- 4. *冲销事由 -->
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="*冲销事由" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                        <dxe:TextEdit Grid.Row="3" Grid.Column="1" x:Name="TxtTitle" Height="26" Margin="4,4" IsEnabled="False"/>
+
+                        <!-- 5. *冲销原因 -->
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="*冲销原因" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                        <dxe:TextEdit Grid.Row="4" Grid.Column="1" x:Name="TxtReason" Height="26" Margin="4,4" IsEnabled="False"/>
+
+                        <!-- 6. 红字发票号 -->
+                        <TextBlock Grid.Row="5" Grid.Column="0" Text="红字发票号" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                        <dxe:TextEdit Grid.Row="5" Grid.Column="1" x:Name="TxtRedInvoiceNumber" Height="26" Margin="4,4" IsEnabled="False"/>
+
+                        <!-- 7. 红字日期 -->
+                        <TextBlock Grid.Row="6" Grid.Column="0" Text="红字日期" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                        <dxe:DateEdit Grid.Row="6" Grid.Column="1" x:Name="DatRedInvoiceDate" Height="26" Margin="4,4" IsEnabled="False"/>
+
+                        <!-- 8. 状态（只读） -->
+                        <TextBlock Grid.Row="7" Grid.Column="0" Text="状态" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
+                        <dxe:TextEdit Grid.Row="7" Grid.Column="1" x:Name="TxtStatus" Height="26" Margin="4,4"
+                                      IsEnabled="False" IsReadOnly="True"/>
+                    </Grid>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</dx:DXWindow>
