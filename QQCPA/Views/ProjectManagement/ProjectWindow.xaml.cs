@@ -1212,6 +1212,26 @@ public partial class ProjectWindow : DXWindow
                 return;
             }
 
+            // 业务人员角色（方案A：只要拥有即限制，不豁免）只能为"属于自己的客户"创建项目。
+            var currentUserId = Session.CurrentUser?.UserId ?? 0;
+            if ((_isNew || _project.ProjectId == 0)
+                && ProjectCustomerOwnershipService.HasBusinessRole(_db, currentUserId))
+            {
+                var foreignNames = ProjectCustomerOwnershipService.FindForeignCustomerNames(
+                    _db, currentUserId, _project.CustomerIds);
+                if (foreignNames.Count > 0)
+                {
+                    MessageBox.Show(
+                        "不能创建不属于您的客户的项目。\n\n" +
+                        "以下客户不属于您（既不是您创建的客户，其业务人员中也未包含您）：\n" +
+                        "　" + string.Join("、", foreignNames.Select(n => $"“{n}”")) + "\n\n" +
+                        "如需为这些客户创建项目，请联系该客户的业务人员或创建人操作，" +
+                        "或请系统管理员在“客户信息”中将您添加为该客户的业务人员。",
+                        "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+            }
+
             using var tx = _db.Database.BeginTransaction();
 
             ProjBaseInfo target;
