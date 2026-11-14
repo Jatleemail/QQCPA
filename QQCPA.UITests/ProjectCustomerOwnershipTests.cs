@@ -88,22 +88,24 @@ public sealed class ProjectCustomerOwnershipTests : IDisposable
         _out.WriteLine($"命中非本人客户：{string.Join("、", foreign)}");
     }
 
-    [Fact(DisplayName = "TC-OWNER-05 customerIds 含不存在的 ID → 跳过，其余照常判定")]
+    [Fact(DisplayName = "TC-OWNER-05 不存在的 ID 跳过、分号分隔符生效（外客户仍被判定）")]
     public void TC_OWNER_05_MissingCustomerIdIsSkipped()
     {
         using var db = new SageLightDbContext();
-        var cust = InsertCustomer(db, createUserId: _me, sales: null);
+        // 分号后面放"别人的客户"：若分号解析失效，整串会变成一个无法解析的 token，
+        // 结果为空 → Assert.Empty 会假通过；这里断言必须命中该客户名，才能证明分号生效。
+        var foreignCust = InsertCustomer(db, createUserId: _otherUserId, sales: "123");
 
         // 取一个确定不存在的 ID（从 int 上限往下找，避开真实客户 ID）
         var missingId = int.MaxValue - new Random().Next(100_000);
         while (db.CustOrganizations.Any(c => c.CustId == missingId)) missingId--;
         Assert.False(db.CustOrganizations.Any(c => c.CustId == missingId));
 
-        // 顺带覆盖分号分隔符（与 ProjectDuplicateService.ParseIds 同一规则）
+        // 与 ProjectDuplicateService.ParseIds 同一规则：逗号/分号都算分隔符
         var foreign = ProjectCustomerOwnershipService.FindForeignCustomerNames(
-            db, _me, $"{missingId};{cust.CustId}");
+            db, _me, $"{missingId};{foreignCust.CustId}");
 
-        Assert.Empty(foreign);
+        Assert.Equal(new[] { foreignCust.Name }, foreign);
     }
 
     [Fact(DisplayName = "TC-OWNER-06 HasBusinessRole：有 RoleID=45 为真，物理删除后为假")]
