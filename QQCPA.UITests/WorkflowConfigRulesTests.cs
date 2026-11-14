@@ -140,6 +140,17 @@ public sealed class WorkflowConfigRulesTests : IDisposable
         _out.WriteLine("节点排序号 max+1 ✓");
     }
 
+    [Fact(DisplayName = "TC-WF-RULE-06 发票冲销表单类型也按发票模块处理")]
+    public void TC_WF_RULE_06_ReversalFormTypeIsInvoiceModule()
+    {
+        // 冲销流程与发票流程共用 Fina_InvoiceState 状态字典；
+        // 项目表单类型仍不得被识别为发票模块（否则项目流程会误用发票状态字典/误豁免编号生成）。
+        Assert.True(WorkflowConfigService.IsInvoiceModule(WorkflowConfigService.ReversalFormTypeModuleId));
+        Assert.True(WorkflowConfigService.IsInvoiceModule(WorkflowConfigService.InvoiceModuleId));
+        Assert.False(WorkflowConfigService.IsInvoiceModule("003002001"));
+        _out.WriteLine("发票模块判定涵盖 004003001 + 004005001，项目表单仍为 false ✓");
+    }
+
     // ============================ 辅助 ============================
 
     private (int flowId, int nodeId) CreateFlowWithNode(string tag)

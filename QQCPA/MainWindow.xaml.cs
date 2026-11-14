@@ -45,6 +45,7 @@ public partial class MainWindow : ThemedWindow
         ["004002"] = "svgimages/outlook inspired/paymentpaid.svg",      // 收款管理
         ["004003"] = "svgimages/business objects/bo_invoice.svg",       // 发票管理
         ["004004"] = "svgimages/outlook inspired/payment.svg",          // 付款管理
+        ["004005"] = "svgimages/icon builder/actions_remove.svg",       // 发票冲销
         // 人事管理
         ["005001"] = "svgimages/business objects/bo_employee.svg",      // 人员管理
         ["005004"] = "svgimages/business objects/bo_notifications.svg", // 通知通告
@@ -336,6 +337,8 @@ public partial class MainWindow : ThemedWindow
             "FinanceManagement/FinanceSummaryPage" => new QQCPA.Views.FinanceManagement.FinanceSummaryPage(),
             "FinanceManagement/RealCollectionListPage" => new QQCPA.Views.FinanceManagement.RealCollectionListPage(),
             "FinanceManagement/InvoiceListPage" => new QQCPA.Views.FinanceManagement.InvoiceListPage(),
+            "FinanceManagement/InvoiceReversalListPage" =>
+                new QQCPA.Views.FinanceManagement.InvoiceReversalListPage(),
             "FinanceManagement/PayableListPage" => new QQCPA.Views.FinanceManagement.PayableListPage(),
             "FinanceManagement/HasPayablePage" => new QQCPA.Views.FinanceManagement.HasPayablePage(),
             "FinanceManagement/HasReceivedPage" => new QQCPA.Views.FinanceManagement.HasReceivedPage(),

@@ -1,6 +1,8 @@
 using System;
 using FlaUI.Core.AutomationElements;
 using FlaUI.Core.Definitions;
+using FlaUI.Core.Input;
+using FlaUI.Core.WindowsAPI;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -121,5 +123,63 @@ public class FinanceManagementNavTests
         UiHelpers.Capture(win!, $"TC-FINNAV-03_{windowTitle}");
         try { win!.Close(); } catch { }
         UiHelpers.Sleep(400);
+    }
+
+    [Fact(DisplayName = "TC-FINNAV-05 菜单模块 004005 解析到发票冲销列表页并渲染数据网格")]
+    public void TC_FINNAV_05_InvoiceReversalListPage()
+    {
+        RequireLogin();
+
+        // 前面的用例打开/关闭了模态列表窗口，主窗口可能不在前台；切菜单前先把它提到前台。
+        try { _fx.MainWindow.SetForeground(); } catch { }
+        try
+        {
+            var handle = _fx.MainWindow.Properties.NativeWindowHandle.Value;
+            UiHelpers.ForceForeground((IntPtr)handle);
+        }
+        catch { }
+        UiHelpers.Sleep(500);
+
+        // DevExpress 树在其它用例（尤其模态窗口关闭后）进入虚拟化状态，根节点子项
+        // 不会出现在 UIA 树中（ExpandCollapse 只改状态、不实体化子项），无法直接 Select。
+        // 故走树内键盘导航：选中财务根节点 → 右箭头展开 → 向下逐项经过
+        // 004001/004002/004003/004004/004005（选中即导航），每步等待页面切换完成。
+        var root = UiHelpers.FindById(_fx.MainWindow, "Module_004", TimeSpan.FromSeconds(15));
+        Assert.True(root != null, "未找到财务管理菜单节点 Module_004");
+
+        var tree = UiHelpers.FindByType(_fx.MainWindow, ControlType.Tree, TimeSpan.FromSeconds(5));
+        try { tree?.Focus(); } catch { }
+        try { root.AsTreeItem().Select(); } catch { }
+        UiHelpers.Sleep(400);
+        try { root.Focus(); } catch { }
+        try { root.Click(); } catch { }
+        UiHelpers.Sleep(300);
+
+        Keyboard.Press(VirtualKeyShort.RIGHT);   // 展开财务子菜单
+        UiHelpers.Sleep(1000);
+
+        // 子项不暴露到 UIA，无法直接 Select；用向下键依次经过
+        // 004001→004002→004003→004004→004005（选中即导航），逐步检查页面标识。
+        AutomationElement? page = null;
+        for (var i = 0; i < 6 && page == null; i++)
+        {
+            Keyboard.Press(VirtualKeyShort.DOWN);
+            UiHelpers.Sleep(900);
+            page = UiHelpers.FindById(_fx.MainWindow, "InvoiceReversalListPage",
+                TimeSpan.FromSeconds(2));
+        }
+
+        // ContentArea 应解析为 QQCPA.Views.FinanceManagement.InvoiceReversalListPage。
+        // 页面根元素以 AutomationProperties.AutomationId 暴露同名标识，作为 UIA 侧的类型落点。
+        Assert.True(page != null, "模块 004005 未解析到 InvoiceReversalListPage 页面");
+
+        var grid = UiHelpers.Poll(() =>
+            _fx.MainWindow.FindFirstDescendant(cf => cf.ByControlType(ControlType.DataGrid))
+            ?? _fx.MainWindow.FindFirstDescendant(cf => cf.ByControlType(ControlType.Table)),
+            TimeSpan.FromSeconds(20));
+        Assert.True(grid != null, "发票冲销列表页数据网格未渲染");
+
+        _out.WriteLine("模块 004005 已解析到 InvoiceReversalListPage 并渲染数据网格 ✓");
+        UiHelpers.Capture(_fx.MainWindow, "TC-FINNAV-05_invoice_reversal");
     }
 }

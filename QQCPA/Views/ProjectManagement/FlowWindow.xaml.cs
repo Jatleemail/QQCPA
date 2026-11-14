@@ -472,6 +472,14 @@ public partial class FlowWindow : DXWindow
             SyncRecordStatus(currentTrans.FlowId, nextNodeId ?? currentNode?.NodeId, _transationGuid);
             _db.SaveChanges();
 
+            // 流转到流程结束（无下一节点）时完成发票冲销：原票置已冲销并生成负数红字发票。
+            // 只放在流转的结束分支；ExecuteStart / ExecuteBack 不触发。
+            if ((!nextNodeId.HasValue || nextNodeId.Value <= 0) &&
+                string.Equals(_moduleId, WorkflowConfigService.ReversalFormTypeModuleId, StringComparison.OrdinalIgnoreCase))
+            {
+                InvoiceReversalService.CompleteReversal(_db, _transationGuid);
+            }
+
             GenerateNumbersIfNeeded(enteredNode);
 
             IsSuccessGoto = true;
@@ -635,6 +643,7 @@ public partial class FlowWindow : DXWindow
     ///   Flow_FormType.ModuleID = 003002001 → Proj_BaseInfo.Status
     ///   Flow_FormType.ModuleID = 003002003 → Proj_SignReport.Status
     ///   Flow_FormType.ModuleID = 004003001 → Fina_Invoice.Status
+    ///   Flow_FormType.ModuleID = 004005001 → Fina_InvoiceReversal.Status
     /// 节点状态取自 Flow_Node.Status。
     /// </summary>
     private void SyncRecordStatus(int? flowId, int? nodeId, string transationGuid)
@@ -668,6 +677,10 @@ public partial class FlowWindow : DXWindow
             case "004003001": // 发票信息
                 var invoice = _db.FinaInvoices.FirstOrDefault(i => i.TransationGuid == transationGuid);
                 if (invoice != null) invoice.Status = status;
+                break;
+            case WorkflowConfigService.ReversalFormTypeModuleId: // 发票冲销
+                var reversal = _db.FinaInvoiceReversals.FirstOrDefault(r => r.TransationGuid == transationGuid);
+                if (reversal != null) reversal.Status = status;
                 break;
         }
     }

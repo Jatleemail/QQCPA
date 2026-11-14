@@ -44,6 +44,8 @@ public partial class SageLightDbContext : DbContext
 
     public virtual DbSet<FinaInvoiceDetail> FinaInvoiceDetails { get; set; }
 
+    public virtual DbSet<FinaInvoiceReversal> FinaInvoiceReversals { get; set; }
+
     public virtual DbSet<FinaRealCollection> FinaRealCollections { get; set; }
 
     public virtual DbSet<FinaRealPayable> FinaRealPayables { get; set; }
@@ -155,6 +157,8 @@ public partial class SageLightDbContext : DbContext
     public virtual DbSet<ProFinanceSummaryRow> ProFinanceSummaryRows { get; set; }
 
     public virtual DbSet<InvoiceListRow> InvoiceListRows { get; set; }
+
+    public virtual DbSet<InvoiceReversalListRow> InvoiceReversalListRows { get; set; }
 
     public virtual DbSet<RealCollectionListRow> RealCollectionListRows { get; set; }
 
@@ -411,6 +415,9 @@ public partial class SageLightDbContext : DbContext
             entity.Property(e => e.Title).HasComment("项目");
             entity.Property(e => e.TransationGuid)
                 .HasDefaultValueSql("(newid())")
+                // 显式哨兵：null 不再是“未赋值”，需要写入 NULL 的场景（如冲销红字发票）
+                // 会真正插入 NULL；其他新增发票仍由调用方写流程 GUID。
+                .HasSentinel("")
                 .HasComment("流程（编号）");
         });
 
