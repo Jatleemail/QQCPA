@@ -56,6 +56,24 @@ WHERE rm.ModuleID = '004003'
   AND NOT EXISTS (SELECT 1 FROM dbo.Sys_RoleModule x
                   WHERE x.RoleID = rm.RoleID AND x.ModuleID = '004005');
 
+-- 3b. 表单类型级模块行：WorkflowPage 模块名映射用（不在导航菜单显示）
+IF NOT EXISTS (SELECT 1 FROM dbo.Sys_Module WHERE ModuleID = '004005001')
+    INSERT INTO dbo.Sys_Module
+        (ModuleID, ModuleName, ParentModuleID, NavigateUri, isListMenu, isPublic,
+         Sort, IconUri, FilePath, isRemoteOpen, CreateTime, CreateUserID)
+    VALUES
+        ('004005001', N'发票冲销', '004005', NULL, 0, 0,
+         NULL, NULL, NULL, 0, GETDATE(), 211);
+
+INSERT INTO dbo.Sys_RoleModule
+    (RoleID, ModuleID, CanLook, CanCreate, CanModify, CanDelete, CanManage, CreateTime, CreateUserID)
+SELECT rm.RoleID, '004005001', rm.CanLook, rm.CanCreate, rm.CanModify, rm.CanDelete, rm.CanManage,
+       GETDATE(), 211
+FROM dbo.Sys_RoleModule rm
+WHERE rm.ModuleID = '004005'
+  AND NOT EXISTS (SELECT 1 FROM dbo.Sys_RoleModule x
+                  WHERE x.RoleID = rm.RoleID AND x.ModuleID = '004005001');
+
 -- 4. 流程种子：表单类型 → 流程 → 三个节点
 DECLARE @FormTypeID INT, @FlowID INT, @Node1ID INT, @Node2ID INT, @Node3ID INT;
 
