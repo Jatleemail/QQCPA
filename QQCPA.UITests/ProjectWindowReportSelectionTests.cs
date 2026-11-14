@@ -143,6 +143,12 @@ public sealed class ProjectWindowReportSelectionTests
                 projectId = project.ProjectId;
             }
 
+            // 先清掉前序用例（如 TC-PAYABLE-UI-03）超时泄漏的确认框：
+            // 旧版监看会把它当成目标弹窗、找不到「确定」就返回，随后本用例自己的
+            // 「报告已添加」没人点，STA 线程被模态框卡死 180 秒。
+            MessageBoxWatcher.DismissExisting();
+            using var watcher = new MessageBoxWatcher("报告已添加");
+
             RunOnSta(() =>
             {
                 using var db = new SageLightDbContext();
@@ -164,14 +170,7 @@ public sealed class ProjectWindowReportSelectionTests
                     var add = (UIElement)window.FindName("AddReportBtn");
                     Assert.True(add.IsEnabled, "报告信息 Tab 的「添加报告」不可用");
 
-                    string? dialogText;
-                    using (var watcher = new MessageBoxWatcher())
-                    {
-                        add.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                        dialogText = watcher.Text;
-                    }
-                    Assert.Contains("报告已添加", dialogText ?? "",
-                        StringComparison.Ordinal);
+                    add.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
 
                     var cancel = (UIElement)window.FindName("CancelButton");
                     cancel.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
@@ -182,6 +181,10 @@ public sealed class ProjectWindowReportSelectionTests
                     window.Close();
                 }
             });
+
+            Assert.True(watcher.Detected,
+                "未捕获到「报告已添加」提示框；最近看到的弹窗：" + MessageBoxWatcher.LastSeenDialog);
+            Assert.Contains("报告已添加", watcher.Text ?? "", StringComparison.Ordinal);
 
             using (var db = new SageLightDbContext())
             {
@@ -297,8 +300,16 @@ public sealed class ProjectWindowReportSelectionTests
             finally { done.Set(); }
         });
         thread.SetApartmentState(System.Threading.ApartmentState.STA);
+        // 后台线程：即使本用例因模态框挂死，也不能把整个 testhost 拖住不退出。
+        thread.IsBackground = true;
         thread.Start();
-        Assert.True(done.Wait(TimeSpan.FromSeconds(180)), "STA 测试超时");
+        if (!done.Wait(TimeSpan.FromSeconds(180)))
+        {
+            // 超时后点掉本进程残留模态框，避免污染同一轮的后续用例。
+            try { MessageBoxWatcher.DismissExisting(); } catch { }
+            throw new TimeoutException(
+                "STA 线程未在 180 秒内完成；最近弹窗：" + MessageBoxWatcher.LastSeenDialog);
+        }
         if (error != null) throw error;
         return result;
     }

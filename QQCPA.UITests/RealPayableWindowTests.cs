@@ -2,14 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using DevExpress.Xpf.Core;
 using DevExpress.Xpf.Editors;
 using DevExpress.Xpf.Grid;
-using FlaUI.Core.AutomationElements;
 using Microsoft.EntityFrameworkCore;
 using QQCPA.Data;
 using QQCPA.Models;
@@ -80,11 +78,14 @@ public sealed class RealPayableWindowTests
     }
 
     [Fact(DisplayName = "TC-PAYABLE-UI-03 行内删除确认后移除明细")]
-    public async Task TC_PAYABLE_UI_03_DeleteRow_RemovesPendingDetail()
+    public void TC_PAYABLE_UI_03_DeleteRow_RemovesPendingDetail()
     {
         var target = PickProjectWithPayable();
-        using var cts = new CancellationTokenSource();
-        var dismissTask = Task.Run(() => DismissAnyDesktopMessageBox(cts.Token));
+
+        // 先清掉前序用例可能泄漏的本进程模态框，再按「确认删除」正文精确等待，
+        // 确保点到的是本次删除的确认框（是），而不是桌面上任意 #32770。
+        MessageBoxWatcher.DismissExisting();
+        using var watcher = new MessageBoxWatcher("确定要删除已付信息", preferredButtonText: "是");
 
         var remaining = RunOnSta(() =>
         {
@@ -117,8 +118,8 @@ public sealed class RealPayableWindowTests
             return rows.Count;
         });
 
-        cts.Cancel();
-        try { await dismissTask; } catch { }
+        Assert.True(watcher.Detected,
+            "未捕获到行内删除确认框；最近看到的弹窗：" + MessageBoxWatcher.LastSeenDialog);
         Assert.Equal(1, remaining);
     }
 
@@ -143,33 +144,6 @@ public sealed class RealPayableWindowTests
             var child = VisualTreeHelper.GetChild(root, i);
             yield return child;
             foreach (var d in Descendants(child)) yield return d;
-        }
-    }
-
-    /// <summary>后台点掉原生确认框（任意 #32770），保证删除按钮的模态调用能返回。</summary>
-    private static void DismissAnyDesktopMessageBox(CancellationToken token)
-    {
-        using var automation = new FlaUI.UIA3.UIA3Automation();
-        var deadline = DateTime.UtcNow.AddSeconds(20);
-        while (!token.IsCancellationRequested && DateTime.UtcNow < deadline)
-        {
-            try
-            {
-                var dlg = automation.GetDesktop().FindFirstChild(cf => cf.ByClassName("#32770"));
-                if (dlg != null)
-                {
-                    try
-                    {
-                        var yes = dlg.FindFirstDescendant(cf => cf.ByName("是"))
-                                  ?? dlg.FindFirstDescendant(cf => cf.ByControlType(FlaUI.Core.Definitions.ControlType.Button));
-                        yes?.AsButton().Invoke();
-                    }
-                    catch { }
-                    return;
-                }
-            }
-            catch { }
-            Thread.Sleep(200);
         }
     }
 
@@ -198,7 +172,13 @@ public sealed class RealPayableWindowTests
         thread.IsBackground = true;
         thread.Start();
         if (!done.Wait(TimeSpan.FromSeconds(60)))
-            throw new TimeoutException("STA 线程未在 60 秒内完成（可能是确认对话框未被关闭）");
+        {
+            // 超时后确保不把模态框泄漏给后续用例（否则整轮测试都会连带挂死）。
+            try { MessageBoxWatcher.DismissExisting(); } catch { }
+            throw new TimeoutException(
+                "STA 线程未在 60 秒内完成（可能是确认对话框未被关闭）；最近弹窗：" +
+                MessageBoxWatcher.LastSeenDialog);
+        }
         if (error != null)
             throw new InvalidOperationException("STA 线程执行失败：" + error.Message, error);
         return result;
