@@ -150,7 +150,12 @@
       "WebFetch(domain:raw.githubusercontent.com)",
       "Bash(tail *)",
       "Bash(bash /c/Users/jatleemail/.claude/plugins/cache/superpowers-marketplace/superpowers/6.3.0/skills/subagent-driven-development/scripts/review-package docs/superpowers/plans/2026-10-20-contract-project-relation.md a948faf cfa2062)",
-      "Bash(tasklist //FI \"IMAGENAME eq QQCPA*\")"
+      "Bash(tasklist //FI \"IMAGENAME eq QQCPA*\")",
+      "Bash(powershell -NoProfile -Command '$p = \"C:\\\\Program Files\\\\DevExpress 26.1\\\\Components\\\\Bin\\\\Framework\\\\DevExpress.Xpf.Grid.v26.1.dll\"; if \\(Test-Path $p\\) { $a=[Reflection.Assembly]::LoadFrom\\($p\\); $t=$a.GetType\\(\"DevExpress.Xpf.Grid.TableView\"\\); \"TableView events:\"; $t.GetEvents\\(\\) | Select-Object -ExpandProperty Name | Where-Object { $_ -match \"Current|Focused|Select\" } } else { \"not found\" }')",
+      "Bash(powershell -NoProfile -Command '$a=[Reflection.Assembly]::LoadFrom\\(\"C:\\\\Program Files\\\\DevExpress 26.1\\\\Components\\\\Bin\\\\Framework\\\\DevExpress.Xpf.Grid.v26.1.dll\"\\); $t=$a.GetType\\(\"DevExpress.Xpf.Grid.FocusedRowChangedEventArgs\"\\); $t.GetProperties\\(\\) | Select-Object Name,PropertyType | Format-Table -AutoSize; $t.BaseType.FullName')",
+      "Read(//c/Users/jatleemail/.nuget/packages/devexpress.wpf.core/**)",
+      "Read(//c/Users/jatleemail/.nuget/packages/devexpress.wpf.grid/**)",
+      "Bash(bash \"C:\\\\Users\\\\jatleemail\\\\.claude\\\\plugins\\\\cache\\\\superpowers-marketplace\\\\superpowers\\\\6.3.0\\\\skills\\\\subagent-driven-development\\\\scripts\\\\review-package\" docs/superpowers/plans/2026-11-09-performance-batch-management.md f008676 HEAD)"
     ]
   }
 }
