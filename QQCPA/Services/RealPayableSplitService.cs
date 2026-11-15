@@ -115,34 +115,52 @@ public static class RealPayableSplitService
     /// <summary>
     /// 项目应付校验（移植老系统 HasPayableWindow.PayableValidate）：
     /// 按项目聚合拆分行金额，逐项目比对——无应付信息 / 余额已用尽 / 分配额超过应付余额，均拦截。
+    /// pendingByProject 用于批量导入时扣减同文件先前组已保留的金额。
     /// 通过返回 null，否则返回提示文案。
     /// </summary>
-    public static string? ValidateProjectPayable(IEnumerable<SplitEntry> entries, int realPayableId)
+    public static string? ValidateProjectPayable(
+        IEnumerable<SplitEntry> entries,
+        int realPayableId,
+        SageLightDbContext? db = null,
+        IReadOnlyDictionary<int, decimal>? pendingByProject = null)
     {
         var groups = entries.Where(e => e.ProjectId != null)
             .GroupBy(e => e.ProjectId!.Value)
             .ToList();
         if (groups.Count == 0) return null;
 
-        using var db = new SageLightDbContext();
-        var names = db.ProjBaseInfos.ToDictionary(p => p.ProjectId, p => p.Name ?? "");
-
-        foreach (var g in groups)
+        var owned = db == null;
+        db ??= new SageLightDbContext();
+        try
         {
-            var projectId = g.Key;
-            var name = names.GetValueOrDefault(projectId, $"#{projectId}");
+            var projectIds = groups.Select(g => g.Key).ToList();
+            var names = db.ProjBaseInfos
+                .Where(p => projectIds.Contains(p.ProjectId))
+                .ToDictionary(p => p.ProjectId, p => p.Name ?? "");
 
-            var (payable, remaining) = GetProjectPayableInfo(db, projectId, realPayableId);
-            if (payable == 0)
-                return $"项目「{name}」暂无应付信息，无法分配付款";
-            if (remaining <= 0)
-                return $"项目「{name}」已付金额已达到应付金额，无法继续分配";
+            foreach (var g in groups)
+            {
+                var projectId = g.Key;
+                var name = names.GetValueOrDefault(projectId, $"#{projectId}");
+                var pending = pendingByProject?.GetValueOrDefault(projectId) ?? 0m;
 
-            var sum = g.Sum(e => e.Amount ?? 0);
-            if (sum > remaining)
-                return $"拆分错误：项目「{name}」分配 {sum:F2} 元超过项目应付余额 {remaining:F2} 元";
+                var (payable, remaining) = GetProjectPayableInfo(db, projectId, realPayableId);
+                remaining -= pending;
+                if (payable == 0)
+                    return $"项目「{name}」暂无应付信息，无法分配付款";
+                if (remaining <= 0)
+                    return $"项目「{name}」已付金额已达到应付金额，无法继续分配";
+
+                var sum = g.Sum(e => e.Amount ?? 0);
+                if (sum > remaining)
+                    return $"拆分错误：项目「{name}」分配 {sum:F2} 元超过项目应付余额 {remaining:F2} 元";
+            }
+
+            return null;
         }
-
-        return null;
+        finally
+        {
+            if (owned) db.Dispose();
+        }
     }
 }
