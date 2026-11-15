@@ -1,5 +1,6 @@
 using DevExpress.Xpf.Core;
 using QQCPA.Config;
+using QQCPA.Helpers;
 using System.Diagnostics;
 using System.Windows;
 
@@ -10,6 +11,10 @@ public partial class App : Application
     static App()
     {
         CompatibilitySettings.UseLightweightThemes = true;
+
+        // 全局给按钮挂 DevExpress 内置 SVG 图标（按按钮文案匹配），详见 ButtonIconHelper。
+        // 必须在任何窗口创建之前注册，注册后窗口/页面的按钮无需再逐个写 Glyph。
+        ButtonIconHelper.Register();
     }
 
     protected override void OnStartup(StartupEventArgs e)
