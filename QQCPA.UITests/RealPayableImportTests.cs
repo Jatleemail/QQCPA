@@ -212,6 +212,7 @@ public sealed class RealPayableImportTests
             var group = preview.Groups.Single();
             Assert.False(group.CanImport);
             Assert.Contains("重复", group.Message);
+            Assert.Contains("第 2、3 行", group.Message);
         }
         finally { File.Delete(path); }
     }
@@ -238,6 +239,7 @@ public sealed class RealPayableImportTests
             var orphan = preview.Groups.Single(g => g.Identifier == "B001");
             Assert.False(orphan.CanImport);
             Assert.Contains("不存在", orphan.Message);
+            Assert.Contains("第 3 行", orphan.Message);
         }
         finally { File.Delete(path); }
     }
@@ -673,8 +675,48 @@ public sealed class RealPayableImportTests
         }
     }
 
-    [Fact(DisplayName = "TC-RP-IMP-25 提交中途失败回滚且不留下主表")]
-    public void Commit_MidWriteFailure_RollsBackWithoutOrphanMaster()
+    [Fact(DisplayName = "TC-RP-IMP-25 主表已写、明细写失败时整组回滚")]
+    public void Commit_DetailWriteFailure_RollsBackWithoutOrphanMaster()
+    {
+        var project = RealPayableImportTestData.PickProjects(1)[0];
+        var title = ImportTitlePrefix + "明细失败_" + Guid.NewGuid().ToString("N")[..6];
+        var description = new string('描', 500);
+        var preview = new RealPayableImportPreview();
+        preview.Groups.Add(new RealPayableImportGroup
+        {
+            Identifier = "DETAILFAIL",
+            Title = title,
+            Amount = 10m,
+            PayableDate = DateTime.Today,
+            DetailCount = 1,
+            DetailAmount = 10m,
+            Details = new List<RealPayableImportDetail>
+            {
+                new() { ProjectId = project.ProjectId, Amount = 10m, Description = description }
+            },
+            CanImport = true
+        });
+
+        try
+        {
+            var result = RealPayableImportService.Commit(preview, userId: 1);
+            var row = result.Rows.Single();
+            Assert.False(row.IsSuccess);
+            Assert.False(string.IsNullOrWhiteSpace(row.Message));
+
+            using var db = new SageLightDbContext();
+            Assert.False(db.FinaRealPayables.AsNoTracking().Any(p => p.Title == title));
+            Assert.False(db.FinaHasPayables.AsNoTracking()
+                .Any(h => h.Description != null && h.Description.StartsWith(description)));
+        }
+        finally
+        {
+            RealPayableImportTestData.CleanupByTitlePrefix(ImportTitlePrefix);
+        }
+    }
+
+    [Fact(DisplayName = "TC-RP-IMP-28 主表写入即失败时回滚且不留下主表")]
+    public void Commit_MasterWriteFailure_RollsBackWithoutOrphanMaster()
     {
         var project = RealPayableImportTestData.PickProjects(1)[0];
         var longTitle = ImportTitlePrefix + new string('长', 200);

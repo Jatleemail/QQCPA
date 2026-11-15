@@ -466,7 +466,7 @@ public static class RealPayableImportService
 
             var errors = new List<string>(master.Errors);
             if (masterGroup.Count() > 1)
-                errors.Add("实付单标识重复");
+                errors.Add($"实付信息 第 {string.Join("、", masterGroup.Select(m => m.RowNo))} 行：实付单标识重复");
             if (groupDetails.Count == 0)
                 errors.Add("未拆分任何明细");
             foreach (var detail in groupDetails)
@@ -508,7 +508,11 @@ public static class RealPayableImportService
                      .GroupBy(d => d.Identifier, StringComparer.Ordinal))
         {
             var list = orphan.ToList();
-            var errors = new List<string> { "明细引用的实付单标识在实付信息中不存在" };
+            var errors = new List<string>
+            {
+                $"已付信息 第 {string.Join("、", list.Select(d => d.RowNo))} 行：" +
+                "明细引用的实付单标识在实付信息中不存在"
+            };
             errors.AddRange(list.SelectMany(d => d.Errors));
 
             preview.Groups.Add(new RealPayableImportGroup

@@ -625,7 +625,8 @@ public static RealPayableImportResult Commit(
 | TC-RP-IMP-20 | 提交写入主表与明细并生成已付编号 | 主表标题/金额/日期/付款方式正确；明细项目/合同/金额/余额/类型正确；`HasPayableNumber` 以 `FK` 开头；`HasPayableDate == PayableTime` |
 | TC-RP-IMP-21 | 部分成功只写入合法组 | `Rows.Count==2`、`Success==1`、`Fail==1`；坏组行 `IsSuccess==false` 且标题不存在 |
 | TC-RP-IMP-22 | 提交前复校验失败不留下无明细主表 | 预览后占用项目余额；提交失败且主表不存在 |
-| TC-RP-IMP-25 | 提交中途失败回滚且不留下主表 | 合成超长标题组，`SaveChanges` 失败；结果失败且无主表 |
+| TC-RP-IMP-25 | 主表已写、明细写失败时整组回滚 | 合成 500 字符明细说明，第二次 `SaveChanges` 失败；结果失败且无主表、无明细 |
+| TC-RP-IMP-28 | 主表写入即失败时回滚且不留下主表 | 合成超长标题组，第一次 `SaveChanges` 失败；结果失败且无主表 |
 | TC-RP-IMP-23 | 提交进度按可导入组报告 | `Total==1`，最后一次 `Done==1` |
 
 `BuildResult` 清理逻辑复用 `CleanupByTitlePrefix(ImportTitlePrefix)`。
