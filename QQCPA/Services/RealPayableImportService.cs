@@ -624,4 +624,132 @@ public static class RealPayableImportService
 
         return errors.Count == 0 ? null : string.Join("；", errors);
     }
+
+    public static RealPayableImportResult Commit(RealPayableImportPreview preview,
+        int userId, IProgress<RealPayableImportProgress>? progress = null)
+    {
+        var rows = new List<RealPayableImportResultRow>();
+        var total = preview.Groups.Count(g => g.CanImport);
+        var done = 0;
+
+        using var db = new SageLightDbContext();
+        foreach (var group in preview.Groups)
+        {
+            if (!group.CanImport)
+            {
+                rows.Add(ToFailureRow(group));
+                continue;
+            }
+
+            progress?.Report(new RealPayableImportProgress(done, total,
+                $"正在导入：{group.Identifier} {group.Title}"));
+            rows.Add(CommitOne(db, group, userId));
+            done++;
+        }
+
+        progress?.Report(new RealPayableImportProgress(done, total, ""));
+        return new RealPayableImportResult { Rows = rows };
+    }
+
+    private static RealPayableImportResultRow ToFailureRow(
+        RealPayableImportGroup group, string? message = null)
+        => new()
+        {
+            Identifier = group.Identifier,
+            Title = group.Title,
+            Amount = group.Amount,
+            DetailCount = group.DetailCount,
+            DetailAmount = group.DetailAmount,
+            RealPayableId = null,
+            IsSuccess = false,
+            Message = ExcelImportHelper.Truncate(message ?? group.Message, 1000)
+        };
+
+    private static RealPayableImportResultRow CommitOne(
+        SageLightDbContext db, RealPayableImportGroup group, int userId)
+    {
+        Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? tx = null;
+        try
+        {
+            tx = db.Database.BeginTransaction();
+
+            var error = ValidateGroup(db, group, pendingByProject: null);
+            if (error != null)
+            {
+                tx.Rollback();
+                return ToFailureRow(group, error);
+            }
+
+            var projectIds = group.Details.Select(d => d.ProjectId).Distinct().ToList();
+            var projects = db.ProjBaseInfos.AsNoTracking()
+                .Where(p => projectIds.Contains(p.ProjectId))
+                .Select(p => new { p.ProjectId, p.ContractId, p.Name })
+                .ToDictionary(p => p.ProjectId);
+
+            var payableDate = group.PayableDate ?? DateTime.Today;
+            var master = new FinaRealPayable
+            {
+                Title = group.Title,
+                Amount = group.Amount,
+                RealPayableWay = group.RealPayableWay,
+                PayableTarget = group.PayableTarget,
+                InstitutionId = group.InstitutionId,
+                AccountId = group.AccountId,
+                SerialNumber = group.SerialNumber,
+                PayableTime = payableDate,
+                Description = group.Description,
+                CreateTime = DateTime.Now,
+                CreateUserId = userId,
+                RelationId = Guid.NewGuid().ToString()
+            };
+            db.FinaRealPayables.Add(master);
+            db.SaveChanges();
+
+            var details = group.Details.Select(d =>
+            {
+                var project = projects[d.ProjectId];
+                var title = string.IsNullOrWhiteSpace(d.Title)
+                    ? project.Name ?? ""
+                    : d.Title;
+                return new FinaHasPayable
+                {
+                    HasPayableId = 0,
+                    ContractId = project.ContractId,
+                    ProjectId = d.ProjectId,
+                    Title = ExcelImportHelper.Truncate(title, 100),
+                    Amount = d.Amount,
+                    BalanceAmount = d.Amount,
+                    HasPayableType = d.HasPayableType,
+                    Description = d.Description
+                };
+            }).ToList();
+
+            RealPayableSplitService.ApplyPendingDetails(
+                db, master.RealPayableId, details, payableDate, userId);
+
+            tx.Commit();
+            db.ChangeTracker.Clear();
+            return new RealPayableImportResultRow
+            {
+                Identifier = group.Identifier,
+                Title = group.Title,
+                Amount = group.Amount,
+                DetailCount = group.DetailCount,
+                DetailAmount = group.DetailAmount,
+                RealPayableId = master.RealPayableId,
+                IsSuccess = true,
+                Message = ""
+            };
+        }
+        catch (Exception ex)
+        {
+            try { tx?.Rollback(); } catch { }
+            db.ChangeTracker.Clear();
+            return ToFailureRow(group, ex.Message);
+        }
+        finally
+        {
+            tx?.Dispose();
+        }
+    }
 }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Microsoft.EntityFrameworkCore;
 using OfficeOpenXml;
 using QQCPA.Data;
 using QQCPA.Services;
@@ -69,7 +70,7 @@ public sealed class RealPayableImportTests
     private static string WriteValidWorkbook(RealPayableImportTestData.ProjectFixture project,
         string identifier = "A001", decimal amount = 10m, string title = DefaultTitle,
         short? payWay = null, byte? institutionId = null, int? accountId = null,
-        string? masterIdentifier = null)
+        short? payType = null, string? masterIdentifier = null)
     {
         return RealPayableImportTestData.WriteWorkbook(pkg =>
         {
@@ -83,7 +84,7 @@ public sealed class RealPayableImportTests
                 "实付单标识", "项目ID（勿修改）", "金额", "付款类型ID",
                 "已付内容", "说明", "项目编号", "项目名称", "合同名称");
             RealPayableImportTestData.AddRow(detail, 2, masterIdentifier ?? identifier,
-                project.ProjectId, amount, null, null, null,
+                project.ProjectId, amount, payType, null, null,
                 project.ProjectNumber, project.Name, "");
         });
     }
@@ -532,5 +533,209 @@ public sealed class RealPayableImportTests
             Assert.Contains("100", group.Message);
         }
         finally { File.Delete(path); }
+    }
+
+    private const string ImportTitlePrefix = "UITEST_实付导入_";
+
+    [Fact(DisplayName = "TC-RP-IMP-20 提交写入主表与明细并生成已付编号")]
+    public void Commit_WritesMasterAndDetails()
+    {
+        var project = RealPayableImportTestData.PickProjects(1)[0];
+        var title = ImportTitlePrefix + Guid.NewGuid().ToString("N")[..8];
+        var (institutionId, accountId) = RealPayableImportTestData.PickInstitutionAndAccount();
+        var (payWayId, payTypeId) = RealPayableImportTestData.PickDictionaries();
+        var path = WriteValidWorkbook(project, amount: 10m, title: title,
+            payWay: payWayId, institutionId: institutionId, accountId: accountId,
+            payType: payTypeId);
+        try
+        {
+            var preview = RealPayableImportService.ParseAndValidate(path);
+            var result = RealPayableImportService.Commit(preview, userId: 1);
+
+            var row = result.Rows.Single();
+            Assert.True(row.IsSuccess);
+            Assert.NotNull(row.RealPayableId);
+
+            using var db = new SageLightDbContext();
+            var master = db.FinaRealPayables.AsNoTracking()
+                .Single(p => p.RealPayableId == row.RealPayableId!.Value);
+            Assert.Equal(title, master.Title);
+            Assert.Equal(10m, master.Amount);
+            Assert.Equal(DateTime.Today, master.PayableTime!.Value.Date);
+            Assert.Equal(payWayId, master.RealPayableWay);
+            Assert.Equal(institutionId, master.InstitutionId);
+            Assert.Equal(accountId, master.AccountId);
+
+            var detail = db.FinaHasPayables.AsNoTracking()
+                .Single(h => h.RealPayableId == master.RealPayableId);
+            Assert.Equal(project.ProjectId, detail.ProjectId);
+            Assert.Equal(project.ContractId, detail.ContractId);
+            Assert.Equal(10m, detail.Amount);
+            Assert.Equal(10m, detail.BalanceAmount);
+            Assert.Equal(payTypeId, detail.HasPayableType);
+            Assert.Equal(project.Name, detail.Title);
+            Assert.StartsWith("FK", detail.HasPayableNumber);
+            Assert.Equal(master.PayableTime, detail.HasPayableDate);
+        }
+        finally
+        {
+            File.Delete(path);
+            RealPayableImportTestData.CleanupByTitlePrefix(ImportTitlePrefix);
+        }
+    }
+
+    [Fact(DisplayName = "TC-RP-IMP-21 部分成功只写入合法组")]
+    public void Commit_PartialSuccess_WritesOnlyValidGroup()
+    {
+        var project = RealPayableImportTestData.PickProjects(1)[0];
+        var goodTitle = ImportTitlePrefix + "好_" + Guid.NewGuid().ToString("N")[..6];
+        var badTitle = ImportTitlePrefix + "坏_" + Guid.NewGuid().ToString("N")[..6];
+        var path = RealPayableImportTestData.WriteWorkbook(pkg =>
+        {
+            var real = RealPayableImportTestData.AddSheet(pkg, "实付信息",
+                "实付单标识", "实付内容", "实付金额");
+            RealPayableImportTestData.AddRow(real, 2, "A001", goodTitle, 10m);
+            RealPayableImportTestData.AddRow(real, 3, "A002", badTitle, 100m);
+
+            var detail = RealPayableImportTestData.AddSheet(pkg, "已付信息",
+                "实付单标识", "项目ID（勿修改）", "金额");
+            RealPayableImportTestData.AddRow(detail, 2, "A001", project.ProjectId, 10m);
+            RealPayableImportTestData.AddRow(detail, 3, "A002", project.ProjectId, 90m);
+        });
+        try
+        {
+            var preview = RealPayableImportService.ParseAndValidate(path);
+            var result = RealPayableImportService.Commit(preview, userId: 1);
+
+            Assert.Equal(2, result.Rows.Count);
+            Assert.Equal(1, result.Success);
+            Assert.Equal(1, result.Fail);
+            Assert.False(result.Rows.Single(r => r.Identifier == "A002").IsSuccess);
+
+            using var db = new SageLightDbContext();
+            Assert.True(db.FinaRealPayables.AsNoTracking().Any(p => p.Title == goodTitle));
+            Assert.False(db.FinaRealPayables.AsNoTracking().Any(p => p.Title == badTitle));
+        }
+        finally
+        {
+            File.Delete(path);
+            RealPayableImportTestData.CleanupByTitlePrefix(ImportTitlePrefix);
+        }
+    }
+
+    [Fact(DisplayName = "TC-RP-IMP-22 提交前复校验失败不留下无明细主表")]
+    public void Commit_RevalidationFailure_LeavesNoOrphanMaster()
+    {
+        var project = RealPayableImportTestData.PickProjects(1)[0];
+        var title = ImportTitlePrefix + "复校验_" + Guid.NewGuid().ToString("N")[..6];
+        var path = WriteValidWorkbook(project, amount: 10m, title: title);
+        int? consumedId = null;
+        try
+        {
+            var preview = RealPayableImportService.ParseAndValidate(path);
+            Assert.Equal(1, preview.ImportableCount);
+
+            using (var db = new SageLightDbContext())
+            {
+                var consumed = new QQCPA.Models.FinaHasPayable
+                {
+                    ProjectId = project.ProjectId,
+                    Amount = project.Remaining,
+                    BalanceAmount = project.Remaining,
+                    Title = ImportTitlePrefix + "占用",
+                    CreateTime = DateTime.Now
+                };
+                db.FinaHasPayables.Add(consumed);
+                db.SaveChanges();
+                consumedId = consumed.HasPayableId;
+            }
+
+            var result = RealPayableImportService.Commit(preview, userId: 1);
+            Assert.False(result.Rows.Single().IsSuccess);
+
+            using (var db = new SageLightDbContext())
+                Assert.False(db.FinaRealPayables.AsNoTracking().Any(p => p.Title == title));
+        }
+        finally
+        {
+            if (consumedId.HasValue)
+            {
+                using var db = new SageLightDbContext();
+                var row = db.FinaHasPayables.Find(consumedId.Value);
+                if (row != null)
+                {
+                    db.FinaHasPayables.Remove(row);
+                    db.SaveChanges();
+                }
+            }
+            File.Delete(path);
+            RealPayableImportTestData.CleanupByTitlePrefix(ImportTitlePrefix);
+        }
+    }
+
+    [Fact(DisplayName = "TC-RP-IMP-25 提交中途失败回滚且不留下主表")]
+    public void Commit_MidWriteFailure_RollsBackWithoutOrphanMaster()
+    {
+        var project = RealPayableImportTestData.PickProjects(1)[0];
+        var longTitle = ImportTitlePrefix + new string('长', 200);
+        var preview = new RealPayableImportPreview();
+        preview.Groups.Add(new RealPayableImportGroup
+        {
+            Identifier = "ROLLBACK",
+            Title = longTitle,
+            Amount = 10m,
+            PayableDate = DateTime.Today,
+            DetailCount = 1,
+            DetailAmount = 10m,
+            Details = new List<RealPayableImportDetail>
+            {
+                new() { ProjectId = project.ProjectId, Amount = 10m, Description = "rollback" }
+            },
+            CanImport = true
+        });
+
+        try
+        {
+            var result = RealPayableImportService.Commit(preview, userId: 1);
+            var row = result.Rows.Single();
+            Assert.False(row.IsSuccess);
+            Assert.False(string.IsNullOrWhiteSpace(row.Message));
+
+            using var db = new SageLightDbContext();
+            Assert.False(db.FinaRealPayables.AsNoTracking()
+                .Any(p => p.Title != null && p.Title.StartsWith(ImportTitlePrefix + "长")));
+        }
+        finally
+        {
+            RealPayableImportTestData.CleanupByTitlePrefix(ImportTitlePrefix);
+        }
+    }
+
+    private sealed class CollectProgress : IProgress<RealPayableImportProgress>
+    {
+        public List<RealPayableImportProgress> Items { get; } = new();
+        public void Report(RealPayableImportProgress value) => Items.Add(value);
+    }
+
+    [Fact(DisplayName = "TC-RP-IMP-23 提交进度按可导入组报告")]
+    public void Commit_ReportsProgress()
+    {
+        var project = RealPayableImportTestData.PickProjects(1)[0];
+        var title = ImportTitlePrefix + "进度_" + Guid.NewGuid().ToString("N")[..6];
+        var path = WriteValidWorkbook(project, amount: 10m, title: title);
+        try
+        {
+            var preview = RealPayableImportService.ParseAndValidate(path);
+            var progress = new CollectProgress();
+            RealPayableImportService.Commit(preview, userId: 1, progress: progress);
+
+            Assert.Contains(progress.Items, p => p.Total == 1);
+            Assert.Equal(1, progress.Items.Last().Done);
+        }
+        finally
+        {
+            File.Delete(path);
+            RealPayableImportTestData.CleanupByTitlePrefix(ImportTitlePrefix);
+        }
     }
 }
