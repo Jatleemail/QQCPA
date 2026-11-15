@@ -220,4 +220,408 @@ public static class RealPayableImportService
             if (owned) db.Dispose();
         }
     }
+
+    public static RealPayableImportPreview ParseAndValidate(string path,
+        SageLightDbContext? db = null)
+    {
+        ExcelPackage.LicenseContext = LicenseContext.NonCommercial;
+        using var pkg = new ExcelPackage(new FileInfo(path));
+        var realSheet = ExcelImportHelper.GetSheet(pkg, RealSheetName);
+        var detailSheet = ExcelImportHelper.GetSheet(pkg, DetailSheetName);
+
+        var preview = new RealPayableImportPreview();
+        var masters = ReadMasters(realSheet, preview.FileErrors);
+        var details = ReadDetails(detailSheet, preview.FileErrors);
+        BuildGroups(masters, details, preview);
+
+        var owned = db == null;
+        db ??= new SageLightDbContext();
+        try
+        {
+            ValidateGroups(db, preview);
+        }
+        finally
+        {
+            if (owned) db.Dispose();
+        }
+
+        return preview;
+    }
+
+    private sealed class ParsedMaster
+    {
+        public int RowNo { get; init; }
+        public string Identifier { get; init; } = "";
+        public string Title { get; init; } = "";
+        public decimal? Amount { get; init; }
+        public DateTime? Date { get; init; }
+        public short? PayWay { get; init; }
+        public byte? InstitutionId { get; init; }
+        public int? AccountId { get; init; }
+        public string SerialNumber { get; init; } = "";
+        public string PayableTarget { get; init; } = "";
+        public string Description { get; init; } = "";
+        public List<string> Errors { get; init; } = new();
+    }
+
+    private sealed class ParsedDetail
+    {
+        public int RowNo { get; init; }
+        public string Identifier { get; init; } = "";
+        public int ProjectId { get; init; }
+        public decimal? Amount { get; init; }
+        public short? HasPayableType { get; init; }
+        public string Title { get; init; } = "";
+        public string Description { get; init; } = "";
+        public List<string> Errors { get; init; } = new();
+    }
+
+    private static List<ParsedMaster> ReadMasters(ExcelWorksheet sheet, List<string> fileErrors)
+    {
+        var idCol = ExcelImportHelper.RequireColumn(sheet, "实付单标识");
+        var titleCol = ExcelImportHelper.RequireColumn(sheet, "实付内容");
+        var amountCol = ExcelImportHelper.RequireColumn(sheet, "实付金额");
+        var dateCol = ExcelImportHelper.FindColumn(sheet, "付款日期");
+        var payWayCol = ExcelImportHelper.FindColumn(sheet, "付款方式ID");
+        var institutionCol = ExcelImportHelper.FindColumn(sheet, "付款机构ID");
+        var accountCol = ExcelImportHelper.FindColumn(sheet, "付款账户ID");
+        var serialCol = ExcelImportHelper.FindColumn(sheet, "流水号");
+        var targetCol = ExcelImportHelper.FindColumn(sheet, "收款对象");
+        var descCol = ExcelImportHelper.FindColumn(sheet, "说明");
+
+        var rows = new List<ParsedMaster>();
+        for (var row = 2; row <= sheet.Dimension!.End.Row; row++)
+        {
+            var id = (sheet.Cells[row, idCol].Text ?? "").Trim();
+            if (string.IsNullOrWhiteSpace(id) && ExcelImportHelper.IsRowEmpty(sheet, row))
+                continue;
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                fileErrors.Add($"实付信息 第 {row} 行：实付单标识为空");
+                continue;
+            }
+
+            var errors = new List<string>();
+            if (id.Length > 50) errors.Add("实付单标识不能超过 50 个字符");
+
+            var title = (sheet.Cells[row, titleCol].Text ?? "").Trim();
+            if (string.IsNullOrWhiteSpace(title))
+                errors.Add("实付内容不能为空");
+            else if (title.Length > 100)
+                errors.Add("实付内容不能超过 100 个字符");
+
+            decimal? amount = null;
+            if (!ExcelImportHelper.TryReadDecimal(sheet.Cells[row, amountCol], out var parsedAmount)
+                || parsedAmount <= 0)
+                errors.Add("实付金额必须为大于 0 的数字");
+            else
+                amount = parsedAmount;
+
+            DateTime? date = null;
+            if (dateCol > 0 && !ExcelImportHelper.IsBlank(sheet.Cells[row, dateCol]))
+            {
+                if (ExcelImportHelper.TryReadDate(sheet.Cells[row, dateCol], out var parsedDate))
+                    date = parsedDate;
+                else
+                    errors.Add("付款日期格式不正确");
+            }
+            date ??= DateTime.Today;
+
+            short? payWay = null;
+            if (payWayCol > 0 && !ExcelImportHelper.IsBlank(sheet.Cells[row, payWayCol]))
+            {
+                if (ExcelImportHelper.TryReadInt(sheet.Cells[row, payWayCol], out var parsedPayWay)
+                    && parsedPayWay is >= short.MinValue and <= short.MaxValue)
+                    payWay = (short)parsedPayWay;
+                else
+                    errors.Add("付款方式ID必须为整数");
+            }
+
+            byte? institutionId = null;
+            if (institutionCol > 0 && !ExcelImportHelper.IsBlank(sheet.Cells[row, institutionCol]))
+            {
+                if (ExcelImportHelper.TryReadByte(sheet.Cells[row, institutionCol], out var parsedInstitution))
+                    institutionId = parsedInstitution;
+                else
+                    errors.Add("付款机构ID必须为 0-255 的整数");
+            }
+
+            int? accountId = null;
+            if (accountCol > 0 && !ExcelImportHelper.IsBlank(sheet.Cells[row, accountCol]))
+            {
+                if (ExcelImportHelper.TryReadInt(sheet.Cells[row, accountCol], out var parsedAccount))
+                    accountId = parsedAccount;
+                else
+                    errors.Add("付款账户ID必须为整数");
+            }
+
+            var serial = serialCol > 0
+                ? (sheet.Cells[row, serialCol].Text ?? "").Trim() : "";
+            if (serial.Length > 50) errors.Add("流水号不能超过 50 个字符");
+
+            var target = targetCol > 0
+                ? (sheet.Cells[row, targetCol].Text ?? "").Trim() : "";
+            if (target.Length > 100) errors.Add("收款对象不能超过 100 个字符");
+
+            var description = descCol > 0
+                ? (sheet.Cells[row, descCol].Text ?? "").Trim() : "";
+            if (description.Length > 200) errors.Add("说明不能超过 200 个字符");
+
+            rows.Add(new ParsedMaster
+            {
+                RowNo = row,
+                Identifier = id,
+                Title = title,
+                Amount = amount,
+                Date = date,
+                PayWay = payWay,
+                InstitutionId = institutionId,
+                AccountId = accountId,
+                SerialNumber = serial,
+                PayableTarget = target,
+                Description = description,
+                Errors = errors
+            });
+        }
+        return rows;
+    }
+
+    private static List<ParsedDetail> ReadDetails(ExcelWorksheet sheet, List<string> fileErrors)
+    {
+        var idCol = ExcelImportHelper.RequireColumn(sheet, "实付单标识");
+        var projectCol = ExcelImportHelper.RequireColumn(sheet, "项目ID（勿修改）");
+        var amountCol = ExcelImportHelper.RequireColumn(sheet, "金额");
+        var payTypeCol = ExcelImportHelper.FindColumn(sheet, "付款类型ID");
+        var titleCol = ExcelImportHelper.FindColumn(sheet, "已付内容");
+        var descCol = ExcelImportHelper.FindColumn(sheet, "说明");
+
+        var rows = new List<ParsedDetail>();
+        for (var row = 2; row <= sheet.Dimension!.End.Row; row++)
+        {
+            var id = (sheet.Cells[row, idCol].Text ?? "").Trim();
+            if (string.IsNullOrWhiteSpace(id) && ExcelImportHelper.IsRowEmpty(sheet, row))
+                continue;
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                fileErrors.Add($"已付信息 第 {row} 行：实付单标识为空");
+                continue;
+            }
+
+            var errors = new List<string>();
+            if (id.Length > 50) errors.Add("实付单标识不能超过 50 个字符");
+
+            if (!ExcelImportHelper.TryReadInt(sheet.Cells[row, projectCol], out var projectId)
+                || projectId <= 0)
+                errors.Add("项目ID必须为大于 0 的整数");
+
+            if (!ExcelImportHelper.TryReadDecimal(sheet.Cells[row, amountCol], out var amount)
+                || amount <= 0)
+                errors.Add("金额必须为大于 0 的数字");
+
+            short? payType = null;
+            if (payTypeCol > 0 && !ExcelImportHelper.IsBlank(sheet.Cells[row, payTypeCol]))
+            {
+                if (ExcelImportHelper.TryReadInt(sheet.Cells[row, payTypeCol], out var parsedPayType)
+                    && parsedPayType is >= short.MinValue and <= short.MaxValue)
+                    payType = (short)parsedPayType;
+                else
+                    errors.Add("付款类型ID必须为整数");
+            }
+
+            var title = titleCol > 0
+                ? (sheet.Cells[row, titleCol].Text ?? "").Trim() : "";
+            if (title.Length > 100) errors.Add("已付内容不能超过 100 个字符");
+
+            var description = descCol > 0
+                ? (sheet.Cells[row, descCol].Text ?? "").Trim() : "";
+            if (description.Length > 200) errors.Add("说明不能超过 200 个字符");
+
+            rows.Add(new ParsedDetail
+            {
+                RowNo = row,
+                Identifier = id,
+                ProjectId = projectId,
+                Amount = amount,
+                HasPayableType = payType,
+                Title = title,
+                Description = description,
+                Errors = errors
+            });
+        }
+        return rows;
+    }
+
+    private static void BuildGroups(List<ParsedMaster> masters, List<ParsedDetail> details,
+        RealPayableImportPreview preview)
+    {
+        var detailByIdentifier = details
+            .GroupBy(d => d.Identifier, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
+
+        foreach (var masterGroup in masters.GroupBy(m => m.Identifier, StringComparer.Ordinal))
+        {
+            var master = masterGroup.First();
+            detailByIdentifier.TryGetValue(master.Identifier, out var groupDetails);
+            groupDetails ??= new List<ParsedDetail>();
+
+            var errors = new List<string>(master.Errors);
+            if (masterGroup.Count() > 1)
+                errors.Add("实付单标识重复");
+            if (groupDetails.Count == 0)
+                errors.Add("未拆分任何明细");
+            foreach (var detail in groupDetails)
+                errors.AddRange(detail.Errors);
+
+            preview.Groups.Add(new RealPayableImportGroup
+            {
+                SourceRowNo = master.RowNo,
+                Identifier = master.Identifier,
+                Title = master.Title,
+                Amount = master.Amount,
+                PayableDate = master.Date,
+                RealPayableWay = master.PayWay,
+                InstitutionId = master.InstitutionId,
+                AccountId = master.AccountId,
+                SerialNumber = master.SerialNumber,
+                PayableTarget = master.PayableTarget,
+                Description = master.Description,
+                DetailCount = groupDetails.Count,
+                DetailAmount = groupDetails.Sum(d => d.Amount ?? 0),
+                Details = groupDetails.Select(d => new RealPayableImportDetail
+                {
+                    SourceRowNo = d.RowNo,
+                    ProjectId = d.ProjectId,
+                    Amount = d.Amount ?? 0,
+                    HasPayableType = d.HasPayableType,
+                    Title = d.Title,
+                    Description = d.Description
+                }).ToList(),
+                CanImport = errors.Count == 0,
+                Message = string.Join("；", errors)
+            });
+        }
+
+        var masterIds = masters.Select(m => m.Identifier)
+            .ToHashSet(StringComparer.Ordinal);
+        foreach (var orphan in details
+                     .Where(d => !masterIds.Contains(d.Identifier))
+                     .GroupBy(d => d.Identifier, StringComparer.Ordinal))
+        {
+            var list = orphan.ToList();
+            var errors = new List<string> { "明细引用的实付单标识在实付信息中不存在" };
+            errors.AddRange(list.SelectMany(d => d.Errors));
+
+            preview.Groups.Add(new RealPayableImportGroup
+            {
+                SourceRowNo = list[0].RowNo,
+                Identifier = orphan.Key,
+                DetailCount = list.Count,
+                DetailAmount = list.Sum(d => d.Amount ?? 0),
+                Details = list.Select(d => new RealPayableImportDetail
+                {
+                    SourceRowNo = d.RowNo,
+                    ProjectId = d.ProjectId,
+                    Amount = d.Amount ?? 0,
+                    HasPayableType = d.HasPayableType,
+                    Title = d.Title,
+                    Description = d.Description
+                }).ToList(),
+                CanImport = false,
+                Message = string.Join("；", errors)
+            });
+        }
+    }
+
+    private static void ValidateGroups(SageLightDbContext db, RealPayableImportPreview preview)
+    {
+        var pending = new Dictionary<int, decimal>();
+        foreach (var group in preview.Groups)
+        {
+            if (!group.CanImport) continue;
+            var error = ValidateGroup(db, group, pending);
+            if (error != null)
+            {
+                group.CanImport = false;
+                group.Message = string.IsNullOrWhiteSpace(group.Message)
+                    ? error
+                    : group.Message + "；" + error;
+                continue;
+            }
+
+            foreach (var detail in group.Details)
+                pending[detail.ProjectId] =
+                    pending.GetValueOrDefault(detail.ProjectId) + detail.Amount;
+        }
+    }
+
+    private static string? ValidateGroup(SageLightDbContext db, RealPayableImportGroup group,
+        IReadOnlyDictionary<int, decimal>? pendingByProject)
+    {
+        if (group.Amount is not decimal masterAmount || masterAmount <= 0)
+            return "实付金额无效";
+        if (group.Details.Count == 0)
+            return "未拆分任何明细";
+
+        var errors = new List<string>();
+        var sum = group.Details.Sum(d => d.Amount);
+        if (sum != masterAmount)
+            errors.Add($"明细合计 {sum:F2} 不等于实付金额 {masterAmount:F2}");
+
+        var projectIds = group.Details.Select(d => d.ProjectId).Distinct().ToList();
+        var projects = db.ProjBaseInfos
+            .Where(p => projectIds.Contains(p.ProjectId))
+            .Select(p => new { p.ProjectId, p.ContractId, p.Name })
+            .ToDictionary(p => p.ProjectId);
+
+        foreach (var detail in group.Details)
+        {
+            if (!projects.TryGetValue(detail.ProjectId, out var project))
+                errors.Add($"项目ID {detail.ProjectId} 不存在");
+            else if (project.ContractId <= 0)
+                errors.Add($"项目「{project.Name}」没有关联合同");
+        }
+
+        var payTypeIds = group.Details
+            .Where(d => d.HasPayableType.HasValue)
+            .Select(d => d.HasPayableType!.Value)
+            .Distinct()
+            .ToList();
+        foreach (var payTypeId in payTypeIds)
+        {
+            if (!db.SysDictionaries.Any(d => d.TableName == "Fina_HasPayableType"
+                                             && d.Type == "HasPayableType"
+                                             && d.DictionaryId == payTypeId))
+                errors.Add($"付款类型ID {payTypeId} 不存在");
+        }
+
+        if (group.RealPayableWay is short payWay
+            && !db.SysDictionaries.Any(d => d.TableName == "Fina_RealPayable"
+                                            && d.Type == "RealPayableWay"
+                                            && d.DictionaryId == payWay))
+            errors.Add($"付款方式ID {payWay} 不存在");
+
+        if (group.InstitutionId is byte institutionId
+            && !db.SysInstitutions.Any(i => i.InstitutionId == institutionId))
+            errors.Add($"付款机构ID {institutionId} 不存在");
+
+        if (group.AccountId is int accountId
+            && !db.BankAccounts.Any(a => a.AccountId == accountId))
+            errors.Add($"付款账户ID {accountId} 不存在");
+
+        var validDetails = group.Details
+            .Where(d => projects.ContainsKey(d.ProjectId))
+            .ToList();
+        if (validDetails.Count > 0 && sum == masterAmount)
+        {
+            var entries = validDetails.Select(d =>
+                new RealPayableSplitService.SplitEntry(
+                    projects[d.ProjectId].ContractId, d.ProjectId, d.Amount)).ToList();
+
+            var payableError = RealPayableSplitService.ValidateProjectPayable(
+                entries, realPayableId: 0, db: db, pendingByProject: pendingByProject);
+            if (payableError != null) errors.Add(payableError);
+        }
+
+        return errors.Count == 0 ? null : string.Join("；", errors);
+    }
 }

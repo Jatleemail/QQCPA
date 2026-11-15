@@ -78,14 +78,16 @@ internal static class RealPayableImportTestData
         return (institution.InstitutionId, account.AccountId);
     }
 
-    public static (short PayWayId, short PayTypeId) PickDictionaries()
+    public static (short? PayWayId, short PayTypeId) PickDictionaries()
     {
         using var db = new SageLightDbContext();
+        // 本地库当前没有 RealPayableWay 字典行（手工录入的付款方式下拉也是空的），
+        // 因此付款方式按可选处理；付款方式校验由「无效 ID」用例覆盖。
         var payWay = db.SysDictionaries.AsNoTracking()
             .Where(d => d.TableName == "Fina_RealPayable" && d.Type == "RealPayableWay")
             .OrderBy(d => d.Sort)
-            .Select(d => d.DictionaryId)
-            .First();
+            .Select(d => (short?)d.DictionaryId)
+            .FirstOrDefault();
         var payType = db.SysDictionaries.AsNoTracking()
             .Where(d => d.TableName == "Fina_HasPayableType" && d.Type == "HasPayableType")
             .OrderBy(d => d.Sort)

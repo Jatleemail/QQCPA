@@ -63,4 +63,474 @@ public sealed class RealPayableImportTests
         }
         finally { File.Delete(path); }
     }
+
+    private const string DefaultTitle = "UITEST_实付导入_测试";
+
+    private static string WriteValidWorkbook(RealPayableImportTestData.ProjectFixture project,
+        string identifier = "A001", decimal amount = 10m, string title = DefaultTitle,
+        short? payWay = null, byte? institutionId = null, int? accountId = null,
+        string? masterIdentifier = null)
+    {
+        return RealPayableImportTestData.WriteWorkbook(pkg =>
+        {
+            var real = RealPayableImportTestData.AddSheet(pkg, "实付信息",
+                "实付单标识", "实付内容", "实付金额", "付款日期", "付款方式ID",
+                "付款机构ID", "付款账户ID", "流水号", "收款对象", "说明");
+            RealPayableImportTestData.AddRow(real, 2, identifier, title, amount,
+                DateTime.Today, payWay, institutionId, accountId, null, null, null);
+
+            var detail = RealPayableImportTestData.AddSheet(pkg, "已付信息",
+                "实付单标识", "项目ID（勿修改）", "金额", "付款类型ID",
+                "已付内容", "说明", "项目编号", "项目名称", "合同名称");
+            RealPayableImportTestData.AddRow(detail, 2, masterIdentifier ?? identifier,
+                project.ProjectId, amount, null, null, null,
+                project.ProjectNumber, project.Name, "");
+        });
+    }
+
+    [Fact(DisplayName = "TC-RP-IMP-04 正常文件解析为可导入分组")]
+    public void Parse_ValidFile_ReturnsImportableGroup()
+    {
+        var project = RealPayableImportTestData.PickProjects(1)[0];
+        var path = WriteValidWorkbook(project);
+        try
+        {
+            var preview = RealPayableImportService.ParseAndValidate(path);
+            Assert.Empty(preview.FileErrors);
+            Assert.Equal(1, preview.ImportableCount);
+            var group = preview.Groups.Single();
+            Assert.Equal("A001", group.Identifier);
+            Assert.Equal(10m, group.Amount);
+            Assert.Equal(1, group.DetailCount);
+            Assert.Equal(10m, group.DetailAmount);
+            Assert.Equal(project.ProjectId, group.Details.Single().ProjectId);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact(DisplayName = "TC-RP-IMP-05 缺少工作表抛格式错误")]
+    public void Parse_MissingSheet_Throws()
+    {
+        var path = RealPayableImportTestData.WriteWorkbook(pkg =>
+            RealPayableImportTestData.AddSheet(pkg, "实付信息",
+                "实付单标识", "实付内容", "实付金额"));
+        try
+        {
+            Assert.Throws<InvalidDataException>(() =>
+                RealPayableImportService.ParseAndValidate(path));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact(DisplayName = "TC-RP-IMP-06 缺少必需列抛格式错误")]
+    public void Parse_MissingRequiredColumn_Throws()
+    {
+        var path = RealPayableImportTestData.WriteWorkbook(pkg =>
+        {
+            RealPayableImportTestData.AddSheet(pkg, "实付信息", "实付单标识", "实付内容");
+            RealPayableImportTestData.AddSheet(pkg, "已付信息",
+                "实付单标识", "项目ID（勿修改）", "金额");
+        });
+        try
+        {
+            var ex = Assert.Throws<InvalidDataException>(() =>
+                RealPayableImportService.ParseAndValidate(path));
+            Assert.Contains("实付金额", ex.Message);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact(DisplayName = "TC-RP-IMP-07 空行跳过、空标识记文件级问题")]
+    public void Parse_BlankRowsAndBlankIdentifier()
+    {
+        var project = RealPayableImportTestData.PickProjects(1)[0];
+        var path = RealPayableImportTestData.WriteWorkbook(pkg =>
+        {
+            var real = RealPayableImportTestData.AddSheet(pkg, "实付信息",
+                "实付单标识", "实付内容", "实付金额");
+            RealPayableImportTestData.AddRow(real, 2, "A001", "有效", 10m);
+            RealPayableImportTestData.AddRow(real, 3, null, null, null);
+            RealPayableImportTestData.AddRow(real, 4, "", "空标识", 10m);
+
+            var detail = RealPayableImportTestData.AddSheet(pkg, "已付信息",
+                "实付单标识", "项目ID（勿修改）", "金额");
+            RealPayableImportTestData.AddRow(detail, 2, "A001", project.ProjectId, 10m);
+        });
+        try
+        {
+            var preview = RealPayableImportService.ParseAndValidate(path);
+            Assert.Equal(1, preview.ImportableCount);
+            Assert.Contains(preview.FileErrors, e => e.Contains("第 4 行"));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact(DisplayName = "TC-RP-IMP-26 明细 sheet 标识为空记文件级问题")]
+    public void Parse_DetailBlankIdentifier_AddsFileError()
+    {
+        var project = RealPayableImportTestData.PickProjects(1)[0];
+        var path = RealPayableImportTestData.WriteWorkbook(pkg =>
+        {
+            var real = RealPayableImportTestData.AddSheet(pkg, "实付信息",
+                "实付单标识", "实付内容", "实付金额");
+            RealPayableImportTestData.AddRow(real, 2, "A001", "有效", 10m);
+
+            var detail = RealPayableImportTestData.AddSheet(pkg, "已付信息",
+                "实付单标识", "项目ID（勿修改）", "金额");
+            RealPayableImportTestData.AddRow(detail, 2, "A001", project.ProjectId, 10m);
+            RealPayableImportTestData.AddRow(detail, 3, "", project.ProjectId, 10m);
+        });
+        try
+        {
+            var preview = RealPayableImportService.ParseAndValidate(path);
+            Assert.Equal(1, preview.ImportableCount);
+            Assert.Contains(preview.FileErrors,
+                e => e.Contains("已付信息") && e.Contains("第 3 行"));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact(DisplayName = "TC-RP-IMP-08 标识重复整组失败")]
+    public void Parse_DuplicateIdentifier_FailsGroup()
+    {
+        var project = RealPayableImportTestData.PickProjects(1)[0];
+        var path = RealPayableImportTestData.WriteWorkbook(pkg =>
+        {
+            var real = RealPayableImportTestData.AddSheet(pkg, "实付信息",
+                "实付单标识", "实付内容", "实付金额");
+            RealPayableImportTestData.AddRow(real, 2, "A001", "第一条", 10m);
+            RealPayableImportTestData.AddRow(real, 3, "A001", "第二条", 10m);
+
+            var detail = RealPayableImportTestData.AddSheet(pkg, "已付信息",
+                "实付单标识", "项目ID（勿修改）", "金额");
+            RealPayableImportTestData.AddRow(detail, 2, "A001", project.ProjectId, 10m);
+        });
+        try
+        {
+            var preview = RealPayableImportService.ParseAndValidate(path);
+            var group = preview.Groups.Single();
+            Assert.False(group.CanImport);
+            Assert.Contains("重复", group.Message);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact(DisplayName = "TC-RP-IMP-09 孤儿明细形成失败组")]
+    public void Parse_OrphanDetail_FailsGroup()
+    {
+        var project = RealPayableImportTestData.PickProjects(1)[0];
+        var path = RealPayableImportTestData.WriteWorkbook(pkg =>
+        {
+            var real = RealPayableImportTestData.AddSheet(pkg, "实付信息",
+                "实付单标识", "实付内容", "实付金额");
+            RealPayableImportTestData.AddRow(real, 2, "A001", "有效", 10m);
+
+            var detail = RealPayableImportTestData.AddSheet(pkg, "已付信息",
+                "实付单标识", "项目ID（勿修改）", "金额");
+            RealPayableImportTestData.AddRow(detail, 2, "A001", project.ProjectId, 10m);
+            RealPayableImportTestData.AddRow(detail, 3, "B001", project.ProjectId, 10m);
+        });
+        try
+        {
+            var preview = RealPayableImportService.ParseAndValidate(path);
+            Assert.Equal(1, preview.ImportableCount);
+            var orphan = preview.Groups.Single(g => g.Identifier == "B001");
+            Assert.False(orphan.CanImport);
+            Assert.Contains("不存在", orphan.Message);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact(DisplayName = "TC-RP-IMP-10 金额/日期非法整组失败")]
+    public void Parse_BadMoneyAndDate_FailsGroup()
+    {
+        var project = RealPayableImportTestData.PickProjects(1)[0];
+        var path = RealPayableImportTestData.WriteWorkbook(pkg =>
+        {
+            var real = RealPayableImportTestData.AddSheet(pkg, "实付信息",
+                "实付单标识", "实付内容", "实付金额", "付款日期");
+            RealPayableImportTestData.AddRow(real, 2, "A001", "坏值", "abc", "not-a-date");
+
+            var detail = RealPayableImportTestData.AddSheet(pkg, "已付信息",
+                "实付单标识", "项目ID（勿修改）", "金额");
+            RealPayableImportTestData.AddRow(detail, 2, "A001", project.ProjectId, 10m);
+        });
+        try
+        {
+            var preview = RealPayableImportService.ParseAndValidate(path);
+            var group = preview.Groups.Single();
+            Assert.False(group.CanImport);
+            Assert.Contains("实付金额", group.Message);
+            Assert.Contains("付款日期", group.Message);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact(DisplayName = "TC-RP-IMP-11 主表无明细整组失败")]
+    public void Parse_MasterWithoutDetails_FailsGroup()
+    {
+        var path = RealPayableImportTestData.WriteWorkbook(pkg =>
+        {
+            var real = RealPayableImportTestData.AddSheet(pkg, "实付信息",
+                "实付单标识", "实付内容", "实付金额");
+            RealPayableImportTestData.AddRow(real, 2, "A001", "无明细", 10m);
+            RealPayableImportTestData.AddSheet(pkg, "已付信息",
+                "实付单标识", "项目ID（勿修改）", "金额");
+        });
+        try
+        {
+            var preview = RealPayableImportService.ParseAndValidate(path);
+            var group = preview.Groups.Single();
+            Assert.False(group.CanImport);
+            Assert.Contains("未拆分", group.Message);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact(DisplayName = "TC-RP-IMP-12 明细合计不等于实付金额整组失败")]
+    public void Parse_SumMismatch_FailsGroup()
+    {
+        var project = RealPayableImportTestData.PickProjects(1)[0];
+        var path = RealPayableImportTestData.WriteWorkbook(pkg =>
+        {
+            var real = RealPayableImportTestData.AddSheet(pkg, "实付信息",
+                "实付单标识", "实付内容", "实付金额");
+            RealPayableImportTestData.AddRow(real, 2, "A001", "合计不符", 100m);
+
+            var detail = RealPayableImportTestData.AddSheet(pkg, "已付信息",
+                "实付单标识", "项目ID（勿修改）", "金额");
+            RealPayableImportTestData.AddRow(detail, 2, "A001", project.ProjectId, 90m);
+        });
+        try
+        {
+            var preview = RealPayableImportService.ParseAndValidate(path);
+            var group = preview.Groups.Single();
+            Assert.False(group.CanImport);
+            Assert.Contains("不等于实付金额", group.Message);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact(DisplayName = "TC-RP-IMP-13 项目不存在整组失败")]
+    public void Parse_UnknownProject_FailsGroup()
+    {
+        var path = RealPayableImportTestData.WriteWorkbook(pkg =>
+        {
+            var real = RealPayableImportTestData.AddSheet(pkg, "实付信息",
+                "实付单标识", "实付内容", "实付金额");
+            RealPayableImportTestData.AddRow(real, 2, "A001", "坏项目", 10m);
+
+            var detail = RealPayableImportTestData.AddSheet(pkg, "已付信息",
+                "实付单标识", "项目ID（勿修改）", "金额");
+            RealPayableImportTestData.AddRow(detail, 2, "A001", 999999, 10m);
+        });
+        try
+        {
+            var preview = RealPayableImportService.ParseAndValidate(path);
+            var group = preview.Groups.Single();
+            Assert.False(group.CanImport);
+            Assert.Contains("不存在", group.Message);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact(DisplayName = "TC-RP-IMP-14 项目无合同整组失败")]
+    public void Parse_ProjectWithoutContract_FailsGroup()
+    {
+        var projectId = RealPayableImportTestData.PickProjectWithoutContract();
+        var path = RealPayableImportTestData.WriteWorkbook(pkg =>
+        {
+            var real = RealPayableImportTestData.AddSheet(pkg, "实付信息",
+                "实付单标识", "实付内容", "实付金额");
+            RealPayableImportTestData.AddRow(real, 2, "A001", "无合同", 10m);
+
+            var detail = RealPayableImportTestData.AddSheet(pkg, "已付信息",
+                "实付单标识", "项目ID（勿修改）", "金额");
+            RealPayableImportTestData.AddRow(detail, 2, "A001", projectId, 10m);
+        });
+        try
+        {
+            var preview = RealPayableImportService.ParseAndValidate(path);
+            var group = preview.Groups.Single();
+            Assert.False(group.CanImport);
+            Assert.Contains("没有关联合同", group.Message);
+        }
+        finally { File.Delete(path); }
+    }
+
+    private static int PickProjectWithoutPayable()
+    {
+        using var db = new SageLightDbContext();
+        return db.ProjBaseInfos
+            .Where(p => p.ContractId > 0
+                        && !db.ContractPayables.Any(cp => cp.ProjectId == p.ProjectId))
+            .Select(p => p.ProjectId)
+            .First();
+    }
+
+    [Fact(DisplayName = "TC-RP-IMP-15 项目无应付信息整组失败")]
+    public void Parse_ProjectWithoutPayable_FailsGroup()
+    {
+        var projectId = PickProjectWithoutPayable();
+        var path = RealPayableImportTestData.WriteWorkbook(pkg =>
+        {
+            var real = RealPayableImportTestData.AddSheet(pkg, "实付信息",
+                "实付单标识", "实付内容", "实付金额");
+            RealPayableImportTestData.AddRow(real, 2, "A001", "无应付", 10m);
+
+            var detail = RealPayableImportTestData.AddSheet(pkg, "已付信息",
+                "实付单标识", "项目ID（勿修改）", "金额");
+            RealPayableImportTestData.AddRow(detail, 2, "A001", projectId, 10m);
+        });
+        try
+        {
+            var preview = RealPayableImportService.ParseAndValidate(path);
+            var group = preview.Groups.Single();
+            Assert.False(group.CanImport);
+            Assert.Contains("暂无应付信息", group.Message);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact(DisplayName = "TC-RP-IMP-16 项目应付超限整组失败")]
+    public void Parse_PayableExceeded_FailsGroup()
+    {
+        var project = RealPayableImportTestData.PickProjects(1)[0];
+        var amount = project.Remaining + 1m;
+        var path = WriteValidWorkbook(project, amount: amount);
+        try
+        {
+            var preview = RealPayableImportService.ParseAndValidate(path);
+            var group = preview.Groups.Single();
+            Assert.False(group.CanImport);
+            Assert.Contains("超过项目应付余额", group.Message);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact(DisplayName = "TC-RP-IMP-17 同文件两组占用同一项目时第二组失败")]
+    public void Parse_SameFileCumulativeAllocation_SecondGroupFails()
+    {
+        var project = RealPayableImportTestData.PickProjects(1)[0];
+        var firstAmount = project.Remaining - 0.5m;
+        Assert.True(firstAmount > 0);
+        var path = RealPayableImportTestData.WriteWorkbook(pkg =>
+        {
+            var real = RealPayableImportTestData.AddSheet(pkg, "实付信息",
+                "实付单标识", "实付内容", "实付金额");
+            RealPayableImportTestData.AddRow(real, 2, "A001", "第一组", firstAmount);
+            RealPayableImportTestData.AddRow(real, 3, "A002", "第二组", 1m);
+
+            var detail = RealPayableImportTestData.AddSheet(pkg, "已付信息",
+                "实付单标识", "项目ID（勿修改）", "金额");
+            RealPayableImportTestData.AddRow(detail, 2, "A001", project.ProjectId, firstAmount);
+            RealPayableImportTestData.AddRow(detail, 3, "A002", project.ProjectId, 1m);
+        });
+        try
+        {
+            var preview = RealPayableImportService.ParseAndValidate(path);
+            Assert.True(preview.Groups.Single(g => g.Identifier == "A001").CanImport);
+            var second = preview.Groups.Single(g => g.Identifier == "A002");
+            Assert.False(second.CanImport);
+            Assert.Contains("超过项目应付余额", second.Message);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact(DisplayName = "TC-RP-IMP-18 机构/账户/付款方式/付款类型不存在整组失败")]
+    public void Parse_InvalidInstitutionAccountAndDictionaries_FailGroup()
+    {
+        var project = RealPayableImportTestData.PickProjects(1)[0];
+        var path = RealPayableImportTestData.WriteWorkbook(pkg =>
+        {
+            var real = RealPayableImportTestData.AddSheet(pkg, "实付信息",
+                "实付单标识", "实付内容", "实付金额", "付款方式ID", "付款机构ID", "付款账户ID");
+            RealPayableImportTestData.AddRow(real, 2, "A001", "坏字典", 10m, 32767, 250, 999999);
+
+            var detail = RealPayableImportTestData.AddSheet(pkg, "已付信息",
+                "实付单标识", "项目ID（勿修改）", "金额", "付款类型ID");
+            RealPayableImportTestData.AddRow(detail, 2, "A001", project.ProjectId, 10m, 32767);
+        });
+        try
+        {
+            var preview = RealPayableImportService.ParseAndValidate(path);
+            var group = preview.Groups.Single();
+            Assert.False(group.CanImport);
+            Assert.Contains("付款机构ID", group.Message);
+            Assert.Contains("付款账户ID", group.Message);
+            Assert.Contains("付款方式ID", group.Message);
+            Assert.Contains("付款类型ID", group.Message);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact(DisplayName = "TC-RP-IMP-19 有效机构/账户/字典可通过")]
+    public void Parse_ValidInstitutionAccountAndDictionaries_Pass()
+    {
+        var project = RealPayableImportTestData.PickProjects(1)[0];
+        var (institutionId, accountId) = RealPayableImportTestData.PickInstitutionAndAccount();
+        var (payWayId, payTypeId) = RealPayableImportTestData.PickDictionaries();
+        var path = RealPayableImportTestData.WriteWorkbook(pkg =>
+        {
+            var real = RealPayableImportTestData.AddSheet(pkg, "实付信息",
+                "实付单标识", "实付内容", "实付金额", "付款方式ID", "付款机构ID", "付款账户ID");
+            RealPayableImportTestData.AddRow(real, 2, "A001", "有效字典", 10m,
+                payWayId, institutionId, accountId);
+
+            var detail = RealPayableImportTestData.AddSheet(pkg, "已付信息",
+                "实付单标识", "项目ID（勿修改）", "金额", "付款类型ID");
+            RealPayableImportTestData.AddRow(detail, 2, "A001", project.ProjectId, 10m, payTypeId);
+        });
+        try
+        {
+            var preview = RealPayableImportService.ParseAndValidate(path);
+            Assert.Equal(1, preview.ImportableCount);
+            var group = preview.Groups.Single();
+            Assert.Equal(payWayId, group.RealPayableWay);
+            Assert.Equal(institutionId, group.InstitutionId);
+            Assert.Equal(accountId, group.AccountId);
+            Assert.Equal(payTypeId, group.Details.Single().HasPayableType);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact(DisplayName = "TC-RP-IMP-24 实付单标识超过 50 字符整组失败")]
+    public void Parse_IdentifierTooLong_FailsGroup()
+    {
+        var project = RealPayableImportTestData.PickProjects(1)[0];
+        var longId = new string('A', 51);
+        var path = RealPayableImportTestData.WriteWorkbook(pkg =>
+        {
+            var real = RealPayableImportTestData.AddSheet(pkg, "实付信息",
+                "实付单标识", "实付内容", "实付金额");
+            RealPayableImportTestData.AddRow(real, 2, longId, "长标识", 10m);
+
+            var detail = RealPayableImportTestData.AddSheet(pkg, "已付信息",
+                "实付单标识", "项目ID（勿修改）", "金额");
+            RealPayableImportTestData.AddRow(detail, 2, longId, project.ProjectId, 10m);
+        });
+        try
+        {
+            var preview = RealPayableImportService.ParseAndValidate(path);
+            var group = preview.Groups.Single();
+            Assert.False(group.CanImport);
+            Assert.Contains("50", group.Message);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact(DisplayName = "TC-RP-IMP-27 实付内容超过 100 字符整组失败")]
+    public void Parse_TitleTooLong_FailsGroup()
+    {
+        var project = RealPayableImportTestData.PickProjects(1)[0];
+        var path = WriteValidWorkbook(project, title: new string('长', 101));
+        try
+        {
+            var preview = RealPayableImportService.ParseAndValidate(path);
+            var group = preview.Groups.Single();
+            Assert.False(group.CanImport);
+            Assert.Contains("100", group.Message);
+        }
+        finally { File.Delete(path); }
+    }
 }
