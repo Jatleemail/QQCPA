@@ -6,6 +6,7 @@ using System.Linq;
 using Microsoft.EntityFrameworkCore;
 using OfficeOpenXml;
 using QQCPA.Data;
+using QQCPA.Helpers;
 using QQCPA.Models;
 
 namespace QQCPA.Services;
@@ -89,13 +90,13 @@ public static class RealCollectionImportService
                 "实收单标识", "实收内容", "实收金额", "收款日期",
                 "收款机构ID", "收款账户ID", "流水号", "说明"
             };
-            WriteHeaders(real, realHeaders);
+            ExcelImportHelper.WriteHeaders(real, realHeaders);
             real.Cells[2, 1].Value = "示例-A001";
             real.Cells[2, 2].Value = "示例实收款项";
             real.Cells[2, 3].Value = 10000m;
             real.Cells[2, 4].Value = DateTime.Today;
             real.Cells[2, 8].Value = "示例，导入前请替换或删除";
-            StyleExampleRow(real, 2, realHeaders.Length);
+            ExcelImportHelper.StyleExampleRow(real, 2, realHeaders.Length);
             real.Cells[1, 1].AddComment("文件内唯一，仅用于关联两个 sheet，不会写入数据库", "QQCPA");
             real.Cells[1, 5].AddComment("填写 Sys_Institution 的机构ID，可留空", "QQCPA");
             real.Cells[1, 6].AddComment("填写 BankAccount 的账户ID，可留空", "QQCPA");
@@ -108,7 +109,7 @@ public static class RealCollectionImportService
                 "实收单标识", "项目ID（勿修改）", "项目编号", "项目名称",
                 "合同名称", "金额", "开始时间", "结束时间", "说明"
             };
-            WriteHeaders(detail, detailHeaders);
+            ExcelImportHelper.WriteHeaders(detail, detailHeaders);
             detail.Cells[2, 1].Value = "示例-A001";
             detail.Cells[2, 2].Value = 999999;
             detail.Cells[2, 3].Value = "示例-项目编号";
@@ -116,7 +117,7 @@ public static class RealCollectionImportService
             detail.Cells[2, 5].Value = "示例-合同名称";
             detail.Cells[2, 6].Value = 10000m;
             detail.Cells[2, 9].Value = "示例，导入前请替换或删除";
-            StyleExampleRow(detail, 2, detailHeaders.Length);
+            ExcelImportHelper.StyleExampleRow(detail, 2, detailHeaders.Length);
             detail.Cells[1, 2].AddComment("填写 Proj_BaseInfo.ProjectID；合同由项目自动带出", "QQCPA");
             detail.Cells[1, 7].AddComment("项目的服务类型为财务服务(68)时必填", "QQCPA");
             detail.Cells[1, 8].AddComment("项目的服务类型为财务服务(68)时必填", "QQCPA");
@@ -132,7 +133,7 @@ public static class RealCollectionImportService
                 .ToDictionary(c => c.ContractId, c => c.Name ?? "");
 
             var projectSheet = pkg.Workbook.Worksheets.Add(ProjectSheetName);
-            WriteHeaders(projectSheet, new[] { "项目ID", "项目编号", "项目名称", "合同名称" });
+            ExcelImportHelper.WriteHeaders(projectSheet, new[] { "项目ID", "项目编号", "项目名称", "合同名称" });
             for (var i = 0; i < projects.Count; i++)
             {
                 var row = i + 2;
@@ -147,7 +148,7 @@ public static class RealCollectionImportService
                 .AutoFitColumns(10, 50);
 
             var accountSheet = pkg.Workbook.Worksheets.Add(AccountSheetName);
-            WriteHeaders(accountSheet, new[] { "机构ID", "机构名称", "账户ID", "账户名称（账号）" });
+            ExcelImportHelper.WriteHeaders(accountSheet, new[] { "机构ID", "机构名称", "账户ID", "账户名称（账号）" });
             var institutions = db.SysInstitutions.AsNoTracking()
                 .OrderBy(i => i.Name)
                 .Select(i => new { i.InstitutionId, i.Name })
@@ -188,8 +189,8 @@ public static class RealCollectionImportService
     {
         ExcelPackage.LicenseContext = LicenseContext.NonCommercial;
         using var pkg = new ExcelPackage(new FileInfo(path));
-        var realSheet = GetSheet(pkg, RealSheetName);
-        var detailSheet = GetSheet(pkg, DetailSheetName);
+        var realSheet = ExcelImportHelper.GetSheet(pkg, RealSheetName);
+        var detailSheet = ExcelImportHelper.GetSheet(pkg, DetailSheetName);
 
         var preview = new RealCollectionImportPreview();
         var masters = ReadMasters(realSheet, preview.FileErrors);
@@ -208,38 +209,6 @@ public static class RealCollectionImportService
         }
 
         return preview;
-    }
-
-    private static ExcelWorksheet GetSheet(ExcelPackage pkg, string name)
-    {
-        var sheet = pkg.Workbook.Worksheets
-            .FirstOrDefault(s => Normalize(s.Name) == name);
-        if (sheet == null)
-            throw new InvalidDataException($"Excel 中缺少工作表「{name}」");
-        if (sheet.Dimension == null)
-            throw new InvalidDataException($"工作表「{name}」为空");
-        return sheet;
-    }
-
-    private static string Normalize(string? text)
-        => (text ?? "").Replace(" ", "").Replace("　", "").Trim();
-
-    private static int FindColumn(ExcelWorksheet sheet, string header)
-    {
-        var target = Normalize(header);
-        for (var c = 1; c <= sheet.Dimension!.End.Column; c++)
-        {
-            if (Normalize(sheet.Cells[1, c].Text) == target) return c;
-        }
-        return 0;
-    }
-
-    private static int RequireColumn(ExcelWorksheet sheet, string header)
-    {
-        var col = FindColumn(sheet, header);
-        if (col == 0)
-            throw new InvalidDataException($"工作表「{sheet.Name}」缺少必需列「{header}」");
-        return col;
     }
 
     private sealed class ParsedMaster
@@ -270,20 +239,20 @@ public static class RealCollectionImportService
 
     private static List<ParsedMaster> ReadMasters(ExcelWorksheet sheet, List<string> fileErrors)
     {
-        var idCol = RequireColumn(sheet, "实收单标识");
-        var titleCol = RequireColumn(sheet, "实收内容");
-        var amountCol = RequireColumn(sheet, "实收金额");
-        var dateCol = FindColumn(sheet, "收款日期");
-        var institutionCol = FindColumn(sheet, "收款机构ID");
-        var accountCol = FindColumn(sheet, "收款账户ID");
-        var serialCol = FindColumn(sheet, "流水号");
-        var descCol = FindColumn(sheet, "说明");
+        var idCol = ExcelImportHelper.RequireColumn(sheet, "实收单标识");
+        var titleCol = ExcelImportHelper.RequireColumn(sheet, "实收内容");
+        var amountCol = ExcelImportHelper.RequireColumn(sheet, "实收金额");
+        var dateCol = ExcelImportHelper.FindColumn(sheet, "收款日期");
+        var institutionCol = ExcelImportHelper.FindColumn(sheet, "收款机构ID");
+        var accountCol = ExcelImportHelper.FindColumn(sheet, "收款账户ID");
+        var serialCol = ExcelImportHelper.FindColumn(sheet, "流水号");
+        var descCol = ExcelImportHelper.FindColumn(sheet, "说明");
 
         var rows = new List<ParsedMaster>();
         for (var row = 2; row <= sheet.Dimension!.End.Row; row++)
         {
             var id = (sheet.Cells[row, idCol].Text ?? "").Trim();
-            if (string.IsNullOrWhiteSpace(id) && IsRowEmpty(sheet, row))
+            if (string.IsNullOrWhiteSpace(id) && ExcelImportHelper.IsRowEmpty(sheet, row))
                 continue;
             if (string.IsNullOrWhiteSpace(id))
             {
@@ -300,16 +269,16 @@ public static class RealCollectionImportService
                 errors.Add("实收内容不能超过 100 个字符");
 
             decimal? amount = null;
-            if (!TryReadDecimal(sheet.Cells[row, amountCol], out var parsedAmount)
+            if (!ExcelImportHelper.TryReadDecimal(sheet.Cells[row, amountCol], out var parsedAmount)
                 || parsedAmount <= 0)
                 errors.Add("实收金额必须为大于 0 的数字");
             else
                 amount = parsedAmount;
 
             DateTime? date = null;
-            if (dateCol > 0 && !IsBlank(sheet.Cells[row, dateCol]))
+            if (dateCol > 0 && !ExcelImportHelper.IsBlank(sheet.Cells[row, dateCol]))
             {
-                if (TryReadDate(sheet.Cells[row, dateCol], out var parsedDate))
+                if (ExcelImportHelper.TryReadDate(sheet.Cells[row, dateCol], out var parsedDate))
                     date = parsedDate;
                 else
                     errors.Add("收款日期格式不正确");
@@ -317,18 +286,18 @@ public static class RealCollectionImportService
             date ??= DateTime.Today;
 
             byte? institutionId = null;
-            if (institutionCol > 0 && !IsBlank(sheet.Cells[row, institutionCol]))
+            if (institutionCol > 0 && !ExcelImportHelper.IsBlank(sheet.Cells[row, institutionCol]))
             {
-                if (TryReadByte(sheet.Cells[row, institutionCol], out var parsedInstitution))
+                if (ExcelImportHelper.TryReadByte(sheet.Cells[row, institutionCol], out var parsedInstitution))
                     institutionId = parsedInstitution;
                 else
                     errors.Add("收款机构ID必须为 0-255 的整数");
             }
 
             int? accountId = null;
-            if (accountCol > 0 && !IsBlank(sheet.Cells[row, accountCol]))
+            if (accountCol > 0 && !ExcelImportHelper.IsBlank(sheet.Cells[row, accountCol]))
             {
-                if (TryReadInt(sheet.Cells[row, accountCol], out var parsedAccount))
+                if (ExcelImportHelper.TryReadInt(sheet.Cells[row, accountCol], out var parsedAccount))
                     accountId = parsedAccount;
                 else
                     errors.Add("收款账户ID必须为整数");
@@ -361,18 +330,18 @@ public static class RealCollectionImportService
 
     private static List<ParsedDetail> ReadDetails(ExcelWorksheet sheet, List<string> fileErrors)
     {
-        var idCol = RequireColumn(sheet, "实收单标识");
-        var projectCol = RequireColumn(sheet, "项目ID（勿修改）");
-        var amountCol = RequireColumn(sheet, "金额");
-        var beginCol = FindColumn(sheet, "开始时间");
-        var endCol = FindColumn(sheet, "结束时间");
-        var descCol = FindColumn(sheet, "说明");
+        var idCol = ExcelImportHelper.RequireColumn(sheet, "实收单标识");
+        var projectCol = ExcelImportHelper.RequireColumn(sheet, "项目ID（勿修改）");
+        var amountCol = ExcelImportHelper.RequireColumn(sheet, "金额");
+        var beginCol = ExcelImportHelper.FindColumn(sheet, "开始时间");
+        var endCol = ExcelImportHelper.FindColumn(sheet, "结束时间");
+        var descCol = ExcelImportHelper.FindColumn(sheet, "说明");
 
         var rows = new List<ParsedDetail>();
         for (var row = 2; row <= sheet.Dimension!.End.Row; row++)
         {
             var id = (sheet.Cells[row, idCol].Text ?? "").Trim();
-            if (string.IsNullOrWhiteSpace(id) && IsRowEmpty(sheet, row))
+            if (string.IsNullOrWhiteSpace(id) && ExcelImportHelper.IsRowEmpty(sheet, row))
                 continue;
             if (string.IsNullOrWhiteSpace(id))
             {
@@ -382,25 +351,25 @@ public static class RealCollectionImportService
 
             var errors = new List<string>();
             if (id.Length > 50) errors.Add("实收单标识不能超过 50 个字符");
-            if (!TryReadInt(sheet.Cells[row, projectCol], out var projectId) || projectId <= 0)
+            if (!ExcelImportHelper.TryReadInt(sheet.Cells[row, projectCol], out var projectId) || projectId <= 0)
                 errors.Add("项目ID必须为大于 0 的整数");
 
-            if (!TryReadDecimal(sheet.Cells[row, amountCol], out var amount) || amount <= 0)
+            if (!ExcelImportHelper.TryReadDecimal(sheet.Cells[row, amountCol], out var amount) || amount <= 0)
                 errors.Add("金额必须为大于 0 的数字");
 
             DateTime? begin = null;
-            if (beginCol > 0 && !IsBlank(sheet.Cells[row, beginCol]))
+            if (beginCol > 0 && !ExcelImportHelper.IsBlank(sheet.Cells[row, beginCol]))
             {
-                if (TryReadDate(sheet.Cells[row, beginCol], out var parsedBegin))
+                if (ExcelImportHelper.TryReadDate(sheet.Cells[row, beginCol], out var parsedBegin))
                     begin = parsedBegin;
                 else
                     errors.Add("开始时间格式不正确");
             }
 
             DateTime? end = null;
-            if (endCol > 0 && !IsBlank(sheet.Cells[row, endCol]))
+            if (endCol > 0 && !ExcelImportHelper.IsBlank(sheet.Cells[row, endCol]))
             {
-                if (TryReadDate(sheet.Cells[row, endCol], out var parsedEnd))
+                if (ExcelImportHelper.TryReadDate(sheet.Cells[row, endCol], out var parsedEnd))
                     end = parsedEnd;
                 else
                     errors.Add("结束时间格式不正确");
@@ -591,100 +560,6 @@ public static class RealCollectionImportService
         return errors.Count == 0 ? null : string.Join("；", errors);
     }
 
-    private static bool IsRowEmpty(ExcelWorksheet sheet, int row)
-    {
-        for (var c = 1; c <= sheet.Dimension!.End.Column; c++)
-        {
-            if (!IsBlank(sheet.Cells[row, c])) return false;
-        }
-        return true;
-    }
-
-    private static bool IsBlank(ExcelRange cell)
-        => string.IsNullOrWhiteSpace(cell.Text) && cell.Value == null;
-
-    private static bool TryReadDecimal(ExcelRange cell, out decimal value)
-    {
-        switch (cell.Value)
-        {
-            case decimal d: value = RoundMoney(d); return true;
-            case double dbl: value = RoundMoney((decimal)dbl); return true;
-            case int i: value = i; return true;
-            case long l: value = l; return true;
-            case float f: value = RoundMoney((decimal)f); return true;
-        }
-
-        var text = (cell.Text ?? "").Trim()
-            .Replace("￥", "").Replace("¥", "").Replace(",", "");
-        if (decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out value)
-            || decimal.TryParse(text, NumberStyles.Number, CultureInfo.CurrentCulture, out value))
-        {
-            value = RoundMoney(value);
-            return true;
-        }
-        value = 0;
-        return false;
-    }
-
-    private static decimal RoundMoney(decimal value)
-        => decimal.Round(value, 2, MidpointRounding.AwayFromZero);
-
-    private static bool TryReadDate(ExcelRange cell, out DateTime value)
-    {
-        if (cell.Value is DateTime dt)
-        {
-            value = dt.Date;
-            return true;
-        }
-
-        // EPPlus 只在单元格带日期格式时把数字还原成 DateTime；
-        // 未设格式的日期会以 Excel OADate 序列号（double）读回。
-        if (cell.Value is double serial && serial is >= 1 and <= 2958465)
-        {
-            value = DateTime.FromOADate(serial).Date;
-            return true;
-        }
-
-        var text = (cell.Text ?? "").Trim();
-        var formats = new[]
-        {
-            "yyyy-MM-dd", "yyyy/M/d", "yyyy-MM-dd HH:mm:ss",
-            "yyyy/M/d H:mm:ss", "yyyy年M月d日"
-        };
-        if (DateTime.TryParseExact(text, formats, CultureInfo.InvariantCulture,
-                DateTimeStyles.None, out dt)
-            || DateTime.TryParse(text, CultureInfo.CurrentCulture, DateTimeStyles.None, out dt))
-        {
-            value = dt.Date;
-            return true;
-        }
-        value = default;
-        return false;
-    }
-
-    private static bool TryReadInt(ExcelRange cell, out int value)
-    {
-        if (cell.Value is double d && d == Math.Floor(d)) { value = (int)d; return true; }
-        if (cell.Value is int i) { value = i; return true; }
-        if (cell.Value is long l && l is >= int.MinValue and <= int.MaxValue)
-        {
-            value = (int)l;
-            return true;
-        }
-        return int.TryParse((cell.Text ?? "").Trim(), out value);
-    }
-
-    private static bool TryReadByte(ExcelRange cell, out byte value)
-    {
-        if (TryReadInt(cell, out var i) && i is >= byte.MinValue and <= byte.MaxValue)
-        {
-            value = (byte)i;
-            return true;
-        }
-        value = 0;
-        return false;
-    }
-
     public static RealCollectionImportResult Commit(RealCollectionImportPreview preview,
         int userId, IProgress<RealCollectionImportProgress>? progress = null)
     {
@@ -722,7 +597,7 @@ public static class RealCollectionImportService
             DetailAmount = group.DetailAmount,
             RealCollectionId = null,
             IsSuccess = false,
-            Message = Truncate(message ?? group.Message, 1000)
+            Message = ExcelImportHelper.Truncate(message ?? group.Message, 1000)
         };
 
     private static RealCollectionImportResultRow CommitOne(
@@ -773,7 +648,7 @@ public static class RealCollectionImportService
                 BeginTime = d.BeginTime,
                 EndTime = d.EndTime,
                 Description = d.Description,
-                Title = Truncate(projects[d.ProjectId].Name ?? "", 100)
+                Title = ExcelImportHelper.Truncate(projects[d.ProjectId].Name ?? "", 100)
             }).ToList();
 
             RealCollectionSplitService.ApplyPendingDetails(
@@ -805,25 +680,4 @@ public static class RealCollectionImportService
         }
     }
 
-    private static string Truncate(string? value, int max)
-        => string.IsNullOrEmpty(value) || value.Length <= max ? value ?? "" : value[..max];
-
-    private static void WriteHeaders(ExcelWorksheet sheet, string[] headers)
-    {
-        for (var i = 0; i < headers.Length; i++)
-        {
-            var cell = sheet.Cells[1, i + 1];
-            cell.Value = headers[i];
-            cell.Style.Font.Bold = true;
-            cell.Style.Fill.PatternType = OfficeOpenXml.Style.ExcelFillStyle.Solid;
-            cell.Style.Fill.BackgroundColor.SetColor(System.Drawing.Color.LightGray);
-        }
-    }
-
-    private static void StyleExampleRow(ExcelWorksheet sheet, int row, int columns)
-    {
-        var range = sheet.Cells[row, 1, row, columns];
-        range.Style.Font.Italic = true;
-        range.Style.Font.Color.SetColor(System.Drawing.Color.Gray);
-    }
 }
