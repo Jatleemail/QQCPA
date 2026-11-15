@@ -124,6 +124,10 @@ public partial class SageLightDbContext : DbContext
 
     public virtual DbSet<SysRealCollectionImportBatchDetail> SysRealCollectionImportBatchDetails { get; set; }
 
+    public virtual DbSet<SysRealPayableImportBatch> SysRealPayableImportBatches { get; set; }
+
+    public virtual DbSet<SysRealPayableImportBatchDetail> SysRealPayableImportBatchDetails { get; set; }
+
     public virtual DbSet<SysPosition> SysPositions { get; set; }
 
     public virtual DbSet<SysProjectDictionary> SysProjectDictionaries { get; set; }
