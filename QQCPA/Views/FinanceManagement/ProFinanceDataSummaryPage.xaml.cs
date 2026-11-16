@@ -1,5 +1,6 @@
 using DevExpress.Xpf.Grid;
 using Microsoft.EntityFrameworkCore;
+using QQCPA.Controls;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
@@ -394,10 +395,11 @@ LEFT JOIN (SELECT ProjectID, SUM(Amount) AS Amount FROM Fina_HasPayable GROUP BY
         MessageBox.Show("导出成功", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
-    /// <summary>绩效导出：全部展示字段 + 项目ID，绩效列为可编辑的 是/否。</summary>
+    /// <summary>绩效导出：展示字段按勾选导出 + 项目ID；绩效列为可编辑的 是/否。
+    /// 「绩效」「项目ID（勿修改）」为回导格式必需列，在勾选框中锁定必选。</summary>
     public void ExportPerformance()
     {
-        // 当前展示行（过滤后）为空时不弹保存框，直接提示。
+        // 当前展示行（过滤后）为空时不弹勾选/保存框，直接提示。
         var rows = CurrentDisplayRows();
         if (rows.Count == 0)
         {
@@ -405,6 +407,14 @@ LEFT JOIN (SELECT ProjectID, SUM(Amount) AS Amount FROM Fina_HasPayable GROUP BY
                 MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
+
+        var selectionWindow = new ExportFieldSelectionWindow(
+            PerformanceBatchService.GetExportFieldOptions(), "选择导出字段");
+        // Owner 不能用 Application.MainWindow（可能是已关闭的登录窗），沿用 PickOwnerWindow 惯例。
+        selectionWindow.Owner = KnowledgeManagement.ProgressDialog.PickOwnerWindow(
+            Application.Current?.Windows?.OfType<Window>() ?? System.Linq.Enumerable.Empty<Window>());
+        if (selectionWindow.ShowDialog() != true) return; // 取消 → 中止导出
+        var selectedKeys = selectionWindow.GetSelectedKeys();
 
         var dialog = new Microsoft.Win32.SaveFileDialog
         {
@@ -415,7 +425,7 @@ LEFT JOIN (SELECT ProjectID, SUM(Amount) AS Amount FROM Fina_HasPayable GROUP BY
 
         try
         {
-            PerformanceBatchService.Export(rows, dialog.FileName);
+            PerformanceBatchService.Export(rows, dialog.FileName, selectedKeys);
             MessageBox.Show("导出成功", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)

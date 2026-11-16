@@ -60,21 +60,74 @@ public static class PerformanceBatchService
         => CanUse(Session.IsLoggedIn, ProjectFilePermission.IsSuperUser(db),
                   Session.HasPermission(ModuleCode));
 
-    /// <summary>导出全部展示字段；绩效列写「是/否」并带下拉校验，最后一列为项目ID。</summary>
-    public static void Export(IReadOnlyList<ProFinanceSummaryDisplayRow> rows, string path)
+    /// <summary>绩效列字段键（回导必需，对话框中锁定必选）。</summary>
+    public const string PerformanceKey = "Performance";
+
+    /// <summary>项目ID列字段键（回导必需，对话框中锁定必选）。</summary>
+    public const string ProjectIdKey = "ProjectId";
+
+    /// <summary>导出列元数据，顺序 = 改造前硬编码 13 列顺序。
+    /// 勾选对话框、表头/数据行与测试都复用这份定义，不再依赖固定列下标。</summary>
+    private sealed record ExportColumn(
+        string Key, string Header, Func<ProFinanceSummaryDisplayRow, object> ValueSelector,
+        bool IsRequired = false, bool IsMoney = false);
+
+    private static readonly IReadOnlyList<ExportColumn> ExportColumns = new[]
     {
+        new ExportColumn(PerformanceKey, PerformanceHeader,
+            r => r.IsPerformance ? "是" : "否", IsRequired: true),
+        new ExportColumn("ProjectNumber", "项目编号", r => r.ProjectNumber),
+        new ExportColumn("Name", "项目名称", r => r.Name),
+        new ExportColumn("AccountReceiveable", "应收金额", r => r.AccountReceiveable, IsMoney: true),
+        new ExportColumn("HasAmount", "已收金额", r => r.HasAmount, IsMoney: true),
+        new ExportColumn("NotHasAmount", "未收金额", r => r.NotHasAmount, IsMoney: true),
+        new ExportColumn("RecivedBalanceAmount", "收款结算", r => r.RecivedBalanceAmount, IsMoney: true),
+        new ExportColumn("Payable", "应付金额", r => r.Payable, IsMoney: true),
+        new ExportColumn("HasPayable", "已付金额", r => r.HasPayable, IsMoney: true),
+        new ExportColumn("NotPayable", "未付金额", r => r.NotPayable, IsMoney: true),
+        new ExportColumn("PayableBalanceAmount", "付款结算", r => r.PayableBalanceAmount, IsMoney: true),
+        new ExportColumn("Profit", "利润", r => r.Profit, IsMoney: true),
+        new ExportColumn(ProjectIdKey, ProjectIdHeader, r => r.ProjectId, IsRequired: true)
+    };
+
+    /// <summary>勾选对话框选项（13 项默认全选；「绩效」「项目ID（勿修改）」锁定必选）。</summary>
+    public static IReadOnlyList<ExportFieldOption> GetExportFieldOptions()
+        => ExportColumns.Select(c => new ExportFieldOption(c.Key, c.Header, c.IsRequired)).ToList();
+
+    /// <summary>按勾选字段过滤列（输出顺序以元数据为准，与 selectedKeys 传入顺序无关）。
+    /// 未知/重复键被忽略；缺回导必需列（绩效/项目ID）时抛参数异常。</summary>
+    private static IReadOnlyList<ExportColumn> FilterExportColumns(
+        IReadOnlyList<string> selectedKeys)
+    {
+        ArgumentNullException.ThrowIfNull(selectedKeys);
+        var selected = new HashSet<string>(selectedKeys, StringComparer.Ordinal);
+        if (!selected.Contains(PerformanceKey) || !selected.Contains(ProjectIdKey))
+            throw new ArgumentException(
+                "绩效导出必须包含「绩效」和「项目ID（勿修改）」列", nameof(selectedKeys));
+        return ExportColumns.Where(c => selected.Contains(c.Key)).ToList();
+    }
+
+    /// <summary>按勾选字段构造表头（纯函数，供调用方与测试断言子集/顺序）。</summary>
+    public static string[] BuildHeaders(IReadOnlyList<string> selectedKeys)
+        => FilterExportColumns(selectedKeys).Select(c => c.Header).ToArray();
+
+    /// <summary>导出全部展示字段（旧重载，等价全部 13 列；保持既有调用兼容）。</summary>
+    public static void Export(IReadOnlyList<ProFinanceSummaryDisplayRow> rows, string path)
+        => Export(rows, path, ExportColumns.Select(c => c.Key).ToList());
+
+    /// <summary>按勾选字段导出；绩效列写「是/否」并带下拉校验，项目ID列供回导匹配。
+    /// 数字格式/下拉校验/列宽等随实际勾选列序动态重建。</summary>
+    public static void Export(IReadOnlyList<ProFinanceSummaryDisplayRow> rows, string path,
+        IReadOnlyList<string> selectedKeys)
+    {
+        var columns = FilterExportColumns(selectedKeys);
+        var headers = BuildHeaders(selectedKeys);
+
         ExcelPackage.LicenseContext = LicenseContext.NonCommercial;
 
         using var pkg = new ExcelPackage();
         var sheet = pkg.Workbook.Worksheets.Add("项目财务绩效");
 
-        var headers = new[]
-        {
-            PerformanceHeader, "项目编号", "项目名称",
-            "应收金额", "已收金额", "未收金额", "收款结算",
-            "应付金额", "已付金额", "未付金额", "付款结算", "利润",
-            ProjectIdHeader
-        };
         for (var c = 0; c < headers.Length; c++)
             sheet.Cells[1, c + 1].Value = headers[c];
 
@@ -82,19 +135,8 @@ public static class PerformanceBatchService
         {
             var r = rows[i];
             var row = i + 2;
-            sheet.Cells[row, 1].Value = r.IsPerformance ? "是" : "否";
-            sheet.Cells[row, 2].Value = r.ProjectNumber;
-            sheet.Cells[row, 3].Value = r.Name;
-            sheet.Cells[row, 4].Value = r.AccountReceiveable;
-            sheet.Cells[row, 5].Value = r.HasAmount;
-            sheet.Cells[row, 6].Value = r.NotHasAmount;
-            sheet.Cells[row, 7].Value = r.RecivedBalanceAmount;
-            sheet.Cells[row, 8].Value = r.Payable;
-            sheet.Cells[row, 9].Value = r.HasPayable;
-            sheet.Cells[row, 10].Value = r.NotPayable;
-            sheet.Cells[row, 11].Value = r.PayableBalanceAmount;
-            sheet.Cells[row, 12].Value = r.Profit;
-            sheet.Cells[row, 13].Value = r.ProjectId;
+            for (var c = 0; c < columns.Count; c++)
+                sheet.Cells[row, c + 1].Value = columns[c].ValueSelector(r);
         }
 
         var lastRow = Math.Max(rows.Count + 1, 2);
@@ -105,9 +147,23 @@ public static class PerformanceBatchService
         if (rows.Count > 0)
         {
             // 没有数据行时不写数字格式/数据有效性，避免空文件出现格式区间与校验下拉。
-            sheet.Cells[2, 4, lastRow, 12].Style.Numberformat.Format = "#,##0.00";
+            for (var c = 0; c < columns.Count; c++)
+            {
+                if (columns[c].IsMoney)
+                    sheet.Cells[2, c + 1, lastRow, c + 1].Style.Numberformat.Format = "#,##0.00";
+            }
 
-            var validation = sheet.DataValidations.AddListValidation($"A2:A{rows.Count + 1}");
+            // 绩效列位置随勾选列序变化，下拉区间按实际列下标重建（锁定必选，必定存在）。
+            var performanceCol = 1;
+            for (var c = 0; c < columns.Count; c++)
+            {
+                if (columns[c].Key != PerformanceKey) continue;
+                performanceCol = c + 1;
+                break;
+            }
+            var performanceLetter = ColumnLetter(performanceCol);
+            var validation = sheet.DataValidations.AddListValidation(
+                $"{performanceLetter}2:{performanceLetter}{rows.Count + 1}");
             validation.Formula.Values.Add("是");
             validation.Formula.Values.Add("否");
             validation.ShowErrorMessage = true;
@@ -121,6 +177,19 @@ public static class PerformanceBatchService
         sheet.View.FreezePanes(2, 1);
 
         pkg.SaveAs(new FileInfo(path));
+    }
+
+    /// <summary>列号 → Excel 列字母（1→A，27→AA）；仅服务数据有效性区间。</summary>
+    private static string ColumnLetter(int column)
+    {
+        var letter = "";
+        while (column > 0)
+        {
+            var remainder = (column - 1) % 26;
+            letter = (char)('A' + remainder) + letter;
+            column = (column - 1) / 26;
+        }
+        return letter;
     }
 
     /// <summary>读取第一个工作表，逐行校验并更新；单行失败不影响其他行。</summary>
