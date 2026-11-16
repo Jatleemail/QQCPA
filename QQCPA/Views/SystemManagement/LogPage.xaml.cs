@@ -1,6 +1,8 @@
+using DevExpress.Xpf.Grid;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Win32;
 using QQCPA.Data;
+using QQCPA.Helpers;
 using QQCPA.Models;
 using System;
 using System.Collections.Generic;
@@ -89,14 +91,24 @@ public partial class LogPage : UserControl
 
     private void ExportButton_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new SaveFileDialog
-        {
-            Filter = "Excel 文件 (*.xlsx)|*.xlsx",
-            FileName = $"系统日志_{DateTime.Now:yyyyMMddHHmmss}.xlsx"
-        };
-        if (dlg.ShowDialog() != true) return;
-        gridControl.View.ExportToXlsx(dlg.FileName);
-        MessageBox.Show($"已导出到\n{dlg.FileName}", "导出成功");
+        string? path = null;
+        var exported = GridExportHelper.ExportWithFieldSelection(
+            (TableView)gridControl.View,
+            "选择导出字段",
+            () =>
+            {
+                var dlg = new SaveFileDialog
+                {
+                    Filter = "Excel 文件 (*.xlsx)|*.xlsx",
+                    FileName = $"系统日志_{DateTime.Now:yyyyMMddHHmmss}.xlsx"
+                };
+                if (dlg.ShowDialog() != true) return null;
+                path = dlg.FileName;
+                return path;
+            });
+        if (!exported) return;
+
+        MessageBox.Show($"已导出到\n{path}", "导出成功");
     }
 
     public sealed class LogViewModel

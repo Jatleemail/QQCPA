@@ -324,17 +324,21 @@ LEFT JOIN Sys_Dictionary d3 ON d3.TableName = @p4 AND d3.Type = @p5 AND d3.Dicti
 
     private void BtnExport_Click(object sender, DevExpress.Xpf.Bars.ItemClickEventArgs e)
     {
-        var dialog = new System.Windows.Forms.SaveFileDialog
+        string? path = null;
+        var exported = GridExportHelper.ExportWithFieldSelection(gridView, "选择导出字段", () =>
         {
-            Filter = "Excel Files (*.xlsx)|*.xlsx",
-            FileName = $"销售渠道_{DateTime.Now:yyyyMMdd}.xlsx"
-        };
+            var dialog = new System.Windows.Forms.SaveFileDialog
+            {
+                Filter = "Excel Files (*.xlsx)|*.xlsx",
+                FileName = $"销售渠道_{DateTime.Now:yyyyMMdd}.xlsx"
+            };
+            if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return null;
+            path = dialog.FileName;
+            return path;
+        });
+        if (!exported) return;
 
-        if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
-        {
-            gridView.ExportToXlsx(dialog.FileName);
-            MessageBox.Show("导出成功", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
-        }
+        MessageBox.Show("导出成功", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     #endregion

@@ -377,17 +377,21 @@ OUTER APPLY (
 
     private void BtnExport_Click(object sender, DevExpress.Xpf.Bars.ItemClickEventArgs e)
     {
-        var dialog = new System.Windows.Forms.SaveFileDialog
+        string? path = null;
+        var exported = GridExportHelper.ExportWithFieldSelection(gridView, "选择导出字段", () =>
         {
-            Filter = "Excel Files (*.xlsx)|*.xlsx",
-            FileName = $"合同列表_{DateTime.Now:yyyyMMdd}.xlsx"
-        };
+            var dialog = new System.Windows.Forms.SaveFileDialog
+            {
+                Filter = "Excel Files (*.xlsx)|*.xlsx",
+                FileName = $"合同列表_{DateTime.Now:yyyyMMdd}.xlsx"
+            };
+            if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return null;
+            path = dialog.FileName;
+            return path;
+        });
+        if (!exported) return;
 
-        if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
-        {
-            gridView.ExportToXlsx(dialog.FileName);
-            MessageBox.Show("导出成功", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
-        }
+        MessageBox.Show("导出成功", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     #endregion
