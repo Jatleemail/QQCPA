@@ -8,6 +8,7 @@ using QQCPA.Helpers;
 using QQCPA.Services;
 using OfficeOpenXml;
 using QQCPA.Models;
+using QQCPA.Views.KnowledgeManagement;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -925,9 +926,100 @@ public partial class ProjectListPage : UserControl
 
     #endregion
 
+    #region 项目列表导出字段元数据
+
+    /// <summary>导出单列定义：Key 为稳定字段标识（勾选对话框/测试按它映射），
+    /// Header 为 xlsx 表头文本，ValueSelector 从 <see cref="ProjectExportRow"/> 取单元格值。</summary>
+    private sealed class ProjectExportColumn
+    {
+        public ProjectExportColumn(
+            string key, string header, Func<ProjectExportRow, object> valueSelector)
+        {
+            Key = key ?? throw new ArgumentNullException(nameof(key));
+            Header = header ?? string.Empty;
+            ValueSelector = valueSelector ?? throw new ArgumentNullException(nameof(valueSelector));
+        }
+
+        public string Key { get; }
+
+        public string Header { get; }
+
+        public Func<ProjectExportRow, object> ValueSelector { get; }
+    }
+
+    /// <summary>导出用行模型：把查询投影与依赖上下文字典/流程事实的名称与状态文本预先算好，
+    /// 让静态列元数据只做纯取值。</summary>
+    private sealed class ProjectExportRow
+    {
+        /// <summary>「状态」列文本：与列表界面同一路径（ResolveStatusText → FlowStatusResolver）。</summary>
+        public string StatusText { get; init; } = "";
+        public string ProjectNumber { get; init; } = "";
+        public string Name { get; init; } = "";
+        public string SalesUserName { get; init; } = "";
+        public string ServiceTypeName { get; init; } = "";
+        public string SubServiceTypeName { get; init; } = "";
+        public DateTime? BeginTime { get; init; }
+        public string PmUserName { get; init; } = "";
+        public string AssistantUserName { get; init; } = "";
+        public decimal Receiveable { get; init; }
+        public decimal HasReceived { get; init; }
+    }
+
+    /// <summary>
+    /// 项目列表导出列元数据，顺序 = 原硬编码 11 列顺序：
+    /// 状态/项目编号/项目名称/业务人员/服务类型/子服务类型/开始时间/项目经理/项目助理/应收/已收。
+    /// 勾选对话框、导出标题/数据行与测试都复用这份定义。
+    /// </summary>
+    private static readonly IReadOnlyList<ProjectExportColumn> ExportColumns = new[]
+    {
+        new ProjectExportColumn("FlowStatus", "状态", r => r.StatusText),
+        new ProjectExportColumn("ProjectNumber", "项目编号", r => r.ProjectNumber),
+        new ProjectExportColumn("Name", "项目名称", r => r.Name),
+        new ProjectExportColumn("Sales", "业务人员", r => r.SalesUserName),
+        new ProjectExportColumn("ServiceType", "服务类型", r => r.ServiceTypeName),
+        new ProjectExportColumn("SubServiceType", "子服务类型", r => r.SubServiceTypeName),
+        new ProjectExportColumn("BeginTime", "开始时间", r => r.BeginTime?.ToString("yyyy-MM-dd")),
+        new ProjectExportColumn("ProjectManager", "项目经理", r => r.PmUserName),
+        new ProjectExportColumn("Assistant", "项目助理", r => r.AssistantUserName),
+        new ProjectExportColumn("Receiveable", "应收（元）", r => r.Receiveable),
+        new ProjectExportColumn("HasReceived", "已收（元）", r => r.HasReceived)
+    };
+
+    /// <summary>按勾选字段过滤列（输出顺序以元数据为准，与 selectedKeys 传入顺序无关）。</summary>
+    private static IReadOnlyList<ProjectExportColumn> FilterExportColumns(
+        IReadOnlyList<string> selectedKeys)
+    {
+        ArgumentNullException.ThrowIfNull(selectedKeys);
+        var selected = new HashSet<string>(selectedKeys, StringComparer.Ordinal);
+        return ExportColumns.Where(c => selected.Contains(c.Key)).ToList();
+    }
+
+    /// <summary>按勾选字段构造表头。未知/重复键被忽略；全为未知键时返回空数组
+    /// （调用方按 M2 语义提示「至少选择一个字段」并中止）。</summary>
+    private static string[] BuildExportHeaders(IReadOnlyList<string> selectedKeys)
+        => FilterExportColumns(selectedKeys).Select(c => c.Header).ToArray();
+
+    /// <summary>构造字段勾选对话框选项（11 项默认全选，无锁定必选列）。</summary>
+    private static IReadOnlyList<ExportFieldOption> BuildExportFieldOptions()
+        => ExportColumns.Select(c => new ExportFieldOption(c.Key, c.Header)).ToList();
+
+    /// <summary>弹通用字段勾选对话框，返回勾选 keys；取消返回 null。
+    /// Owner 不能用 Application.MainWindow（可能是已关闭的登录窗），沿用 PickOwnerWindow 惯例。</summary>
+    private static IReadOnlyList<string>? ShowExportFieldSelectionDialog()
+    {
+        var window = new ExportFieldSelectionWindow(BuildExportFieldOptions(), "选择导出字段");
+        window.Owner = ProgressDialog.PickOwnerWindow(
+            Application.Current?.Windows?.OfType<Window>() ?? Enumerable.Empty<Window>());
+
+        return window.ShowDialog() == true ? window.GetSelectedKeys() : null;
+    }
+
+    #endregion
+
     /// <summary>
     /// 导出项目列表（复刻老系统 ProjectDomainService.ExportProjectExcelFile + spGetProjectListByConditionExportFile）：
-    /// 列 = 状态/项目编号/项目名称/业务人员/服务类型/开始时间/项目经理/项目助理/应收（元）/已收（元）
+    /// 列 = 状态/项目编号/项目名称/业务人员/服务类型/子服务类型/开始时间/项目经理/项目助理/应收（元）/已收（元）。
+    /// 导出前弹字段勾选（11 项默认全选）；「状态」列取值与界面一致（流程优先、状态兜底）。
     /// </summary>
     private void ExportButton_Click(object sender, RoutedEventArgs e)
     {
@@ -944,6 +1036,8 @@ public partial class ProjectListPage : UserControl
                     p.ProjectNumber,
                     p.Name,
                     p.Status,
+                    // 流程状态列需要与列表界面同一数据源（设计 2026-11-16 §1）
+                    p.TransationGuid,
                     p.ServiceTypeId,
                     p.SubServiceTypeId,
                     p.SalesUserId,
@@ -959,6 +1053,22 @@ public partial class ProjectListPage : UserControl
                 MessageBox.Show("没有可导出的项目数据。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
+
+            // 导出前字段勾选：取消 → 中止；全不选按取消处理（与 GridExportHelper 的 M2 语义一致）
+            var selectedKeys = ShowExportFieldSelectionDialog();
+            if (selectedKeys == null)
+                return;
+            var columns = FilterExportColumns(selectedKeys);
+            if (columns.Count == 0)
+            {
+                // 全不选按取消处理（与 GridExportHelper 的 M2 语义一致）；防御未知键同样不产出空表。
+                MessageBox.Show("至少选择一个字段", "提示",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            // 流程事实：与列表 LoadData 共用 LoadNodeNames（open 当前行节点名/终端/HasHistory）
+            var nodeNames = LoadNodeNames(projections.Select(p => p.TransationGuid));
 
             // 应收 / 已收 金额（按合同汇总，等价老系统 SP 中的子查询）
             var contractIds = projections.Where(p => p.ContractId > 0).Select(p => p.ContractId).Distinct().ToList();
@@ -977,6 +1087,22 @@ public partial class ProjectListPage : UserControl
                     .Select(g => new { g.Key, Sum = g.Sum(r => r.Amount ?? 0) })
                     .ToDictionary(x => x.Key, x => x.Sum);
 
+            // 名称/状态文本在写单元格前一次性解析（静态列元数据只做取值）
+            var exportRows = projections.Select(p => new ProjectExportRow
+            {
+                StatusText = ResolveStatusText(p.Status, p.TransationGuid, nodeNames),
+                ProjectNumber = p.ProjectNumber ?? "",
+                Name = p.Name ?? "",
+                SalesUserName = LookupUser(p.SalesUserId),
+                ServiceTypeName = LookupServiceType(p.ServiceTypeId),
+                SubServiceTypeName = LookupSubServiceType(p.SubServiceTypeId),
+                BeginTime = p.BeginTime,
+                PmUserName = LookupUser(p.PmuserId),
+                AssistantUserName = LookupNames(p.AssistantUserIds),
+                Receiveable = p.ContractId > 0 && receiveableMap.TryGetValue(p.ContractId, out var ra) ? ra : 0m,
+                HasReceived = p.ContractId > 0 && hasReceivedMap.TryGetValue(p.ContractId, out var hr) ? hr : 0m
+            }).ToList();
+
             ExcelPackage.LicenseContext = LicenseContext.NonCommercial;
             var dir = Path.Combine(Path.GetTempPath(), "QQCPA_Export");
             Directory.CreateDirectory(dir);
@@ -985,33 +1111,14 @@ public partial class ProjectListPage : UserControl
             using var pkg = new ExcelPackage();
             var sheet = pkg.Workbook.Worksheets.Add("项目列表");
 
-            sheet.Cells[1, 1].Value = "状态";
-            sheet.Cells[1, 2].Value = "项目编号";
-            sheet.Cells[1, 3].Value = "项目名称";
-            sheet.Cells[1, 4].Value = "业务人员";
-            sheet.Cells[1, 5].Value = "服务类型";
-            sheet.Cells[1, 6].Value = "子服务类型";
-            sheet.Cells[1, 7].Value = "开始时间";
-            sheet.Cells[1, 8].Value = "项目经理";
-            sheet.Cells[1, 9].Value = "项目助理";
-            sheet.Cells[1, 10].Value = "应收（元）";
-            sheet.Cells[1, 11].Value = "已收（元）";
+            for (var col = 0; col < columns.Count; col++)
+                sheet.Cells[1, col + 1].Value = columns[col].Header;
 
-            for (var i = 0; i < projections.Count; i++)
+            for (var i = 0; i < exportRows.Count; i++)
             {
-                var p = projections[i];
                 var row = i + 2;
-                sheet.Cells[row, 1].Value = LookupStatus(p.Status);
-                sheet.Cells[row, 2].Value = p.ProjectNumber;
-                sheet.Cells[row, 3].Value = p.Name;
-                sheet.Cells[row, 4].Value = LookupUser(p.SalesUserId);
-                sheet.Cells[row, 5].Value = LookupServiceType(p.ServiceTypeId);
-                sheet.Cells[row, 6].Value = LookupSubServiceType(p.SubServiceTypeId);
-                sheet.Cells[row, 7].Value = p.BeginTime?.ToString("yyyy-MM-dd");
-                sheet.Cells[row, 8].Value = LookupUser(p.PmuserId);
-                sheet.Cells[row, 9].Value = LookupNames(p.AssistantUserIds);
-                sheet.Cells[row, 10].Value = p.ContractId > 0 && receiveableMap.TryGetValue(p.ContractId, out var ra) ? ra : 0m;
-                sheet.Cells[row, 11].Value = p.ContractId > 0 && hasReceivedMap.TryGetValue(p.ContractId, out var hr) ? hr : 0m;
+                for (var col = 0; col < columns.Count; col++)
+                    sheet.Cells[row, col + 1].Value = columns[col].ValueSelector(exportRows[i]);
             }
 
             pkg.SaveAs(new FileInfo(fullPath));
@@ -1021,7 +1128,7 @@ public partial class ProjectListPage : UserControl
                 FileName = fullPath,
                 UseShellExecute = true
             });
-            MessageBox.Show($"已导出 {projections.Count} 条项目到：\n{fullPath}", "导出成功",
+            MessageBox.Show($"已导出 {exportRows.Count} 条项目到：\n{fullPath}", "导出成功",
                 MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
