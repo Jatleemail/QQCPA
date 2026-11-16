@@ -57,6 +57,7 @@ internal static class BackendSession
     public const string LogModuleId         = "008009"; // 系统日志 Sys_UserLog
     public const string OtherModuleId       = "008010"; // 其他设置 Sys_ReferenceNumber
     public const string ProjNumberModuleId  = "008012"; // 项目编号规则 Proj_NumberRule
+    public const string ServiceTypeModuleId = "008013"; // 服务类型管理 Sys_FileDictionary
 
     /// <summary>
     /// 以真实用户 liujw/961217 通过应用的 <see cref="AuthService.Login"/> 登录，

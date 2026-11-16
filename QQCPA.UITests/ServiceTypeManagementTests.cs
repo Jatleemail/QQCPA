@@ -253,6 +253,22 @@ public sealed class ServiceTypeManagementTests : IDisposable
         Assert.True(found, $"知识上传页的树中应包含新节点「{name}」");
     }
 
+    [Fact(DisplayName = "TC-STYPE-11 模块 008013 与角色授权")]
+    public void Module_008013_Registered()
+    {
+        using var db = new SageLightDbContext();
+        var module = db.SysModules.AsNoTracking().FirstOrDefault(m => m.ModuleId == "008013");
+        Assert.NotNull(module);
+        Assert.Equal("008", module!.ParentModuleId);
+        Assert.Equal("SystemManagement/ServiceTypePage.xaml", module.NavigateUri);
+        Assert.True(module.IsListMenu == true);
+
+        var roles = db.SysRoleModules.AsNoTracking()
+            .Where(r => r.ModuleId == "008013").Select(r => r.RoleId).ToList();
+        Assert.Contains((short)3, roles);
+        Assert.Contains((short)4, roles);
+    }
+
     // ============================ 辅助 ============================
 
     /// <summary>树节点标题是「图标+文字」的 StackPanel（KnowledgeUploadTab.FolderHeader），
