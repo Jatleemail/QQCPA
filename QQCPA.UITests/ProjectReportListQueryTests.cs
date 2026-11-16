@@ -222,19 +222,22 @@ public sealed class ProjectReportListQueryTests
                     DateTime.Now.AddMinutes(-2), open: false);
 
                 // 6) 同一 TransationGUID 多个 open 行（老库存在 21 个这种 GUID）→ 取 CreateTime 最新。
+                //    另插入 IsCurrentDeal=false 且 CompleteTime IS NULL 的更新行，验证它不参与竞争。
                 var r6 = CreateReport(db, projectId, reportIds);
                 guids.Add(AddSign(db, r6.ReportId, DateTime.Now.AddMinutes(-8)));
                 AddFlowRow(db, guids[^1], ModifyFlowId, nonTerminal1.NodeId,
                     DateTime.Now.AddMinutes(-8), open: true);
                 AddFlowRow(db, guids[^1], ModifyFlowId, nonTerminal2.NodeId,
                     DateTime.Now.AddMinutes(-7), open: true);
+                AddFlowRow(db, guids[^1], ModifyFlowId, terminal.NodeId,
+                    DateTime.Now.AddMinutes(-6), open: true, isCurrentDeal: false);
 
-                // 7) 最新签署记录 GUID 为空：不回退更早的签署记录，也不匹配老库的空 GUID 流转行。
+                // 7) 最新签署记录 GUID 为 NULL：不回退更早的签署记录，也不匹配老库 NULL GUID 流转行。
                 var r7 = CreateReport(db, projectId, reportIds);
                 guids.Add(AddSign(db, r7.ReportId, DateTime.Now.AddMinutes(-11)));
                 AddFlowRow(db, guids[^1], ModifyFlowId, nonTerminal1.NodeId,
                     DateTime.Now.AddMinutes(-11), open: true);
-                AddSign(db, r7.ReportId, DateTime.Now.AddMinutes(-2), guid: string.Empty);
+                AddSignWithNullGuid(db, r7.ReportId, DateTime.Now.AddMinutes(-2));
             }
 
             using (var db = new SageLightDbContext())
@@ -252,8 +255,8 @@ public sealed class ProjectReportListQueryTests
                 Assert.Equal(terminal.NodeName, rows[reportIds[2]].StatusName);
                 Assert.Equal(nonTerminal1.NodeName, rows[reportIds[3]].StatusName);
                 Assert.Equal("潜在", rows[reportIds[4]].StatusName);      // Status=90 回退
-                Assert.Equal(nonTerminal2.NodeName, rows[reportIds[5]].StatusName);
-                Assert.Equal("潜在", rows[reportIds[6]].StatusName);      // 空 GUID 最新签署 → 回退
+                Assert.Equal(nonTerminal2.NodeName, rows[reportIds[5]].StatusName); // 忽略 IsCurrentDeal=false 的更新行
+                Assert.Equal("潜在", rows[reportIds[6]].StatusName);      // NULL GUID 最新签署 → 回退
             }
         }
         finally
@@ -343,10 +346,9 @@ public sealed class ProjectReportListQueryTests
     }
 
     /// <summary>插入一条签署记录并保存（SaveChanges 保证 SignReportID 按调用顺序分配）。</summary>
-    private static string AddSign(
-        SageLightDbContext db, int reportId, DateTime createTime, string? guid = null)
+    private static string AddSign(SageLightDbContext db, int reportId, DateTime createTime)
     {
-        guid ??= Guid.NewGuid().ToString();
+        var guid = Guid.NewGuid().ToString();
         db.ProjSignReports.Add(new ProjSignReport
         {
             ReportId = reportId,
@@ -358,15 +360,30 @@ public sealed class ProjectReportListQueryTests
         return guid;
     }
 
+    /// <summary>插入一条 TransationGUID 为 NULL 的签署记录（对齐真实库：NULL 2,245 行 / 空串 0 行）。</summary>
+    private static void AddSignWithNullGuid(
+        SageLightDbContext db, int reportId, DateTime createTime)
+    {
+        db.ProjSignReports.Add(new ProjSignReport
+        {
+            ReportId = reportId,
+            Title = "UITEST_修改",
+            CreateTime = createTime,
+            TransationGuid = null!
+        });
+        db.SaveChanges();
+    }
+
     private static void AddFlowRow(
-        SageLightDbContext db, string guid, int flowId, int nodeId, DateTime createTime, bool open)
+        SageLightDbContext db, string guid, int flowId, int nodeId, DateTime createTime,
+        bool open, bool isCurrentDeal = true)
     {
         db.FlowDealTransations.Add(new FlowDealTransation
         {
             TransationGuid = guid,
             FlowId = flowId,
             NodeId = nodeId,
-            IsCurrentDeal = true,
+            IsCurrentDeal = isCurrentDeal,
             CompleteTime = open ? null : createTime.AddMinutes(1),
             CreateTime = createTime,
             DealFlag = 0

@@ -61,7 +61,7 @@ OUTER APPLY (
 OUTER APPLY (
     -- 最新签署记录 GUID 上的 open 当前行；必须限定 FlowID=15（修改流程），
     -- 否则同一 GUID 在别的流程有 open 行时会串显外流程节点。
-    -- 空 GUID 不参与匹配（老库 Flow_DealTransation 存在 17 行空 GUID），
+    -- NULL/空串 GUID 不参与匹配（老库 Flow_DealTransation 有 17 行 NULL GUID、0 行空串）
     -- 且不回退更早的签署记录。
     SELECT TOP 1 n.NodeName, n.NextNode
     FROM Flow_DealTransation t

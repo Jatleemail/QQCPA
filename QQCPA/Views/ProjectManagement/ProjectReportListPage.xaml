@@ -37,7 +37,13 @@
                          AutomationProperties.AutomationId="ProjectReportGrid"
                          Margin="0,5,0,0">
             <dxg:GridControl.Columns>
-                <dxg:GridColumn FieldName="StatusName" Header="状态" Width="80"/>
+                <!-- 状态列是计算列：BaseSql 对每个报告 OUTER APPLY 取最新签署记录的
+                     修改流程 open 节点。Proj_SignReport / Flow_DealTransation 缺少支撑索引，
+                     24,198 个报告逐行评估时点击列头排序实测约 18.5s（默认加载仅 0.3s），
+                     故禁用排序；若后续补齐索引（SignReport.ReportID、DealTransation.TransationGUID 等）
+                     可再评估恢复。 -->
+                <dxg:GridColumn FieldName="StatusName" Header="状态" Width="80"
+                                AllowSorting="False"/>
                 <dxg:GridColumn FieldName="ReportName" Header="报告名称" Width="260">
                     <dxg:GridColumn.CellTemplate>
                         <DataTemplate>
