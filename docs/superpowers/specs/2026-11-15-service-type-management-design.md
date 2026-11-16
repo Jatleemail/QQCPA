@@ -166,7 +166,8 @@ public static bool IsLegacyBusinessNode(SysFileDictionary node) =>
 - 新增服务类型：父级必须是 `Level=1` 的业务节点。
 - 新增子服务类型：父级必须是 `Level=2` 的业务节点。
 - 字段：`FileType='ServiceSystem'`、`ParentId=父ID`、`Level=父Level+1`、
-  `Path=父.Path + Name + "\\"`（父 `Path` 为空时按 `服务体系\{父名}\` 兜底）、
+  `Path` 始终按根→父链名称重建（`BuildPathFromNames`，即 `服务体系\{各级名称}\`，结尾带分隔符），
+  父 `Path` 为空或前缀不一致时同样适用；不使用「父.Path + Name」的拼接法。
   `Sort=同级最大 Sort + 1`（可手填）、`IsHaveSun=false`、`CreateTime=Now`、
   `CreateUserId=Session.CurrentUser?.UserId`。
 - 父节点 `IsHaveSun=true`。
@@ -343,3 +344,7 @@ WHERE rm.ModuleID = '008012'
   （构造 `ServiceTypePage` + `ReloadForTest()`），验证 XAML/依赖注入可加载、树能建出来。
 - 计划 Task 6 的类型标签原先写成「Level 2 → 服务类型，其余 → 子服务类型」，已更正为
   「Level 1 → 业务大类、Level 2 → 服务类型、其余 → 子服务类型」，与实现一致。
+- 新增节点的 `Path`：§5.4 原写「`Path=父.Path + Name`（父 `Path` 为空时按 `服务体系\{父名}\` 兜底）」，
+  但实现（`ServiceTypeService.Create`）始终调用 `BuildPathFromNames` 按根→父链名称重建，
+  父链中任一 `Path` 为空或前缀不一致都不影响。原兜底法在 Level 2 父级 `Path` 为空/不一致时会丢掉
+  Level 1 段、得到更短的错误路径；§5.4 已按实现更正。
