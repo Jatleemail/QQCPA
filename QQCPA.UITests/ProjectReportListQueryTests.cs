@@ -146,6 +146,258 @@ public sealed class ProjectReportListQueryTests
         }
     }
 
+    [Fact(DisplayName = "TC-RPTLIST-04 状态列：修改流程 open 行显示当前节点，终端节点按报告状态收口")]
+    public void BaseSql_ShowsModifyFlowCurrentNode()
+    {
+        BackendSession.LoginAsTestUser();
+        int projectId = 0;
+        var reportIds = new List<int>();
+        var guids = new List<string>();
+        try
+        {
+            FlowNode nonTerminal1, nonTerminal2, terminal;
+            using (var db = new SageLightDbContext())
+            {
+                // 夹具节点取自真实的 FlowID=15（报告修改流程）定义，避免硬编码节点名。
+                var nodes = db.FlowNodes.AsNoTracking()
+                    .Where(n => n.FlowId == ModifyFlowId)
+                    .OrderBy(n => n.NodeId)
+                    .ToList();
+                var nonTerminals = nodes.Where(n => !IsTerminalNextNode(n.NextNode)).ToList();
+                nonTerminal1 = nonTerminals[0];
+                nonTerminal2 = nonTerminals[1];
+                terminal = nodes.First(n => IsTerminalNextNode(n.NextNode));
+
+                var project = new ProjBaseInfo
+                {
+                    Name = "UITEST_报告状态流程_" + Guid.NewGuid().ToString("N")[..8],
+                    InstitutionId = 1,
+                    ReferenceId = 1,
+                    Annual = "2026",
+                    ServiceTypeId = 5,
+                    CreateTime = DateTime.Now,
+                    Status = 0
+                };
+                db.ProjBaseInfos.Add(project);
+                db.SaveChanges();
+                projectId = project.ProjectId;
+
+                // 1) 非终端 open 行 → 节点名。
+                var r1 = CreateReport(db, projectId, reportIds);
+                guids.Add(AddSign(db, r1.ReportId, DateTime.Now.AddMinutes(-5)));
+                AddFlowRow(db, guids[^1], ModifyFlowId, nonTerminal1.NodeId,
+                    DateTime.Now.AddMinutes(-5), open: true);
+
+                // 2) 终端节点仍挂 open 行，但报告 Status=94（完成类）→「已结束」。
+                var r2 = CreateReport(db, projectId, reportIds);
+                db.Database.ExecuteSqlRaw(
+                    "UPDATE Proj_ReportInfo SET Status = 94 WHERE ReportID = {0}", r2.ReportId);
+                guids.Add(AddSign(db, r2.ReportId, DateTime.Now.AddMinutes(-4)));
+                AddFlowRow(db, guids[^1], ModifyFlowId, terminal.NodeId,
+                    DateTime.Now.AddMinutes(-4), open: true);
+
+                // 3) 终端节点 + Status 仍在进行中(90) → 不吞节点名。
+                var r3 = CreateReport(db, projectId, reportIds);
+                guids.Add(AddSign(db, r3.ReportId, DateTime.Now.AddMinutes(-3)));
+                AddFlowRow(db, guids[^1], ModifyFlowId, terminal.NodeId,
+                    DateTime.Now.AddMinutes(-3), open: true);
+
+                // 4) 多条签署记录：取 CreateTime 最新的那条（先插入的记录 SignReportID 更小，
+                //    但仍应胜出），证明排序是 CreateTime 优先、SignReportID 兜底。
+                var r4 = CreateReport(db, projectId, reportIds);
+                guids.Add(AddSign(db, r4.ReportId, DateTime.Now.AddMinutes(-1)));
+                AddFlowRow(db, guids[^1], ModifyFlowId, nonTerminal1.NodeId,
+                    DateTime.Now.AddMinutes(-1), open: true);
+                guids.Add(AddSign(db, r4.ReportId, DateTime.Now.AddMinutes(-9)));
+                AddFlowRow(db, guids[^1], ModifyFlowId, nonTerminal2.NodeId,
+                    DateTime.Now.AddMinutes(-9), open: true);
+
+                // 5) 最新签署记录没有 open 行时，不回退旧签署记录的节点。
+                var r5 = CreateReport(db, projectId, reportIds);
+                guids.Add(AddSign(db, r5.ReportId, DateTime.Now.AddMinutes(-10)));
+                AddFlowRow(db, guids[^1], ModifyFlowId, nonTerminal1.NodeId,
+                    DateTime.Now.AddMinutes(-10), open: true);
+                guids.Add(AddSign(db, r5.ReportId, DateTime.Now.AddMinutes(-2)));
+                AddFlowRow(db, guids[^1], ModifyFlowId, nonTerminal2.NodeId,
+                    DateTime.Now.AddMinutes(-2), open: false);
+
+                // 6) 同一 TransationGUID 多个 open 行（老库存在 21 个这种 GUID）→ 取 CreateTime 最新。
+                var r6 = CreateReport(db, projectId, reportIds);
+                guids.Add(AddSign(db, r6.ReportId, DateTime.Now.AddMinutes(-8)));
+                AddFlowRow(db, guids[^1], ModifyFlowId, nonTerminal1.NodeId,
+                    DateTime.Now.AddMinutes(-8), open: true);
+                AddFlowRow(db, guids[^1], ModifyFlowId, nonTerminal2.NodeId,
+                    DateTime.Now.AddMinutes(-7), open: true);
+
+                // 7) 最新签署记录 GUID 为空：不回退更早的签署记录，也不匹配老库的空 GUID 流转行。
+                var r7 = CreateReport(db, projectId, reportIds);
+                guids.Add(AddSign(db, r7.ReportId, DateTime.Now.AddMinutes(-11)));
+                AddFlowRow(db, guids[^1], ModifyFlowId, nonTerminal1.NodeId,
+                    DateTime.Now.AddMinutes(-11), open: true);
+                AddSign(db, r7.ReportId, DateTime.Now.AddMinutes(-2), guid: string.Empty);
+            }
+
+            using (var db = new SageLightDbContext())
+            {
+                var sql = ProjectReportListPage.BaseSql
+                          + " WHERE r.ReportID IN ({0},{1},{2},{3},{4},{5},{6})";
+                var rows = db.ProjectReportListRows
+                    .FromSqlRaw(sql, reportIds[0], reportIds[1], reportIds[2],
+                        reportIds[3], reportIds[4], reportIds[5], reportIds[6])
+                    .AsNoTracking()
+                    .ToDictionary(r => r.ReportId);
+
+                Assert.Equal(nonTerminal1.NodeName, rows[reportIds[0]].StatusName);
+                Assert.Equal("已结束", rows[reportIds[1]].StatusName);
+                Assert.Equal(terminal.NodeName, rows[reportIds[2]].StatusName);
+                Assert.Equal(nonTerminal1.NodeName, rows[reportIds[3]].StatusName);
+                Assert.Equal("潜在", rows[reportIds[4]].StatusName);      // Status=90 回退
+                Assert.Equal(nonTerminal2.NodeName, rows[reportIds[5]].StatusName);
+                Assert.Equal("潜在", rows[reportIds[6]].StatusName);      // 空 GUID 最新签署 → 回退
+            }
+        }
+        finally
+        {
+            Cleanup(projectId, reportIds, guids);
+        }
+    }
+
+    [Fact(DisplayName = "TC-RPTLIST-05 状态列：其他流程的 open 行不串显")]
+    public void BaseSql_IgnoresOpenRowsFromOtherFlows()
+    {
+        BackendSession.LoginAsTestUser();
+        int projectId = 0;
+        var reportIds = new List<int>();
+        var guids = new List<string>();
+        try
+        {
+            FlowNode otherFlowNode, modifyFlowNode;
+            using (var db = new SageLightDbContext())
+            {
+                // 报告项目流程 FlowID=3195（模块 003007）的节点，用于构造跨流程 open 行。
+                otherFlowNode = db.FlowNodes.AsNoTracking()
+                    .First(n => n.FlowId == OtherReportFlowId);
+                modifyFlowNode = db.FlowNodes.AsNoTracking()
+                    .First(n => n.FlowId == ModifyFlowId && n.NextNode != null);
+
+                var project = new ProjBaseInfo
+                {
+                    Name = "UITEST_报告跨流程_" + Guid.NewGuid().ToString("N")[..8],
+                    InstitutionId = 1,
+                    ReferenceId = 1,
+                    Annual = "2026",
+                    ServiceTypeId = 5,
+                    CreateTime = DateTime.Now,
+                    Status = 0
+                };
+                db.ProjBaseInfos.Add(project);
+                db.SaveChanges();
+                projectId = project.ProjectId;
+
+                // Status NULL 的报告：现有回退语义是「完结」。
+                var report = CreateReport(db, projectId, reportIds);
+                db.Database.ExecuteSqlRaw(
+                    "UPDATE Proj_ReportInfo SET Status = NULL WHERE ReportID = {0}", report.ReportId);
+
+                guids.Add(AddSign(db, report.ReportId, DateTime.Now.AddMinutes(-2)));
+                // 同一 TransationGUID 在别的流程有 open 当前行 → 不能显示该节点名。
+                AddFlowRow(db, guids[^1], OtherReportFlowId, otherFlowNode.NodeId,
+                    DateTime.Now.AddMinutes(-2), open: true);
+                // 修改流程里有行但已办结（CompleteTime 非空）→ 也不算 open。
+                AddFlowRow(db, guids[^1], ModifyFlowId, modifyFlowNode.NodeId,
+                    DateTime.Now.AddMinutes(-3), open: false);
+            }
+
+            using (var db = new SageLightDbContext())
+            {
+                var row = db.ProjectReportListRows
+                    .FromSqlRaw(ProjectReportListPage.BaseSql + " WHERE r.ReportID = {0}",
+                        reportIds[0])
+                    .AsNoTracking().First();
+
+                Assert.Equal("完结", row.StatusName);
+                Assert.NotEqual(otherFlowNode.NodeName, row.StatusName);
+                Assert.NotEqual(modifyFlowNode.NodeName, row.StatusName);
+            }
+        }
+        finally
+        {
+            Cleanup(projectId, reportIds, guids);
+        }
+    }
+
+    private const int ModifyFlowId = 15;        // 报告修改流程（模块 003002003）
+    private const int OtherReportFlowId = 3195; // 报告项目流程（模块 003007）
+
+    /// <summary>NextNode 为空或仅含 0（含逗号分隔的多个 0）→ 终端节点。</summary>
+    private static bool IsTerminalNextNode(string? nextNode) =>
+        string.IsNullOrWhiteSpace(nextNode)
+        || nextNode.Replace(",", "").Replace("0", "").Trim().Length == 0;
+
+    private static ProjReportInfo CreateReport(
+        SageLightDbContext db, int projectId, List<int> reportIds)
+    {
+        var report = ReportInfoService.Create(db, projectId, 211);
+        reportIds.Add(report.ReportId);
+        return report;
+    }
+
+    /// <summary>插入一条签署记录并保存（SaveChanges 保证 SignReportID 按调用顺序分配）。</summary>
+    private static string AddSign(
+        SageLightDbContext db, int reportId, DateTime createTime, string? guid = null)
+    {
+        guid ??= Guid.NewGuid().ToString();
+        db.ProjSignReports.Add(new ProjSignReport
+        {
+            ReportId = reportId,
+            Title = "UITEST_修改",
+            CreateTime = createTime,
+            TransationGuid = guid
+        });
+        db.SaveChanges();
+        return guid;
+    }
+
+    private static void AddFlowRow(
+        SageLightDbContext db, string guid, int flowId, int nodeId, DateTime createTime, bool open)
+    {
+        db.FlowDealTransations.Add(new FlowDealTransation
+        {
+            TransationGuid = guid,
+            FlowId = flowId,
+            NodeId = nodeId,
+            IsCurrentDeal = true,
+            CompleteTime = open ? null : createTime.AddMinutes(1),
+            CreateTime = createTime,
+            DealFlag = 0
+        });
+        db.SaveChanges();
+    }
+
+    private static void Cleanup(int projectId, List<int> reportIds, List<string> guids)
+    {
+        using var db = new SageLightDbContext();
+        foreach (var guid in guids)
+        {
+            db.Database.ExecuteSqlRaw(
+                "DELETE FROM Flow_DealTransation WHERE TransationGUID = {0}", guid);
+        }
+        foreach (var id in reportIds)
+        {
+            foreach (var sign in db.ProjSignReports.Where(s => s.ReportId == id).ToList())
+                db.ProjSignReports.Remove(sign);
+        }
+        db.SaveChanges();
+        foreach (var id in reportIds)
+        {
+            var r = db.ProjReportInfos.Find(id);
+            if (r != null) db.ProjReportInfos.Remove(r);
+        }
+        var p = db.ProjBaseInfos.Find(projectId);
+        if (p != null) db.ProjBaseInfos.Remove(p);
+        db.SaveChanges();
+    }
+
     [Fact(DisplayName = "TC-RPTLIST-01 列表 SQL 映射报告名称/项目/客户/签字人")]
     public void BaseSql_MapsAllColumns()
     {

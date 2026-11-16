@@ -31,8 +31,15 @@ SELECT
     ISNULL(tt.Name, '') AS TakenTypeName,
     ISNULL(p.ProjectNumber, '') AS ProjectNumber,
     ISNULL(cust.Names, '') AS CustomerName,
-    CASE WHEN r.Status IS NULL THEN '完结'
-         ELSE ISNULL(st.Name, CONVERT(varchar(10), r.Status)) END AS StatusName
+    CASE
+        WHEN cur.NodeName IS NOT NULL
+             AND ISNULL(LTRIM(RTRIM(REPLACE(REPLACE(cur.NextNode, '0', ''), ',', ''))), '') = ''
+             AND r.Status IN (94, 95, 96)
+            THEN '已结束'
+        WHEN cur.NodeName IS NOT NULL THEN cur.NodeName
+        WHEN r.Status IS NULL THEN '完结'
+        ELSE ISNULL(st.Name, CONVERT(varchar(10), r.Status))
+    END AS StatusName
 FROM Proj_ReportInfo r
 LEFT JOIN Proj_BaseInfo p ON p.ProjectID = r.ProjectID
 LEFT JOIN Sys_ProjectDictionary st
@@ -43,6 +50,30 @@ LEFT JOIN Sys_ProjectDictionary rt
        ON rt.ProjectDictionaryID = r.ReportType AND rt.ProjectDictionary = 'ReportType'
 LEFT JOIN Sys_ProjectDictionary tt
        ON tt.ProjectDictionaryID = r.TakenType AND tt.ProjectDictionary = 'TakenType'
+OUTER APPLY (
+    -- 该报告最新签署记录（CreateTime 优先、SignReportID 兜底）。
+    -- 修改流程挂在 Proj_SignReport.TransationGUID 上，不是 Proj_ReportInfo 的。
+    SELECT TOP 1 s.TransationGUID AS TransationGuid
+    FROM Proj_SignReport s
+    WHERE s.ReportID = r.ReportID
+    ORDER BY s.CreateTime DESC, s.SignReportID DESC
+) latestSign
+OUTER APPLY (
+    -- 最新签署记录 GUID 上的 open 当前行；必须限定 FlowID=15（修改流程），
+    -- 否则同一 GUID 在别的流程有 open 行时会串显外流程节点。
+    -- 空 GUID 不参与匹配（老库 Flow_DealTransation 存在 17 行空 GUID），
+    -- 且不回退更早的签署记录。
+    SELECT TOP 1 n.NodeName, n.NextNode
+    FROM Flow_DealTransation t
+    JOIN Flow_Node n ON n.NodeID = t.NodeID
+    WHERE t.TransationGUID = latestSign.TransationGuid
+      AND latestSign.TransationGuid IS NOT NULL
+      AND latestSign.TransationGuid <> ''
+      AND t.FlowID = 15
+      AND t.IsCurrentDeal = 1
+      AND t.CompleteTime IS NULL
+    ORDER BY t.CreateTime DESC, t.TransationID DESC
+) cur
 OUTER APPLY (
     SELECT STRING_AGG(u.Name, ',') AS Names
     FROM Sys_User u

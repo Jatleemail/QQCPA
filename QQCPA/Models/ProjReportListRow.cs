@@ -17,6 +17,10 @@ public class ProjReportListRow
     public string TakenTypeName { get; set; }
     public string ProjectNumber { get; set; }
     public string CustomerName { get; set; }
-    /// <summary>报告流程状态名（Sys_ProjectDictionary Status 映射）；历史数据 Status 为 NULL → “完结”。</summary>
+    /// <summary>
+    /// 报告流程状态名：最新签署记录的修改流程（FlowID=15）有 open 当前行 → 节点名
+    /// （终端节点且报告 Status 为完成类 94/95/96 →「已结束」）；否则回退 Sys_ProjectDictionary
+    /// Status 映射，历史数据 Status 为 NULL →「完结」。删除管控等业务判断仍用真实 Status。
+    /// </summary>
     public string StatusName { get; set; }
 }
