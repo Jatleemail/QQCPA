@@ -64,6 +64,7 @@ public partial class MainWindow : ThemedWindow
         ["008005"] = "svgimages/icon builder/security_lock.svg",        // 权限管理
         ["008006"] = "svgimages/business objects/bo_workflowdefinition.svg", // 工作流管理
         ["008012"] = "svgimages/business objects/bo_order.svg",         // 项目编号
+        ["008013"] = "svgimages/icon builder/actions_list.svg",         // 服务类型管理
     };
 
     public MainWindow()
@@ -378,6 +379,7 @@ public partial class MainWindow : ThemedWindow
             "SystemManagement/AuthorityPage" => new QQCPA.Views.SystemManagement.AuthorityPage(),
             "SystemManagement/WorkflowPage" => new QQCPA.Views.SystemManagement.WorkflowPage(),
             "SystemManagement/ProjectNumberPage" => new QQCPA.Views.SystemManagement.ProjectNumberPage(),
+            "SystemManagement/ServiceTypePage" => new QQCPA.Views.SystemManagement.ServiceTypePage(),
             "SystemManagement/LogPage" => new QQCPA.Views.SystemManagement.LogPage(),
             "SystemManagement/DictionaryPage" => new QQCPA.Views.SystemManagement.DictionaryPage(),
             "SystemManagement/OtherPage" => new QQCPA.Views.SystemManagement.OtherPage(),

@@ -9,6 +9,7 @@ using QQCPA.Helpers;
 using QQCPA.Models;
 using QQCPA.Services;
 using QQCPA.Views.KnowledgeManagement;
+using QQCPA.Views.SystemManagement;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -269,7 +270,60 @@ public sealed class ServiceTypeManagementTests : IDisposable
         Assert.Contains((short)4, roles);
     }
 
+    [Fact(DisplayName = "TC-STYPE-12 无权限时不执行新增/删除")]
+    public void Page_WithoutPermission_Rejects()
+    {
+        var parentId = FirstLevel1().Id;
+        var (createDenied, deleteDenied, allowedId) = RunOnSta(() =>
+        {
+            BackendSession.LoginAsTestUser();
+            Session.CurrentModuleId = BackendSession.ServiceTypeModuleId;
+            var page = new ServiceTypePage();
+            var snapshot = BackendSession.EnterRestrictedScope();
+            bool c, d;
+            try
+            {
+                c = Throws<UnauthorizedAccessException>(() =>
+                    page.CreateForTest(parentId, UniqueName("DENY"), null));
+                d = Throws<UnauthorizedAccessException>(() =>
+                    page.DeleteForTest(parentId));
+            }
+            finally { BackendSession.RestoreScope(snapshot); }
+
+            var ok = page.CreateForTest(parentId, UniqueName("ALLOW"), null);
+            return (c, d, ok);
+        });
+
+        Assert.True(createDenied);
+        Assert.True(deleteDenied);
+        _created.Add(allowedId);
+        Assert.NotNull(_svc.Get(allowedId));
+    }
+
+    [Fact(DisplayName = "TC-STYPE-13 页面可构造并加载树")]
+    public void Page_Constructs_And_LoadsTree()
+    {
+        var (hasTree, rootCount) = RunOnSta(() =>
+        {
+            BackendSession.LoginAsTestUser();
+            Session.CurrentModuleId = BackendSession.ServiceTypeModuleId;
+            var page = new ServiceTypePage();
+            page.ReloadForTest();
+            var tree = (TreeView)page.FindName("treeView")!;
+            return (tree != null, tree.Items.Count);
+        });
+        Assert.True(hasTree);
+        Assert.Equal(1, rootCount);   // 只有虚拟根「服务体系」
+    }
+
     // ============================ 辅助 ============================
+
+    /// <summary>在 RunOnSta 的 lambda 里不能用 Assert.Throws（异常会被包装重抛），用它返回布尔值。</summary>
+    private static bool Throws<T>(Action action) where T : Exception
+    {
+        try { action(); return false; }
+        catch (T) { return true; }
+    }
 
     /// <summary>树节点标题是「图标+文字」的 StackPanel（KnowledgeUploadTab.FolderHeader），
     /// 名字在其中的 TextBlock 上；递归查找整棵（含未展开分支）树。</summary>
