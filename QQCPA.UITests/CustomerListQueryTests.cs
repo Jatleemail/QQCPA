@@ -88,7 +88,8 @@ public sealed class CustomerListQueryTests : IDisposable
     {
         var filter = new CustomerFilter { NameSearch = _name };
         var where = CombinationFilter.BuildWhere(filter.BuildFilters());
-        var path = ExcelExporter.ExportCustomers(where);
+        var path = ExcelExporter.ExportCustomers(
+            where, ExcelExporter.CustomerColumns.Select(c => c.Key).ToList());
         Assert.True(File.Exists(path), $"导出文件应存在: {path}");
         Assert.True(new FileInfo(path).Length > 0, "文件不应为空");
 

@@ -1,9 +1,11 @@
 using DevExpress.Data.Linq;
 using DevExpress.Xpf.Grid;
 using Microsoft.EntityFrameworkCore;
+using QQCPA.Controls;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
+using QQCPA.Views.KnowledgeManagement;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
@@ -363,12 +365,42 @@ OUTER APPLY (
     {
         var filter = BuildFilterFromUi();
         var where = CombinationFilter.BuildWhere(filter.BuildFilters());
-        var path = ExcelExporter.ExportCustomers(where);
+
+        var selectedKeys = ShowExportFieldSelectionDialog();
+        if (selectedKeys == null)
+            return; // 用户取消字段勾选
+
+        // 与 GridExportHelper 的 M2 语义一致：全不选按取消处理。
+        if (selectedKeys.Count == 0)
+        {
+            MessageBox.Show("至少选择一个字段", "提示",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var path = ExcelExporter.ExportCustomers(where, selectedKeys);
+        if (string.IsNullOrEmpty(path))
+            return;
+
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
         {
             FileName = path,
             UseShellExecute = true
         });
+    }
+
+    /// <summary>
+    /// 弹通用字段勾选对话框（默认全选 9 项），返回勾选 keys；取消返回 null。
+    /// Owner 不能用 Application.MainWindow（可能是已关闭的登录窗），沿用 PickOwnerWindow 惯例。
+    /// </summary>
+    private static IReadOnlyList<string> ShowExportFieldSelectionDialog()
+    {
+        var window = new ExportFieldSelectionWindow(
+            ExcelExporter.BuildCustomerFieldOptions(), "选择导出字段");
+        window.Owner = ProgressDialog.PickOwnerWindow(
+            Application.Current?.Windows?.OfType<Window>() ?? Enumerable.Empty<Window>());
+
+        return window.ShowDialog() == true ? window.GetSelectedKeys() : null;
     }
 
     /// <summary>搜索面板展开宽度：维持老系统 310px 查询面板的量级。</summary>
