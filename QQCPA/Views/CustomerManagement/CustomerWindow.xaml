@@ -305,7 +305,9 @@
 
         <GridSplitter Grid.Row="2" Grid.Column="1" Width="5" HorizontalAlignment="Stretch"
                       Background="#FFE0E0E0"/>
-        <ctrls:FilePanel x:Name="filePanel" Grid.Row="2" Grid.Column="2" Margin="5,0,0,0"/>
+        <!-- 文件面板功能暂隐藏(2026-11)：恢复时移除本属性 Visibility="Collapsed"，并还原 CustomerWindow.xaml.cs 向导退出还原路径中的 filePanel.Visibility -->
+        <ctrls:FilePanel x:Name="filePanel" Grid.Row="2" Grid.Column="2" Margin="5,0,0,0"
+                         Visibility="Collapsed"/>
 
         <!-- ==================== 向导底部导航栏（仅向导模式可见） ==================== -->
         <Border x:Name="WizardNavBar" Grid.Row="3" Grid.ColumnSpan="3" Visibility="Collapsed"

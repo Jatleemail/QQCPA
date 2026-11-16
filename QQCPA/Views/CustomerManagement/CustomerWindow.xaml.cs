@@ -791,7 +791,9 @@ public partial class CustomerWindow : DXWindow
 
             // 还原 UI
             ToolbarBorder.Visibility = Visibility.Visible;
-            filePanel.Visibility = Visibility.Visible;
+            // 文件面板功能暂隐藏(2026-11)：这里保持 Collapsed 以配合 XAML 中的 filePanel Visibility="Collapsed"；
+            // 恢复时改回 Visibility.Visible 并移除 XAML 中该属性。
+            filePanel.Visibility = Visibility.Collapsed;
             WizardNavBar.Visibility = Visibility.Collapsed;
             FlowProgressHost.Visibility = Visibility.Collapsed;
             WizConfirmPanel.Visibility = Visibility.Collapsed;
