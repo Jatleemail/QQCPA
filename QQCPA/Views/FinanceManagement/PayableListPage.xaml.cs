@@ -3,6 +3,7 @@ using DevExpress.Xpf.Bars;
 using DevExpress.Xpf.Grid;
 using Microsoft.EntityFrameworkCore;
 using OfficeOpenXml;
+using QQCPA.Controls;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
@@ -429,7 +430,161 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rp.AccountID";
 
     private void BtnRefresh_Click(object sender, ItemClickEventArgs e) => ReloadData();
 
-    /// <summary>按页面当前筛选条件导出「实付列表」「已付列表」两个 sheet。</summary>
+    #region 导出字段元数据
+
+    /// <summary>导出单元格格式：决定写值时用文本直写还是金额/日期格式。</summary>
+    private enum ExportCellKind
+    {
+        Text,
+        Money,
+        Date
+    }
+
+    /// <summary>导出单列定义：Key 为稳定字段标识（勾选对话框/测试按它映射），
+    /// Header 为 xlsx 表头文本，ValueSelector 从行取单元格值，Kind 决定单元格格式。</summary>
+    private sealed class SheetExportColumn<TRow>
+    {
+        public SheetExportColumn(
+            string key, string header, Func<TRow, object> valueSelector,
+            ExportCellKind kind = ExportCellKind.Text)
+        {
+            Key = key ?? throw new ArgumentNullException(nameof(key));
+            Header = header ?? string.Empty;
+            ValueSelector = valueSelector ?? throw new ArgumentNullException(nameof(valueSelector));
+            Kind = kind;
+        }
+
+        public string Key { get; }
+
+        public string Header { get; }
+
+        public Func<TRow, object> ValueSelector { get; }
+
+        public ExportCellKind Kind { get; }
+    }
+
+    /// <summary>
+    /// 「实付列表」导出列元数据，顺序 = 原硬编码 8 列顺序：
+    /// 实付内容/实付金额/付款日期/付款方式/付款机构/付款账户/流水号/收款对象。
+    /// 勾选对话框、导出标题/数据行与测试都复用这份定义。
+    /// </summary>
+    private static readonly IReadOnlyList<SheetExportColumn<RealPayableListRow>> PayableSheetColumns = new[]
+    {
+        new SheetExportColumn<RealPayableListRow>("Title", "实付内容", r => r.Title),
+        new SheetExportColumn<RealPayableListRow>("Amount", "实付金额", r => r.Amount, ExportCellKind.Money),
+        new SheetExportColumn<RealPayableListRow>("PayableTime", "付款日期", r => r.PayableTime, ExportCellKind.Date),
+        new SheetExportColumn<RealPayableListRow>("PayableWay", "付款方式", r => r.RealPayableWayName),
+        new SheetExportColumn<RealPayableListRow>("Institution", "付款机构", r => r.InstitutionName),
+        new SheetExportColumn<RealPayableListRow>("Account", "付款账户", r => r.AccountInfo),
+        new SheetExportColumn<RealPayableListRow>("SerialNumber", "流水号", r => r.SerialNumber),
+        new SheetExportColumn<RealPayableListRow>("PayableTarget", "收款对象", r => r.PayableTarget)
+    };
+
+    /// <summary>
+    /// 「已付列表」导出列元数据，顺序 = 原硬编码 15 列顺序：
+    /// 编号/已付内容/金额/合同/项目/付款类型/说明/实付内容/实付金额/付款日期/付款方式/
+    /// 付款机构/付款账户/流水号/收款对象。
+    /// </summary>
+    private static readonly IReadOnlyList<SheetExportColumn<HasPayableMergedRow>> HasPayableSheetColumns = new[]
+    {
+        new SheetExportColumn<HasPayableMergedRow>("HasPayableNumber", "编号", r => r.HasPayableNumber),
+        new SheetExportColumn<HasPayableMergedRow>("Title", "已付内容", r => r.Title),
+        new SheetExportColumn<HasPayableMergedRow>("Amount", "金额", r => r.Amount, ExportCellKind.Money),
+        new SheetExportColumn<HasPayableMergedRow>("Contract", "合同", r => r.ContractName),
+        new SheetExportColumn<HasPayableMergedRow>("Project", "项目", r => r.ProjectName),
+        new SheetExportColumn<HasPayableMergedRow>("PayType", "付款类型", r => r.PayTypeName),
+        new SheetExportColumn<HasPayableMergedRow>("Description", "说明", r => r.Description),
+        new SheetExportColumn<HasPayableMergedRow>("RealPayableTitle", "实付内容", r => r.RealPayableTitle),
+        new SheetExportColumn<HasPayableMergedRow>("RealPayableAmount", "实付金额", r => r.RealPayableAmount, ExportCellKind.Money),
+        new SheetExportColumn<HasPayableMergedRow>("PayableTime", "付款日期", r => r.PayableTime, ExportCellKind.Date),
+        new SheetExportColumn<HasPayableMergedRow>("PayableWay", "付款方式", r => r.RealPayableWayName),
+        new SheetExportColumn<HasPayableMergedRow>("Institution", "付款机构", r => r.InstitutionName),
+        new SheetExportColumn<HasPayableMergedRow>("Account", "付款账户", r => r.AccountInfo),
+        new SheetExportColumn<HasPayableMergedRow>("SerialNumber", "流水号", r => r.SerialNumber),
+        new SheetExportColumn<HasPayableMergedRow>("PayableTarget", "收款对象", r => r.PayableTarget)
+    };
+
+    /// <summary>按勾选字段过滤列（输出顺序以元数据为准，与 selectedKeys 传入顺序无关）。</summary>
+    private static IReadOnlyList<SheetExportColumn<TRow>> FilterSheetColumns<TRow>(
+        IReadOnlyList<SheetExportColumn<TRow>> columns,
+        IReadOnlyList<string> selectedKeys)
+    {
+        ArgumentNullException.ThrowIfNull(columns);
+        ArgumentNullException.ThrowIfNull(selectedKeys);
+        var selected = new HashSet<string>(selectedKeys, StringComparer.Ordinal);
+        return columns.Where(c => selected.Contains(c.Key)).ToList();
+    }
+
+    /// <summary>全选时的字段键清单（null 勾选入参表示沿用原行为：导出全部列）。</summary>
+    private static IReadOnlyList<string> AllSheetKeys<TRow>(
+        IReadOnlyList<SheetExportColumn<TRow>> columns)
+        => columns.Select(c => c.Key).ToList();
+
+    /// <summary>按勾选字段构造「实付列表」表头（纯函数）。未知/重复键被忽略；
+    /// 全为未知键时返回空数组（调用方按 M2 语义提示「至少选择一个字段」并中止）。</summary>
+    private static string[] BuildSheetHeaders(IReadOnlyList<string> selectedKeys)
+        => FilterSheetColumns(PayableSheetColumns, selectedKeys).Select(c => c.Header).ToArray();
+
+    /// <summary>按勾选字段构造「已付列表」表头（纯函数）。语义同 <see cref="BuildSheetHeaders"/>。</summary>
+    private static string[] BuildHasPayableSheetHeaders(IReadOnlyList<string> selectedKeys)
+        => FilterSheetColumns(HasPayableSheetColumns, selectedKeys).Select(c => c.Header).ToArray();
+
+    /// <summary>构造字段勾选对话框选项（默认全选，无锁定必选列）。</summary>
+    private static IReadOnlyList<ExportFieldOption> BuildSheetFieldOptions<TRow>(
+        IReadOnlyList<SheetExportColumn<TRow>> columns)
+        => columns.Select(c => new ExportFieldOption(c.Key, c.Header)).ToList();
+
+    /// <summary>弹字段勾选对话框，返回勾选 keys；取消返回 null。
+    /// Owner 不能用 Application.MainWindow（可能是已关闭的登录窗），沿用 PickOwnerWindow 惯例。</summary>
+    private static IReadOnlyList<string> ShowSheetFieldSelectionDialog<TRow>(
+        IReadOnlyList<SheetExportColumn<TRow>> columns,
+        string title)
+    {
+        var window = new ExportFieldSelectionWindow(BuildSheetFieldOptions(columns), title);
+        window.Owner = KnowledgeManagement.ProgressDialog.PickOwnerWindow(
+            Application.Current?.Windows?.OfType<Window>() ?? Enumerable.Empty<Window>());
+
+        return window.ShowDialog() == true ? window.GetSelectedKeys() : null;
+    }
+
+    /// <summary>按过滤后的列集合写数据行（标题与数据共用同一列集合，保证列对齐）。</summary>
+    private static void WriteSheetRows<TRow>(
+        ExcelWorksheet sheet,
+        IReadOnlyList<SheetExportColumn<TRow>> columns,
+        IEnumerable<TRow> rows)
+    {
+        var rowIndex = 2;
+        foreach (var row in rows)
+        {
+            for (var col = 0; col < columns.Count; col++)
+                WriteSheetCell(sheet.Cells[rowIndex, col + 1], columns[col], row);
+            rowIndex++;
+        }
+    }
+
+    private static void WriteSheetCell<TRow>(
+        ExcelRange cell,
+        SheetExportColumn<TRow> column,
+        TRow row)
+    {
+        var value = column.ValueSelector(row);
+        switch (column.Kind)
+        {
+            case ExportCellKind.Money:
+                if (value is decimal money) SetMoney(cell, money);
+                break;
+            case ExportCellKind.Date:
+                if (value is DateTime date) SetDate(cell, date);
+                break;
+            default:
+                cell.Value = value;
+                break;
+        }
+    }
+
+    #endregion
+
+    /// <summary>按页面当前筛选条件导出「实付列表」「已付列表」两个 sheet（全部字段）。</summary>
     public void ExportCurrentResults(string filePath)
     {
         using var db = new SageLightDbContext();
@@ -438,55 +593,48 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rp.AccountID";
         ExportToWorkbook(filePath, payableRows, hasPayableRows);
     }
 
-    /// <summary>导出为一个 xlsx 的两个 sheet（实付列表 + 已付列表）。</summary>
+    /// <summary>按页面当前筛选条件导出，两个 sheet 各按自己的勾选字段。</summary>
+    public void ExportCurrentResults(
+        string filePath,
+        IReadOnlyList<string> payableSelectedKeys,
+        IReadOnlyList<string> hasPayableSelectedKeys)
+    {
+        using var db = new SageLightDbContext();
+        var payableRows = BuildCurrentQuery(db).ToList();
+        var hasPayableRows = QueryMergedForCurrentFilters(db);
+        ExportToWorkbook(filePath, payableRows, hasPayableRows, payableSelectedKeys, hasPayableSelectedKeys);
+    }
+
+    /// <summary>导出为一个 xlsx 的两个 sheet（实付列表 + 已付列表，全部字段）。</summary>
     public static void ExportToWorkbook(
         string filePath,
         IEnumerable<RealPayableListRow> payableRows,
         IEnumerable<HasPayableMergedRow> hasPayableRows)
+        => ExportToWorkbook(filePath, payableRows, hasPayableRows, null, null);
+
+    /// <summary>导出为一个 xlsx 的两个 sheet，每个 sheet 按自己的勾选字段；
+    /// null 表示沿用原行为导出该 sheet 全部列。标题与数据行共用同一份过滤后的列集合。</summary>
+    public static void ExportToWorkbook(
+        string filePath,
+        IEnumerable<RealPayableListRow> payableRows,
+        IEnumerable<HasPayableMergedRow> hasPayableRows,
+        IReadOnlyList<string> payableSelectedKeys,
+        IReadOnlyList<string> hasPayableSelectedKeys)
     {
         ExcelPackage.LicenseContext = LicenseContext.NonCommercial;
+
+        var payableKeys = payableSelectedKeys ?? AllSheetKeys(PayableSheetColumns);
+        var hasPayableKeys = hasPayableSelectedKeys ?? AllSheetKeys(HasPayableSheetColumns);
 
         using var pkg = new ExcelPackage();
 
         var payable = pkg.Workbook.Worksheets.Add("实付列表");
-        WriteHeader(payable, "实付内容", "实付金额", "付款日期", "付款方式", "付款机构", "付款账户", "流水号", "收款对象");
-        var payableIndex = 2;
-        foreach (var row in payableRows)
-        {
-            payable.Cells[payableIndex, 1].Value = row.Title;
-            SetMoney(payable.Cells[payableIndex, 2], row.Amount);
-            SetDate(payable.Cells[payableIndex, 3], row.PayableTime);
-            payable.Cells[payableIndex, 4].Value = row.RealPayableWayName;
-            payable.Cells[payableIndex, 5].Value = row.InstitutionName;
-            payable.Cells[payableIndex, 6].Value = row.AccountInfo;
-            payable.Cells[payableIndex, 7].Value = row.SerialNumber;
-            payable.Cells[payableIndex, 8].Value = row.PayableTarget;
-            payableIndex++;
-        }
+        WriteHeader(payable, BuildSheetHeaders(payableKeys));
+        WriteSheetRows(payable, FilterSheetColumns(PayableSheetColumns, payableKeys), payableRows);
 
         var hasPayable = pkg.Workbook.Worksheets.Add("已付列表");
-        WriteHeader(hasPayable, "编号", "已付内容", "金额", "合同", "项目", "付款类型", "说明",
-            "实付内容", "实付金额", "付款日期", "付款方式", "付款机构", "付款账户", "流水号", "收款对象");
-        var hasIndex = 2;
-        foreach (var row in hasPayableRows)
-        {
-            hasPayable.Cells[hasIndex, 1].Value = row.HasPayableNumber;
-            hasPayable.Cells[hasIndex, 2].Value = row.Title;
-            SetMoney(hasPayable.Cells[hasIndex, 3], row.Amount);
-            hasPayable.Cells[hasIndex, 4].Value = row.ContractName;
-            hasPayable.Cells[hasIndex, 5].Value = row.ProjectName;
-            hasPayable.Cells[hasIndex, 6].Value = row.PayTypeName;
-            hasPayable.Cells[hasIndex, 7].Value = row.Description;
-            hasPayable.Cells[hasIndex, 8].Value = row.RealPayableTitle;
-            SetMoney(hasPayable.Cells[hasIndex, 9], row.RealPayableAmount);
-            SetDate(hasPayable.Cells[hasIndex, 10], row.PayableTime);
-            hasPayable.Cells[hasIndex, 11].Value = row.RealPayableWayName;
-            hasPayable.Cells[hasIndex, 12].Value = row.InstitutionName;
-            hasPayable.Cells[hasIndex, 13].Value = row.AccountInfo;
-            hasPayable.Cells[hasIndex, 14].Value = row.SerialNumber;
-            hasPayable.Cells[hasIndex, 15].Value = row.PayableTarget;
-            hasIndex++;
-        }
+        WriteHeader(hasPayable, BuildHasPayableSheetHeaders(hasPayableKeys));
+        WriteSheetRows(hasPayable, FilterSheetColumns(HasPayableSheetColumns, hasPayableKeys), hasPayableRows);
 
         pkg.SaveAs(new FileInfo(filePath));
     }
@@ -518,6 +666,26 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rp.AccountID";
 
     private void BtnExport_Click(object sender, ItemClickEventArgs e)
     {
+        // 两个 sheet 各自弹一次字段勾选；任一次取消即整体中止（不写文件）。
+        var payableKeys = ShowSheetFieldSelectionDialog(PayableSheetColumns, "实付列表导出字段");
+        if (payableKeys == null) return;
+        if (FilterSheetColumns(PayableSheetColumns, payableKeys).Count == 0)
+        {
+            // 全不选按取消处理（M2 语义，与 GridExportHelper 一致）。
+            MessageBox.Show("至少选择一个字段", "提示",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var hasPayableKeys = ShowSheetFieldSelectionDialog(HasPayableSheetColumns, "已付列表导出字段");
+        if (hasPayableKeys == null) return;
+        if (FilterSheetColumns(HasPayableSheetColumns, hasPayableKeys).Count == 0)
+        {
+            MessageBox.Show("至少选择一个字段", "提示",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
         var dialog = new System.Windows.Forms.SaveFileDialog
         {
             Filter = "Excel Files (*.xlsx)|*.xlsx",
@@ -528,7 +696,7 @@ LEFT JOIN BankAccount ba ON ba.AccountID = rp.AccountID";
 
         try
         {
-            ExportCurrentResults(dialog.FileName);
+            ExportCurrentResults(dialog.FileName, payableKeys, hasPayableKeys);
             MessageBox.Show("导出成功", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
