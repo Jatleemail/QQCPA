@@ -367,3 +367,4 @@ mr-*.csv
 # 本地运行/测试日志与 SDD 过程草稿（不入库）
 /.log-*
 /.superpowers/
+dingtalk-sdk-cshap/
