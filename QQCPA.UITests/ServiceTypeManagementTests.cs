@@ -1,0 +1,156 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using QQCPA.Data;
+using QQCPA.Helpers;
+using QQCPA.Models;
+using QQCPA.Services;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace QQCPA.UITests;
+
+/// <summary>
+/// 服务类型 / 子服务类型管理（系统管理 008013）—— 后端直测。
+///
+/// 数据源是知识库目录表 Sys_FileDictionary 中 FileType='ServiceSystem' 的节点：
+/// Level 1 = 业务大类（只读）、Level 2 = 服务类型、Level 3+ = 子服务类型。
+/// 测试走真实登录（liujw/961217）与真实库，所有新增节点以 UITEST_STYPE_ 前缀命名，
+/// 成功创建后登记到 _created，Dispose 时按创建反序（先子后父）物理删除。
+/// </summary>
+[Collection("QQCPA Backend")]
+public sealed class ServiceTypeManagementTests : IDisposable
+{
+    private const string Prefix = "UITEST_STYPE_";
+
+    private readonly ITestOutputHelper _out;
+    private readonly ServiceTypeService _svc = new();
+    private readonly List<int> _created = new();
+
+    public ServiceTypeManagementTests(ITestOutputHelper output)
+    {
+        _out = output;
+        var user = BackendSession.LoginAsTestUser();
+        _out.WriteLine($"登录用户 {user.LoginName} UserID={user.UserId}");
+        CleanupLeftovers();
+    }
+
+    [Fact(DisplayName = "TC-STYPE-01 在 Level 1 下新增服务类型")]
+    public void Create_ServiceType_UnderLevel1()
+    {
+        var parent = FirstLevel1();
+        var name = UniqueName("SVC");
+        var id = _svc.Create(parent.Id, name, null);
+        _created.Add(id);
+
+        using var db = new SageLightDbContext();
+        var row = db.SysFileDictionaries.Find(id)!;
+        Assert.Equal(parent.Id, row.ParentId);
+        Assert.Equal((byte)2, row.Level);
+        Assert.Equal("ServiceSystem", row.FileType);
+        Assert.EndsWith(name + "\\", row.Path);
+        Assert.StartsWith("服务体系\\", row.Path);
+        Assert.True(db.SysFileDictionaries.Find(parent.Id)!.IsHaveSun);
+        Assert.False(_svc.Get(id).IsLegacy);
+    }
+
+    [Fact(DisplayName = "TC-STYPE-02 在服务类型下新增子服务类型")]
+    public void Create_SubType_UnderServiceType()
+    {
+        var parentId = CreateServiceType();
+        var name = UniqueName("SUB");
+        var id = _svc.Create(parentId, name, null);
+        _created.Add(id);
+
+        var node = _svc.Get(id);
+        Assert.Equal((byte)3, node.Level);
+        Assert.Equal(parentId, node.ParentId);
+        Assert.StartsWith(_svc.Get(parentId).Path, node.Path);
+        Assert.EndsWith(name + "\\", node.Path);
+    }
+
+    [Fact(DisplayName = "TC-STYPE-03 非法新增全部拒绝")]
+    public void Create_Invalid_Throws()
+    {
+        var serviceTypeId = CreateServiceType();
+        var subId = _svc.Create(serviceTypeId, UniqueName("SUB"), null);
+        _created.Add(subId);
+
+        // 父级为 Level 3
+        Assert.Throws<ArgumentException>(() => _svc.Create(subId, UniqueName("X"), null));
+        // 父级是用户目录
+        var folderId = FirstUserFolderId();
+        Assert.Throws<ArgumentException>(() => _svc.Create(folderId, UniqueName("X"), null));
+        // 空名 / 超长 / 分隔符
+        Assert.Throws<ArgumentException>(() => _svc.Create(serviceTypeId, "   ", null));
+        Assert.Throws<ArgumentException>(() => _svc.Create(serviceTypeId, new string('长', 51), null));
+        Assert.Throws<ArgumentException>(() => _svc.Create(serviceTypeId, "A\\B", null));
+        Assert.Throws<ArgumentException>(() => _svc.Create(serviceTypeId, "A/B", null));
+        // 同级重名
+        var existing = _svc.Get(subId)!.Name;
+        Assert.Throws<ArgumentException>(() => _svc.Create(serviceTypeId, existing, null));
+    }
+
+    // ============================ 辅助 ============================
+
+    private ServiceTypeNode FirstLevel1() =>
+        _svc.GetAll().First(n => n.Level == 1);
+
+    private int CreateServiceType() =>
+        Track(_svc.Create(FirstLevel1().Id, UniqueName("SVC"), null));
+
+    private int FirstUserFolderId()
+    {
+        using var db = new SageLightDbContext();
+        return db.SysFileDictionaries.First(f => f.FileType == "Folder").FileDictionaryId;
+    }
+
+    private int Track(int id) { _created.Add(id); return id; }
+
+    private static string UniqueName(string kind) =>
+        $"UITEST_STYPE_{kind}_{Guid.NewGuid().ToString("N")[..6]}";
+
+    // ============================ 清理 ============================
+
+    /// <summary>按创建反序删除（先子后父）；失败只记日志，不影响其它用例。</summary>
+    public void Dispose()
+    {
+        foreach (var id in _created.AsEnumerable().Reverse())
+        {
+            try
+            {
+                using var db = new SageLightDbContext();
+                var row = db.SysFileDictionaries.Find(id);
+                if (row == null) continue;
+                db.SysFileDictionaries.Remove(row);
+                db.SaveChanges();
+            }
+            catch (Exception ex)
+            {
+                _out.WriteLine($"清理节点 {id} 失败：{ex.Message}");
+            }
+        }
+    }
+
+    /// <summary>清理上次中断留下的测试节点：按 Level 降序（先子后父）删。</summary>
+    private void CleanupLeftovers()
+    {
+        try
+        {
+            using var db = new SageLightDbContext();
+            var leftovers = db.SysFileDictionaries
+                .Where(f => f.Name != null && f.Name.StartsWith(Prefix))
+                .OrderByDescending(f => f.Level ?? 0)
+                .ToList();
+            if (leftovers.Count == 0) return;
+
+            db.SysFileDictionaries.RemoveRange(leftovers);
+            db.SaveChanges();
+            _out.WriteLine($"清理残留测试节点 {leftovers.Count} 行");
+        }
+        catch (Exception ex)
+        {
+            _out.WriteLine($"清理残留测试节点失败：{ex.Message}");
+        }
+    }
+}

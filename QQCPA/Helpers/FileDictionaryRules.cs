@@ -37,6 +37,17 @@ public static class FileDictionaryRules
     public static bool IsUserFolder(SysFileDictionary node) =>
         string.Equals(node?.FileType, UserFolderFileType, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>服务类型管理上线的时间线：此前（或 CreateTime 为空）的节点算初始字典数据。
+    /// 初始数据的服务类型/子服务类型允许改名、排序，但不可删除（一级业务大类只读）。
+    /// 注意这不是只认 2006 年：库里还有 2007~2014 年建的 25 行和 12 行 CreateTime 为空的初始节点，
+    /// 它们同样是本功能上线前就存在的字典数据。</summary>
+    public static readonly DateTime LegacyServiceCutoff = new(2026, 1, 1);
+
+    /// <summary>是否为受保护的初始业务节点（只读/不可删判据）。只判断，不改数据。</summary>
+    public static bool IsLegacyBusinessNode(SysFileDictionary node) =>
+        node != null && IsBusinessNode(node) &&
+        (node.CreateTime == null || node.CreateTime < LegacyServiceCutoff);
+
     /// <summary>列表「类型」列的文字：让用户一眼看出哪些节点是业务字典、删不掉。
     /// 一级（鉴证业务…）不叫服务类型，别把业务大类混进 Level 2 的语义里。</summary>
     public static string ColumnTypeLabel(SysFileDictionary node)
