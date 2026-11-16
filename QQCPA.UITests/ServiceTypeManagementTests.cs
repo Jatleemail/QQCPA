@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Microsoft.EntityFrameworkCore;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
@@ -125,6 +126,113 @@ public sealed class ServiceTypeManagementTests : IDisposable
         Assert.Throws<ArgumentException>(() => _svc.Update(subId, "A/B", null));
     }
 
+    [Fact(DisplayName = "TC-STYPE-05 删除新增的无引用叶子")]
+    public void Delete_NewLeaf_Succeeds()
+    {
+        var parentId = CreateServiceType();
+        var childId = Track(_svc.Create(parentId, UniqueName("SUB"), null));
+        Assert.True(_svc.CanDelete(childId).CanDelete);
+        _svc.Delete(childId);
+        _created.Remove(childId);
+        Assert.Null(SafeGet(childId));
+        Assert.False(_svc.Get(parentId)!.IsLegacy);
+        using var db = new SageLightDbContext();
+        Assert.False(db.SysFileDictionaries.Find(parentId)!.IsHaveSun == true);
+    }
+
+    [Fact(DisplayName = "TC-STYPE-06 删除初始节点被拒绝")]
+    public void Delete_Legacy_Rejected()
+    {
+        var legacy = _svc.GetAll().First(n => n.IsLegacy);
+        var ex = Assert.Throws<InvalidOperationException>(() => _svc.Delete(legacy.Id));
+        Assert.Contains("初始", ex.Message);
+        Assert.False(_svc.CanDelete(legacy.Id).CanDelete);
+    }
+
+    [Fact(DisplayName = "TC-STYPE-07 有子节点时拒绝删除")]
+    public void Delete_WithChildren_Rejected()
+    {
+        var parentId = CreateServiceType();
+        var childId = Track(_svc.Create(parentId, UniqueName("SUB"), null));
+        var ex = Assert.Throws<InvalidOperationException>(() => _svc.Delete(parentId));
+        Assert.Contains("子节点", ex.Message);
+        _svc.Delete(childId);
+        _created.Remove(childId);
+        _svc.Delete(parentId);
+        _created.Remove(parentId);
+    }
+
+    [Fact(DisplayName = "TC-STYPE-08 被编号规则引用时拒绝删除")]
+    public void Delete_Referenced_Rejected()
+    {
+        var id = CreateServiceType();
+        using (var db = new SageLightDbContext())
+        {
+            var template = db.ProjNumberRules.AsNoTracking().First();
+            db.ProjNumberRules.Add(new ProjNumberRule
+            {
+                ReferenceId = template.ReferenceId,
+                InstitutionId = template.InstitutionId,
+                Annual = "2099",
+                ServiceTypeId = id,
+                MarkName = "UTST" + Guid.NewGuid().ToString("N")[..3],
+                DigitCapacity = 4,
+                InitialNumber = 1,
+                CreateTime = DateTime.Now,
+                CreateUserId = Session.CurrentUser?.UserId ?? 0
+            });
+            db.SaveChanges();
+        }
+        try
+        {
+            var ex = Assert.Throws<InvalidOperationException>(() => _svc.Delete(id));
+            Assert.Contains("编号规则", ex.Message);
+            Assert.Equal(1, _svc.CountReferences(id).NumberRules);
+        }
+        finally
+        {
+            using var db = new SageLightDbContext();
+            foreach (var r in db.ProjNumberRules.Where(r => r.ServiceTypeId == id).ToList())
+                db.ProjNumberRules.Remove(r);
+            db.SaveChanges();
+        }
+    }
+
+    [Fact(DisplayName = "TC-STYPE-09 节点下有知识库文件时拒绝删除")]
+    public void Delete_WithKnowledgeFile_Rejected()
+    {
+        var id = CreateServiceType();
+        var dir = new FileService().BuildFolderPath(id);
+        using (var db = new SageLightDbContext())
+        {
+            db.FileManagements.Add(new FileManagement
+            {
+                Name = "UITEST_STYPE_file.txt",
+                Profession = 0,
+                ServiceType = 0,
+                Path = dir,
+                FullPath = dir + "/UITEST_STYPE_file.txt",
+                FileSize = 1,
+                FileType = "txt",
+                CreateTime = DateTime.Now,
+                CreateUserId = Session.CurrentUser?.UserId ?? 0
+            });
+            db.SaveChanges();
+        }
+        try
+        {
+            var ex = Assert.Throws<InvalidOperationException>(() => _svc.Delete(id));
+            Assert.Contains("知识库文件", ex.Message);
+        }
+        finally
+        {
+            using var db = new SageLightDbContext();
+            foreach (var f in db.FileManagements.Where(f => f.Name == "UITEST_STYPE_file.txt").ToList())
+                db.FileManagements.Remove(f);
+            db.SaveChanges();
+        }
+    }
+
     // ============================ 辅助 ============================
 
     private ServiceTypeNode FirstLevel1() =>
@@ -138,6 +246,9 @@ public sealed class ServiceTypeManagementTests : IDisposable
         using var db = new SageLightDbContext();
         return db.SysFileDictionaries.First(f => f.FileType == "Folder").FileDictionaryId;
     }
+
+    private ServiceTypeNode? SafeGet(int id) =>
+        _svc.GetAll().FirstOrDefault(n => n.Id == id);
 
     private int Track(int id) { _created.Add(id); return id; }
 

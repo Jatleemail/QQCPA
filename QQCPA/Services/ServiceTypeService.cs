@@ -181,6 +181,95 @@ public sealed class ServiceTypeService
         db.SaveChanges();
     }
 
+    // ============================ 删除与引用统计 ============================
+
+    /// <summary>
+    /// 统计节点被业务数据与知识库文件引用的条目数（项目含子服务类型列，报告含子服务类型列）。
+    /// 知识库文件按节点对应的物理目录（<see cref="FileService.BuildFolderPath"/>）前缀匹配，
+    /// 同时兼容 '/' 与 '\' 两种历史写法。
+    /// </summary>
+    public ServiceTypeReferenceCounts CountReferences(int id)
+    {
+        using var db = new SageLightDbContext();
+        var dir = new FileService().BuildFolderPath(id).Replace('\\', '/').TrimEnd('/');
+        var back = dir.Replace('/', '\\');
+
+        return new ServiceTypeReferenceCounts
+        {
+            Projects = db.ProjBaseInfos.Count(p => p.ServiceTypeId == id || p.SubServiceTypeId == id),
+            Reports = db.ProjReportInfos.Count(r => r.SunServiceTypeId == id),
+            NumberRules = db.ProjNumberRules.Count(r => r.ServiceTypeId == id),
+            FlowFormTypes = db.FlowFormTypes.Count(f => f.ServiceTypeId == id),
+            KnowledgeFiles = db.FileManagements.Count(f =>
+                f.Path == dir || f.Path.StartsWith(dir + "/") ||
+                f.Path == back || f.Path.StartsWith(back + "\\"))
+        };
+    }
+
+    /// <summary>
+    /// 删除前的守卫检查，按「不存在/非业务节点 → 初始数据 → 有子节点 → 业务引用 → 知识库文件」
+    /// 顺序返回第一个不通过的原因；全部通过时 <c>CanDelete=true</c>、<c>Reason=""</c>。
+    /// </summary>
+    public ServiceTypeDeleteCheck CanDelete(int id)
+    {
+        using var db = new SageLightDbContext();
+        var all = db.SysFileDictionaries.AsNoTracking().ToList();
+
+        var target = all.FirstOrDefault(f => f.FileDictionaryId == id);
+        if (target == null || !FileDictionaryRules.IsBusinessNode(target))
+            return Fail("节点不存在或不是业务字典节点");
+
+        if (FileDictionaryRules.IsLegacyBusinessNode(target))
+            return Fail($"「{target.Name}」是初始数据，不能删除");
+
+        // 任意子节点（包括用户 Folder）都先拦下，避免删出孤儿。
+        var childCount = all.Count(f => f.ParentId == id);
+        if (childCount > 0)
+            return Fail($"「{target.Name}」下还有 {childCount} 个子节点，请先删除子节点");
+
+        var counts = CountReferences(id);
+        var businessRefs = counts.Projects + counts.Reports + counts.NumberRules + counts.FlowFormTypes;
+        if (businessRefs > 0)
+            return Fail($"「{target.Name}」已被引用（项目 {counts.Projects}、报告 {counts.Reports}、" +
+                        $"编号规则 {counts.NumberRules}、流程表单 {counts.FlowFormTypes}），不能删除");
+
+        if (counts.KnowledgeFiles > 0)
+            return Fail($"「{target.Name}」下还有 {counts.KnowledgeFiles} 个知识库文件，不能删除");
+
+        return new ServiceTypeDeleteCheck { CanDelete = true, Reason = "" };
+    }
+
+    /// <summary>
+    /// 删除单个叶子业务节点；被守卫拦截时抛 <see cref="InvalidOperationException"/>（消息为中文原因）。
+    /// 子节点已在 <see cref="CanDelete"/> 中拦截，因此这里只删自身；父节点删空后回写 IsHaveSun=false。
+    /// </summary>
+    public void Delete(int id)
+    {
+        var check = CanDelete(id);
+        if (!check.CanDelete)
+            throw new InvalidOperationException(check.Reason);
+
+        using var db = new SageLightDbContext();
+        var all = db.SysFileDictionaries.ToList();
+        var target = all.FirstOrDefault(f => f.FileDictionaryId == id);
+        if (target == null) return; // 守卫之后被并发删除，视为已完成
+
+        var parentId = target.ParentId;
+        db.SysFileDictionaries.Remove(target);
+
+        if (parentId is int pid)
+        {
+            var parent = all.FirstOrDefault(f => f.FileDictionaryId == pid);
+            if (parent != null && !all.Any(f => f.ParentId == pid && f.FileDictionaryId != id))
+                parent.IsHaveSun = false;
+        }
+
+        db.SaveChanges();
+    }
+
+    private static ServiceTypeDeleteCheck Fail(string reason) =>
+        new() { CanDelete = false, Reason = reason };
+
     // ============================ 映射与层级 ============================
 
     private static ServiceTypeNode Map(SysFileDictionary row, Dictionary<int, SysFileDictionary> map) => new()
