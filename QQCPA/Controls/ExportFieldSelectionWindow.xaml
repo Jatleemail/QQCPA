@@ -36,7 +36,8 @@
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button x:Name="BtnOk" Content="确定" Width="72" Height="28" IsDefault="True" Click="BtnOk_Click"/>
-                <Button x:Name="BtnCancel" Content="取消" Width="72" Height="28" Margin="8,0,0,0" Click="BtnCancel_Click"/>
+                <Button x:Name="BtnCancel" Content="取消" Width="72" Height="28" Margin="8,0,0,0"
+                        IsCancel="True" Click="BtnCancel_Click"/>
             </StackPanel>
         </Grid>
     </Grid>

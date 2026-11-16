@@ -42,8 +42,19 @@
                      24,198 个报告逐行评估时点击列头排序实测约 18.5s（默认加载仅 0.3s），
                      故禁用排序；若后续补齐索引（SignReport.ReportID、DealTransation.TransationGUID 等）
                      可再评估恢复。 -->
-                <dxg:GridColumn FieldName="StatusName" Header="状态" Width="80"
-                                AllowSorting="False"/>
+                <dxg:GridColumn FieldName="StatusName" Header="状态" Width="110"
+                                AllowSorting="False">
+                    <!-- 节点名普遍 4~8 字，原 80px（约 5 字）必然截断且 DX 默认无省略号，故加宽到 110；
+                         悬停用同一字段显示完整文本（复用本页报告名称列的 RowData.Row 绑定方式）。 -->
+                    <dxg:GridColumn.CellTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding RowData.Row.StatusName}"
+                                       ToolTip="{Binding RowData.Row.StatusName}"
+                                       TextTrimming="CharacterEllipsis"
+                                       VerticalAlignment="Center" Margin="5,0"/>
+                        </DataTemplate>
+                    </dxg:GridColumn.CellTemplate>
+                </dxg:GridColumn>
                 <dxg:GridColumn FieldName="ReportName" Header="报告名称" Width="260">
                     <dxg:GridColumn.CellTemplate>
                         <DataTemplate>

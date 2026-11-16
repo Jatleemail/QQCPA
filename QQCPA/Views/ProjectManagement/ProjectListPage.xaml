@@ -397,7 +397,18 @@
                     <!-- 2. 状态（设计 2026-11-16 §1：流程优先、状态兜底）。文本由 LoadData 经
                          FlowStatusResolver 计算：有 open 流程行显示节点名，办结显示「已结束」，
                          无流转行回退真实 Status 字典文本。删除管控/勾选门禁仍用行上的真实 Status。 -->
-                    <dxg:GridColumn FieldName="StatusText" Header="状态" Width="80"/>
+                    <dxg:GridColumn FieldName="StatusText" Header="状态" Width="110">
+                        <!-- 节点名普遍 4~8 字，原 80px（约 5 字）必然截断且 DX 默认无省略号，故加宽到 110；
+                             悬停用同一字段显示完整文本（面板宽度不足时兜底）。 -->
+                        <dxg:GridColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding RowData.Row.StatusText}"
+                                           ToolTip="{Binding RowData.Row.StatusText}"
+                                           TextTrimming="CharacterEllipsis"
+                                           VerticalAlignment="Center" Margin="5,0"/>
+                            </DataTemplate>
+                        </dxg:GridColumn.CellTemplate>
+                    </dxg:GridColumn>
 
                     <!-- 3. 项目编号（匹配老系统 Number）。宽度按内容自适应：老系统那一列**没有**写宽度
                          （Silverlight DataGrid 默认按内容量），本仓原先缩成固定 130 才出现截断——
