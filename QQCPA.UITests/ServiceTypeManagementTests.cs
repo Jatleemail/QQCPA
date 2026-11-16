@@ -91,6 +91,40 @@ public sealed class ServiceTypeManagementTests : IDisposable
         Assert.Throws<ArgumentException>(() => _svc.Create(serviceTypeId, existing, null));
     }
 
+    [Fact(DisplayName = "TC-STYPE-04 改名/排序并重建子树 Path")]
+    public void Update_Rename_RebuildsPaths()
+    {
+        var parentId = CreateServiceType();
+        var subId = Track(_svc.Create(parentId, UniqueName("SUB"), null));
+        var newName = UniqueName("REN");
+
+        _svc.Update(parentId, newName, 77);
+
+        var parent = _svc.Get(parentId)!;
+        Assert.Equal(newName, parent.Name);
+        Assert.Equal((short)77, parent.Sort);
+        Assert.EndsWith(newName + "\\", parent.Path);
+        Assert.StartsWith(parent.Path, _svc.Get(subId)!.Path);
+
+        // 子孙 Path 原本为空时也要按名称重建
+        using (var db = new SageLightDbContext())
+        {
+            db.SysFileDictionaries.Find(subId)!.Path = null;
+            db.SaveChanges();
+        }
+        _svc.Update(parentId, newName + "2", null);
+        Assert.StartsWith(_svc.Get(parentId)!.Path, _svc.Get(subId)!.Path);
+
+        // Level 1 只读
+        Assert.Throws<InvalidOperationException>(() =>
+            _svc.Update(FirstLevel1().Id, UniqueName("BAD"), null));
+        // 同级重名 / 分隔符拒绝
+        var sibling = Track(_svc.Create(parentId, UniqueName("SIB"), null));
+        var siblingName = _svc.Get(sibling)!.Name;
+        Assert.Throws<ArgumentException>(() => _svc.Update(subId, siblingName, null));
+        Assert.Throws<ArgumentException>(() => _svc.Update(subId, "A/B", null));
+    }
+
     // ============================ 辅助 ============================
 
     private ServiceTypeNode FirstLevel1() =>

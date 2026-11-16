@@ -134,6 +134,53 @@ public sealed class ServiceTypeService
         return node.FileDictionaryId;
     }
 
+    // ============================ 修改 ============================
+
+    /// <summary>
+    /// 改名 / 改排序。Level 1 业务大类只读；名称校验与同级重名规则同 <see cref="Create"/>。
+    ///
+    /// 改名时同步子树 Path（库里存在 Path 为空、父子前缀不一致的历史数据，不能假设旧前缀匹配）：
+    /// 业务子孙按「根 → 父链名称」重建；用户目录子孙只把旧业务前缀替换为新前缀（保留 <c>\{id}</c> 后缀）。
+    /// </summary>
+    public void Update(int id, string name, short? sort = null)
+    {
+        using var db = new SageLightDbContext();
+        var all = db.SysFileDictionaries.ToList();
+
+        var target = all.FirstOrDefault(f => f.FileDictionaryId == id);
+        if (target == null || !FileDictionaryRules.IsBusinessNode(target))
+            throw new InvalidOperationException("节点不存在或不是业务字典节点");
+
+        var map = all.ToDictionary(f => f.FileDictionaryId);
+        if (EffectiveLevel(target, map) == 1)
+            throw new InvalidOperationException("一级业务大类只读");
+
+        var normalized = NormalizeName(name);
+        if (IsNameTaken(all, target.ParentId ?? 0, normalized, id))
+            throw new ArgumentException($"同级已存在名称「{normalized}」");
+
+        var oldName = target.Name;
+        target.Name = normalized;
+        target.Sort = sort;
+
+        if (!string.Equals(oldName, normalized, StringComparison.Ordinal))
+        {
+            var oldPath = target.Path;
+            var newPath = BuildPathFromNames(target, all);   // 名称已更新
+            target.Path = newPath;
+            foreach (var d in CollectDescendants(target.FileDictionaryId, all))
+            {
+                if (FileDictionaryRules.IsBusinessNode(d))
+                    d.Path = BuildPathFromNames(d, all);
+                else if (!string.IsNullOrEmpty(oldPath) && !string.IsNullOrEmpty(d.Path) &&
+                         d.Path.StartsWith(oldPath, StringComparison.OrdinalIgnoreCase))
+                    d.Path = newPath + d.Path.Substring(oldPath.Length);
+            }
+        }
+
+        db.SaveChanges();
+    }
+
     // ============================ 映射与层级 ============================
 
     private static ServiceTypeNode Map(SysFileDictionary row, Dictionary<int, SysFileDictionary> map) => new()
