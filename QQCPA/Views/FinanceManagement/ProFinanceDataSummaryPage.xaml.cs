@@ -385,7 +385,7 @@ LEFT JOIN (SELECT ProjectID, SUM(Amount) AS Amount FROM Fina_HasPayable GROUP BY
                 Filter = "Excel Files (*.xlsx)|*.xlsx",
                 FileName = $"项目财务汇总_{DateTime.Now:yyyyMMdd}.xlsx"
             };
-            if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK) return null;
+            if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return null;
             path = dialog.FileName;
             return path;
         });

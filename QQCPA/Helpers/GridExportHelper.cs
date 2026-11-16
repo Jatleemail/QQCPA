@@ -73,6 +73,15 @@ public static class GridExportHelper
         if (selectedKeys == null)
             return false; // 用户在字段勾选对话框点了取消
 
+        // 全不选等价于取消：不导出只有空数据列的表格。
+        if (selectedKeys.Count == 0)
+        {
+            if (selectFields == null) // 注入选择器仅测试/自动化用，不弹提示框
+                MessageBox.Show("至少选择一个字段", "提示",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+            return false;
+        }
+
         var selected = new HashSet<string>(selectedKeys, StringComparer.Ordinal);
 
         // 先记录原值：取消保存与导出异常两条路径都由 finally 还原到这里。

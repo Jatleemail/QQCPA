@@ -131,6 +131,32 @@ public class GridExportHelperTests
         Assert.True(state.column1Visible);
     }
 
+    [Fact(DisplayName = "TC-GRIDEXP-06 全不选（零字段）：按取消处理，不导出、不改列")]
+    public void EmptySelection_IsTreatedAsCancel()
+    {
+        var state = RunOnSta(() =>
+        {
+            var (view, columns) = CreateView(
+                ("No", "编号"), ("Name", "名称"));
+
+            var chooseCalled = false;
+            var result = GridExportHelper.ExportWithFieldSelection(
+                view,
+                "选择导出字段",
+                () => { chooseCalled = true; return "never.xlsx"; },
+                _ => Array.Empty<string>()); // 模拟「全不选」后确定
+
+            return (result, chooseCalled,
+                column0Visible: columns[0].Visible,
+                column1Visible: columns[1].Visible);
+        });
+
+        Assert.False(state.result, "零字段应按取消处理返回 false");
+        Assert.False(state.chooseCalled, "零字段时不应弹保存对话框/导出");
+        Assert.True(state.column0Visible);
+        Assert.True(state.column1Visible);
+    }
+
     [Fact(DisplayName = "TC-GRIDEXP-05 页面真实 Grid：gridControl.View 能给出勾选列清单")]
     public void LogPage_View_ExposesColumns()
     {
