@@ -394,18 +394,17 @@
                         </dxg:GridColumn.DisplayTemplate>
                     </dxg:GridColumn>
 
-                    <!-- 2. 状态（匹配老系统 Status -> ProjectStatus converter） -->
+                    <!-- 2. 状态（设计 2026-11-16 §1：流程优先、状态兜底）。文本由 LoadData 经
+                         FlowStatusResolver 计算：有 open 流程行显示节点名，办结显示「已结束」，
+                         无流转行回退真实 Status 字典文本。删除管控/勾选门禁仍用行上的真实 Status。 -->
                     <dxg:GridColumn FieldName="StatusText" Header="状态" Width="80"/>
 
-                    <!-- 3. 节点（匹配老系统 NodeName） -->
-                    <dxg:GridColumn FieldName="NodeName" Header="节点" Width="100"/>
-
-                    <!-- 4. 项目编号（匹配老系统 Number）。宽度按内容自适应：老系统那一列**没有**写宽度
+                    <!-- 3. 项目编号（匹配老系统 Number）。宽度按内容自适应：老系统那一列**没有**写宽度
                          （Silverlight DataGrid 默认按内容量），本仓原先缩成固定 130 才出现截断——
                          实测最长值「京建华信工程[工字][2018]0001」需 168.3px。 -->
                     <dxg:GridColumn FieldName="ProjectNumber" Header="项目编号" Width="Auto"/>
 
-                    <!-- 5. 项目名称 - 超链接样式（匹配老系统 HyperlinkButton）。同上按内容自适应：
+                    <!-- 4. 项目名称 - 超链接样式（匹配老系统 HyperlinkButton）。同上按内容自适应：
                          原先固定 200，而库内最长名称 71 字需 534.9px（实测）。
                          老系统对应列是 <sdk:DataGridTextColumn .../>，同样不写宽度（按内容量）。
                          点击直接打开项目窗（需求）：处理函数挂在这一格模板上，所以只有名称格可点，
@@ -427,28 +426,28 @@
                         </dxg:GridColumn.DisplayTemplate>
                     </dxg:GridColumn>
 
-                    <!-- 6. 报告修改（匹配老系统 ReportChange） -->
+                    <!-- 5. 报告修改（匹配老系统 ReportChange） -->
                     <dxg:GridColumn FieldName="ReportChangeText" Header="报告修改" Width="80"/>
 
-                    <!-- 7. 业务人员（匹配老系统 SalesUserID -> converter） -->
+                    <!-- 6. 业务人员（匹配老系统 SalesUserID -> converter） -->
                     <dxg:GridColumn FieldName="SalesUserName" Header="业务人员" Width="90"/>
 
-                    <!-- 8. 服务类型（匹配老系统 ServiceTypeID -> converter） -->
+                    <!-- 7. 服务类型（匹配老系统 ServiceTypeID -> converter） -->
                     <dxg:GridColumn FieldName="ServiceTypeName" Header="服务类型" Width="100"/>
                     <!-- 服务类型的子级（Proj_BaseInfo.SubServiceTypeID）。老项目该列全为 NULL → 显示空白。 -->
                     <dxg:GridColumn FieldName="SubServiceTypeName" Header="子服务类型" Width="120"/>
 
-                    <!-- 9. 开始日期（匹配老系统 BeginTime -> DateConverter） -->
+                    <!-- 8. 开始日期（匹配老系统 BeginTime -> DateConverter） -->
                     <dxg:GridColumn FieldName="BeginTime" Header="开始日期" Width="100">
                         <dxg:GridColumn.EditSettings>
                             <dxe:DateEditSettings DisplayFormat="d"/>
                         </dxg:GridColumn.EditSettings>
                     </dxg:GridColumn>
 
-                    <!-- 10. 项目经理（匹配老系统 PMUserID -> converter） -->
+                    <!-- 9. 项目经理（匹配老系统 PMUserID -> converter） -->
                     <dxg:GridColumn FieldName="PmUserName" Header="项目经理" Width="80"/>
 
-                    <!-- 11. 项目助理（匹配老系统 AssistantUserIDs -> converter） -->
+                    <!-- 10. 项目助理（匹配老系统 AssistantUserIDs -> converter） -->
                     <dxg:GridColumn FieldName="AssistantUserName" Header="项目助理" Width="100"/>
                 </dxg:GridControl.Columns>
                 <dxg:GridControl.View>

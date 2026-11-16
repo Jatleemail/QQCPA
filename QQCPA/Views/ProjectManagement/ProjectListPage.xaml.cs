@@ -299,8 +299,7 @@ public partial class ProjectListPage : UserControl
     /// <summary>
     /// 异步加载项目列表数据（全量加载 + 虚拟化版）：
     /// - 单次全量投影查询（无 Take），一次加载全部数据，显示由 GridControl 行虚拟化负责
-    /// - 辅助查询并行：FlowNode 名称 + 报告修改次数，改为全量小表读取（独立 DbContext 安全并行）
-    ///   避免按 1 万项 ID/GUID 过滤生成的大 IN 子句
+    /// - 辅助查询并行：流程状态元数据（按列表 GUID 过滤）+ 报告修改次数（独立 DbContext 安全并行）
     /// - ID→名称解析：预计算字典 O(1) 查找，替代逐行 O(n) 线性搜索
     /// - UI 线程不阻塞，加载期间界面保持响应
     /// </summary>
@@ -316,8 +315,8 @@ public partial class ProjectListPage : UserControl
             _suppressFocusEvents++;
             BusyIndicator.Visibility = Visibility.Visible;
 
-            // 节点名称 + 报告修改次数：全量小表读取，与主查询并行（独立 DbContext 安全并行）
-            var nodeNamesTask = Task.Run(() => LoadNodeNames());
+            // 报告修改次数与主查询并行（独立 DbContext 安全并行）。
+            // 节点名称必须按本列表出现的 GUID 过滤，故等投影拿完后再启动（见下）。
             var reportChangeCountsTask = Task.Run(() => LoadReportChangeCounts());
 
             // 主查询：一次全量投影（无 Take，显示全部数据）
@@ -342,6 +341,10 @@ public partial class ProjectListPage : UserControl
                     p.BeginTime
                 })
                 .ToListAsync();
+
+            // 流程状态：只查本列表出现的 GUID（open 当前行 + 是否曾有任何流转行）
+            var nodeNamesTask = Task.Run(() => LoadNodeNames(
+                projections.Select(p => p.TransationGuid)));
 
             await Task.WhenAll(nodeNamesTask, reportChangeCountsTask);
 
@@ -368,9 +371,11 @@ public partial class ProjectListPage : UserControl
                 ProjectNumber = p.ProjectNumber ?? "",
                 Name = p.Name ?? "",
                 Status = p.Status,
-                StatusText = LookupStatus(p.Status),
+                // 状态列：流程优先、状态兜底（设计 2026-11-16 §1）。
+                // Status 原值仍原样保留在行上：勾选门禁/删除管控不反解显示文本。
+                StatusText = ResolveStatusText(p.Status, p.TransationGuid, nodeNames),
                 CanSelect = notStartValue != null && p.Status == notStartValue.Value,
-                NodeName = p.TransationGuid != null && nodeNames.TryGetValue(p.TransationGuid, out var nn) ? nn : "",
+                NodeName = ResolveOpenNodeName(p.TransationGuid, nodeNames),
                 ServiceTargetText = LookupNames(p.ServiceTargetIds),
                 SalesUserName = LookupUser(p.SalesUserId),
                 ServiceTypeName = LookupServiceType(p.ServiceTypeId),
@@ -531,48 +536,133 @@ public partial class ProjectListPage : UserControl
     }
 
     /// <summary>
-    /// 同步加载当前流程节点名称（独立 DbContext，可安全并行）
-    /// 全量读取当前处理记录集 + 内存建字典，避免按 1 万项 GUID 过滤的大 IN 子句
+    /// 同步加载流程状态元数据（独立 DbContext，可安全并行）。只查本列表出现的 GUID：
+    /// 避免把全表流转记录拉进内存（EF Core 9 对 Contains 走 OPENJSON，不受 2100 参数限制）。
+    ///
+    /// 每个 GUID 返回：
+    /// - OpenNodeName = open 当前行（<c>IsCurrentDeal &amp;&amp; CompleteTime == null</c>）的节点名；
+    ///   无 open 行为 null。多个 open 行取最新 CreateTime、再按 TransationID，消除旧字典的随机覆盖。
+    /// - IsTerminal = open 行的 Node.NextNode 为空或仅含 0（终端节点）
+    /// - HasHistory = 该 GUID 存在任何流转行（含已办结历史）
     /// </summary>
-    private Dictionary<string, string> LoadNodeNames()
+    private Dictionary<string, (string? OpenNodeName, bool IsTerminal, bool HasHistory)> LoadNodeNames(
+        IEnumerable<string?> transationGuids)
     {
-        var result = new Dictionary<string, string>();
+        var result = new Dictionary<string, (string? OpenNodeName, bool IsTerminal, bool HasHistory)>();
 
-        using var db = new SageLightDbContext();
-        var currentNodes = db.FlowDealTransations
-            .AsNoTracking()
-            .Where(t => t.IsCurrentDeal == true)
-            .Select(t => new { t.TransationGuid, NodeName = t.Node != null ? t.Node.NodeName : null, t.NodeId })
-            .ToList();
-
-        var missingNodeIds = currentNodes
-            .Where(n => !string.IsNullOrEmpty(n.TransationGuid) && string.IsNullOrEmpty(n.NodeName) && n.NodeId.HasValue)
-            .Select(n => n.NodeId!.Value)
+        var guids = transationGuids
+            .Where(g => !string.IsNullOrEmpty(g))
+            .Select(g => g!)
             .Distinct()
             .ToList();
-        var nodeNameFallback = new Dictionary<int, string>();
+        if (guids.Count == 0) return result;
+
+        using var db = new SageLightDbContext();
+
+        var openRows = db.FlowDealTransations
+            .AsNoTracking()
+            .Where(t => t.TransationGuid != null && guids.Contains(t.TransationGuid)
+                        && t.IsCurrentDeal && t.CompleteTime == null)
+            .Select(t => new
+            {
+                t.TransationGuid,
+                t.NodeId,
+                t.CreateTime,
+                t.TransationId,
+                NodeName = t.Node != null ? t.Node.NodeName : null,
+                NextNode = t.Node != null ? t.Node.NextNode : null
+            })
+            .ToList();
+
+        // Node 导航缺失（NodeID 为空/孤儿）时回退查节点名与 NextNode（与旧实现同款兜底）
+        var missingNodeIds = openRows
+            .Where(r => string.IsNullOrEmpty(r.NodeName) && r.NodeId.HasValue)
+            .Select(r => r.NodeId!.Value)
+            .Distinct()
+            .ToList();
+        var nodeFallback = new Dictionary<int, (string? NodeName, string? NextNode)>();
         if (missingNodeIds.Count > 0)
         {
             var nodes = db.FlowNodes
                 .AsNoTracking()
                 .Where(n => missingNodeIds.Contains(n.NodeId))
-                .Select(n => new { n.NodeId, n.NodeName })
+                .Select(n => new { n.NodeId, n.NodeName, n.NextNode })
                 .ToList();
             foreach (var n in nodes)
-                nodeNameFallback[n.NodeId] = n.NodeName ?? "";
+                nodeFallback[n.NodeId] = (n.NodeName, n.NextNode);
         }
 
-        foreach (var node in currentNodes)
+        // 有任意流转行（含已办结）的 GUID
+        var hasHistory = db.FlowDealTransations
+            .AsNoTracking()
+            .Where(t => t.TransationGuid != null && guids.Contains(t.TransationGuid))
+            .Select(t => t.TransationGuid!)
+            .Distinct()
+            .ToList();
+
+        var latestOpen = openRows
+            .GroupBy(r => r.TransationGuid!)
+            .Select(g => g
+                .OrderByDescending(r => r.CreateTime)
+                .ThenByDescending(r => r.TransationId)
+                .First());
+
+        foreach (var row in latestOpen)
         {
-            if (!string.IsNullOrEmpty(node.TransationGuid))
+            var nodeName = row.NodeName;
+            string? nextNode = row.NextNode;
+            if (string.IsNullOrEmpty(nodeName) && row.NodeId.HasValue
+                && nodeFallback.TryGetValue(row.NodeId.Value, out var fb))
             {
-                var name = node.NodeName
-                    ?? (node.NodeId.HasValue && nodeNameFallback.TryGetValue(node.NodeId.Value, out var fb) ? fb : "");
-                result[node.TransationGuid] = name;
+                nodeName = fb.NodeName;
+                nextNode = fb.NextNode;
             }
+            // openNodeName 非 null 表示「有 open 当前行」；节点名缺失给空串，不伪装成无 open
+            result[row.TransationGuid!] = (nodeName ?? "", IsTerminalNode(nextNode), true);
         }
+
+        // 只有历史、无 open 当前行：HasHistory=true（分类器据此判「已结束」）
+        foreach (var guid in hasHistory)
+        {
+            if (!result.ContainsKey(guid))
+                result[guid] = (null, false, true);
+        }
+
         return result;
     }
+
+    /// <summary>终端节点判定：NextNode 为空或仅含 0（多个编号用逗号分隔）。</summary>
+    private static bool IsTerminalNode(string? nextNode)
+    {
+        if (string.IsNullOrWhiteSpace(nextNode)) return true;
+        return nextNode
+            .Split(',')
+            .Select(part => part.Trim())
+            .Where(part => part.Length > 0)
+            .All(part => part == "0");
+    }
+
+    /// <summary>「状态」列显示文本：流程优先、状态兜底（设计 2026-11-16 §1）。
+    /// 注意删除管控与勾选门禁仍使用行上的真实 Status，不得反解本方法的显示文本。</summary>
+    private string ResolveStatusText(
+        short status,
+        string? transationGuid,
+        Dictionary<string, (string? OpenNodeName, bool IsTerminal, bool HasHistory)> nodeNames)
+    {
+        var flow = transationGuid != null && nodeNames.TryGetValue(transationGuid, out var info)
+            ? info
+            : (OpenNodeName: (string?)null, IsTerminal: false, HasHistory: false);
+        return FlowStatusResolver.Resolve(
+            status, flow.OpenNodeName, flow.IsTerminal, flow.HasHistory, LookupStatus);
+    }
+
+    /// <summary>open 当前行的节点名（列表「节点」列已删，值仍保留供导出等使用）；无 open 行为空串。</summary>
+    private static string ResolveOpenNodeName(
+        string? transationGuid,
+        Dictionary<string, (string? OpenNodeName, bool IsTerminal, bool HasHistory)> nodeNames)
+        => transationGuid != null && nodeNames.TryGetValue(transationGuid, out var info)
+            ? info.OpenNodeName ?? ""
+            : "";
 
     /// <summary>
     /// 同步加载每个项目的报告修改次数（独立 DbContext，可安全并行）。
