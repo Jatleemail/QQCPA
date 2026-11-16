@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
+using System.Windows.Controls;
 using Microsoft.EntityFrameworkCore;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
 using QQCPA.Services;
+using QQCPA.Views.KnowledgeManagement;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -233,7 +236,52 @@ public sealed class ServiceTypeManagementTests : IDisposable
         }
     }
 
+    [Fact(DisplayName = "TC-STYPE-10 新增后 KnowledgeUploadTab 树立即可见")]
+    public void Create_ReflectsInKnowledgeUploadTab()
+    {
+        var id = Track(_svc.Create(FirstLevel1().Id, UniqueName("VIS"), null));
+        var name = _svc.Get(id)!.Name;
+
+        var found = RunOnSta(() =>
+        {
+            BackendSession.LoginAsTestUser();
+            var tab = new KnowledgeUploadTab();
+            var tree = (TreeView)tab.FindName("treeView")!;
+            return ContainsName(tree.Items, name);
+        });
+
+        Assert.True(found, $"知识上传页的树中应包含新节点「{name}」");
+    }
+
     // ============================ 辅助 ============================
+
+    /// <summary>树节点标题是「图标+文字」的 StackPanel（KnowledgeUploadTab.FolderHeader），
+    /// 名字在其中的 TextBlock 上；递归查找整棵（含未展开分支）树。</summary>
+    private static bool ContainsName(ItemCollection items, string name)
+    {
+        foreach (var obj in items)
+        {
+            if (obj is not TreeViewItem item) continue;
+            var text = (item.Header as StackPanel)?.Children.OfType<TextBlock>().FirstOrDefault()?.Text;
+            if (text == name) return true;
+            if (ContainsName(item.Items, name)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>在 STA 线程上跑 UI 构造/查询（KnowledgeUploadTab 是 WPF 控件）。
+    /// 注意：异常会被包成 InvalidOperationException 抛出，所以断言要放在 lambda 外面。</summary>
+    private static T RunOnSta<T>(Func<T> action)
+    {
+        T result = default!;
+        Exception? error = null;
+        var thread = new Thread(() => { try { result = action(); } catch (Exception ex) { error = ex; } });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join(TimeSpan.FromSeconds(180));
+        if (error != null) throw new InvalidOperationException("STA 线程执行失败：" + error.Message, error);
+        return result;
+    }
 
     private ServiceTypeNode FirstLevel1() =>
         _svc.GetAll().First(n => n.Level == 1);
