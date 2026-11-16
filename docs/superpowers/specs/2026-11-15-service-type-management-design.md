@@ -58,7 +58,7 @@
 - `FileType`：`ServiceSystem` = 业务字典；`Folder` = 知识库里用户建的目录。
 - 数据分布（2026-11-15 实测）：`ServiceSystem` 共 142 行，其中 Level 1 = 4、Level 2 = 12、
   Level 3 = 102、Level 4 = 3、Level 为空 = 21。
-- `CreateTime` 分布：2005 年 1 行、2006 年 103 行、2007~2014 年 25 行、为空 12 行；
+- `CreateTime` 分布：2005 年 1 行、2006 年 103 行、2007~2014 年 26 行、为空 12 行（合计 142 行）；
   `CreateUserID` 均为 30。**不是所有初始数据都创建于 2006 年**。
 - 业务引用量（删除风险）：`Proj_BaseInfo.ServiceTypeID` 20,590 行、`Proj_ReportInfo.SunServiceTypeID`
   24,093 行、`Proj_NumberRule.ServiceTypeID` 647 行、`Flow_FormType.ServiceTypeID` 13 行；
@@ -127,13 +127,14 @@ public sealed class ServiceTypeService
 在 `FileDictionaryRules` 增加：
 
 ```csharp
-public static readonly DateTime LegacyServiceCutoff = new(2026, 1, 1);
+public static readonly DateTime LegacyServiceCutoff = new(2026, 11, 16);   // 上线日边界
 public static bool IsLegacyBusinessNode(SysFileDictionary node) =>
     node != null && IsBusinessNode(node) &&
     (node.CreateTime == null || node.CreateTime < LegacyServiceCutoff);
 ```
 
-说明：这是在「2006 年创建的数据」之外做的**收紧**——现有 2007~2014 年的 25 个节点和 12 个
+说明：cutoff 取本功能上线日 **2026-11-16**（午夜），即「本功能上线前已存在」一律算初始数据。
+这是在「2006 年创建的数据」之外做的**收紧**——现有 2007~2014 年的 26 个节点和 12 个
 `CreateTime` 为空的节点也一并保护，因为它们同样是本功能上线前的初始字典数据。
 新页面创建的节点 `CreateTime = DateTime.Now`，不受保护。若确需只保护 `YEAR=2006` 的 103 行，
 把该判定改成按年份即可，其余设计不变。
@@ -146,18 +147,21 @@ public static bool IsLegacyBusinessNode(SysFileDictionary node) =>
 
 1. 节点存在且 `FileType='ServiceSystem'`。
 2. `IsLegacyBusinessNode` → 「初始数据不能删除」。
-3. 存在任意子节点（包括用户目录 `Folder`）→ 「请先删除其下 N 个子节点」。
-4. 业务引用：
+3. 一级业务大类（有效 Level == 1）→ 「一级业务大类只读」（历史 Level 1 节点会先命中第 2 条，仍报「初始数据」）。
+4. 存在任意子节点（包括用户目录 `Folder`）→ 「请先删除其下 N 个子节点」。
+5. 业务引用：
    - `Proj_BaseInfo.ServiceTypeID` / `SubServiceTypeID`
    - `Proj_ReportInfo.SunServiceTypeID`
    - `Proj_NumberRule.ServiceTypeID`
    - `Flow_FormType.ServiceTypeID`
    - 任一 > 0 → 「已被 X 个项目 / Y 条报告 / Z 条编号规则 / W 个流程表单引用」。
-5. 知识库文件：`File_Management.Path` 等于该节点物理路径（`FileService.BuildFolderPath(id)`）
+6. 知识库文件：`File_Management.Path` 等于该节点物理路径（`FileService.BuildFolderPath(id)`）
    或以该路径 + `/` 开头 → 「该节点下还有 N 个知识库文件」。
-6. 通过后物理删除节点；若父节点不再有子节点，把父节点 `IsHaveSun` 置 `false`。
+7. 通过后物理删除节点；若父节点不再有子节点，把父节点 `IsHaveSun` 置 `false`。
 
-`CanDelete` 返回同样的判定结果（`CanDelete` + `Reason`），页面据此禁用删除按钮并显示原因。
+`CanDelete` 返回同样的判定结果（`CanDelete` + `Reason`）。页面走点击时校验：用户点删除后调用
+`CanDelete`，不通过时直接弹窗显示 `Reason`，通过后再确认是否删除。选中节点时只按「初始」标记
+与模块权限决定按钮是否可用，不用 `CanDelete` 预先判断子节点/引用等原因。
 
 ### 5.4 新增与修改
 
@@ -278,8 +282,9 @@ WHERE rm.ModuleID = '008012'
 | TC-STYPE-09 | 删除节点下存在知识库文件：插入临时 `File_Management` 行 → 拒绝 |
 | TC-STYPE-10 | 即时反映：新增服务类型后，在 STA 线程构造 `KnowledgeUploadTab`，断言树中存在该名称节点 |
 | TC-STYPE-11 | 菜单与权限：`Sys_Module` 存在 `008013`（父 008、菜单可见、NavigateUri 正确），角色 3/4 有授权 |
-| TC-STYPE-12 | 权限闸门：切换 `Session` 权限后调用 `CreateForTest/DeleteForTest`，无权限时不写库并返回拒绝原因 |
-| TC-STYPE-13 | 页面冒烟：STA 线程构造 `ServiceTypePage`，调用 `ReloadForTest()` 后虚拟根与一级业务大类出现在树中 |
+| TC-STYPE-12 | 权限闸门：切换 `Session` 权限后调用 `CreateForTest/DeleteForTest`，无权限时不写库并抛 `UnauthorizedAccessException` |
+| TC-STYPE-13 | 页面冒烟：STA 线程构造 `ServiceTypePage`，调用 `ReloadForTest()` 后树可加载，根项只有虚拟根「服务体系」（1 项） |
+| TC-STYPE-14 | 上线日边界回归：把新建服务类型的 `CreateTime` 改成 2026-06-01 后仍判为初始数据，`Delete` 拒绝 |
 
 前置：数据库可用；TC-STYPE-10 需要 STA（沿用 `KnowledgeUploadTabInteractionTests` 的 `RunOnSta`）。
 所有测试数据自清理；不修改初始节点。
@@ -305,7 +310,7 @@ WHERE rm.ModuleID = '008012'
 ### 已定（本次设计拍板）
 
 1. 采用方案 A（左树 + 右侧内联表单）。
-2. 初始数据保护按「上线前已存在」判定：`CreateTime is null or < 2026-01-01`，比字面 2006 年更严格。
+2. 初始数据保护按「上线前已存在」判定：`CreateTime is null or < 2026-11-16`（上线日边界），比字面 2006 年更严格。
 3. 初始数据中的服务类型/子服务类型允许改名/排序（改名需确认），禁止删除；一级业务大类只读。
 4. 新节点只建两级：服务类型挂在 Level 1 下，子服务类型挂在 Level 2 下；
    已有的 Level 4 / Level 为空节点照常显示、可改名，但不从本页新增更深层级。
@@ -340,11 +345,13 @@ WHERE rm.ModuleID = '008012'
 
 - 服务层返回**快照 DTO**（`ServiceTypeNode` / `ServiceTypeReferenceCounts` / `ServiceTypeDeleteCheck`），
   不直接返回 EF 实体；方法名与校验行为不变（见 §5.1 更新）。
-- 测试实际为 13 个：在 §5.8 的 12 个功能用例之外，Task 6 增加 `TC-STYPE-13` 页面冒烟测试
-  （构造 `ServiceTypePage` + `ReloadForTest()`），验证 XAML/依赖注入可加载、树能建出来。
+- 测试实际为 14 个：在 §5.8 的 12 个功能用例之外，Task 6 增加 `TC-STYPE-13` 页面冒烟测试
+  （构造 `ServiceTypePage` + `ReloadForTest()`），验证 XAML/依赖注入可加载、树能建出来；
+  终审修复波增加 `TC-STYPE-14`，回归上线日边界（2026-06-01 建立的节点仍受初始数据保护）。
 - 计划 Task 6 的类型标签原先写成「Level 2 → 服务类型，其余 → 子服务类型」，已更正为
   「Level 1 → 业务大类、Level 2 → 服务类型、其余 → 子服务类型」，与实现一致。
 - 新增节点的 `Path`：§5.4 原写「`Path=父.Path + Name`（父 `Path` 为空时按 `服务体系\{父名}\` 兜底）」，
   但实现（`ServiceTypeService.Create`）始终调用 `BuildPathFromNames` 按根→父链名称重建，
-  父链中任一 `Path` 为空或前缀不一致都不影响。原兜底法在 Level 2 父级 `Path` 为空/不一致时会丢掉
-  Level 1 段、得到更短的错误路径；§5.4 已按实现更正。
+  父链中任一 `Path` 为空或前缀不一致都不影响。原兜底法的两种失败不同：父 `Path` 为空时连
+  Level 1 段一起丢掉、得到更短路径；父 `Path` 非空但前缀不一致时保留了 Level 1 段，
+  但仍会拼出错误前缀。§5.4 已按实现更正。

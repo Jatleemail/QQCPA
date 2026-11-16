@@ -1,5 +1,7 @@
 # 服务类型 / 子服务类型管理 Implementation Plan
 
+> **Executed** — checkboxes are not maintained as completion state; see the SDD ledger.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 在系统管理下新增「服务类型管理」页面（模块 008013），对 `Sys_FileDictionary` 中 `FileType='ServiceSystem'` 的服务类型/子服务类型做增删改查，保护初始数据，并让变更立即出现在知识管理上传页的树里。
@@ -19,7 +21,7 @@
 - 数据库连接：`Server=localhost;Database=sagelightdb;User Id=sa;Password=1qaz!QAZ`，sqlcmd 加 `-C`。
 - 唯一数据源是 `Sys_FileDictionary`；不新建业务表、不复制数据。
 - `FileType='ServiceSystem'`：Level 1 一级业务大类只读；Level 2 = 服务类型；Level 3+ 与 Level 为空的历史节点 = 子服务类型。
-- 初始数据判定：`CreateTime is null or < 2026-01-01`；初始节点不可删除，可改名/排序（改名需确认）。
+- 初始数据判定：`CreateTime is null or < 2026-11-16`（上线日边界）；初始节点不可删除，可改名/排序（改名需确认）。
 - 新节点只建两级：服务类型父级必须是 Level 1，子服务类型父级必须是 Level 2。
 - 删除顺序：初始数据 → 子节点 → 业务引用（项目/报告/编号规则/流程表单）→ 知识库文件。
 - 模块号 `008013`，父模块 `008`，权限从 `008012` 复制。
@@ -96,7 +98,7 @@ public sealed class ServiceTypeService
 `QQCPA/Helpers/FileDictionaryRules.cs` 新增：
 
 ```csharp
-public static readonly DateTime LegacyServiceCutoff = new(2026, 1, 1);
+public static readonly DateTime LegacyServiceCutoff = new(2026, 11, 16);
 public static bool IsLegacyBusinessNode(SysFileDictionary node) =>
     node != null && IsBusinessNode(node) &&
     (node.CreateTime == null || node.CreateTime < LegacyServiceCutoff);
@@ -826,6 +828,9 @@ git commit -m "feat(system): 服务类型管理页面、入口与权限闸门"
 tasklist //FI "IMAGENAME eq QQCPA.exe" | tail -2       # 必须无 QQCPA.exe
 tasklist //FI "IMAGENAME eq QQCPA.FileServer.exe" | tail -2  # 应在跑（测试需要 FTP/健康检查）
 ```
+
+全新 worktree 必须先构建 `QQCPA.FileServer/QQCPA.FileServer.csproj`，否则全量套件里
+`TC-CHATAPI-06/07` 会因缺少 FileServer 可执行文件/依赖而失败。
 
 - [ ] **Step 2: 构建测试工程（不要构建 sln）**
 

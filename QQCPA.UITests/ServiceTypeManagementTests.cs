@@ -316,6 +316,49 @@ public sealed class ServiceTypeManagementTests : IDisposable
         Assert.Equal(1, rootCount);   // 只有虚拟根「服务体系」
     }
 
+    [Fact(DisplayName = "TC-STYPE-14 上线日前的业务节点仍按初始数据保护")]
+    public void LegacyCutoff_CoversNodesBeforeGoLive()
+    {
+        // 回归：cutoff 曾写成 2026-01-01，早于实际上线日 2026-11-16，
+        // 于是 2026 年中间插入的业务节点会被判成新数据、变成可删除。
+        var id = CreateServiceType();
+        try
+        {
+            using (var db = new SageLightDbContext())
+            {
+                db.SysFileDictionaries.Find(id)!.CreateTime = new DateTime(2026, 6, 1);
+                db.SaveChanges();
+            }
+
+            using (var db = new SageLightDbContext())
+            {
+                var row = db.SysFileDictionaries.AsNoTracking()
+                    .First(f => f.FileDictionaryId == id);
+                Assert.True(FileDictionaryRules.IsLegacyBusinessNode(row));
+            }
+
+            Assert.True(_svc.Get(id)!.IsLegacy);
+            var check = _svc.CanDelete(id);
+            Assert.False(check.CanDelete);
+            Assert.Contains("初始", check.Reason);
+
+            var ex = Assert.Throws<InvalidOperationException>(() => _svc.Delete(id));
+            Assert.Contains("初始", ex.Message);
+        }
+        finally
+        {
+            // 服务层拒绝删除，只能绕过服务直接清理；同时从 _created 移除，避免 Dispose 重试。
+            _created.Remove(id);
+            using var db = new SageLightDbContext();
+            var row = db.SysFileDictionaries.Find(id);
+            if (row != null)
+            {
+                db.SysFileDictionaries.Remove(row);
+                db.SaveChanges();
+            }
+        }
+    }
+
     // ============================ 辅助 ============================
 
     /// <summary>在 RunOnSta 的 lambda 里不能用 Assert.Throws（异常会被包装重抛），用它返回布尔值。</summary>

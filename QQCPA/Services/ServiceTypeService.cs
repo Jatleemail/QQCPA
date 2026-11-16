@@ -207,8 +207,9 @@ public sealed class ServiceTypeService
     }
 
     /// <summary>
-    /// 删除前的守卫检查，按「不存在/非业务节点 → 初始数据 → 有子节点 → 业务引用 → 知识库文件」
+    /// 删除前的守卫检查，按「不存在/非业务节点 → 初始数据 → 一级业务大类 → 有子节点 → 业务引用 → 知识库文件」
     /// 顺序返回第一个不通过的原因；全部通过时 <c>CanDelete=true</c>、<c>Reason=""</c>。
+    /// 初始数据的判定在前，因此历史 Level 1 节点仍报「初始数据」而不是「一级业务大类只读」。
     /// </summary>
     public ServiceTypeDeleteCheck CanDelete(int id)
     {
@@ -221,6 +222,11 @@ public sealed class ServiceTypeService
 
         if (FileDictionaryRules.IsLegacyBusinessNode(target))
             return Fail($"「{target.Name}」是初始数据，不能删除");
+
+        // 一级业务大类与 Update 一致，一律只读（正常初始数据会先命中上面的初始数据检查）。
+        var map = all.ToDictionary(f => f.FileDictionaryId);
+        if (EffectiveLevel(target, map) == 1)
+            return Fail("一级业务大类只读");
 
         // 任意子节点（包括用户 Folder）都先拦下，避免删出孤儿。
         var childCount = all.Count(f => f.ParentId == id);
