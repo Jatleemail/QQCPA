@@ -1067,8 +1067,12 @@ public partial class ProjectListPage : UserControl
                 return;
             }
 
-            // 流程事实：与列表 LoadData 共用 LoadNodeNames（open 当前行节点名/终端/HasHistory）
-            var nodeNames = LoadNodeNames(projections.Select(p => p.TransationGuid));
+            // 流程事实：与列表 LoadData 共用 LoadNodeNames（open 当前行节点名/终端/HasHistory）。
+            // 仅勾选「状态」列时才需要；未勾选时跳过两笔流程查询，状态文本也不会被取值。
+            var needStatus = columns.Any(c => c.Key == "FlowStatus");
+            var nodeNames = needStatus
+                ? LoadNodeNames(projections.Select(p => p.TransationGuid))
+                : new Dictionary<string, (string? OpenNodeName, bool IsTerminal, bool HasHistory)>();
 
             // 应收 / 已收 金额（按合同汇总，等价老系统 SP 中的子查询）
             var contractIds = projections.Where(p => p.ContractId > 0).Select(p => p.ContractId).Distinct().ToList();
@@ -1090,7 +1094,9 @@ public partial class ProjectListPage : UserControl
             // 名称/状态文本在写单元格前一次性解析（静态列元数据只做取值）
             var exportRows = projections.Select(p => new ProjectExportRow
             {
-                StatusText = ResolveStatusText(p.Status, p.TransationGuid, nodeNames),
+                StatusText = needStatus
+                    ? ResolveStatusText(p.Status, p.TransationGuid, nodeNames)
+                    : "",
                 ProjectNumber = p.ProjectNumber ?? "",
                 Name = p.Name ?? "",
                 SalesUserName = LookupUser(p.SalesUserId),
@@ -1111,8 +1117,9 @@ public partial class ProjectListPage : UserControl
             using var pkg = new ExcelPackage();
             var sheet = pkg.Workbook.Worksheets.Add("项目列表");
 
-            for (var col = 0; col < columns.Count; col++)
-                sheet.Cells[1, col + 1].Value = columns[col].Header;
+            var headers = BuildExportHeaders(selectedKeys);
+            for (var col = 0; col < headers.Length; col++)
+                sheet.Cells[1, col + 1].Value = headers[col];
 
             for (var i = 0; i < exportRows.Count; i++)
             {

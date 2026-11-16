@@ -3,6 +3,8 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Threading;
+using System.Windows.Threading;
 using QQCPA.Views.ProjectManagement;
 using Xunit;
 
@@ -99,6 +101,80 @@ public sealed class ProjectListExportFieldSelectionTests
         rowType.GetProperty("StatusText")!.SetValue(row, "财务审核");
 
         Assert.Equal("财务审核", selector.DynamicInvoke(row));
+    }
+
+    [Fact(DisplayName = "TC-PROJEXPFLD-07 状态接线：伪造流程事实经 ResolveStatusText 三路径")]
+    public void StatusResolution_WiresForgedFlowFactsThroughResolver()
+    {
+        // 回归哨兵：若导出状态改回 LookupStatus（92→「进行中」）或另写一套判定，
+        // g1/g2/g3 三条断言会立刻失败，而不像 TC-06 那样只回读预先塞死的 StatusText。
+        var observed = RunOnSta(() =>
+        {
+            var page = new ProjectListPage();
+            var resolve = typeof(ProjectListPage).GetMethod(
+                "ResolveStatusText", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+            var nodeNames = new Dictionary<string, (string? OpenNodeName, bool IsTerminal, bool HasHistory)>
+            {
+                ["g1"] = ("财务审核", false, true),     // open 非终端 → 节点名
+                ["g2"] = (null, false, true),            // 无 open 有历史 → 已结束
+                ["g3"] = ("报告完成", true, true)        // open 终端 + Status94 → 已结束
+            };
+            string Resolve(short status, string? guid)
+                => (string)resolve.Invoke(page, new object?[] { status, guid, nodeNames })!;
+
+            // 状态字典兜底：无任何流程事实时使用页面真实 _statusLookup（与界面 LookupStatus 同源）
+            var lookup = (Dictionary<short, string>)typeof(ProjectListPage)
+                .GetField("_statusLookup", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .GetValue(page)!;
+            var fallbackStatus = lookup.ContainsKey((short)95)
+                ? (short)95
+                : lookup.Count > 0 ? lookup.Keys.First() : (short)0;
+            var expectedFallback = lookup.TryGetValue(fallbackStatus, out var text)
+                ? text : fallbackStatus.ToString();
+
+            return (
+                openNode: Resolve((short)92, "g1"),
+                historyEnded: Resolve((short)92, "g2"),
+                terminalEnded: Resolve((short)94, "g3"),
+                fallback: Resolve(fallbackStatus, null),
+                expectedFallback);
+        });
+
+        Assert.Equal("财务审核", observed.openNode);
+        Assert.Equal("已结束", observed.historyEnded);
+        Assert.Equal("已结束", observed.terminalEnded);
+        Assert.Equal(observed.expectedFallback, observed.fallback);
+    }
+
+    private static readonly TimeSpan StaTimeout = TimeSpan.FromSeconds(90);
+
+    /// <summary>在 STA 线程构造页面并反射调用实例方法（同 ProjectListPageCheckboxTests 的直测模式；
+    /// 本仓无 InternalsVisibleTo，页面未挂窗口也能构造）。</summary>
+    private static T RunOnSta<T>(Func<T> action)
+    {
+        Exception? error = null;
+        T result = default!;
+        using var done = new ManualResetEventSlim(false);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var dispatcher = Dispatcher.CurrentDispatcher;
+                SynchronizationContext.SetSynchronizationContext(
+                    new DispatcherSynchronizationContext(dispatcher));
+                result = action();
+            }
+            catch (Exception ex) { error = ex; }
+            finally { done.Set(); }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.IsBackground = true;
+        thread.Start();
+        if (!done.Wait(StaTimeout))
+            throw new TimeoutException("STA 测试线程超时");
+        if (error != null) throw new Exception("STA 测试线程异常", error);
+        return result;
     }
 
     private sealed record ColumnInfo(string Key, string Header, object Instance);
