@@ -56,6 +56,10 @@ public partial class ProjectChatPanel : UserControl
     public int LoadedMessageCountForTest => _messages.Count;
     /// <summary>直测用只读视图：加载序号（幂等命中时不增长）。</summary>
     public long LoadStampForTest => _loadStamp;
+    /// <summary>直测用：输入框与发送按钮（x:Name 字段默认 internal，测试程序集不可见）。
+    /// E2E 用例需要以真实处理器路径触发发送（见 DingTalkLijianE2ETests）。</summary>
+    public System.Windows.Controls.TextBox MsgInputForTest => MsgInput;
+    public System.Windows.Controls.Button SendBtnForTest => SendBtn;
 
     public ProjectChatPanel() : this(null) { }
 
