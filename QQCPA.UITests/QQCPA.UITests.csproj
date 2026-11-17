@@ -23,6 +23,8 @@
   <ItemGroup>
     <ProjectReference Include="..\QQCPA\QQCPA.csproj" />
     <ProjectReference Include="..\QQCPA.MigrationTool\QQCPA.MigrationTool.csproj" />
+    <!-- FileServer 后端服务直测（DingTalkApi：假 HttpMessageHandler + 内存配置，不触网） -->
+    <ProjectReference Include="..\QQCPA.FileServer\QQCPA.FileServer.csproj" />
   </ItemGroup>
 
   <!-- 测试进程读取自身 App.config 的连接串与 FTP 配置（ConfigurationManager 读宿主进程配置） -->

@@ -6,6 +6,10 @@ using QQCPA.FileServer;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// 本地覆盖配置（含钉钉 ClientSecret，不入库）：默认加载器已在 appsettings.json 之后，
+// 此处再叠加更高优先级的 appsettings.local.json（缺失时忽略）
+builder.Configuration.AddJsonFile("appsettings.local.json", optional: true, reloadOnChange: false);
+
 // ---- FTP 服务（配置与原 Generic Host 版本一致） ----
 var ftpUser = builder.Configuration.GetValue<string>("FtpServer:Username") ?? "qqcpa";
 var ftpPass = builder.Configuration.GetValue<string>("FtpServer:Password") ?? "qqcpa123";
@@ -43,6 +47,9 @@ var projectSvc = new ChatUploadService(projectFilesRoot);
 var knowledgeRoot = builder.Configuration.GetValue<string>("Knowledge:RootPath") ?? ftpRoot;
 var knowledgeSvc = new ChatUploadService(knowledgeRoot);
 
+// 钉钉代理（token 缓存单例；凭证来自 DingTalk:* 配置，secret 只在 appsettings.local.json）
+builder.Services.AddSingleton(sp => new DingTalkApi(sp.GetRequiredService<IConfiguration>()));
+
 var app = builder.Build();
 app.UseCors();
 
@@ -66,6 +73,35 @@ app.MapPost("/api/projectfiles/mkdir", (ProjectFilesMkdirRequest req) =>
 {
     try { return Results.Ok(new { path = projectSvc.CreateDirectory(req.ProjectId, req.RelativePath) }); }
     catch (ArgumentException) { return Results.BadRequest("非法相对路径"); }
+});
+
+// ---- 钉钉代理端点：客户端（后续任务）按此响应格式解析 ----
+// 通讯录：{ "users": [ { "userId", "name", "deptNames" } ] }
+app.MapGet("/api/dingtalk/contacts", async (DingTalkApi dingTalk) =>
+{
+    try
+    {
+        return Results.Ok(new { users = await dingTalk.GetContactsAsync() });
+    }
+    catch (Exception ex)
+    {
+        return Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status502BadGateway);
+    }
+});
+
+// 机器人批量提醒：body { "userIds": [], "content": "" } → { "ok", "error" }
+// 失败也返回 200 + ok=false：让客户端记日志而非触发重试风暴
+app.MapPost("/api/dingtalk/robot/send", async (DingTalkRobotSendRequest req, DingTalkApi dingTalk) =>
+{
+    try
+    {
+        return Results.Ok(await dingTalk.SendRobotAsync(
+            req.UserIds ?? Array.Empty<string>(), req.Content ?? ""));
+    }
+    catch (Exception ex)
+    {
+        return Results.Ok(new DingTalkSendResult(false, ex.Message));
+    }
 });
 
 // ---- 项目群聊实时推送 Hub ----

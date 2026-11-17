@@ -368,3 +368,6 @@ mr-*.csv
 /.log-*
 /.superpowers/
 dingtalk-sdk-cshap/
+
+# 本地覆盖配置（含钉钉 ClientSecret，绝不入库）
+/QQCPA.FileServer/appsettings.local.json
