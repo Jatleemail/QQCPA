@@ -93,6 +93,9 @@ public partial class MainWindow : ThemedWindow
 
         BuildMenuTree();
 
+        // 文件夹任务完成后的钉钉提醒（面板实例各自持有聊天提醒器；进程级 Manager 在这里注入一次）
+        ChatUploadManager.Instance.DingTalkNotifier = DingTalkNotifyService.Create();
+
         // 登录后全局扫描：续传上次进程被杀时留下的上传任务（跨应用重启的断点续传）
         _ = ChatUploadManager.Instance.ScanAndResumeAsync();
     }

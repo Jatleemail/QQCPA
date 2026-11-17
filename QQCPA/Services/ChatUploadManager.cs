@@ -65,6 +65,14 @@ public class ChatUploadManager : IDisposable
         _chat.Reconnected += OnChatReconnected;
     }
 
+    /// <summary>文件夹任务完成时的钉钉机器人提醒器。由生产入口（MainWindow_Loaded）注入；
+    /// 测试构造的 Manager 保持 null，绝不发真实提醒。透传给内部 ChatService 的同名属性。</summary>
+    public DingTalkNotifyService? DingTalkNotifier
+    {
+        get => _chat.DingTalkNotifier;
+        set => _chat.DingTalkNotifier = value;
+    }
+
     /// <summary>按任务域选传输服务：文件管理域走 /api/projectfiles/*（独立存储根），聊天域走 /api/chat/*。</summary>
     private ChatFileService SvcFor(ProjUploadTask task) =>
         (UploadTaskDomain)task.TaskType == UploadTaskDomain.ProjectFiles ? _fileProject : _file;
@@ -394,7 +402,8 @@ public class ChatUploadManager : IDisposable
         }
     }
 
-    /// <summary>全部传完：聊天域写唯一一条 MessageType=2 消息 → 广播；文件管理域不写任何消息（spec §7）。</summary>
+    /// <summary>全部传完：聊天域写唯一一条 MessageType=2 消息 → 广播；文件管理域不写任何消息（spec §7）。
+    /// 两个域都发一条钉钉提醒（一次任务完成 = 一条提醒，不是每个文件一条）。</summary>
     private async Task FinishAsync(ProjUploadTask task, int totalFiles, long totalBytes)
     {
         if ((UploadTaskDomain)task.TaskType == UploadTaskDomain.Chat)
@@ -411,7 +420,20 @@ public class ChatUploadManager : IDisposable
         }
         SetFailCount(task.UploadTaskId, 0);
         SetStatus(task.UploadTaskId, UploadTaskStatus.Completed);
+
+        if (totalFiles > 0)
+        {
+            var domain = (UploadTaskDomain)task.TaskType;
+            _ = _chat.DingTalkNotifier?.NotifyFolderAsync(
+                task.ProjectId, task.SenderId, task.FolderName, totalFiles, domain);
+        }
     }
+
+    /// <summary>直测缝：执行一次与 worker 完全相同的「文件夹收尾」路径（聊天域写消息、
+    /// 两域发提醒、置完成），不启动 worker、不要求任务行存在。
+    /// 本仓没有 InternalsVisibleTo，故为 public（与其它 *ForTest 缝一致）。生产不使用。</summary>
+    public Task FinishTaskForTestAsync(ProjUploadTask task, int totalFiles, long totalBytes = 0)
+        => FinishAsync(task, totalFiles, totalBytes);
 
     // ---------- 状态写库 ----------
 

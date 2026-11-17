@@ -21,6 +21,13 @@ public class ChatService
     private readonly HubConnection _hub;
     private int _currentProjectId;
 
+    /// <summary>
+    /// 群聊相关操作的钉钉机器人提醒器。保持 nullable 且不进入构造器：
+    /// 直测/无接线环境下为 null，所有触发点用 null 条件调用。
+    /// 生产面板在**自建** ChatService 的构造处注入，测试注入的替身保持原样。
+    /// </summary>
+    public DingTalkNotifyService? DingTalkNotifier { get; set; }
+
     /// <summary>收到服务器广播（projectId, messageId）时触发。</summary>
     public event Action<int, int>? MessageReceived;
 

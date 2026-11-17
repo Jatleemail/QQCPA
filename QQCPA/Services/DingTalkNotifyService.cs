@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using QQCPA.Data;
@@ -30,6 +31,10 @@ public class DingTalkNotifyService
     private readonly SageLightDbContext _db;
     private readonly IDingTalkClient _dingtalk;
 
+    /// <summary>服务实例被多个面板共享，而 DbContext 不是线程安全的；串行化整条发送流程。
+    /// 每次等待后都在 finally 里释放，确保异常/提前返回都不会把信号量吞掉。</summary>
+    private readonly SemaphoreSlim _sendGate = new(1, 1);
+
     public DingTalkNotifyService(SageLightDbContext db, IDingTalkClient dingtalk)
     {
         _db = db ?? throw new ArgumentNullException(nameof(db));
@@ -46,9 +51,13 @@ public class DingTalkNotifyService
 
     public Task NotifyUploadAsync(
         int projectId, int senderId, IReadOnlyList<string> fileNames, UploadTaskDomain domain)
-        => NotifyCoreAsync(projectId, senderId,
+    {
+        // 空批次（全部「已存在」跳过 / 取消 / 零新文件）不发提醒，也不触发任何查库。
+        if (fileNames is null || fileNames.Count == 0) return Task.CompletedTask;
+        return NotifyCoreAsync(projectId, senderId,
             (projectName, senderName) =>
                 BuildUploadMessage(projectName, senderName, fileNames, domain));
+    }
 
     public Task NotifyFolderAsync(
         int projectId, int senderId, string folderName, int fileCount, UploadTaskDomain domain)
@@ -111,25 +120,34 @@ public class DingTalkNotifyService
     {
         try
         {
-            var members = await LoadMembersAsync(projectId).ConfigureAwait(false);
-            var recipients = SelectRecipients(members, senderId);
-            if (recipients.Count == 0) return;
-
-            var dingTalkUserIds = await LoadDingTalkUserIdsAsync(recipients).ConfigureAwait(false);
-            if (dingTalkUserIds.Count == 0) return;
-
-            var projectName = await LoadProjectNameAsync(projectId).ConfigureAwait(false);
-            var senderName = await LoadSenderNameAsync(senderId).ConfigureAwait(false);
-            var message = buildMessage(projectName, senderName);
-
-            var (ok, error) = await _dingtalk
-                .SendRobotMessageAsync(dingTalkUserIds, message)
-                .ConfigureAwait(false);
-            if (!ok)
+            // 共享实例 + 非线程安全 DbContext：同一时刻只允许一条通知在跑。
+            await _sendGate.WaitAsync().ConfigureAwait(false);
+            try
             {
-                Debug.WriteLine(
-                    $"[DingTalkNotify] 机器人提醒发送失败（projectId={projectId}, " +
-                    $"senderId={senderId}）：{error}");
+                var members = await LoadMembersAsync(projectId).ConfigureAwait(false);
+                var recipients = SelectRecipients(members, senderId);
+                if (recipients.Count == 0) return;
+
+                var dingTalkUserIds = await LoadDingTalkUserIdsAsync(recipients).ConfigureAwait(false);
+                if (dingTalkUserIds.Count == 0) return;
+
+                var projectName = await LoadProjectNameAsync(projectId).ConfigureAwait(false);
+                var senderName = await LoadSenderNameAsync(senderId).ConfigureAwait(false);
+                var message = buildMessage(projectName, senderName);
+
+                var (ok, error) = await _dingtalk
+                    .SendRobotMessageAsync(dingTalkUserIds, message)
+                    .ConfigureAwait(false);
+                if (!ok)
+                {
+                    Debug.WriteLine(
+                        $"[DingTalkNotify] 机器人提醒发送失败（projectId={projectId}, " +
+                        $"senderId={senderId}）：{error}");
+                }
+            }
+            finally
+            {
+                _sendGate.Release();
             }
         }
         catch (Exception ex)

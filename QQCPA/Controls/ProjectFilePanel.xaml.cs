@@ -53,6 +53,9 @@ public partial class ProjectFilePanel : UserControl
 {
     private readonly ChatFileService _file;
     private readonly ChatFileService _chatFile;
+    /// <summary>文件管理域上传完成后的钉钉提醒器（每轮批量一条）。单参构造时为 null：
+    /// 直测不接线也不会炸；生产用无参构造注入真实实例。</summary>
+    private readonly DingTalkNotifyService? _dingTalkNotifier;
     private readonly ChatUploadManager _uploads = ChatUploadManager.Instance;
     private readonly ChatFolderDownloader _downloader;
     private readonly ChatFolderDownloader _chatDownloader;
@@ -89,13 +92,15 @@ public partial class ProjectFilePanel : UserControl
         ? 0
         : NormalizedScopeRoot.Split('/', StringSplitOptions.RemoveEmptyEntries).Length;
 
-    public ProjectFilePanel() : this(null, null) { }
+    public ProjectFilePanel() : this(null, null, DingTalkNotifyService.Create()) { }
 
     /// <summary>服务可注入：测试把 ChatFileService 指向死端口构造「服务端不可用」场景
-    /// （与 ChatUploadManager 同一做法，spec §11.1 T8）。</summary>
-    public ProjectFilePanel(ChatFileService? managedService, ChatFileService? chatService)
+    /// （与 ChatUploadManager 同一做法，spec §11.1 T8）。测试不传 notifier → 保持 null。</summary>
+    public ProjectFilePanel(ChatFileService? managedService, ChatFileService? chatService,
+        DingTalkNotifyService? dingTalkNotifier = null)
     {
         InitializeComponent();
+        _dingTalkNotifier = dingTalkNotifier;
         _file = managedService ?? new ChatFileService(null, "projectfiles");
         _chatFile = chatService ?? new ChatFileService(null, "chat");
         _downloader = new ChatFolderDownloader(_file);
@@ -581,6 +586,7 @@ public partial class ProjectFilePanel : UserControl
         UploadPanel.Visibility = Visibility.Visible;
         UploadProgress.Value = 0;
         var done = 0;
+        var uploadedNames = new List<string>();
         try
         {
             foreach (var (local, rel) in pending)
@@ -590,9 +596,18 @@ public partial class ProjectFilePanel : UserControl
                 var progress = new Progress<double>(frac => UploadProgress.Value = frac * 100);
                 await _file.UploadFileAsync(_projectId, rel, local, progress, _inlineUploadCts.Token);
                 done++;
+                uploadedNames.Add(Path.GetFileName(rel));
                 UploadProgress.Value = 100;
             }
             ShowStatus($"上传完成：{done} 个文件（已存在跳过 {files.Count - done} 个）");
+
+            // 一次多选上传只发一条提醒；取消/全部已存在跳过时不发（uploadedNames 为空）。
+            if (uploadedNames.Count > 0)
+            {
+                _ = _dingTalkNotifier?.NotifyUploadAsync(
+                    _projectId, Session.CurrentUser?.UserId ?? 0, uploadedNames,
+                    UploadTaskDomain.ProjectFiles);
+            }
         }
         catch (OperationCanceledException)
         {

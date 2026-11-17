@@ -179,6 +179,78 @@ public class DingTalkNotifyServiceTests
         }
     }
 
+    [Fact(DisplayName = "TC-DTN-10 NotifyUploadAsync 空清单不发机器人消息（无 SendRobotMessageAsync 调用）")]
+    public async Task NotifyUploadAsync_EmptyOrNullList_DoesNotSend()
+    {
+        BackendSession.LoginAsTestUser();
+        var snapshot = SnapshotMappings();
+
+        try
+        {
+            var (projectId, senderId) = EnsureNotifiableTarget();
+
+            var client = new RecordingDingTalkClient();
+            using (var db = new SageLightDbContext())
+            {
+                var service = new DingTalkNotifyService(db, client);
+                await service.NotifyUploadAsync(projectId, senderId,
+                    Array.Empty<string>(), UploadTaskDomain.Chat);
+                await service.NotifyUploadAsync(projectId, senderId,
+                    null!, UploadTaskDomain.ProjectFiles);
+            }
+
+            Assert.Empty(client.Calls);
+        }
+        finally
+        {
+            RestoreSnapshot(snapshot);
+        }
+    }
+
+    [Fact(DisplayName = "TC-DTN-11 串行连续两次 NotifyTextAsync：两次都完整走完发送（信号量不吞单）")]
+    public async Task NotifyTextAsync_TwoSequentialCalls_BothSend()
+    {
+        BackendSession.LoginAsTestUser();
+        var snapshot = SnapshotMappings();
+
+        try
+        {
+            var (projectId, senderId) = EnsureNotifiableTarget();
+
+            var client = new RecordingDingTalkClient();
+            using (var db = new SageLightDbContext())
+            {
+                var service = new DingTalkNotifyService(db, client);
+                await service.NotifyTextAsync(projectId, senderId, "第一条");
+                await service.NotifyTextAsync(projectId, senderId, "第二条");
+            }
+
+            Assert.Equal(2, client.Calls.Count);
+            Assert.Contains(client.Calls, c => c.Content.Contains("第一条"));
+            Assert.Contains(client.Calls, c => c.Content.Contains("第二条"));
+        }
+        finally
+        {
+            RestoreSnapshot(snapshot);
+        }
+    }
+
+    /// <summary>挑一个真实项目，给全部非发送者的在职成员补齐临时映射：保证通知一定会走到发送客户端。</summary>
+    private (int ProjectId, int SenderId) EnsureNotifiableTarget()
+    {
+        var pick = PickProjectWithNotifiableMembers();
+        var distinct = DistinctMembers(pick.Members);
+        var senderId = FirstActive(distinct).UserId;
+
+        var recipients = DingTalkNotifyService.SelectRecipients(
+            distinct.Select(m => (m.UserId, m.Status)).ToList(), senderId);
+        var alreadyMapped = LoadMappedUserIds(recipients);
+        foreach (var userId in recipients.Where(id => !alreadyMapped.Contains(id)))
+            InsertMapping(userId);
+
+        return (pick.ProjectId, senderId);
+    }
+
     // ---------------------------------------------------------------------- fakes
 
     /// <summary>记录每次机器人发送；通讯录不涉及，返回空。</summary>

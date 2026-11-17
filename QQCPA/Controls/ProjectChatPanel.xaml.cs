@@ -63,7 +63,16 @@ public partial class ProjectChatPanel : UserControl
     public ProjectChatPanel(ChatService? chat)
     {
         InitializeComponent();
-        _chat = chat ?? new ChatService();
+        if (chat is null)
+        {
+            _chat = new ChatService();
+            // 仅为面板自建的实例接线：测试注入的 ChatService 保持 DingTalkNotifier=null。
+            _chat.DingTalkNotifier = DingTalkNotifyService.Create();
+        }
+        else
+        {
+            _chat = chat;
+        }
         _downloader = new ChatFolderDownloader(_file);
         MsgList.ItemsSource = _messages;
         _chat.MessageReceived += OnMessageReceived;
@@ -230,6 +239,8 @@ public partial class ProjectChatPanel : UserControl
             var msg = await _chat.SendTextAsync(_projectId, text);
             Append(msg);
             await _chat.NotifyNewMessageAsync(_projectId, msg.MessageId);
+            _ = _chat.DingTalkNotifier?.NotifyTextAsync(
+                _projectId, msg.SenderId ?? Session.CurrentUser?.UserId ?? 0, text);
         }
         catch (Exception ex)
         {
@@ -437,6 +448,7 @@ public partial class ProjectChatPanel : UserControl
     private async Task UploadPathsAsync(List<string> paths)
     {
         if (_projectId <= 0 || !_canChat || paths.Count == 0) return;
+        var uploadedNames = new List<string>();
         try
         {
             foreach (var p in paths)
@@ -450,10 +462,18 @@ public partial class ProjectChatPanel : UserControl
                 {
                     var name = Path.GetFileName(p);
                     ShowStatus($"上传 {name} ...");
-                    await UploadSingleAsync(p, name, name);
+                    if (await UploadSingleAsync(p, name, name))
+                        uploadedNames.Add(name);
                 }
             }
             ShowStatus("");
+
+            // 一次多选上传只发一条提醒：只统计本轮真正新落库的文件（已存在跳过的已剔除）。
+            if (uploadedNames.Count > 0)
+            {
+                _ = _chat.DingTalkNotifier?.NotifyUploadAsync(
+                    _projectId, Session.CurrentUser?.UserId ?? 0, uploadedNames, UploadTaskDomain.Chat);
+            }
         }
         catch (Exception ex)
         {
@@ -461,12 +481,14 @@ public partial class ProjectChatPanel : UserControl
         }
     }
 
-    private async Task UploadSingleAsync(string localPath, string displayName, string relativePath)
+    /// <summary>上传单个文件；返回 true 表示本轮确实写了一条新的文件消息（已存在跳过为 false）。</summary>
+    private async Task<bool> UploadSingleAsync(string localPath, string displayName, string relativePath)
     {
         if (_chat.FileMessageExists(_projectId, relativePath.Replace('\\', '/')))
-            return; // 已存在，防重复消息
+            return false; // 已存在，防重复消息
         var (rel, size) = await _file.UploadFileAsync(_projectId, relativePath, localPath);
         await AddFileMessageAsync(displayName, rel, size);
+        return true;
     }
 
     private async Task AddFileMessageAsync(string displayName, string relativePath, long size)
