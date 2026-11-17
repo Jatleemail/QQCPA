@@ -142,6 +142,8 @@ public partial class SageLightDbContext : DbContext
 
     public virtual DbSet<SysUser> SysUsers { get; set; }
 
+    public virtual DbSet<SysUserDingTalk> SysUserDingTalks { get; set; }
+
     public virtual DbSet<SysUserLog> SysUserLogs { get; set; }
 
     public virtual DbSet<SysUserRole> SysUserRoles { get; set; }
@@ -920,6 +922,19 @@ public partial class SageLightDbContext : DbContext
         modelBuilder.Entity<SysUser>(entity =>
         {
             entity.Property(e => e.CreateTime).HasDefaultValueSql("(getdate())");
+        });
+
+        modelBuilder.Entity<SysUserDingTalk>(entity =>
+        {
+            entity.ToTable("sys_user_dingtalk", tb => tb.HasComment("钉钉用户与系统用户映射表"));
+
+            entity.Property(e => e.DingTalkUserId).HasComment("钉钉通讯录 userid");
+            entity.Property(e => e.DingTalkName).HasComment("钉钉姓名快照");
+            entity.Property(e => e.DingTalkDept).HasComment("钉钉部门路径快照");
+            entity.Property(e => e.MatchType).HasComment("auto=同步自动匹配 manual=人工绑定");
+            entity.Property(e => e.SyncTime).HasComment("最近一次同步/绑定时间");
+            entity.Property(e => e.UserId).HasComment("对应 Sys_User.UserID");
+            entity.Property(e => e.CreateTime).HasComment("创建时间");
         });
 
         modelBuilder.Entity<SysUserRole>(entity =>
