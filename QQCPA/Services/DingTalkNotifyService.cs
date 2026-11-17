@@ -1,0 +1,196 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Threading.Tasks;
+using Microsoft.EntityFrameworkCore;
+using QQCPA.Data;
+
+namespace QQCPA.Services;
+
+/// <summary>
+/// 钉钉机器人提醒（fire-and-forget）：按项目成员筛收件人 → 查映射 → 拼文案 → 单次批量发送。
+///
+/// 契约（spec §通知粒度）：
+/// - 所有 Notify* 方法 catch-all，任何异常只写 <see cref="Debug"/>，绝不向调用方抛出；
+/// - 无收件人（或收件人都没有钉钉映射）时静默返回，不发 HTTP；
+/// - 排除发送者本人、排除非在职（29 终止 / 0 离职，见 <see cref="DingTalkUserMatcher.IsActive"/>）；
+/// - 映射不分 MatchType：auto 与 manual 都发；按 UserId 去重。
+///
+/// 文案/筛选函数均为静态纯函数，便于内存直测（见 DingTalkNotifyServiceTests）。
+/// </summary>
+public class DingTalkNotifyService
+{
+    public const string UnknownProjectName = "未知项目";
+    public const string UnknownSenderName = "未知用户";
+
+    /// <summary>超过该数量的文件只列前 N 个，其余用「等 N 个文件」概括。</summary>
+    private const int MaxListedFiles = 3;
+
+    private readonly SageLightDbContext _db;
+    private readonly IDingTalkClient _dingtalk;
+
+    public DingTalkNotifyService(SageLightDbContext db, IDingTalkClient dingtalk)
+    {
+        _db = db ?? throw new ArgumentNullException(nameof(db));
+        _dingtalk = dingtalk ?? throw new ArgumentNullException(nameof(dingtalk));
+    }
+
+    /// <summary>生产入口：无参 DbContext（与项目现有用法一致）+ 默认 HTTP 客户端。</summary>
+    public static DingTalkNotifyService Create()
+        => new(new SageLightDbContext(), new DingTalkClientService());
+
+    public Task NotifyTextAsync(int projectId, int senderId, string content)
+        => NotifyCoreAsync(projectId, senderId,
+            (projectName, senderName) => BuildTextMessage(projectName, senderName, content));
+
+    public Task NotifyUploadAsync(
+        int projectId, int senderId, IReadOnlyList<string> fileNames, UploadTaskDomain domain)
+        => NotifyCoreAsync(projectId, senderId,
+            (projectName, senderName) =>
+                BuildUploadMessage(projectName, senderName, fileNames, domain));
+
+    public Task NotifyFolderAsync(
+        int projectId, int senderId, string folderName, int fileCount, UploadTaskDomain domain)
+        => NotifyCoreAsync(projectId, senderId,
+            (projectName, senderName) =>
+                BuildFolderMessage(projectName, senderName, folderName, fileCount, domain));
+
+    // ------------------------------------------------------------------ 文案（纯）
+
+    public static string BuildTextMessage(string projectName, string senderName, string content)
+        => $"【QQCPA·{projectName}】{senderName}：{content ?? string.Empty}";
+
+    /// <summary>
+    /// 单文件：`上传了文件 a.pdf（域）`；2~3 个全列；&gt;3 个列前 3 + ` 等 N 个文件`。
+    /// </summary>
+    public static string BuildUploadMessage(
+        string projectName, string senderName, IReadOnlyList<string> fileNames,
+        UploadTaskDomain domain)
+    {
+        var names = (fileNames ?? Array.Empty<string>())
+            .Select(n => n ?? string.Empty)
+            .ToList();
+
+        var listed = names.Count <= MaxListedFiles
+            ? string.Join("、", names)
+            : string.Join("、", names.Take(MaxListedFiles)) + $" 等 {names.Count} 个文件";
+
+        return $"【QQCPA·{projectName}】{senderName} 上传了文件 {listed}（{DomainLabel(domain)}）";
+    }
+
+    public static string BuildFolderMessage(
+        string projectName, string senderName, string folderName, int fileCount,
+        UploadTaskDomain domain)
+        => $"【QQCPA·{projectName}】{senderName} 上传了文件夹 {folderName}" +
+           $"（{fileCount} 个文件）（{DomainLabel(domain)}）";
+
+    public static string DomainLabel(UploadTaskDomain domain) => domain switch
+    {
+        UploadTaskDomain.Chat => "群聊",
+        UploadTaskDomain.ProjectFiles => "文件管理",
+        _ => "未知",
+    };
+
+    /// <summary>排除发送者、排除非在职、按 UserId 去重（保持首次出现顺序）。</summary>
+    public static List<int> SelectRecipients(
+        IReadOnlyList<(int UserId, short Status)> members, int senderId)
+    {
+        var list = members ?? Array.Empty<(int UserId, short Status)>();
+        return list
+            .Where(m => m.UserId != senderId && DingTalkUserMatcher.IsActive(m.Status))
+            .Select(m => m.UserId)
+            .Distinct()
+            .ToList();
+    }
+
+    // ------------------------------------------------------------------ 发送流程
+
+    private async Task NotifyCoreAsync(
+        int projectId, int senderId, Func<string, string, string> buildMessage)
+    {
+        try
+        {
+            var members = await LoadMembersAsync(projectId).ConfigureAwait(false);
+            var recipients = SelectRecipients(members, senderId);
+            if (recipients.Count == 0) return;
+
+            var dingTalkUserIds = await LoadDingTalkUserIdsAsync(recipients).ConfigureAwait(false);
+            if (dingTalkUserIds.Count == 0) return;
+
+            var projectName = await LoadProjectNameAsync(projectId).ConfigureAwait(false);
+            var senderName = await LoadSenderNameAsync(senderId).ConfigureAwait(false);
+            var message = buildMessage(projectName, senderName);
+
+            var (ok, error) = await _dingtalk
+                .SendRobotMessageAsync(dingTalkUserIds, message)
+                .ConfigureAwait(false);
+            if (!ok)
+            {
+                Debug.WriteLine(
+                    $"[DingTalkNotify] 机器人提醒发送失败（projectId={projectId}, " +
+                    $"senderId={senderId}）：{error}");
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine(
+                $"[DingTalkNotify] 机器人提醒异常（projectId={projectId}, " +
+                $"senderId={senderId}）：{ex}");
+        }
+    }
+
+    /// <summary>项目成员 → (UserId, Status)。Proj_GroupMembers 本身没有状态列，状态从 Sys_User 关联取。</summary>
+    private async Task<List<(int UserId, short Status)>> LoadMembersAsync(int projectId)
+    {
+        var memberIds = await _db.ProjGroupMembers.AsNoTracking()
+            .Where(m => m.ProjectId == projectId && m.UserId != null)
+            .Select(m => m.UserId!.Value)
+            .Distinct()
+            .ToListAsync()
+            .ConfigureAwait(false);
+        if (memberIds.Count == 0) return new List<(int, short)>();
+
+        var rows = await _db.SysUsers.AsNoTracking()
+            .Where(u => memberIds.Contains(u.UserId))
+            .Select(u => new { u.UserId, u.Status })
+            .ToListAsync()
+            .ConfigureAwait(false);
+        return rows.Select(r => (r.UserId, r.Status)).ToList();
+    }
+
+    /// <summary>收件人 UserId → 钉钉 userid（单条 IN 查询；MatchType 不限，auto/manual 都发）。</summary>
+    private async Task<List<string>> LoadDingTalkUserIdsAsync(IReadOnlyList<int> recipients)
+    {
+        var ids = await _db.SysUserDingTalks.AsNoTracking()
+            .Where(m => recipients.Contains(m.UserId))
+            .Select(m => m.DingTalkUserId)
+            .ToListAsync()
+            .ConfigureAwait(false);
+
+        return ids.Where(id => !string.IsNullOrWhiteSpace(id))
+            .Select(id => id.Trim())
+            .Distinct()
+            .ToList();
+    }
+
+    private async Task<string> LoadProjectNameAsync(int projectId)
+    {
+        var name = await _db.ProjBaseInfos.AsNoTracking()
+            .Where(p => p.ProjectId == projectId)
+            .Select(p => p.Name)
+            .FirstOrDefaultAsync()
+            .ConfigureAwait(false);
+        return string.IsNullOrWhiteSpace(name) ? UnknownProjectName : name;
+    }
+
+    private async Task<string> LoadSenderNameAsync(int senderId)
+    {
+        var name = await _db.SysUsers.AsNoTracking()
+            .Where(u => u.UserId == senderId)
+            .Select(u => u.Name)
+            .FirstOrDefaultAsync()
+            .ConfigureAwait(false);
+        return string.IsNullOrWhiteSpace(name) ? UnknownSenderName : name;
+    }
+}

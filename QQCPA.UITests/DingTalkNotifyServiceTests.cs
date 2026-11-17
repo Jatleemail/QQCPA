@@ -1,0 +1,412 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Microsoft.EntityFrameworkCore;
+using QQCPA.Data;
+using QQCPA.Models;
+using QQCPA.Services;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace QQCPA.UITests;
+
+/// <summary>
+/// 钉钉机器人提醒服务直测：
+/// 1) 三个文案构造器与收件人筛选为纯函数，内存直测；
+/// 2) Notify* 用 BackendSession 真库 + fake IDingTalkClient，全程不触网。
+/// 每个真库用例用 "dt-test-{guid}" 前缀隔离临时映射行，finally 按快照 + 前缀清理。
+/// </summary>
+[Collection("QQCPA Backend")]
+public class DingTalkNotifyServiceTests
+{
+    private readonly ITestOutputHelper _out;
+    private readonly string _prefix = "dt-test-" + Guid.NewGuid().ToString("N");
+
+    public DingTalkNotifyServiceTests(ITestOutputHelper output) => _out = output;
+
+    // ---------------------------------------------------------------- 文案（纯）
+
+    [Fact(DisplayName = "TC-DTN-01 BuildTextMessage 精确模板")]
+    public void BuildTextMessage_ExactTemplate()
+    {
+        Assert.Equal("【QQCPA·某项目】张三：今晚发版",
+            DingTalkNotifyService.BuildTextMessage("某项目", "张三", "今晚发版"));
+    }
+
+    [Fact(DisplayName = "TC-DTN-02 DomainLabel：Chat=群聊，ProjectFiles=文件管理")]
+    public void DomainLabel_MapsBothDomains()
+    {
+        Assert.Equal("群聊", DingTalkNotifyService.DomainLabel(UploadTaskDomain.Chat));
+        Assert.Equal("文件管理", DingTalkNotifyService.DomainLabel(UploadTaskDomain.ProjectFiles));
+    }
+
+    [Fact(DisplayName = "TC-DTN-03 BuildUploadMessage 单文件：无枚举顿号")]
+    public void BuildUploadMessage_SingleFile()
+    {
+        Assert.Equal("【QQCPA·某项目】张三 上传了文件 a.pdf（群聊）",
+            DingTalkNotifyService.BuildUploadMessage(
+                "某项目", "张三", new[] { "a.pdf" }, UploadTaskDomain.Chat));
+    }
+
+    [Fact(DisplayName = "TC-DTN-04 BuildUploadMessage 恰好 3 个文件全部列出")]
+    public void BuildUploadMessage_ThreeFiles()
+    {
+        Assert.Equal("【QQCPA·某项目】张三 上传了文件 a.pdf、b.docx、c.xlsx（文件管理）",
+            DingTalkNotifyService.BuildUploadMessage(
+                "某项目", "张三", new[] { "a.pdf", "b.docx", "c.xlsx" },
+                UploadTaskDomain.ProjectFiles));
+    }
+
+    [Fact(DisplayName = "TC-DTN-05 BuildUploadMessage 4 个文件：前 3 个 + 等 4 个文件")]
+    public void BuildUploadMessage_FourFiles()
+    {
+        Assert.Equal("【QQCPA·某项目】张三 上传了文件 a.pdf、b.docx、c.xlsx 等 4 个文件（群聊）",
+            DingTalkNotifyService.BuildUploadMessage(
+                "某项目", "张三", new[] { "a.pdf", "b.docx", "c.xlsx", "d.ppt" },
+                UploadTaskDomain.Chat));
+    }
+
+    [Fact(DisplayName = "TC-DTN-06 BuildFolderMessage 精确模板")]
+    public void BuildFolderMessage_ExactTemplate()
+    {
+        Assert.Equal("【QQCPA·某项目】张三 上传了文件夹 资料（3 个文件）（文件管理）",
+            DingTalkNotifyService.BuildFolderMessage(
+                "某项目", "张三", "资料", 3, UploadTaskDomain.ProjectFiles));
+    }
+
+    [Fact(DisplayName = "TC-DTN-07 SelectRecipients：排除发送者、离职 0/29，按 UserId 去重")]
+    public void SelectRecipients_ExcludesSenderAndInactive_Dedupes()
+    {
+        var members = new List<(int UserId, short Status)>
+        {
+            (1, (short)27),   // 在职
+            (2, (short)28),   // 发送者（也被排除）
+            (3, (short)29),   // 终止
+            (4, (short)0),    // 离职
+            (1, (short)27),   // 重复行
+            (5, (short)27),   // 在职
+        };
+
+        var recipients = DingTalkNotifyService.SelectRecipients(members, senderId: 2);
+
+        Assert.Equal(new[] { 1, 5 }, recipients);
+    }
+
+    // ------------------------------------------------------------ 真库 Notify 流程
+
+    [Fact(DisplayName = "TC-DTN-08 NotifyTextAsync：发送客户端抛异常也被吞掉（catch-all 契约）")]
+    public async Task NotifyTextAsync_SendClientThrows_NeverPropagates()
+    {
+        BackendSession.LoginAsTestUser();
+        var snapshot = SnapshotMappings();
+
+        try
+        {
+            var pick = PickProjectWithNotifiableMembers();
+            var distinct = DistinctMembers(pick.Members);
+            var senderId = FirstActive(distinct).UserId;
+            var recipient = UnmappedActiveRecipient(distinct, senderId);
+            InsertMapping(recipient.UserId);
+
+            var client = new ThrowOnSendClient();
+            using (var db = new SageLightDbContext())
+            {
+                await new DingTalkNotifyService(db, client)
+                    .NotifyTextAsync(pick.ProjectId, senderId, "测试消息");
+            }
+
+            _out.WriteLine($"发送尝试次数={client.SendAttempts}");
+            Assert.True(client.SendAttempts > 0,
+                "前置条件不满足：消息根本没走到发送客户端，无法验证 catch-all 契约");
+        }
+        finally
+        {
+            RestoreSnapshot(snapshot);
+        }
+    }
+
+    [Fact(DisplayName = "TC-DTN-09 NotifyTextAsync：发往其它在职成员映射的钉钉 ID，文案含项目前后缀与发送者")]
+    public async Task NotifyTextAsync_RealProject_SendsToOtherActiveMappedMembers()
+    {
+        BackendSession.LoginAsTestUser();
+        var snapshot = SnapshotMappings();
+
+        try
+        {
+            var pick = PickProjectWithNotifiableMembers();
+            var distinct = DistinctMembers(pick.Members);
+            var senderId = FirstActive(distinct).UserId;
+
+            var recipients = DingTalkNotifyService.SelectRecipients(
+                distinct.Select(m => (m.UserId, m.Status)).ToList(), senderId);
+            Assert.NotEmpty(recipients);
+            Assert.DoesNotContain(senderId, recipients);
+
+            // 给尚无映射的收件人插临时映射；既有真实映射保留（同样应收到提醒）。
+            List<int> alreadyMapped = LoadMappedUserIds(recipients);
+            foreach (var userId in recipients.Where(id => !alreadyMapped.Contains(id)))
+                InsertMapping(userId);
+
+            var expectedDingTalkIds = LoadDingTalkIds(recipients);
+            Assert.NotEmpty(expectedDingTalkIds);
+
+            var senderName = LoadUserName(senderId);
+            var projectName = LoadProjectName(pick.ProjectId);
+
+            var client = new RecordingDingTalkClient();
+            using (var db = new SageLightDbContext())
+            {
+                await new DingTalkNotifyService(db, client)
+                    .NotifyTextAsync(pick.ProjectId, senderId, "今晚发版");
+            }
+
+            var call = Assert.Single(client.Calls);
+            _out.WriteLine($"收件钉钉ID={string.Join(",", call.UserIds)}；文案={call.Content}");
+
+            Assert.Equal(
+                expectedDingTalkIds.OrderBy(id => id, StringComparer.Ordinal).ToList(),
+                call.UserIds.OrderBy(id => id, StringComparer.Ordinal).ToList());
+            Assert.Equal(
+                DingTalkNotifyService.BuildTextMessage(projectName, senderName, "今晚发版"),
+                call.Content);
+            Assert.Contains("【QQCPA·", call.Content);
+            Assert.Contains(senderName, call.Content);
+        }
+        finally
+        {
+            RestoreSnapshot(snapshot);
+        }
+    }
+
+    // ---------------------------------------------------------------------- fakes
+
+    /// <summary>记录每次机器人发送；通讯录不涉及，返回空。</summary>
+    private sealed class RecordingDingTalkClient : IDingTalkClient
+    {
+        public List<(List<string> UserIds, string Content)> Calls { get; } = new();
+
+        public Task<List<DingTalkContact>> GetContactsAsync()
+            => Task.FromResult(new List<DingTalkContact>());
+
+        public Task<(bool Ok, string? Error)> SendRobotMessageAsync(
+            IReadOnlyList<string> userIds, string content)
+        {
+            Calls.Add((userIds.ToList(), content));
+            return Task.FromResult((true, (string?)null));
+        }
+    }
+
+    /// <summary>发送恒抛异常：用于验证服务的 catch-all 契约。</summary>
+    private sealed class ThrowOnSendClient : IDingTalkClient
+    {
+        public int SendAttempts { get; private set; }
+
+        public Task<List<DingTalkContact>> GetContactsAsync()
+            => Task.FromResult(new List<DingTalkContact>());
+
+        public Task<(bool Ok, string? Error)> SendRobotMessageAsync(
+            IReadOnlyList<string> userIds, string content)
+        {
+            SendAttempts++;
+            throw new InvalidOperationException("测试：机器人发送失败");
+        }
+    }
+
+    // -------------------------------------------------------------------- DB 工具
+
+    /// <summary>取一个真实项目：至少 2 名在职成员，且至少 1 名非发送者的在职成员尚无钉钉映射。</summary>
+    private (int ProjectId, List<(int UserId, short Status, string Name)> Members)
+        PickProjectWithNotifiableMembers()
+    {
+        using var db = new SageLightDbContext();
+
+        var projectIds = db.ProjGroupMembers.AsNoTracking()
+            .Where(m => m.ProjectId != null && m.UserId != null)
+            .Select(m => m.ProjectId!.Value)
+            .Distinct()
+            .Take(100)
+            .ToList();
+
+        foreach (var projectId in projectIds)
+        {
+            var members = LoadMembers(db, projectId);
+            var distinct = DistinctMembers(members);
+            var active = distinct.Where(m => DingTalkUserMatcher.IsActive(m.Status)).ToList();
+            if (active.Count < 2) continue;
+
+            var senderId = active[0].UserId;
+            var mapped = LoadMappedUserIds(otherIds: distinct.Select(m => m.UserId).ToList());
+            if (active.Skip(1).Any(m => !mapped.Contains(m.UserId)))
+                return (projectId, distinct);
+        }
+
+        throw new InvalidOperationException(
+            "真实库中找不到满足提醒测试条件的项目（至少 2 名在职成员，且有一名未映射的非发送者）");
+    }
+
+    private static List<(int UserId, short Status, string Name)> LoadMembers(
+        SageLightDbContext db, int projectId)
+    {
+        var userIds = db.ProjGroupMembers.AsNoTracking()
+            .Where(m => m.ProjectId == projectId && m.UserId != null)
+            .Select(m => m.UserId!.Value)
+            .Distinct()
+            .ToList();
+        if (userIds.Count == 0) return new List<(int, short, string)>();
+
+        var users = db.SysUsers.AsNoTracking()
+            .Where(u => userIds.Contains(u.UserId))
+            .Select(u => new { u.UserId, u.Status, u.Name })
+            .ToList();
+        return users.Select(u => (u.UserId, u.Status, u.Name ?? string.Empty)).ToList();
+    }
+
+    private static List<(int UserId, short Status, string Name)> DistinctMembers(
+        IReadOnlyList<(int UserId, short Status, string Name)> members)
+        => members.GroupBy(m => m.UserId).Select(g => g.First()).ToList();
+
+    private static (int UserId, short Status, string Name) FirstActive(
+        IReadOnlyList<(int UserId, short Status, string Name)> members)
+        => members.First(m => DingTalkUserMatcher.IsActive(m.Status));
+
+    private static (int UserId, short Status, string Name) UnmappedActiveRecipient(
+        IReadOnlyList<(int UserId, short Status, string Name)> members, int senderId)
+    {
+        var mapped = LoadMappedUserIds(members.Select(m => m.UserId).ToList());
+        var recipient = members.FirstOrDefault(m =>
+            m.UserId != senderId
+            && DingTalkUserMatcher.IsActive(m.Status)
+            && !mapped.Contains(m.UserId));
+        if (recipient.UserId == 0)
+            throw new InvalidOperationException("前置条件不满足：找不到未映射的在职收件人");
+        return recipient;
+    }
+
+    private static List<int> LoadMappedUserIds(IReadOnlyList<int> otherIds)
+    {
+        using var db = new SageLightDbContext();
+        return db.SysUserDingTalks.AsNoTracking()
+            .Where(m => otherIds.Contains(m.UserId))
+            .Select(m => m.UserId)
+            .ToList();
+    }
+
+    private static List<string> LoadDingTalkIds(IReadOnlyList<int> userIds)
+    {
+        using var db = new SageLightDbContext();
+        var ids = db.SysUserDingTalks.AsNoTracking()
+            .Where(m => userIds.Contains(m.UserId))
+            .Select(m => m.DingTalkUserId)
+            .ToList();
+        return ids.Where(id => !string.IsNullOrWhiteSpace(id))
+            .Select(id => id.Trim())
+            .Distinct()
+            .ToList();
+    }
+
+    /// <summary>插入一条临时 auto 映射（DingTalkUserID 带本用例唯一前缀）。</summary>
+    private void InsertMapping(int userId)
+    {
+        var stamp = new DateTime(2026, 11, 17, 8, 0, 0);
+        using var db = new SageLightDbContext();
+        db.SysUserDingTalks.Add(new SysUserDingTalk
+        {
+            UserId = userId,
+            // DingTalkUserID 列为 64 字符：前缀 40 + "-" + 8 位 = 49，留足余量。
+            DingTalkUserId = _prefix + "-" + Guid.NewGuid().ToString("N")[..8],
+            DingTalkName = "测试钉钉",
+            DingTalkDept = "",
+            MatchType = "auto",
+            SyncTime = stamp,
+            CreateTime = stamp,
+        });
+        db.SaveChanges();
+    }
+
+    private static string LoadUserName(int userId)
+    {
+        using var db = new SageLightDbContext();
+        var name = db.SysUsers.AsNoTracking()
+            .Where(u => u.UserId == userId)
+            .Select(u => u.Name)
+            .FirstOrDefault();
+        return string.IsNullOrWhiteSpace(name) ? "未知用户" : name;
+    }
+
+    private static string LoadProjectName(int projectId)
+    {
+        using var db = new SageLightDbContext();
+        var name = db.ProjBaseInfos.AsNoTracking()
+            .Where(p => p.ProjectId == projectId)
+            .Select(p => p.Name)
+            .FirstOrDefault();
+        return string.IsNullOrWhiteSpace(name) ? "未知项目" : name;
+    }
+
+    /// <summary>真库全表快照；finally 用它补回本用例期间被意外改动的真实映射行。</summary>
+    private static List<SysUserDingTalk> SnapshotMappings()
+    {
+        using var db = new SageLightDbContext();
+        return db.SysUserDingTalks.AsNoTracking().ToList();
+    }
+
+    /// <summary>先清本用例前缀行，再把快照里缺失的真实行补回（跳过已被占用的 UserID/DingTalkUserID）。</summary>
+    private void RestoreSnapshot(IReadOnlyList<SysUserDingTalk> snapshot)
+    {
+        CleanupByPrefix();
+        if (snapshot.Count == 0) return;
+
+        try
+        {
+            using var db = new SageLightDbContext();
+            var existing = db.SysUserDingTalks.AsNoTracking()
+                .Select(m => new { m.UserId, m.DingTalkUserId })
+                .ToList();
+
+            var missing = snapshot
+                .Where(s => !existing.Any(e =>
+                    e.UserId == s.UserId
+                    || string.Equals(e.DingTalkUserId, s.DingTalkUserId, StringComparison.Ordinal)))
+                .ToList();
+
+            foreach (var s in missing)
+            {
+                db.SysUserDingTalks.Add(new SysUserDingTalk
+                {
+                    UserId = s.UserId,
+                    DingTalkUserId = s.DingTalkUserId,
+                    DingTalkName = s.DingTalkName,
+                    DingTalkDept = s.DingTalkDept,
+                    MatchType = s.MatchType,
+                    SyncTime = s.SyncTime,
+                    CreateTime = s.CreateTime,
+                });
+            }
+
+            if (missing.Count > 0)
+            {
+                db.SaveChanges();
+                _out.WriteLine($"已还原 {missing.Count} 行测试期间被删除的真实映射");
+            }
+        }
+        catch (Exception ex)
+        {
+            _out.WriteLine($"还原映射行失败: {ex.Message}");
+        }
+    }
+
+    private void CleanupByPrefix()
+    {
+        try
+        {
+            using var db = new SageLightDbContext();
+            db.SysUserDingTalks.Where(m => m.DingTalkUserId.StartsWith(_prefix))
+                .ExecuteDelete();
+        }
+        catch (Exception ex)
+        {
+            _out.WriteLine($"清理映射行失败: {ex.Message}");
+        }
+    }
+}
