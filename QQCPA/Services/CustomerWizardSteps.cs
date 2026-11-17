@@ -3,14 +3,14 @@ using QQCPA.Views.ProjectManagement;
 namespace QQCPA.Services;
 
 /// <summary>
-/// 客户新增向导节点条数据：固定三步「基本信息 / 联系人 / 确认创建」，
+/// 客户新增向导节点条数据：固定两步「基本信息 / 确认创建」，
 /// 节点状态由当前步驱动（不查库），供 FlowProgressView 展示。
 /// </summary>
 public static class CustomerWizardSteps
 {
-    private static readonly string[] NodeNames = { "基本信息", "联系人", "确认创建" };
+    private static readonly string[] NodeNames = { "基本信息", "确认创建" };
 
-    public const int TotalSteps = 3;
+    public const int TotalSteps = 2;
 
     public static System.Collections.Generic.List<FlowNodeItem> BuildNodes(int currentStep)
     {

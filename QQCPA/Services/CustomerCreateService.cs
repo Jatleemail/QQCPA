@@ -1,7 +1,10 @@
 using System.Collections.Generic;
 using System;
 using System.Linq;
+using Microsoft.EntityFrameworkCore;
+using QQCPA.Config;
 using QQCPA.Data;
+using QQCPA.Helpers;
 using QQCPA.Models;
 
 namespace QQCPA.Services;
@@ -24,6 +27,30 @@ public static class CustomerCreateService
         => db.CustOrganizations.Any(c => c.Name == name && c.CustId != excludeCustId);
 
     /// <summary>
+    /// 新建客户默认状态：优先取 DataConfig.xml 的 CustomerStatus/Activity；
+    /// 配置缺失时回退到字典中表名为 Cust_Organization、名称为「活动」的状态。
+    /// </summary>
+    public static short? ResolveActiveStatusId(SageLightDbContext db)
+    {
+        if (DataConfigModel.Instance.CustomerStatus.TryGetValue("Activity", out var id))
+            return id;
+
+        return ResolveActiveStatusIdFromDictionary(db);
+    }
+
+    /// <summary>
+    /// DataConfig 缺失时使用的字典回退：Cust_Organization 表中名称为「活动」的 Status 字典项。
+    /// 单独公开以便后端直测覆盖这条 SQL 谓词（DataConfig 存在时上层不会走到它）。
+    /// </summary>
+    public static short? ResolveActiveStatusIdFromDictionary(SageLightDbContext db)
+        => db.SysDictionaries.AsNoTracking()
+            .Where(d => d.TableName == "Cust_Organization"
+                        && d.Type == DictType.Status
+                        && d.Name == "活动")
+            .Select(d => (short?)d.DictionaryId)
+            .FirstOrDefault();
+
+    /// <summary>
     /// 新建客户：校验名称非空、不与既有客户重名，然后客户 + 全部联系人在
     /// <b>一次</b> SaveChanges 中落库（失败整体回滚，不残留部分数据）。
     /// 联系人 CustId 由本方法回填为新生成的客户 ID。
@@ -39,6 +66,11 @@ public static class CustomerCreateService
         customer.Name = name;
         if (IsDuplicateName(db, name))
             return new CustomerCreateResult(false, 0, "客户名称已存在");
+
+        // 新建客户一律置为「活动」状态（界面已隐藏状态字段）。
+        var activeStatusId = ResolveActiveStatusId(db);
+        if (activeStatusId.HasValue)
+            customer.Status = activeStatusId.Value;
 
         try
         {

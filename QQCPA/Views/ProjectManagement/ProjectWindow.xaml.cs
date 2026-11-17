@@ -75,6 +75,18 @@ public partial class ProjectWindow : DXWindow
     /// <summary>项目修改特权：超管或拥有 ProjectChangeRoles 中任一角色。</summary>
     private bool IsProjectChangeUser => ProjectFilePermission.IsProjectChangeUser(_db);
 
+    /// <summary>
+    /// 本窗权限判定使用的项目模块号。固定取 DataConfig 的 ProjectInfoPage，而不是
+    /// <see cref="Session.CurrentModuleId"/>：项目窗可能被客户窗口等其它模块宿主打开，
+    /// 用宿主模块号拼 "001"/"002" 会算成别的模块的子模块权限。
+    /// 与 <see cref="ProjectReportWindow"/> / <see cref="ReportHistoryWindow"/> 的模块号解析同一口径。
+    /// </summary>
+    public static string ResolveProjectModuleCode() =>
+        DataConfigModel.Instance.ModuleIDByPage.TryGetValue("ProjectInfoPage", out var moduleId)
+        && !string.IsNullOrWhiteSpace(moduleId)
+            ? moduleId
+            : "003002";
+
     #endregion
 
     public ProjectWindow()
@@ -652,7 +664,7 @@ public partial class ProjectWindow : DXWindow
             // 无用户登录 → 允许（调试/离线模式）
             if (!Session.IsLoggedIn) return true;
 
-            var moduleCode = Session.CurrentModuleId + CurrentSubModuleId;
+            var moduleCode = ResolveProjectModuleCode() + CurrentSubModuleId;
             // 无模块权限记录 → 禁止编辑（匹配老系统 GetModulePermission 返回空数组的行为）
             if (!Session.RolePermissions.TryGetValue(moduleCode, out var access)) return false;
 
@@ -707,7 +719,7 @@ public partial class ProjectWindow : DXWindow
     }
 
     /// <summary>报告页模块号固定 003002002。</summary>
-    private string ReportModuleCode => Session.CurrentModuleId + "002";
+    private string ReportModuleCode => ResolveProjectModuleCode() + "002";
 
     // 报告页三个动作各自的权限位（超管/离线放行）。项目状态与处理人限制在 CanEdit/CanDeleteThisProject。
     private bool CanCreateReport => !Session.IsLoggedIn || IsSuperUser || Session.CanCreate(ReportModuleCode);
@@ -727,7 +739,7 @@ public partial class ProjectWindow : DXWindow
     /// <summary>文件管理面板权限（spec 2026-09-16 §4）：与 CanEditThisProject 同规则、固定基本信息子模块；
     /// 面板在 tab 外不随选中页切换，上传是后台传输、不要求编辑模式。</summary>
     private bool CanManageProjectFiles =>
-        ProjectFilePermission.CanManage(_db, _project?.Status, Session.CurrentModuleId + "001");
+        ProjectFilePermission.CanManage(_db, _project?.Status, ResolveProjectModuleCode() + "001");
 
     /// <summary>挂载/刷新右列上下文：权限回调 + 项目加载或未保存提示。
     /// 编辑窗用 LazyOnTab（§5 第 5 条）：构造期默认停在「文件管理」，故 SelectProjectAsync
@@ -753,7 +765,7 @@ public partial class ProjectWindow : DXWindow
             if (_project == null || _project.ProjectId == 0) return false;
             if (!Session.IsLoggedIn) return true;
 
-            var moduleCode = Session.CurrentModuleId + CurrentSubModuleId;
+            var moduleCode = ResolveProjectModuleCode() + CurrentSubModuleId;
             // 报告 Tab：003002002 的 CanDelete；删除报告仍有 HasSignReport 保护。
             if (CurrentSubModuleId == "002")
             {
@@ -833,7 +845,7 @@ public partial class ProjectWindow : DXWindow
         // 未登录 → 全部显示
         if (!Session.IsLoggedIn) return;
 
-        var moduleCode = Session.CurrentModuleId + CurrentSubModuleId;
+        var moduleCode = ResolveProjectModuleCode() + CurrentSubModuleId;
 
         // 匹配老系统：超级用户全部可见（流程按钮由 SetCurrentUserControl 控制）
         if (IsSuperUser)
@@ -2698,7 +2710,7 @@ public partial class ProjectWindow : DXWindow
         }
 
         // 匹配老系统：打开 FlowWindow 启动流程
-        var flowModuleId = Session.CurrentModuleId + "001";
+        var flowModuleId = ResolveProjectModuleCode() + "001";
         var flowWin = new FlowWindow(flowModuleId, isStart: true,
             _project.TransationGuid, _project.ServiceTypeId);
         flowWin.Owner = this;
@@ -2787,7 +2799,7 @@ public partial class ProjectWindow : DXWindow
             }
 
             // 匹配老系统：验证通过后打开 FlowWindow 推进流程
-            var flowModuleId = Session.CurrentModuleId + "001";
+            var flowModuleId = ResolveProjectModuleCode() + "001";
             var flowWin = new FlowWindow(flowModuleId, isStart: false,
                 _project.TransationGuid, _project.ServiceTypeId);
             flowWin.Owner = this;

@@ -7,7 +7,7 @@ namespace QQCPA.UITests;
 
 /// <summary>
 /// 客户新增向导节点条数据构造（纯逻辑，无数据库）。
-/// 三步固定节点「基本信息 / 联系人 / 确认创建」，状态由当前步驱动。
+/// 两步固定节点「基本信息 / 确认创建」，状态由当前步驱动。
 /// </summary>
 public sealed class CustomerWizardStepsTests
 {
@@ -16,13 +16,13 @@ public sealed class CustomerWizardStepsTests
     {
         var nodes = CustomerWizardSteps.BuildNodes(0);
 
-        Assert.Equal(3, nodes.Count);
-        Assert.Equal(new[] { "基本信息", "联系人", "确认创建" },
-            new[] { nodes[0].NodeName, nodes[1].NodeName, nodes[2].NodeName });
+        Assert.Equal(2, nodes.Count);
+        Assert.Equal(new[] { "基本信息", "确认创建" },
+            new[] { nodes[0].NodeName, nodes[1].NodeName });
+        Assert.Equal(2, CustomerWizardSteps.TotalSteps);
 
         Assert.True(nodes[0].IsFirst);
         Assert.False(nodes[1].IsFirst);
-        Assert.False(nodes[2].IsFirst);
 
         Assert.True(nodes[0].IsCurrent);
         Assert.False(nodes[0].IsCompleted);
@@ -32,13 +32,10 @@ public sealed class CustomerWizardStepsTests
         Assert.True(nodes[1].IsPending);
         Assert.False(nodes[1].IsCompleted);
         Assert.Equal("未开始", nodes[1].StatusText);
-
-        Assert.True(nodes[2].IsPending);
-        Assert.Equal("未开始", nodes[2].StatusText);
     }
 
     [Fact]
-    public void Step1_基本信息完成_联系人进行中()
+    public void Step1_基本信息完成_确认创建进行中()
     {
         var nodes = CustomerWizardSteps.BuildNodes(1);
 
@@ -50,22 +47,6 @@ public sealed class CustomerWizardStepsTests
         Assert.False(nodes[1].IsCompleted);
         Assert.False(nodes[1].IsPending);
         Assert.Equal("进行中", nodes[1].StatusText);
-
-        Assert.True(nodes[2].IsPending);
-    }
-
-    [Fact]
-    public void Step2_前两步完成_确认创建进行中()
-    {
-        var nodes = CustomerWizardSteps.BuildNodes(2);
-
-        Assert.True(nodes[0].IsCompleted);
-        Assert.True(nodes[1].IsCompleted);
-        Assert.Equal("已完成", nodes[1].StatusText);
-
-        Assert.True(nodes[2].IsCurrent);
-        Assert.False(nodes[2].IsCompleted);
-        Assert.Equal("进行中", nodes[2].StatusText);
     }
 
     [Fact]

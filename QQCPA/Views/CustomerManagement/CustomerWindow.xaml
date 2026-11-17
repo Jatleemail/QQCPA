@@ -61,7 +61,7 @@
                                 Visibility="Collapsed"/>
 
         <!-- ==================== TabControl ==================== -->
-        <TabControl x:Name="tabControl" Grid.Row="2" Grid.Column="0" Margin="5" Padding="5"
+        <TabControl x:Name="tabControl" Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3" Margin="5" Padding="5"
                     SelectionChanged="TabControl_SelectionChanged">
 
             <!-- ==================== Tab 1: 基本信息 (11个字段，匹配老系统) ==================== -->
@@ -83,17 +83,17 @@
                     <TextBlock Grid.Row="0" Grid.Column="0" Text="*名称" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
                     <dxe:TextEdit Grid.Row="0" Grid.Column="1" x:Name="TxtName" Height="26" Margin="4,4" IsEnabled="False"/>
 
-                    <!-- 2. *状态 -->
-                    <TextBlock Grid.Row="1" Grid.Column="0" Text="*状态" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                    <dxe:ComboBoxEdit Grid.Row="1" Grid.Column="1" x:Name="CmbStatus" Height="26" Margin="4,4" IsTextEditable="False" IsEnabled="False"/>
+                    <!-- 2. *状态（已隐藏：新建客户固定为「活动」，编辑时保留原值） -->
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="*状态" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4" Visibility="Collapsed"/>
+                    <dxe:ComboBoxEdit Grid.Row="1" Grid.Column="1" x:Name="CmbStatus" Height="26" Margin="4,4" IsTextEditable="False" IsEnabled="False" Visibility="Collapsed"/>
 
-                    <!-- 3. *服务类型 -->
-                    <TextBlock Grid.Row="2" Grid.Column="0" Text="*服务类型" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                    <dxe:ComboBoxEdit Grid.Row="2" Grid.Column="1" x:Name="CmbCustomerType" Height="26" Margin="4,4" IsTextEditable="False" IsEnabled="False"/>
+                    <!-- 3. *服务类型（已隐藏） -->
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="*服务类型" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4" Visibility="Collapsed"/>
+                    <dxe:ComboBoxEdit Grid.Row="2" Grid.Column="1" x:Name="CmbCustomerType" Height="26" Margin="4,4" IsTextEditable="False" IsEnabled="False" Visibility="Collapsed"/>
 
-                    <!-- 4. *客户类别 -->
-                    <TextBlock Grid.Row="3" Grid.Column="0" Text="*客户类别" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                    <dxe:ComboBoxEdit Grid.Row="3" Grid.Column="1" x:Name="CmbCategory" Height="26" Margin="4,4" IsTextEditable="False" IsEnabled="False"/>
+                    <!-- 4. *客户类别（已隐藏） -->
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="*客户类别" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4" Visibility="Collapsed"/>
+                    <dxe:ComboBoxEdit Grid.Row="3" Grid.Column="1" x:Name="CmbCategory" Height="26" Margin="4,4" IsTextEditable="False" IsEnabled="False" Visibility="Collapsed"/>
 
                     <!-- 5. *销售渠道 (禁用TextBox + [+]按钮弹窗选择，匹配老系统) -->
                     <TextBlock Grid.Row="4" Grid.Column="0" Text="*销售渠道" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
@@ -111,9 +111,9 @@
                                          Content="+" FontWeight="Bold" FontSize="14" Click="BtnSelectSales_Click"/>
                     </Grid>
 
-                    <!-- 7. *负责部门 (禁用TextBox + [+]按钮弹窗选择，匹配老系统) -->
-                    <TextBlock Grid.Row="6" Grid.Column="0" Text="*负责部门" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                    <Grid Grid.Row="6" Grid.Column="1" Margin="4,4">
+                    <!-- 7. *负责部门（已隐藏：禁用TextBox + [+]按钮弹窗选择，匹配老系统） -->
+                    <TextBlock Grid.Row="6" Grid.Column="0" Text="*负责部门" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4" Visibility="Collapsed"/>
+                    <Grid Grid.Row="6" Grid.Column="1" Margin="4,4" Visibility="Collapsed">
                         <dxe:TextEdit x:Name="TxtOrgName" Height="26" IsEnabled="False"/>
                         <dx:SimpleButton x:Name="BtnSelectOrg" Width="22" Height="22" HorizontalAlignment="Right"
                                          Content="+" FontWeight="Bold" FontSize="14" Click="BtnSelectOrg_Click"/>
@@ -123,22 +123,73 @@
                     <TextBlock Grid.Row="7" Grid.Column="0" Text="组织形式" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4" Visibility="Collapsed"/>
                     <dxe:ComboBoxEdit Grid.Row="7" Grid.Column="1" x:Name="CmbOrgType" Height="26" Margin="4,4" IsTextEditable="False" IsEnabled="False" Visibility="Collapsed"/>
 
-                    <!-- 9. 所属行业 -->
-                    <TextBlock Grid.Row="8" Grid.Column="0" Text="所属行业" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                    <dxe:ComboBoxEdit Grid.Row="8" Grid.Column="1" x:Name="CmbTrade" Height="26" Margin="4,4" IsTextEditable="False" IsEnabled="False"/>
+                    <!-- 9. 所属行业（已隐藏） -->
+                    <TextBlock Grid.Row="8" Grid.Column="0" Text="所属行业" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4" Visibility="Collapsed"/>
+                    <dxe:ComboBoxEdit Grid.Row="8" Grid.Column="1" x:Name="CmbTrade" Height="26" Margin="4,4" IsTextEditable="False" IsEnabled="False" Visibility="Collapsed"/>
 
-                    <!-- 10. 地址 -->
-                    <TextBlock Grid.Row="9" Grid.Column="0" Text="地址" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                    <dxe:TextEdit Grid.Row="9" Grid.Column="1" x:Name="TxtAddress" Height="26" Margin="4,4" IsEnabled="False"/>
+                    <!-- 10. 地址（已隐藏） -->
+                    <TextBlock Grid.Row="9" Grid.Column="0" Text="地址" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4" Visibility="Collapsed"/>
+                    <dxe:TextEdit Grid.Row="9" Grid.Column="1" x:Name="TxtAddress" Height="26" Margin="4,4" IsEnabled="False" Visibility="Collapsed"/>
 
-                    <!-- 11. 邮编 -->
-                    <TextBlock Grid.Row="10" Grid.Column="0" Text="邮编" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
-                    <dxe:TextEdit Grid.Row="10" Grid.Column="1" x:Name="TxtZipcode" Height="26" Margin="4,4" IsEnabled="False"/>
+                    <!-- 11. 邮编（已隐藏） -->
+                    <TextBlock Grid.Row="10" Grid.Column="0" Text="邮编" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4" Visibility="Collapsed"/>
+                    <dxe:TextEdit Grid.Row="10" Grid.Column="1" x:Name="TxtZipcode" Height="26" Margin="4,4" IsEnabled="False" Visibility="Collapsed"/>
                 </Grid>
             </TabItem>
 
-            <!-- ==================== Tab 2: 联系人 (Grid + Accordion表单，匹配老系统) ==================== -->
-            <TabItem x:Name="tabContacts" Header="联系人" IsEnabled="False">
+            <!-- ==================== Tab 2: 项目 (当前客户相关项目，只读) ==================== -->
+            <TabItem x:Name="tabProjects" Header="项目">
+                <Grid Margin="5">
+                    <dxg:GridControl x:Name="gridProjects"
+                                     MouseDoubleClick="ProjectGrid_MouseDoubleClick">
+                        <dxg:GridControl.Columns>
+                            <dxg:GridColumn FieldName="StatusText" Header="状态" Width="110">
+                                <dxg:GridColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding RowData.Row.StatusText}"
+                                                   ToolTip="{Binding RowData.Row.StatusText}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   VerticalAlignment="Center" Margin="5,0"/>
+                                    </DataTemplate>
+                                </dxg:GridColumn.CellTemplate>
+                            </dxg:GridColumn>
+                            <dxg:GridColumn FieldName="ProjectNumber" Header="项目编号" Width="Auto"/>
+                            <dxg:GridColumn FieldName="Name" Header="项目名称" Width="Auto">
+                                <dxg:GridColumn.DisplayTemplate>
+                                    <ControlTemplate>
+                                        <TextBlock Text="{Binding Value}"
+                                                   Foreground="#FF0072C6"
+                                                   TextDecorations="Underline"
+                                                   Background="Transparent"
+                                                   Cursor="Hand"
+                                                   VerticalAlignment="Center"
+                                                   MouseLeftButtonUp="ProjectName_Click"/>
+                                    </ControlTemplate>
+                                </dxg:GridColumn.DisplayTemplate>
+                            </dxg:GridColumn>
+                            <dxg:GridColumn FieldName="ServiceTypeName" Header="服务类型" Width="100"/>
+                            <dxg:GridColumn FieldName="SubServiceTypeName" Header="子服务类型" Width="120"/>
+                            <dxg:GridColumn FieldName="SalesUserName" Header="业务人员" Width="90"/>
+                            <dxg:GridColumn FieldName="BeginTime" Header="开始日期" Width="100">
+                                <dxg:GridColumn.EditSettings>
+                                    <dxe:DateEditSettings DisplayFormat="d"/>
+                                </dxg:GridColumn.EditSettings>
+                            </dxg:GridColumn>
+                            <dxg:GridColumn FieldName="PmUserName" Header="项目经理" Width="80"/>
+                            <dxg:GridColumn FieldName="AssistantUserName" Header="项目助理" Width="100"/>
+                        </dxg:GridControl.Columns>
+                        <dxg:GridControl.View>
+                            <dxg:TableView x:Name="ProjectGridView"
+                                           AutoWidth="False" ShowGroupPanel="False" AllowEditing="False"
+                                           NavigationStyle="Row" ShowVerticalLines="True" ShowHorizontalLines="True"
+                                           RowMinHeight="26" AllowPerPixelScrolling="True"/>
+                        </dxg:GridControl.View>
+                    </dxg:GridControl>
+                </Grid>
+            </TabItem>
+
+            <!-- ==================== Tab 3: 联系人 (Grid + Accordion表单，匹配老系统) ==================== -->
+            <TabItem x:Name="tabContacts" Header="联系人" IsEnabled="False" Visibility="Collapsed">
                 <Grid Margin="5">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="180"/>
@@ -248,8 +299,8 @@
                 </Grid>
             </TabItem>
 
-            <!-- ==================== Tab 3: 合同 (Grid + 右键菜单，匹配老系统) ==================== -->
-            <TabItem x:Name="tabContracts" Header="合同" IsEnabled="False">
+            <!-- ==================== Tab 4: 合同 (Grid + 右键菜单，匹配老系统) ==================== -->
+            <TabItem x:Name="tabContracts" Header="合同" IsEnabled="False" Visibility="Collapsed">
                 <Grid Margin="5">
                     <dxg:GridControl x:Name="gridContracts">
                         <dxg:GridControl.View>
@@ -294,8 +345,8 @@
         </TabControl>
 
         <!-- ===== 右侧附件面板（对齐老系统 my:FileBox）===== -->
-        <!-- ==================== 向导第 3 步：确认创建面板（与 TabControl 同单元格叠放） ==================== -->
-        <Border x:Name="WizConfirmPanel" Grid.Row="2" Grid.Column="0" Margin="5" Padding="20"
+        <!-- ==================== 向导第 2 步：确认创建面板（与 TabControl 同单元格叠放） ==================== -->
+        <Border x:Name="WizConfirmPanel" Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3" Margin="5" Padding="20"
                 Background="White" Visibility="Collapsed">
             <StackPanel>
                 <TextBlock Text="确认创建" FontSize="16" FontWeight="Bold" Margin="0,0,0,12"/>
@@ -303,8 +354,9 @@
             </StackPanel>
         </Border>
 
+        <!-- 附件面板已隐藏，Splitter 一并折叠；恢复附件面板时需同时恢复 GridSplitter 与 tabControl 的 ColumnSpan -->
         <GridSplitter Grid.Row="2" Grid.Column="1" Width="5" HorizontalAlignment="Stretch"
-                      Background="#FFE0E0E0"/>
+                      Background="#FFE0E0E0" Visibility="Collapsed"/>
         <!-- 文件面板功能暂隐藏(2026-11)：恢复时移除本属性 Visibility="Collapsed"，并还原 CustomerWindow.xaml.cs 向导退出还原路径中的 filePanel.Visibility -->
         <ctrls:FilePanel x:Name="filePanel" Grid.Row="2" Grid.Column="2" Margin="5,0,0,0"
                          Visibility="Collapsed"/>

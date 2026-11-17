@@ -1,9 +1,11 @@
 using DevExpress.Xpf.Core;
 using DevExpress.Xpf.Grid;
+using Microsoft.EntityFrameworkCore;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
 using QQCPA.Services;
+using QQCPA.Views.ProjectManagement;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -39,6 +41,15 @@ public partial class CustomerWindow : DXWindow
     private List<SysDictionary> _customerTypes = new();
     private List<CustChannel> _channels = new();
     private List<SysUser> _salesUsers = new();
+
+    // 项目 Tab 的 O(1) 名称查找（与 ProjectListPage.InitializeSearchControls 同口径）
+    private Dictionary<int, string> _userNameLookup = new();
+    private Dictionary<int, string> _serviceTypeLookup = new();
+    private Dictionary<int, string> _subServiceTypeLookup = new();
+    private Dictionary<short, string> _projectStatusLookup = new();
+
+    // 新建客户默认状态（DataConfig 的 Activity）
+    private short? _activeStatusId;
 
     // 业务人员多选（逗号分隔 ID，匹配老系统 Cust_Organization.Sales 格式）
     private List<int> _selectedSalesIds = new();
@@ -77,7 +88,7 @@ public partial class CustomerWindow : DXWindow
 
         _initialized = true;
 
-        // 新客户：直接进入三步向导
+        // 新客户：直接进入两步向导
         if (_isNewCustomer)
         {
             EnterWizardMode();
@@ -131,6 +142,9 @@ public partial class CustomerWindow : DXWindow
                 break;
             case "ContractTabItem":
                 SetToolbarForContracts();
+                break;
+            case "ProjectTabItem":
+                SetToolbarForProjects();
                 break;
         }
     }
@@ -194,6 +208,16 @@ public partial class CustomerWindow : DXWindow
         BtnToolbarDelete.IsEnabled = false;
     }
 
+    /// <summary>项目 Tab 只读：项目在项目模块维护，客户窗口不提供新增/修改/删除。</summary>
+    private void SetToolbarForProjects()
+    {
+        BtnToolbarCreate.Visibility = Visibility.Collapsed;
+        BtnToolbarModify.Visibility = Visibility.Collapsed;
+        BtnToolbarDelete.Visibility = Visibility.Collapsed;
+        BtnToolbarSave.Visibility = Visibility.Collapsed;
+        BtnToolbarCancel.Visibility = Visibility.Collapsed;
+    }
+
     #endregion
 
     #region Tab 切换 (匹配老系统 CustInfoTabControl_SelectionChanged)
@@ -208,6 +232,7 @@ public partial class CustomerWindow : DXWindow
 
         string newTab = selectedTab.Name == "tabBaseInfo" ? "BaseInfoTabItem"
                       : selectedTab.Name == "tabContacts" ? "CPTabItem"
+                      : selectedTab.Name == "tabProjects" ? "ProjectTabItem"
                       : "ContractTabItem";
 
         if (newTab == _nowTab) return;
@@ -250,6 +275,10 @@ public partial class CustomerWindow : DXWindow
 
         _nowTab = newTab;
         SetToolbarState();
+
+        // 每次切到项目 Tab 都重新查询，项目窗关闭/其他页面改动后无需额外刷新入口。
+        if (newTab == "ProjectTabItem")
+            LoadProjects();
     }
 
     #endregion
@@ -279,6 +308,35 @@ public partial class CustomerWindow : DXWindow
         CmbOrgType.DisplayMember = "Name";
         CmbTrade.ItemsSource = _trades;
         CmbTrade.DisplayMember = "Name";
+
+        // 项目 Tab 名称解析字典（Level 2 服务类型 + 其直接子级子服务类型）
+        var serviceTypes = _db.SysFileDictionaries
+            .Where(d => d.FileType == "ServiceSystem" && d.Level == 2)
+            .ToList();
+        _serviceTypeLookup = serviceTypes
+            .Where(s => !string.IsNullOrEmpty(s.Name))
+            .GroupBy(s => s.FileDictionaryId).Select(g => g.First())
+            .ToDictionary(s => s.FileDictionaryId, s => s.Name ?? "");
+
+        var level2Ids = serviceTypes.Select(s => s.FileDictionaryId).ToList();
+        _subServiceTypeLookup = _db.SysFileDictionaries.AsNoTracking()
+            .Where(d => d.FileType == "ServiceSystem"
+                        && d.ParentId != null && level2Ids.Contains(d.ParentId.Value)
+                        && !string.IsNullOrEmpty(d.Name))
+            .GroupBy(d => d.FileDictionaryId).Select(g => g.First())
+            .ToDictionary(d => d.FileDictionaryId, d => d.Name ?? "");
+
+        _projectStatusLookup = _db.SysProjectDictionaries
+            .Where(d => !string.IsNullOrEmpty(d.Name))
+            .GroupBy(d => d.ProjectDictionaryId).Select(g => g.First())
+            .ToDictionary(d => d.ProjectDictionaryId, d => d.Name ?? "");
+
+        _userNameLookup = _salesUsers
+            .Where(u => !string.IsNullOrEmpty(u.Name))
+            .GroupBy(u => u.UserId).Select(g => g.First())
+            .ToDictionary(u => u.UserId, u => u.Name ?? "");
+
+        _activeStatusId = CustomerCreateService.ResolveActiveStatusId(_db);
     }
 
     private void FillBaseInfoFields(CustOrganization item)
@@ -346,6 +404,96 @@ public partial class CustomerWindow : DXWindow
 
     #endregion
 
+    #region 项目 Tab（当前客户相关项目，只读）
+
+    /// <summary>
+    /// 加载当前客户的相关项目。口径：Proj_BaseInfo.CustomerIDs 精确包含当前客户
+    /// （与项目表单的「客户」字段一致，不查合同兜底）。
+    /// </summary>
+    private void LoadProjects()
+    {
+        if (_custId <= 0)
+        {
+            gridProjects.ItemsSource = null;
+            return;
+        }
+
+        try
+        {
+            var projects = CustomerProjectService.FindForCustomer(_db, _custId);
+            gridProjects.ItemsSource = projects.Select(p => new ProjectListRow
+            {
+                ProjectId = p.ProjectId,
+                ProjectNumber = p.ProjectNumber ?? "",
+                Name = p.Name ?? "",
+                Status = p.Status,
+                StatusText = LookupProjectStatus(p.Status),
+                ServiceTypeName = LookupServiceType(p.ServiceTypeId),
+                SubServiceTypeName = LookupSubServiceType(p.SubServiceTypeId),
+                SalesUserName = LookupUserName(p.SalesUserId),
+                BeginTime = p.BeginTime,
+                PmUserName = LookupUserName(p.PmuserId),
+                AssistantUserName = LookupNames(p.AssistantUserIds),
+                CustomerIds = p.CustomerIds,
+                Model = p
+            }).ToList();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"加载客户项目失败：{ex.Message}", "错误",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private string LookupProjectStatus(short status)
+        => _projectStatusLookup.TryGetValue(status, out var name) ? name : status.ToString();
+
+    private string LookupServiceType(int serviceTypeId)
+        => _serviceTypeLookup.TryGetValue(serviceTypeId, out var name) ? name : "";
+
+    private string LookupSubServiceType(int? subServiceTypeId)
+        => subServiceTypeId.HasValue
+           && _subServiceTypeLookup.TryGetValue(subServiceTypeId.Value, out var name)
+            ? name : "";
+
+    private string LookupUserName(int? userId)
+        => userId.HasValue && _userNameLookup.TryGetValue(userId.Value, out var name) ? name : "";
+
+    private string LookupNames(string? ids)
+    {
+        if (string.IsNullOrEmpty(ids)) return "";
+
+        var names = new List<string>();
+        foreach (var part in ids.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (int.TryParse(part.Trim(), out var id)
+                && _userNameLookup.TryGetValue(id, out var name))
+                names.Add(name);
+        }
+        return string.Join(",", names);
+    }
+
+    /// <summary>点项目名称：打开项目窗（与 ProjectListPage 同款交互）。</summary>
+    private void ProjectName_Click(object sender, MouseButtonEventArgs e) => OpenFocusedProject();
+
+    /// <summary>双击项目行：同样打开项目窗。</summary>
+    private void ProjectGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e) => OpenFocusedProject();
+
+    private void OpenFocusedProject()
+    {
+        if (gridProjects.GetFocusedRow() is not ProjectListRow row) return;
+
+        // 列表行是投影结果，打开窗口要完整实体；用无跟踪查询，避免修改状态混进本窗 DbContext。
+        var model = _db.ProjBaseInfos.AsNoTracking()
+            .FirstOrDefault(p => p.ProjectId == row.ProjectId);
+        if (model == null) return;
+
+        if (ProjectWindowLauncher.Open(Window.GetWindow(this), model) == true)
+            LoadProjects();
+    }
+
+    #endregion
+
     #region 工具栏事件 (匹配老系统 myToolbar_ToolbarAction)
 
     private void ToolbarCreate_Click(object sender, RoutedEventArgs e)
@@ -408,7 +556,7 @@ public partial class CustomerWindow : DXWindow
     /// </summary>
     private void CreateBaseInfo()
     {
-        // 进入三步向导（原逻辑 _custId=-1 但 _editItem 非空，保存会覆盖原客户——已修复）
+        // 进入两步向导（原逻辑 _custId=-1 但 _editItem 非空，保存会覆盖原客户——已修复）
         EnterWizardMode();
     }
 
@@ -463,6 +611,7 @@ public partial class CustomerWindow : DXWindow
             {
                 var newCust = new CustOrganization();
                 ApplyBaseInfoToEntity(newCust);
+                newCust.Status = _activeStatusId ?? newCust.Status;
                 newCust.CreateTime = DateTime.Now;
                 newCust.CreateUserId = Session.CurrentUser?.UserId;
                 _db.CustOrganizations.Add(newCust);
@@ -519,21 +668,17 @@ public partial class CustomerWindow : DXWindow
     private void ApplyBaseInfoToEntity(CustOrganization c)
     {
         c.Name = TxtName.Text.Trim();
-        c.Address = TxtAddress.Text;
-        c.Zipcode = TxtZipcode.Text;
-        c.Status = (short?)(CmbStatus.SelectedItem as SysDictionary)?.DictionaryId;
-        c.CustomerType = (short?)(CmbCustomerType.SelectedItem as SysDictionary)?.DictionaryId;
-        c.CustomerCategory = (short?)(CmbCategory.SelectedItem as SysDictionary)?.DictionaryId;
-        c.OrganizationType = (short?)(CmbOrgType.SelectedItem as SysDictionary)?.DictionaryId;
-        c.Trade = (short?)(CmbTrade.SelectedItem as SysDictionary)?.DictionaryId;
 
-        // 匹配老系统：渠道/负责部门通过按钮选择；业务人员通过下拉框选择
+        // 状态/服务类型/客户类别/负责部门/组织形式/所属行业/地址/邮编 已隐藏：
+        // 这里不再写这些字段。编辑时保留数据库原值；新建实体的这些属性保持 null。
+        // （新建客户的状态由 CustomerCreateService / SaveBaseInfo 的新增分支统一设为「活动」。）
+
+        // 匹配老系统：渠道通过按钮选择；业务人员通过下拉框选择
         if (int.TryParse(_selectedChannelId, out int channelId))
             c.Channel = channelId;
         // 业务人员：多选，逗号分隔 ID/姓名
         c.Sales = string.Join(",", _selectedSalesIds);
         c.SalesName = TxtSalesName.Text;
-        c.OrganizationId = _selectedOrgId;
     }
 
     private void SetBaseInfoEnabled(bool enabled)
@@ -562,11 +707,12 @@ public partial class CustomerWindow : DXWindow
         TxtOrgName.Text = "";
         _selectedChannelId = "";
         _selectedOrgId = "";
-        CmbStatus.SelectedItem = _statuses.FirstOrDefault();
-        CmbCustomerType.SelectedItem = _customerTypes.FirstOrDefault();
-        CmbCategory.SelectedItem = _categories.FirstOrDefault();
-        CmbOrgType.SelectedItem = _orgTypes.FirstOrDefault();
-        CmbTrade.SelectedItem = _trades.FirstOrDefault();
+        // 状态固定为「活动」；其余已隐藏字段新建时留空（编辑时由 FillBaseInfoFields 回填原值）。
+        CmbStatus.SelectedItem = _statuses.FirstOrDefault(d => d.DictionaryId == _activeStatusId);
+        CmbCustomerType.SelectedItem = null;
+        CmbCategory.SelectedItem = null;
+        CmbOrgType.SelectedItem = null;
+        CmbTrade.SelectedItem = null;
     }
 
     #endregion
@@ -640,7 +786,7 @@ public partial class CustomerWindow : DXWindow
 
     #endregion
 
-    #region 新增向导（三步：基本信息 → 联系人 → 确认创建）
+    #region 新增向导（两步：基本信息 → 确认创建）
 
     /// <summary>向导期间内存暂存的联系人（未落库，最后一步与客户一起原子保存）。</summary>
     private readonly System.Collections.ObjectModel.ObservableCollection<CustConnectionPerson> _wizardContacts = new();
@@ -662,7 +808,6 @@ public partial class CustomerWindow : DXWindow
         // 向导模式 UI：隐藏旧工具栏/附件面板，隐藏 Tab 头，显示节点条与导航栏
         ToolbarBorder.Visibility = Visibility.Collapsed;
         filePanel.Visibility = Visibility.Collapsed;
-        tabContacts.IsEnabled = true; // 向导第 2 步要切到联系人 Tab
         tabControl.ItemContainerStyle = FindResource("TabHeaderHiddenStyle") as Style;
         WizardNavBar.Visibility = Visibility.Visible;
         RefreshWizardUi();
@@ -674,57 +819,40 @@ public partial class CustomerWindow : DXWindow
         FlowProgressHost.ItemsSource = CustomerWizardSteps.BuildNodes(_wizardStep);
         FlowProgressHost.Visibility = Visibility.Visible;
 
-        bool confirmStep = _wizardStep == 2;
+        bool confirmStep = _wizardStep == CustomerWizardSteps.TotalSteps - 1;
         tabControl.Visibility = confirmStep ? Visibility.Collapsed : Visibility.Visible;
-        // 确认页隐藏旧工具栏（联系人工具栏只在第 2 步出现）
-        if (confirmStep) ToolbarBorder.Visibility = Visibility.Collapsed;
         WizConfirmPanel.Visibility = confirmStep ? Visibility.Visible : Visibility.Collapsed;
 
         if (confirmStep)
         {
             WizSummaryText.Text =
                 $"客户名称：{TxtName.Text.Trim()}\n" +
-                $"地址：{(string.IsNullOrWhiteSpace(TxtAddress.Text) ? "（未填）" : TxtAddress.Text)}\n" +
-                $"联系人：{_wizardContacts.Count} 位（保存后可在客户窗口中维护）\n\n" +
+                "状态：活动\n\n" +
                 "点击「保存」创建客户。";
         }
         else
         {
-            tabControl.SelectedIndex = _wizardStep; // 0=基本信息 1=联系人
-            // 第 2 步沿用旧工具栏的联系人 新增/修改/删除/保存/取消（按 _nowTab=CPTabItem 分发）
-            ToolbarBorder.Visibility = _wizardStep == 1 ? Visibility.Visible : Visibility.Collapsed;
+            // 用 SelectedItem 而不是 SelectedIndex：新增/隐藏 Tab 后索引不再等于步骤号。
+            tabControl.SelectedItem = tabBaseInfo;
+            ToolbarBorder.Visibility = Visibility.Collapsed;
         }
 
         BtnPrevStep.IsEnabled = _wizardStep > 0;
         BtnNextStep.Visibility = confirmStep ? Visibility.Collapsed : Visibility.Visible;
         BtnWizardSave.Visibility = confirmStep ? Visibility.Visible : Visibility.Collapsed;
 
-        // 第 1 步启用基本信息表单（进入时已 Begin 编辑态），第 2 步联系人由工具栏按钮驱动
+        // 第 0 步启用基本信息表单。
         SetBaseInfoEnabled(_wizardStep == 0);
     }
 
     private void BtnPrevStep_Click(object sender, RoutedEventArgs e)
     {
-        if (!CanLeaveContactStep()) return;
         _wizardStep--;
         RefreshWizardUi();
     }
 
-    /// <summary>联系人编辑进行中不允许离开第 2 步（草稿会被静默丢弃）。</summary>
-    private bool CanLeaveContactStep()
-    {
-        if (_wizardMode && _wizardStep == 1 && _isEditingContact)
-        {
-            MessageBox.Show("联系人正在编辑中，请先点「保存」或「取消」完成编辑。",
-                "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
-            return false;
-        }
-        return true;
-    }
-
     private void BtnNextStep_Click(object sender, RoutedEventArgs e)
     {
-        if (_wizardStep == 1 && !CanLeaveContactStep()) return;
         if (_wizardStep == 0)
         {
             var name = TxtName.Text.Trim();
@@ -745,8 +873,6 @@ public partial class CustomerWindow : DXWindow
 
     private void BtnWizardSave_Click(object sender, RoutedEventArgs e)
     {
-        if (!CanLeaveContactStep()) return;
-
         var cust = new CustOrganization
         {
             CreateTime = DateTime.Now,
@@ -754,7 +880,8 @@ public partial class CustomerWindow : DXWindow
         };
         ApplyBaseInfoToEntity(cust);
 
-        var result = CustomerCreateService.Create(_db, cust, _wizardContacts.ToList());
+        // 两步向导已不再收集联系人；CustomerCreateService 负责把状态置为「活动」。
+        var result = CustomerCreateService.Create(_db, cust, new List<CustConnectionPerson>());
         if (!result.Success)
         {
             MessageBox.Show($"保存失败：{result.Error}", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);

@@ -197,6 +197,37 @@ public sealed class CustomerCreateServiceTests : IDisposable
         }
     }
 
+    [Fact(DisplayName = "TC-CCS-08 新建客户状态固定为活动")]
+    public void TC_CCS_08_CreatedCustomerStatusIsActive()
+    {
+        var name = Prefix + Guid.NewGuid().ToString("N").Substring(0, 8);
+        using var db = new SageLightDbContext();
+        var expected = QQCPA.Config.DataConfigModel.Instance.CustomerStatus["Activity"];
+
+        Assert.Equal((short?)expected, CustomerCreateService.ResolveActiveStatusId(db));
+
+        var result = CustomerCreateService.Create(db, new CustOrganization
+        {
+            Name = name,
+            CreateTime = DateTime.Now,
+            CreateUserId = _userId
+        }, new List<CustConnectionPerson>());
+
+        Assert.True(result.Success, result.Error);
+        var saved = db.CustOrganizations.Find(result.CustId);
+        Assert.Equal((short?)expected, saved!.Status);
+    }
+
+    [Fact(DisplayName = "TC-CCS-09 字典回退：活动状态可从 Cust_Organization/Status 查到")]
+    public void TC_CCS_09_ActiveStatusDictionaryFallback()
+    {
+        using var db = new SageLightDbContext();
+        var expected = QQCPA.Config.DataConfigModel.Instance.CustomerStatus["Activity"];
+
+        Assert.Equal((short?)expected,
+            CustomerCreateService.ResolveActiveStatusIdFromDictionary(db));
+    }
+
     private void CleanupLeftovers()
     {
         using var db = new SageLightDbContext();
