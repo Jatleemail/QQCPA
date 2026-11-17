@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
+using QQCPA.Services;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -200,6 +201,41 @@ public partial class UserPage : UserControl
     }
 
     private void RefreshButton_Click(object sender, RoutedEventArgs e) => LoadData();
+
+    /// <summary>
+    /// 手动全量同步钉钉通讯录：二次确认 → 禁用按钮 → 拉取/落库 → 结果窗口 → finally 恢复。
+    /// 权限不在这里判断：能进本页（模块 008003）即可管理。
+    /// </summary>
+    private async void SyncDingTalkButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (MessageBox.Show(
+                "将从钉钉拉取最新通讯录，按姓名唯一匹配自动绑定（手工绑定不受影响）。是否继续？",
+                "同步钉钉", MessageBoxButton.YesNo, MessageBoxImage.Question)
+            != MessageBoxResult.Yes)
+            return;
+
+        SyncDingTalkButton.IsEnabled = false;
+        try
+        {
+            using var db = new SageLightDbContext();
+            var sync = new DingTalkSyncService(db, new DingTalkClientService());
+            var result = await sync.SyncAsync();
+
+            var window = new DingTalkSyncResultWindow(result);
+            window.Owner = QQCPA.Views.KnowledgeManagement.ProgressDialog.PickOwnerWindow(
+                Application.Current?.Windows?.OfType<Window>() ?? Enumerable.Empty<Window>());
+            window.ShowDialog();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"同步钉钉失败：{ex.Message}", "错误",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            SyncDingTalkButton.IsEnabled = true;
+        }
+    }
 
     private void UserGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e) => ModifyButton_Click(sender, e);
 

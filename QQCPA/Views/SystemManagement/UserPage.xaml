@@ -147,6 +147,13 @@
                                 <TextBlock VerticalAlignment="Center" Text="刷新"/>
                             </StackPanel>
                         </Button>
+                        <Button x:Name="SyncDingTalkButton" Click="SyncDingTalkButton_Click"
+                                Margin="5,0,5,0" Padding="15,3,15,3" Height="30">
+                            <StackPanel Orientation="Horizontal">
+                                <Image Margin="0,0,5,0" Source="/Assets/Icons/ActionIcon/success.png" Width="20" Height="20"/>
+                                <TextBlock VerticalAlignment="Center" Text="同步钉钉"/>
+                            </StackPanel>
+                        </Button>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal"
                                 HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0">

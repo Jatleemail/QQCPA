@@ -1,0 +1,26 @@
+<dx:DXWindow x:Class="QQCPA.Views.SystemManagement.DingTalkSyncResultWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
+    Title="同步钉钉结果" Height="460" Width="560" MinHeight="280" MinWidth="420"
+    WindowStartupLocation="CenterScreen">
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" x:Name="TxtSummary"
+                   FontSize="14" FontWeight="SemiBold" Foreground="#FF0072C6"
+                   TextWrapping="Wrap" Margin="0,0,0,10"/>
+
+        <TextBox Grid.Row="1" x:Name="TxtDetails"
+                 IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                 VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                 Padding="6" Margin="0,0,0,10"/>
+
+        <dx:SimpleButton Grid.Row="2" x:Name="BtnOk" Content="确定"
+                         Width="80" HorizontalAlignment="Right" Click="BtnOk_Click"/>
+    </Grid>
+</dx:DXWindow>
