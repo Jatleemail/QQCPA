@@ -122,3 +122,30 @@ EF Core：新实体 `SysUserDingTalk` + DbSet，老库 Database-first 风格照 
 - DingTalkClient 内部重试策略（建议 token 401 失效时取新 token 重试一次）。
 - 结果弹窗具体排版（照系统现有 DevExpress 弹窗风格）。
 - 同步按钮防重复点击（执行中禁用）。
+
+## 验证记录（2026-11-17）
+
+### 自动化
+
+- 全套件（FileServer 在线）：890 通过 / 10 失败。10 个失败与功能前基线（7206216）全套件失败集完全重合（基线 13 个），为历史性测试顺序干扰（DXGrid 渲染类），与本功能无关；两组测试单独运行 49/49 通过。
+- 钉钉相关测试：58/58 全绿（DingTalkMappingTable / DingTalkApi / DingTalkClientService / DingTalkUserMatcher / DingTalkSyncService / DingTalkNotifyService / DingTalkNotifyWiring / DingTalkLijianE2E）。
+
+### 端到端（真实钉钉，2026-11-17 用户确认）
+
+用例 `QQCPA.UITests/DingTalkLijianE2ETests.cs`（真实数据 lijian/李剑，不清理）：
+
+| 步骤 | 结果 |
+|---|---|
+| FlaUI 真实 UI：用户管理→新增→填 登录名/姓名/电话/密码→角色 3,4→保存 | ✅ 库中 UserID=4953，状态启用，密码 Im781216，角色 系统管理员+主任会计师 |
+| 同步钉钉（FileServer→钉钉） | ✅ 新增绑定 12 人、未匹配 6 人（钉钉有本系统无同名）、冲突 0；李剑→userid 0233576838840899，部门「开发者」，MatchType=auto |
+| 加入项目 1596（成员仅 翟琦[已终止]、刘建伟[发送者]、李剑） | ✅ 唯一收件人=李剑 |
+| 群聊文字 + 群聊文件 + 文件管理文件 → 机器人单聊 | ✅ 李剑钉钉收到 4 条（3 条业务提醒 + 1 条直连验证） |
+
+### 环境与配置结论
+
+- FileServer 基址 http://localhost:5000；钉钉凭证在 `QQCPA.FileServer/appsettings.local.json`（gitignored），committed appsettings.json 只含 ClientId/RobotCode 与空 ClientSecret 占位。
+- **RobotCode = ClientId（钉钉已将机器人能力并入企业内部应用）**；应用/机器人**重新发布**是 batchSendOTO 生效的前提，未发布时报 `invalidParameter.robotCode.notExsit`。
+- Stream 模式仅用于机器人接收消息，本项目只主动发送，不依赖 Stream。
+- 钉钉应用需开通：`qyapi_get_department_list`、`qyapi_get_member`、企业内机器人发送消息权限。
+- **UIA 环境实测**：FlaUI 可驱动标准 WPF 按钮（新增/保存/取消）与 DevExpress 编辑器（ValuePattern 设值有效，密码框读回为空是掩码）；但以 `MessageBox.Show` 开头的 Click 处理器在本机 UIA 下观察不到弹窗且不阻塞 UI 线程（空表单保存对照实验同样无弹窗），故「同步钉钉」按钮的确认框无法自动化，E2E 改为「按钮存在性断言 + 同一服务调用链」。
+- 部署注意：`appsettings.local.json` 会被复制进 bin/，打包发布时需剔除或部署后重写 secret。
