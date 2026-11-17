@@ -40,6 +40,7 @@ public class DingTalkSyncServiceTests
     public async Task SyncAsync_UniqueActiveUsers_BindsThenIdempotentlyUpdates()
     {
         BackendSession.LoginAsTestUser();
+        var snapshot = SnapshotMappings();
 
         try
         {
@@ -61,6 +62,7 @@ public class DingTalkSyncServiceTests
                            $"AutoDeleted={first.AutoDeleted} ManualPreserved={first.ManualPreserved}");
             Assert.Equal(2, first.Bound);
             Assert.Equal(0, first.Updated);
+            Assert.Equal(snapshot.Count(IsAuto), first.AutoDeleted);
             Assert.Empty(first.Unmatched);
             Assert.Empty(first.Conflicts);
 
@@ -89,6 +91,7 @@ public class DingTalkSyncServiceTests
             _out.WriteLine($"二次: Bound={second.Bound} Updated={second.Updated}");
             Assert.Equal(0, second.Bound);
             Assert.Equal(2, second.Updated);
+            Assert.Equal(0, second.AutoDeleted); // 真实 auto 行已在首次同步删除，本次只剩测试两行
 
             using (var db = new SageLightDbContext())
                 Assert.Equal(2, db.SysUserDingTalks.AsNoTracking()
@@ -96,7 +99,7 @@ public class DingTalkSyncServiceTests
         }
         finally
         {
-            CleanupByPrefix();
+            RestoreSnapshot(snapshot);
         }
     }
 
@@ -104,6 +107,7 @@ public class DingTalkSyncServiceTests
     public async Task SyncAsync_EmptyContacts_DeletesVanishedAutoRows()
     {
         BackendSession.LoginAsTestUser();
+        var snapshot = SnapshotMappings();
 
         try
         {
@@ -141,14 +145,17 @@ public class DingTalkSyncServiceTests
         }
         finally
         {
-            CleanupByPrefix();
+            RestoreSnapshot(snapshot);
         }
     }
 
-    [Fact(DisplayName = "TC-DTS-03 手插 manual 行 → 空通讯录同步后保留，ManualPreserved=1")]
+    [Fact(DisplayName = "TC-DTS-03 手插 manual 行 → 空通讯录同步后保留，ManualPreserved 增 1")]
     public async Task SyncAsync_EmptyContacts_ManualRowSurvives()
     {
         BackendSession.LoginAsTestUser();
+        var snapshot = SnapshotMappings();
+        var preManual = snapshot.Count(IsManual);
+        var preAuto = snapshot.Count(IsAuto);
 
         try
         {
@@ -176,8 +183,9 @@ public class DingTalkSyncServiceTests
                 result = await new DingTalkSyncService(db, empty).SyncAsync();
 
             _out.WriteLine($"manual: Preserved={result.ManualPreserved} AutoDeleted={result.AutoDeleted}");
-            Assert.Equal(1, result.ManualPreserved);
-            Assert.Equal(0, result.AutoDeleted);
+            // 增量断言：库里有其它 manual/auto 行时也不会永久失败。
+            Assert.Equal(preManual + 1, result.ManualPreserved);
+            Assert.Equal(preAuto, result.AutoDeleted);
 
             using (var db = new SageLightDbContext())
             {
@@ -192,7 +200,7 @@ public class DingTalkSyncServiceTests
         }
         finally
         {
-            CleanupByPrefix();
+            RestoreSnapshot(snapshot);
         }
     }
 
@@ -202,6 +210,7 @@ public class DingTalkSyncServiceTests
     public async Task SyncAsync_TerminatedUser_NotMatchedOrBound(short status)
     {
         BackendSession.LoginAsTestUser();
+        var snapshot = SnapshotMappings();
 
         var tempUserId = 0;
         try
@@ -235,6 +244,7 @@ public class DingTalkSyncServiceTests
             _out.WriteLine($"Unmatched={string.Join(" | ", result.Unmatched)}");
             Assert.Equal(0, result.Bound);
             Assert.Equal(0, result.Updated);
+            Assert.Equal(snapshot.Count(IsAuto), result.AutoDeleted); // 本次通讯录只有临时用户一条
             Assert.Contains(result.Unmatched, m => m.Contains(tempName));
 
             using (var db = new SageLightDbContext())
@@ -247,7 +257,7 @@ public class DingTalkSyncServiceTests
         }
         finally
         {
-            CleanupByPrefix();
+            RestoreSnapshot(snapshot);
             if (tempUserId != 0)
             {
                 try
@@ -283,6 +293,72 @@ public class DingTalkSyncServiceTests
             .Take(count)
             .Select(g => (g.Single().UserId, g.Key))
             .ToList();
+    }
+
+    private static bool IsAuto(SysUserDingTalk map)
+        => string.Equals(map.MatchType, "auto", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsManual(SysUserDingTalk map)
+        => string.Equals(map.MatchType, "manual", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// 每次 SyncAsync 都把传入通讯录当作「全量快照」：任何既有 auto 行只要不在本次伪造的
+    /// dt-test- 通讯录里，就按设计被删除（manual 行不动）。为不把 dev 库里真实的 auto
+    /// 映射当测试燃料，用例开始时快照全表，finally 再按 (UserID, DingTalkUserID) 还原被删行。
+    /// 还原会丢失原自增 DingTalkMapID——该列无外键引用，是唯一损失。
+    /// </summary>
+    private static List<SysUserDingTalk> SnapshotMappings()
+    {
+        using var db = new SageLightDbContext();
+        return db.SysUserDingTalks.AsNoTracking().ToList();
+    }
+
+    /// <summary>
+    /// 先清掉本用例自己的 dt-test- 行，再把快照里已被全量同步删除的真实行补回。
+    /// 若某个 (UserID/DingTalkUserID) 已被其它行占用则跳过，避免撞唯一约束。
+    /// </summary>
+    private void RestoreSnapshot(IReadOnlyList<SysUserDingTalk> snapshot)
+    {
+        CleanupByPrefix();
+        if (snapshot.Count == 0) return;
+
+        try
+        {
+            using var db = new SageLightDbContext();
+            var existing = db.SysUserDingTalks.AsNoTracking()
+                .Select(m => new { m.UserId, m.DingTalkUserId })
+                .ToList();
+
+            var missing = snapshot
+                .Where(s => !existing.Any(e =>
+                    e.UserId == s.UserId
+                    || string.Equals(e.DingTalkUserId, s.DingTalkUserId, StringComparison.Ordinal)))
+                .ToList();
+
+            foreach (var s in missing)
+            {
+                db.SysUserDingTalks.Add(new SysUserDingTalk
+                {
+                    UserId = s.UserId,
+                    DingTalkUserId = s.DingTalkUserId,
+                    DingTalkName = s.DingTalkName,
+                    DingTalkDept = s.DingTalkDept,
+                    MatchType = s.MatchType,
+                    SyncTime = s.SyncTime,
+                    CreateTime = s.CreateTime,
+                });
+            }
+
+            if (missing.Count > 0)
+            {
+                db.SaveChanges();
+                _out.WriteLine($"已还原 {missing.Count} 行测试期间被全量同步删除的真实映射");
+            }
+        }
+        catch (Exception ex)
+        {
+            _out.WriteLine($"还原映射行失败: {ex.Message}");
+        }
     }
 
     /// <summary>按本用例唯一前缀清掉映射行，保证表里不留测试残留。</summary>

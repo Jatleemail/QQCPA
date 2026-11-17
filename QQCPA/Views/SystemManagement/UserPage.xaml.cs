@@ -217,19 +217,25 @@ public partial class UserPage : UserControl
         SyncDingTalkButton.IsEnabled = false;
         try
         {
-            using var db = new SageLightDbContext();
-            var sync = new DingTalkSyncService(db, new DingTalkClientService());
-            var result = await sync.SyncAsync();
+            DingTalkSyncResult result;
+            try
+            {
+                using var db = new SageLightDbContext();
+                var sync = new DingTalkSyncService(db, new DingTalkClientService());
+                result = await sync.SyncAsync();
+            }
+            catch (Exception ex)
+            {
+                // 仅同步/落库异常标成「同步失败」；结果窗口自身的异常不在此列。
+                MessageBox.Show($"同步钉钉失败：{ex.Message}", "错误",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
 
             var window = new DingTalkSyncResultWindow(result);
             window.Owner = QQCPA.Views.KnowledgeManagement.ProgressDialog.PickOwnerWindow(
                 Application.Current?.Windows?.OfType<Window>() ?? Enumerable.Empty<Window>());
             window.ShowDialog();
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show($"同步钉钉失败：{ex.Message}", "错误",
-                MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
