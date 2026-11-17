@@ -553,6 +553,9 @@ public partial class ProjectFilePanel : UserControl
     /// 跨重启自动续传仅文件夹任务有（与聊天侧同一取舍，spec §11）。</summary>
     private async Task UploadFilesInlineAsync(List<string> files)
     {
+        // 上传循环里多次 await：先捕获项目/发送者，提醒必须用本轮开始时的上下文。
+        var projectId = _projectId;
+        var senderId = Session.CurrentUser?.UserId ?? 0;
         var rels = files.Select(f => FolderLevelBuilder.CombineRelative(CurrentPrefix, Path.GetFileName(f))).ToList();
 
         var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -602,11 +605,11 @@ public partial class ProjectFilePanel : UserControl
             ShowStatus($"上传完成：{done} 个文件（已存在跳过 {files.Count - done} 个）");
 
             // 一次多选上传只发一条提醒；取消/全部已存在跳过时不发（uploadedNames 为空）。
-            if (uploadedNames.Count > 0)
+            // sender 未知（0）时不发，避免用 0 发一条无主提醒。
+            if (uploadedNames.Count > 0 && senderId > 0)
             {
                 _ = _dingTalkNotifier?.NotifyUploadAsync(
-                    _projectId, Session.CurrentUser?.UserId ?? 0, uploadedNames,
-                    UploadTaskDomain.ProjectFiles);
+                    projectId, senderId, uploadedNames, UploadTaskDomain.ProjectFiles);
             }
         }
         catch (OperationCanceledException)

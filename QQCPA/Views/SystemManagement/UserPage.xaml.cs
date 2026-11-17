@@ -66,6 +66,9 @@ public partial class UserPage : UserControl
 
     private void LoadData()
     {
+        // 「同步钉钉」属用户管理的高危操作：无 CanManage 时整页刷新/首次加载都保持禁用。
+        SyncDingTalkButton.IsEnabled = CanManageUsers;
+
         var users = _db.SysUsers.AsNoTracking().OrderBy(u => u.LoginName).ToList();
         _allUsers = users.Select(u => new UserViewModel
         {
@@ -202,12 +205,27 @@ public partial class UserPage : UserControl
 
     private void RefreshButton_Click(object sender, RoutedEventArgs e) => LoadData();
 
+    /// <summary>用户管理模块编号（与 Sys_Module 对齐）。</summary>
+    private const string UserManagementModuleId = "008003";
+
+    /// <summary>高危操作「同步钉钉」要求用户管理-管理权限（CanManage）。</summary>
+    private static bool CanManageUsers =>
+        Session.RolePermissions.TryGetValue(UserManagementModuleId, out var access)
+        && access.CanManage;
+
     /// <summary>
-    /// 手动全量同步钉钉通讯录：二次确认 → 禁用按钮 → 拉取/落库 → 结果窗口 → finally 恢复。
-    /// 权限不在这里判断：能进本页（模块 008003）即可管理。
+    /// 手动全量同步钉钉通讯录：权限闸门 → 二次确认 → 禁用按钮 → 拉取/落库 → 结果窗口 → finally 恢复。
+    /// 按钮虽已按 CanManage 禁用，点击路径仍再判一次（防止外部调用/权限在页面生命周期内变化）。
     /// </summary>
     private async void SyncDingTalkButton_Click(object sender, RoutedEventArgs e)
     {
+        if (!CanManageUsers)
+        {
+            MessageBox.Show("无权执行钉钉同步（需要用户管理-管理权限）", "提示",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
         if (MessageBox.Show(
                 "将从钉钉拉取最新通讯录，按姓名唯一匹配自动绑定（手工绑定不受影响）。是否继续？",
                 "同步钉钉", MessageBoxButton.YesNo, MessageBoxImage.Question)
@@ -232,14 +250,25 @@ public partial class UserPage : UserControl
                 return;
             }
 
-            var window = new DingTalkSyncResultWindow(result);
-            window.Owner = QQCPA.Views.KnowledgeManagement.ProgressDialog.PickOwnerWindow(
-                Application.Current?.Windows?.OfType<Window>() ?? Enumerable.Empty<Window>());
-            window.ShowDialog();
+            // async void 里结果窗口自身的异常（XAML/数据绑定/Owner）若不接住会直接崩应用，
+            // 与同步/落库异常分开提示，行为其余不变。
+            try
+            {
+                var window = new DingTalkSyncResultWindow(result);
+                window.Owner = QQCPA.Views.KnowledgeManagement.ProgressDialog.PickOwnerWindow(
+                    Application.Current?.Windows?.OfType<Window>() ?? Enumerable.Empty<Window>());
+                window.ShowDialog();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"显示同步结果失败: {ex}");
+                MessageBox.Show($"显示同步结果失败：{ex.Message}", "错误",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
         finally
         {
-            SyncDingTalkButton.IsEnabled = true;
+            SyncDingTalkButton.IsEnabled = CanManageUsers;
         }
     }
 

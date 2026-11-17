@@ -27,6 +27,8 @@ public class DingTalkApi
     private const int DefaultTokenExpiresInSeconds = 7200;
     /// <summary>token 提前 300 秒视为过期，避免边界时刻已失效。</summary>
     private const int TokenExpireMarginSeconds = 300;
+    /// <summary>格式异常时带出的响应原文长度上限，避免把整页通讯录塞进异常。</summary>
+    private const int BodySnippetMaxLength = 500;
 
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
@@ -174,6 +176,45 @@ public class DingTalkApi
                 $"钉钉 {path} 失败: errcode={result.Errcode}, body={result.Body}");
     }
 
+    /// <summary>成功响应必须带 result 数组；缺失/类型不符时带上原文片段抛错（不静默继续）。</summary>
+    private static JsonElement RequireResultArray(JsonDocument doc, string path)
+    {
+        if (!doc.RootElement.TryGetProperty("result", out var result)
+            || result.ValueKind != JsonValueKind.Array)
+            throw new InvalidOperationException(
+                $"钉钉 {path} 响应格式异常（缺少 result 数组）：" +
+                BodySnippet(doc.RootElement.GetRawText()));
+        return result;
+    }
+
+    /// <summary>成功响应必须带 result 对象；缺失/类型不符时带上原文片段抛错（不静默 break）。</summary>
+    private static JsonElement RequireResultObject(JsonDocument doc, string path)
+    {
+        if (!doc.RootElement.TryGetProperty("result", out var result)
+            || result.ValueKind != JsonValueKind.Object)
+            throw new InvalidOperationException(
+                $"钉钉 {path} 响应格式异常（缺少 result 对象）：" +
+                BodySnippet(doc.RootElement.GetRawText()));
+        return result;
+    }
+
+    /// <summary>next_cursor 兼容数字与数字字符串；缺省返回 null（合法：已是最后一页）。</summary>
+    private static long? ReadNextCursor(JsonElement result)
+    {
+        if (!result.TryGetProperty("next_cursor", out var cursor)) return null;
+        if (cursor.ValueKind == JsonValueKind.Number && cursor.TryGetInt64(out var number))
+            return number;
+        if (cursor.ValueKind == JsonValueKind.String
+            && long.TryParse(cursor.GetString(), out var parsed))
+            return parsed;
+        return null;
+    }
+
+    private static string BodySnippet(string body)
+        => body.Length <= BodySnippetMaxLength
+            ? body
+            : body.Substring(0, BodySnippetMaxLength) + "…";
+
     /// <summary>POST 到 oapi 的 topapi（token 走 query）。返回的 JsonDocument 由调用方 using 释放。</summary>
     private async Task<JsonDocument> PostTopApiAsync(string path, object payload)
     {
@@ -208,9 +249,9 @@ public class DingTalkApi
             var deptId = queue.Dequeue();
             using var doc = await PostTopApiAsync(
                 "topapi/v2/department/listsub", new { dept_id = deptId }).ConfigureAwait(false);
-            if (!doc.RootElement.TryGetProperty("result", out var result)
-                || result.ValueKind != JsonValueKind.Array)
-                continue;
+            // 成功响应必须自带 result 数组；缺失/类型不符说明响应体异常，
+            // 静默 continue 会把「拉取失败」伪装成「没有子部门」，最终可能漏同步。
+            var result = RequireResultArray(doc, "topapi/v2/department/listsub");
             foreach (var dept in result.EnumerateArray())
             {
                 var childId = dept.GetProperty("dept_id").GetInt64();
@@ -237,39 +278,38 @@ public class DingTalkApi
                 using var doc = await PostTopApiAsync(
                     "topapi/v2/user/list",
                     new { dept_id = deptId, cursor, size = 100 }).ConfigureAwait(false);
-                if (!doc.RootElement.TryGetProperty("result", out var result))
-                    break;
+                // 成功响应必须是 result 对象；缺 result 直接抛错，绝不 break 成「该部门没用户」。
+                var result = RequireResultObject(doc, "topapi/v2/user/list");
+                if (!result.TryGetProperty("list", out var list)
+                    || list.ValueKind != JsonValueKind.Array)
+                    throw new InvalidOperationException(
+                        $"钉钉 topapi/v2/user/list 响应格式异常（缺少 result.list 数组）：" +
+                        BodySnippet(doc.RootElement.GetRawText()));
 
-                if (result.TryGetProperty("list", out var list) && list.ValueKind == JsonValueKind.Array)
+                foreach (var user in list.EnumerateArray())
                 {
-                    foreach (var user in list.EnumerateArray())
-                    {
-                        var userId = user.TryGetProperty("userid", out var idEl)
-                            ? idEl.GetString()
-                            : user.TryGetProperty("userId", out var idEl2) ? idEl2.GetString() : null;
-                        if (string.IsNullOrEmpty(userId)) continue;
-                        var name = user.TryGetProperty("name", out var nameEl)
-                            ? nameEl.GetString() ?? ""
-                            : "";
+                    var userId = user.TryGetProperty("userid", out var idEl)
+                        ? idEl.GetString()
+                        : user.TryGetProperty("userId", out var idEl2) ? idEl2.GetString() : null;
+                    if (string.IsNullOrEmpty(userId)) continue;
+                    var name = user.TryGetProperty("name", out var nameEl)
+                        ? nameEl.GetString() ?? ""
+                        : "";
 
-                        int index;
-                        if (!userIds.TryGetValue(userId, out index))
-                        {
-                            index = users.Count;
-                            userIds[userId] = index;
-                            users.Add((userId, name, new List<string>()));
-                        }
-                        var deptNamesOfUser = users[index].DeptNames;
-                        if (!string.IsNullOrEmpty(deptName) && !deptNamesOfUser.Contains(deptName))
-                            deptNamesOfUser.Add(deptName);
+                    int index;
+                    if (!userIds.TryGetValue(userId, out index))
+                    {
+                        index = users.Count;
+                        userIds[userId] = index;
+                        users.Add((userId, name, new List<string>()));
                     }
+                    var deptNamesOfUser = users[index].DeptNames;
+                    if (!string.IsNullOrEmpty(deptName) && !deptNamesOfUser.Contains(deptName))
+                        deptNamesOfUser.Add(deptName);
                 }
 
-                // next_cursor 为空（缺省/0）即止；防御同值循环
-                var nextCursor = result.TryGetProperty("next_cursor", out var c)
-                    && c.ValueKind == JsonValueKind.Number && c.TryGetInt64(out var next)
-                    ? next
-                    : (long?)null;
+                // next_cursor 缺省 = 最后一页；数值/数字字符串都接受；防御同值循环。
+                var nextCursor = ReadNextCursor(result);
                 if (nextCursor is null || nextCursor <= 0 || nextCursor == cursor) break;
                 cursor = nextCursor.Value;
             }

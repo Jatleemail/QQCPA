@@ -23,9 +23,14 @@ namespace QQCPA.UITests;
 /// 用户需求 2026-11-17：账号 lijian、姓名 李剑、电话 13683384231、密码 Im781216，
 /// 角色 系统管理员(3)+主任会计师(4)；钉钉侧李剑在「开发者」部门，电话 13683384231。
 ///
-/// 注意：本用例执行一次即产生真实业务数据（用户/角色/映射/群聊消息），幂等：已存在则跳过创建。
+/// ⚠ 警告：本类用例会写入真实业务数据（用户/角色/映射/群聊消息）并调用真实钉钉接口。
+/// 绝不可对生产库运行；运行前必须：①设置环境变量 QQCPA_DINGTALK_E2E=1；
+/// ②启动 FileServer；③配置有效的 DingTalk:ClientId/ClientSecret/RobotCode。
+/// 未设置环境变量时唯一的 [Fact] 会打印"跳过"并直接返回。
+///
+/// 四个步骤合并为一个有序 [Fact]，避免 xUnit 不保证 [Fact] 声明顺序导致步骤乱序。
 /// 钉钉消息是否送达需人工在 lijian 的钉钉客户端确认（发 3 条：文字/群聊文件/文件管理文件）。
-/// 真实提醒会发给项目其他在职已映射成员（项目 17 仅 王然+李剑）。
+/// 项目 1596 的另一位成员翟琦已终止（Status=29），收件人筛选后真实提醒只发给李剑。
 /// </summary>
 [Collection("QQCPA App")]
 public sealed class DingTalkLijianE2ETests
@@ -90,11 +95,28 @@ public sealed class DingTalkLijianE2ETests
         return result;
     }
 
+    // ---------------------------------------------------------------- 唯一入口（按序执行四步）
+
+    /// <summary>四个真实步骤按固定顺序执行：真实 UI 建用户 → 同步钉钉 → 入项目 → 机器人提醒。</summary>
+    [Fact(DisplayName = "TC-DTE2E 李剑端到端（真实UI建用户→同步→入项目→机器人提醒）")]
+    public void LijianEndToEnd_RealData()
+    {
+        if (Environment.GetEnvironmentVariable("QQCPA_DINGTALK_E2E") != "1")
+        {
+            _out.WriteLine("跳过：需设置 QQCPA_DINGTALK_E2E=1 才会执行真实数据端到端用例");
+            return;
+        }
+
+        CreateUserLijianViaRealUi();
+        SyncDingTalkAndVerifyMapping();
+        AddMembersToProject();
+        ChatAndUploadNotify_RealDingTalk();
+    }
+
     // ---------------------------------------------------------------- 真实 UI（FlaUI 驱动 QQCPA.exe）
 
     /// <summary>步骤一：FlaUI 在真实应用里新建用户 lijian 并赋双角色（真实数据，幂等）。</summary>
-    [Fact(DisplayName = "TC-DTE2E-01 真实UI新建用户 lijian/李剑（系统管理员+主任会计师）")]
-    public void Step1_CreateUserLijianViaRealUi()
+    private void CreateUserLijianViaRealUi()
     {
         Assert.True(_fx.LoginSucceeded, "应用未登录（liujw），前置失败");
         BackendSession.LoginAsTestUser();
@@ -229,8 +251,7 @@ public sealed class DingTalkLijianE2ETests
     /// （DingTalkSyncService + DingTalkClientService → FileServer → 钉钉）执行真实同步；
     /// ③断言李剑映射行。人工在应用里点按钮仍会正常弹确认框（人工环境不受此限制）。
     /// </summary>
-    [Fact(DisplayName = "TC-DTE2E-02 同步钉钉并验证李剑映射（开发者部门）")]
-    public void Step2_SyncDingTalkViaRealUi()
+    private void SyncDingTalkAndVerifyMapping()
     {
         Assert.True(_fx.LoginSucceeded, "应用未登录（liujw），前置失败");
 
@@ -270,9 +291,8 @@ public sealed class DingTalkLijianE2ETests
 
     // ---------------------------------------------------------------- 后端准备 + 进程内真实面板
 
-    /// <summary>步骤三：把 liujw 与 lijian 加进项目 17 群成员（幂等）。</summary>
-    [Fact(DisplayName = "TC-DTE2E-03 liujw 与 lijian 加入项目17群成员")]
-    public void Step3_AddMembersToProject17()
+    /// <summary>步骤三：把 liujw 与 lijian 加进项目 1596 群成员（幂等）。</summary>
+    private void AddMembersToProject()
     {
         BackendSession.LoginAsTestUser();
         using var db = new SageLightDbContext();
@@ -291,12 +311,11 @@ public sealed class DingTalkLijianE2ETests
 
     /// <summary>
     /// 步骤四：进程内构造真实群聊面板（真实接线：面板自带 DingTalkNotifier），
-    /// 打开项目 17，发送一句话 → 钉钉机器人应给 李剑+王然 发单聊。随后以服务层调用
-    /// 补发「群聊文件」与「文件管理文件」两条提醒（真实 FileServer + 真实钉钉）。
+    /// 打开项目 1596，发送一句话 → 钉钉机器人应只给李剑发单聊（翟琦已终止）。
+    /// 随后以服务层调用补发「群聊文件」与「文件管理文件」两条提醒（真实 FileServer + 真实钉钉）。
     /// 送达与否由人工在 lijian 钉钉客户端确认（共 3 条）。
     /// </summary>
-    [Fact(DisplayName = "TC-DTE2E-04 群聊发消息+两类文件提醒触发钉钉机器人（真实发送）")]
-    public void Step4_ChatAndUploadNotify_RealDingTalk()
+    private void ChatAndUploadNotify_RealDingTalk()
     {
         BackendSession.LoginAsTestUser(); // liujw = 发送者
         int lijianId, senderId;
@@ -359,6 +378,6 @@ public sealed class DingTalkLijianE2ETests
 
         _out.WriteLine("已触发 3 条真实钉钉提醒：1 条群聊文字、1 条群聊文件、1 条文件管理文件。");
         _out.WriteLine("请在 lijian 的钉钉客户端人工确认收到（李剑 / 13683384231）。");
-        _out.WriteLine("注意：项目17的另一位在职成员 王然 若已同步映射，也会收到同样 3 条。");
+        _out.WriteLine("注意：项目 1596 的另一位成员翟琦已终止（Status=29），收件人筛选后只有李剑会收到。");
     }
 }

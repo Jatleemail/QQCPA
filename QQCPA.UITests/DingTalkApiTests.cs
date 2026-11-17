@@ -74,11 +74,12 @@ public class DingTalkApiTests
         h.Enqueue(Json("{\"errcode\":0,\"result\":[]}"));
     }
 
-    /// <summary>与 EnqueueDeptTree 对应的 5 次 user/list 响应：dept1 空；dept2 两页；dept3 重复 u1；dept4 u3。</summary>
+    /// <summary>与 EnqueueDeptTree 对应的 5 次 user/list 响应：dept1 空；dept2 两页；dept3 重复 u1；dept4 u3。
+    /// dept2 第一页刻意用数字字符串 next_cursor，覆盖"数字/数字字符串都接受"。</summary>
     private static void EnqueueUsersOfTree(FakeHandler h)
     {
         h.Enqueue(Json("{\"errcode\":0,\"result\":{\"next_cursor\":0,\"list\":[]}}"));
-        h.Enqueue(Json("{\"errcode\":0,\"result\":{\"next_cursor\":100,\"list\":[{\"userid\":\"u1\",\"name\":\"张三\"}]}}"));
+        h.Enqueue(Json("{\"errcode\":0,\"result\":{\"next_cursor\":\"100\",\"list\":[{\"userid\":\"u1\",\"name\":\"张三\"}]}}"));
         h.Enqueue(Json("{\"errcode\":0,\"result\":{\"next_cursor\":0,\"list\":[{\"userid\":\"u2\",\"name\":\"李四\"}]}}"));
         h.Enqueue(Json("{\"errcode\":0,\"result\":{\"next_cursor\":0,\"list\":[{\"userid\":\"u1\",\"name\":\"张三\"}]}}"));
         h.Enqueue(Json("{\"errcode\":0,\"result\":{\"next_cursor\":0,\"list\":[{\"userid\":\"u3\",\"name\":\"王五\"}]}}"));
@@ -260,5 +261,36 @@ public class DingTalkApiTests
         Assert.Equal(4, h.Requests.Count);
         Assert.Equal(2, h.Requests.Count(r => r.Uri.AbsolutePath == "/gettoken"));
         Assert.Equal("tok-2", h.Requests[3].AccessTokenHeader);
+    }
+
+    [Fact(DisplayName = "TC-DTAPI-08 user/list 成功但缺 result 对象 → 抛错且异常带 result")]
+    public async Task GetContactsAsync_UserListSuccessWithoutResult_Throws()
+    {
+        var h = new FakeHandler();
+        EnqueueToken(h, "tok-1");
+        h.Enqueue(Json("{\"errcode\":0,\"result\":[]}")); // listsub dept1 正常
+        h.Enqueue(Json("{\"errcode\":0}"));               // user/list dept1 缺 result
+        var api = new DingTalkApi(Config(), h);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => api.GetContactsAsync());
+
+        Assert.Contains("result", ex.Message);
+        // 异常要带响应原文片段，便于定位钉钉侧异常返回
+        Assert.Contains("errcode", ex.Message);
+    }
+
+    [Fact(DisplayName = "TC-DTAPI-09 listsub 成功但 result 不是数组 → 抛错")]
+    public async Task GetContactsAsync_ListSubSuccessWithoutResultArray_Throws()
+    {
+        var h = new FakeHandler();
+        EnqueueToken(h, "tok-1");
+        h.Enqueue(Json("{\"errcode\":0,\"result\":{\"dept_id\":2}}")); // result 是对象而非数组
+        var api = new DingTalkApi(Config(), h);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => api.GetContactsAsync());
+
+        Assert.Contains("result", ex.Message);
     }
 }

@@ -103,8 +103,8 @@ public class DingTalkSyncServiceTests
         }
     }
 
-    [Fact(DisplayName = "TC-DTS-02 通讯录变空 → 既有 auto 行被删，无测试残留")]
-    public async Task SyncAsync_EmptyContacts_DeletesVanishedAutoRows()
+    [Fact(DisplayName = "TC-DTS-02 空通讯录 → 抛错中止，既有 auto 行一行都不删")]
+    public async Task SyncAsync_EmptyContacts_AbortsWithoutDeleting()
     {
         BackendSession.LoginAsTestUser();
         var snapshot = SnapshotMappings();
@@ -114,34 +114,51 @@ public class DingTalkSyncServiceTests
             var users = PickUniqueActiveUsersWithoutMapping(2);
             Assert.Equal(2, users.Count);
 
-            var populated = new FakeDingTalkClient
-            {
-                Contacts = new List<DingTalkContact>
-                {
-                    new(_prefix + "-1", users[0].Name, "研发部"),
-                    new(_prefix + "-2", users[1].Name, "市场部"),
-                }
-            };
-
+            // 直接种两行 auto 映射（不跑一次全量同步，避免它按设计删掉真实 auto 行干扰断言）。
+            var stamp = new DateTime(2026, 11, 17, 8, 0, 0);
             using (var db = new SageLightDbContext())
             {
-                var seeded = await new DingTalkSyncService(db, populated).SyncAsync();
-                Assert.Equal(2, seeded.Bound);
+                db.SysUserDingTalks.Add(new SysUserDingTalk
+                {
+                    UserId = users[0].UserId,
+                    DingTalkUserId = _prefix + "-1",
+                    DingTalkName = users[0].Name,
+                    DingTalkDept = "研发部",
+                    MatchType = "auto",
+                    SyncTime = stamp,
+                    CreateTime = stamp,
+                });
+                db.SysUserDingTalks.Add(new SysUserDingTalk
+                {
+                    UserId = users[1].UserId,
+                    DingTalkUserId = _prefix + "-2",
+                    DingTalkName = users[1].Name,
+                    DingTalkDept = "市场部",
+                    MatchType = "auto",
+                    SyncTime = stamp,
+                    CreateTime = stamp,
+                });
+                db.SaveChanges();
             }
 
+            // 空通讯录几乎一定是权限/网络/钉钉侧故障：必须抛错中止，绝不能当成「全员离职」删映射。
             var empty = new FakeDingTalkClient { Contacts = new List<DingTalkContact>() };
-            DingTalkSyncResult result;
             using (var db = new SageLightDbContext())
-                result = await new DingTalkSyncService(db, empty).SyncAsync();
-
-            _out.WriteLine($"空通讯录: AutoDeleted={result.AutoDeleted} Bound={result.Bound}");
-            Assert.Equal(2, result.AutoDeleted);
-            Assert.Equal(0, result.Bound);
-            Assert.Equal(0, result.Updated);
+            {
+                var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+                    () => new DingTalkSyncService(db, empty).SyncAsync());
+                _out.WriteLine($"空通讯录中止: {ex.Message}");
+                Assert.Contains("通讯录为空", ex.Message);
+            }
 
             using (var db = new SageLightDbContext())
-                Assert.Equal(0, db.SysUserDingTalks.AsNoTracking()
+            {
+                // 本用例刚种下的两行与快照里的真实 auto 行都必须原封不动。
+                Assert.Equal(2, db.SysUserDingTalks.AsNoTracking()
                     .Count(m => m.DingTalkUserId.StartsWith(_prefix)));
+                Assert.Equal(snapshot.Count(IsAuto) + 2,
+                    db.SysUserDingTalks.AsNoTracking().ToList().Count(IsAuto));
+            }
         }
         finally
         {
@@ -149,8 +166,8 @@ public class DingTalkSyncServiceTests
         }
     }
 
-    [Fact(DisplayName = "TC-DTS-03 手插 manual 行 → 空通讯录同步后保留，ManualPreserved 增 1")]
-    public async Task SyncAsync_EmptyContacts_ManualRowSurvives()
+    [Fact(DisplayName = "TC-DTS-03 手插 manual 行 → 非空同步后保留，ManualPreserved 增 1")]
+    public async Task SyncAsync_NonEmptyContacts_ManualRowSurvives()
     {
         BackendSession.LoginAsTestUser();
         var snapshot = SnapshotMappings();
@@ -177,10 +194,18 @@ public class DingTalkSyncServiceTests
                 db.SaveChanges();
             }
 
-            var empty = new FakeDingTalkClient { Contacts = new List<DingTalkContact>() };
+            // 空通讯录现在会中止（TC-DTS-02）；用一个必定未匹配的联系人保持"全量同步"语义，
+            // 验证 manual 行仍不被删除。
+            var syncContacts = new FakeDingTalkClient
+            {
+                Contacts = new List<DingTalkContact>
+                {
+                    new(_prefix + "-unmatched", "不存在的同步测试用户" + Guid.NewGuid().ToString("N")[..8], "其他部门")
+                }
+            };
             DingTalkSyncResult result;
             using (var db = new SageLightDbContext())
-                result = await new DingTalkSyncService(db, empty).SyncAsync();
+                result = await new DingTalkSyncService(db, syncContacts).SyncAsync();
 
             _out.WriteLine($"manual: Preserved={result.ManualPreserved} AutoDeleted={result.AutoDeleted}");
             // 增量断言：库里有其它 manual/auto 行时也不会永久失败。
@@ -270,6 +295,72 @@ public class DingTalkSyncServiceTests
                     _out.WriteLine($"清理临时 Sys_User 失败: {ex.Message}");
                 }
             }
+        }
+    }
+
+    [Fact(DisplayName = "TC-DTS-05 upsert 撞 UNIQUE → 事务回滚，已删除的 auto 行恢复")]
+    public async Task SyncAsync_SaveFails_RollsBackDeletes()
+    {
+        BackendSession.LoginAsTestUser();
+        var snapshot = SnapshotMappings();
+        var preAuto = snapshot.Count(IsAuto);
+
+        try
+        {
+            var users = PickUniqueActiveUsersWithoutMapping(3);
+            Assert.Equal(3, users.Count);
+
+            var stamp = new DateTime(2026, 11, 17, 8, 0, 0);
+
+            // 预置 user0 的 auto 行；本次通讯录不含它 → 计划删除。
+            // 若删除与 upsert 不同事务，落库失败后这一行（以及快照里的真实 auto 行）会永久丢失。
+            using (var db = new SageLightDbContext())
+            {
+                db.SysUserDingTalks.Add(new SysUserDingTalk
+                {
+                    UserId = users[0].UserId,
+                    DingTalkUserId = _prefix + "-old",
+                    DingTalkName = users[0].Name,
+                    DingTalkDept = "旧部门",
+                    MatchType = "auto",
+                    SyncTime = stamp,
+                    CreateTime = stamp,
+                });
+                db.SaveChanges();
+            }
+
+            // 两条不同姓名（各自唯一命中 user1/user2）共用同一钉钉 userid：
+            // matcher 会允许两条都进 upsert，两次 INSERT 在
+            // UQ_sys_user_dingtalk_DingTalkUserID 上失败 —— 制造真实的落库失败。
+            var sharedId = _prefix + "-dup";
+            var client = new FakeDingTalkClient
+            {
+                Contacts = new List<DingTalkContact>
+                {
+                    new(sharedId, users[1].Name, "部门A"),
+                    new(sharedId, users[2].Name, "部门B"),
+                }
+            };
+
+            using (var db = new SageLightDbContext())
+            {
+                var ex = await Assert.ThrowsAnyAsync<Exception>(
+                    () => new DingTalkSyncService(db, client).SyncAsync());
+                _out.WriteLine($"预期落库失败（{ex.GetType().Name}）: {ex}");
+                Assert.Contains("UNIQUE", ex.ToString(), StringComparison.OrdinalIgnoreCase);
+            }
+
+            using (var db = new SageLightDbContext())
+            {
+                var rows = db.SysUserDingTalks.AsNoTracking().ToList();
+                Assert.Contains(rows, m =>
+                    string.Equals(m.DingTalkUserId, _prefix + "-old", StringComparison.Ordinal));
+                Assert.Equal(preAuto + 1, rows.Count(IsAuto)); // 删除被回滚，真实 auto 行也都在
+            }
+        }
+        finally
+        {
+            RestoreSnapshot(snapshot);
         }
     }
 

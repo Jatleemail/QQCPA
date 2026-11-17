@@ -33,6 +33,13 @@ public class DingTalkSyncService
         var contacts = await _dingtalk.GetContactsAsync().ConfigureAwait(false)
                        ?? new List<DingTalkContact>();
 
+        // 安全闸：空通讯录几乎一定是权限/网络/钉钉侧故障，而不是「全员离职」。
+        // 此时按全量快照继续落库会删光所有 auto 映射，必须在任何删除/写入之前中止。
+        if (contacts.Count == 0)
+            throw new InvalidOperationException(
+                "拉取到的钉钉通讯录为空，已中止同步（不会删除任何映射）。" +
+                "请检查钉钉应用权限/网络后重试。");
+
         // 在职口径与 DingTalkUserMatcher.IsActive 一致（排除终止 29 / 离职 0）。
         var activeRows = await _db.SysUsers.AsNoTracking()
             .Where(u => u.Status != 29 && u.Status != 0)
@@ -48,6 +55,10 @@ public class DingTalkSyncService
             .ConfigureAwait(false);
 
         var plan = DingTalkUserMatcher.Match(contacts, activeUsers, existingMaps);
+
+        // 删除 + upsert 必须同事务：落库失败时把已执行的删除一并回滚，
+        // 否则一次失败的同步会留下「旧映射已删、新映射没写」的空窗。
+        await using var transaction = await _db.Database.BeginTransactionAsync().ConfigureAwait(false);
 
         // 先删消失的 auto 行（ExecuteDelete 独立于后续 SaveChanges，不受跟踪状态影响）。
         var autoDeleted = 0;
@@ -102,6 +113,9 @@ public class DingTalkSyncService
 
         if (bound > 0 || updated > 0)
             await _db.SaveChangesAsync().ConfigureAwait(false);
+
+        // 即使本轮只有删除（bound/updated 都 0），也必须提交，否则删除会随事务回滚。
+        await transaction.CommitAsync().ConfigureAwait(false);
 
         return new DingTalkSyncResult(
             bound, updated, autoDeleted, plan.ManualPreserved, plan.Unmatched, plan.Conflicts);

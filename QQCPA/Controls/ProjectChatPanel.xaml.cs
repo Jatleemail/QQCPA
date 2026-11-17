@@ -237,14 +237,19 @@ public partial class ProjectChatPanel : UserControl
         if (_projectId <= 0 || !_canChat) return;
         var text = MsgInput.Text?.Trim();
         if (string.IsNullOrEmpty(text)) return;
+        // 捕获 await 前的项目/发送者，避免发送期间切换项目或登出后
+        // 用改过的 _projectId / Session 去发提醒（提醒发错项目或 sender=0）。
+        var projectId = _projectId;
+        var senderId = Session.CurrentUser?.UserId ?? 0;
         MsgInput.Clear();
         try
         {
-            var msg = await _chat.SendTextAsync(_projectId, text);
+            var msg = await _chat.SendTextAsync(projectId, text);
             Append(msg);
-            await _chat.NotifyNewMessageAsync(_projectId, msg.MessageId);
-            _ = _chat.DingTalkNotifier?.NotifyTextAsync(
-                _projectId, msg.SenderId ?? Session.CurrentUser?.UserId ?? 0, text);
+            await _chat.NotifyNewMessageAsync(projectId, msg.MessageId);
+            var notifySenderId = msg.SenderId ?? senderId;
+            if (notifySenderId > 0)
+                _ = _chat.DingTalkNotifier?.NotifyTextAsync(projectId, notifySenderId, text);
         }
         catch (Exception ex)
         {
@@ -452,6 +457,9 @@ public partial class ProjectChatPanel : UserControl
     private async Task UploadPathsAsync(List<string> paths)
     {
         if (_projectId <= 0 || !_canChat || paths.Count == 0) return;
+        // 上传循环里有多次 await：先捕获项目/发送者，提醒必须用本轮开始时的上下文。
+        var projectId = _projectId;
+        var senderId = Session.CurrentUser?.UserId ?? 0;
         var uploadedNames = new List<string>();
         try
         {
@@ -473,10 +481,11 @@ public partial class ProjectChatPanel : UserControl
             ShowStatus("");
 
             // 一次多选上传只发一条提醒：只统计本轮真正新落库的文件（已存在跳过的已剔除）。
-            if (uploadedNames.Count > 0)
+            // sender 未知（0）时不发：钉钉侧无法归属，避免用 0 发一条无主提醒。
+            if (uploadedNames.Count > 0 && senderId > 0)
             {
                 _ = _chat.DingTalkNotifier?.NotifyUploadAsync(
-                    _projectId, Session.CurrentUser?.UserId ?? 0, uploadedNames, UploadTaskDomain.Chat);
+                    projectId, senderId, uploadedNames, UploadTaskDomain.Chat);
             }
         }
         catch (Exception ex)
