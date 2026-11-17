@@ -24,7 +24,7 @@ public class SalesChannelListRow
     /// <summary>来源名称（字典翻译）</summary>
     public string SourceName { get; set; }
 
-    /// <summary>业务人员名称（Cust_Channel.Sales 字段已存逗号分隔名称）</summary>
+    /// <summary>业务人员名称（Cust_Channel.Sales 存逗号分隔 UserID，SQL 层翻译成姓名）</summary>
     public string SalesName { get; set; }
 
     public string Des { get; set; }

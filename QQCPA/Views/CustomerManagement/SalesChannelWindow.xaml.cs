@@ -42,8 +42,6 @@ public partial class SalesChannelWindow : DXWindow
         {
             Title = item.Name;
             FillFormFields(item);
-            // 已有渠道：绑定附件面板（新渠道在保存生成 ChannelId 后再绑定）
-            filePanel.Bind(item.ChannelId, "/Customer/Channel");
         }
 
         ApplyPermissions();
@@ -129,9 +127,9 @@ public partial class SalesChannelWindow : DXWindow
         TxtDes.Text = item.Des;
         DatFoundTime.DateTime = item.FoundTime ?? DateTime.Now;
 
-        // 业务人员
-        _selectedSaleIds = item.SaleId ?? "";
-        _selectedSaleNames = item.Sales ?? "";
+        // 业务人员：Cust_Channel.Sales 存逗号分隔的 UserID，界面显示姓名
+        _selectedSaleIds = item.Sales ?? "";
+        _selectedSaleNames = ResolveSalesNames(_selectedSaleIds);
         TxtSales.Text = _selectedSaleNames;
 
         CmbStatus.SelectedItem = _statuses.FirstOrDefault(d => d.DictionaryId == item.Status);
@@ -231,8 +229,6 @@ public partial class SalesChannelWindow : DXWindow
             _db.CustChannels.Add(newChannel);
             _db.SaveChanges();
             _channelId = newChannel.ChannelId;
-            // 新渠道保存后绑定附件面板
-            filePanel.Bind(newChannel.ChannelId, "/Customer/Channel");
         }
 
         _isEditing = false;
@@ -267,7 +263,28 @@ public partial class SalesChannelWindow : DXWindow
         c.OrganizationType = (short?)(CmbOrgType.SelectedItem as SysDictionary)?.DictionaryId;
         c.Source = (short?)(CmbSource.SelectedItem as SysDictionary)?.DictionaryId;
         c.SaleId = _selectedSaleIds;
-        c.Sales = _selectedSaleNames;
+        // 与老系统一致：Sales 列存 UserID 串（不是姓名），姓名只用于界面展示
+        c.Sales = _selectedSaleIds;
+    }
+
+    /// <summary>
+    /// 把 Cust_Channel.Sales（逗号分隔 UserID）翻译成逗号分隔姓名，保持原顺序。
+    /// </summary>
+    private string ResolveSalesNames(string ids)
+    {
+        var idList = (ids ?? "")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(s => int.TryParse(s.Trim(), out var id) ? id : 0)
+            .Where(id => id > 0)
+            .ToList();
+        if (idList.Count == 0) return "";
+
+        var names = _db.SysUsers
+            .Where(u => idList.Contains(u.UserId))
+            .Select(u => new { u.UserId, u.Name })
+            .ToDictionary(u => u.UserId, u => u.Name);
+
+        return string.Join(",", idList.Where(names.ContainsKey).Select(id => names[id]));
     }
 
     private void SetFormEnabled(bool enabled)

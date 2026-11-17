@@ -3,17 +3,10 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:dx="http://schemas.devexpress.com/winfx/2008/xaml/core"
     xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
-    xmlns:ctrls="clr-namespace:QQCPA.Controls"
     Title="销售渠道编辑" Height="550" Width="900"
     FontSize="13" FontFamily="Microsoft YaHei, SimSun"
     WindowStartupLocation="CenterScreen">
     <Grid>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="5"/>
-            <ColumnDefinition Width="280"/>
-        </Grid.ColumnDefinitions>
-        <Grid Grid.Column="0">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
@@ -79,11 +72,5 @@
             <TextBlock Grid.Row="6" Grid.Column="0" Text="创建时间" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,4"/>
             <dxe:DateEdit Grid.Row="6" Grid.Column="1" x:Name="DatFoundTime" Height="26" Margin="4,4" IsEnabled="False"/>
         </Grid>
-        </Grid>
-
-        <!-- ===== 右侧附件面板（对齐老系统 my:FileBox）===== -->
-        <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch"
-                      Background="#FFE0E0E0"/>
-        <ctrls:FilePanel x:Name="filePanel" Grid.Column="2" Margin="5,5,5,5"/>
     </Grid>
 </dx:DXWindow>

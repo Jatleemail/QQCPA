@@ -29,7 +29,9 @@ public partial class SalesChannelListPage : UserControl
     /// <summary>
     /// 基础 SQL：LEFT JOIN Sys_Dictionary 翻译状态/组织形式/来源。
     /// 匹配老系统双重过滤: TableName="Cust_Channel" + Type。
-    /// Sales 字段在 Cust_Channel 中已经是逗号分隔的名称。
+    /// Cust_Channel.Sales 存的是逗号分隔的 Sys_User.UserID（老系统靠
+    /// CustomerDataConverter('AllUserIDs') 译名），这里用 OUTER APPLY + STRING_AGG
+    /// 在 SQL 层集合化翻译，避免逐行调用 F_SplitValueToName 的标量函数性能坑。
     /// </summary>
     private const string BaseSql = @"
 SELECT
@@ -38,7 +40,7 @@ SELECT
     ISNULL(d1.Name, '') AS StatusName,
     ISNULL(d2.Name, '') AS OrganizationTypeName,
     ISNULL(d3.Name, '') AS SourceName,
-    ISNULL(ch.Sales, '') AS SalesName,
+    ISNULL(sales.Names, '') AS SalesName,
     ISNULL(ch.Des, '') AS Des,
     ch.FoundTime,
     ch.CreateUserID,
@@ -47,7 +49,15 @@ SELECT
 FROM Cust_Channel ch
 LEFT JOIN Sys_Dictionary d1 ON d1.TableName = @p0 AND d1.Type = @p1 AND d1.DictionaryID = ch.Status
 LEFT JOIN Sys_Dictionary d2 ON d2.TableName = @p2 AND d2.Type = @p3 AND d2.DictionaryID = ch.OrganizationType
-LEFT JOIN Sys_Dictionary d3 ON d3.TableName = @p4 AND d3.Type = @p5 AND d3.DictionaryID = ch.Source";
+LEFT JOIN Sys_Dictionary d3 ON d3.TableName = @p4 AND d3.Type = @p5 AND d3.DictionaryID = ch.Source
+OUTER APPLY (
+    SELECT STRING_AGG(u.Name, ',') AS Names
+    FROM Sys_User u
+    WHERE u.UserID IN (
+        SELECT TRY_CAST(s.value AS int)
+        FROM STRING_SPLIT(ISNULL(ch.Sales, ''), ',') s
+    )
+) sales";
 
     public SalesChannelListPage()
     {
@@ -122,7 +132,7 @@ LEFT JOIN Sys_Dictionary d3 ON d3.TableName = @p4 AND d3.Type = @p5 AND d3.Dicti
 
         if (_selectedSalesIds.Count > 0)
         {
-            // SaleID 是逗号分隔的用户ID字符串：',' + SaleID + ',' LIKE '%,id,%'
+            // Sales 是逗号分隔的用户ID字符串：',' + Sales + ',' LIKE '%,id,%'
             var salesConditions = _selectedSalesIds
                 .Select(id => $"',' + ISNULL(ch.Sales, '') + ',' LIKE '%,{id},%'");
             conditions.Add($"({string.Join(" OR ", salesConditions)})");

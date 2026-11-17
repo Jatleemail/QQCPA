@@ -45,7 +45,9 @@ public partial class CustChannel
     public string SaleId { get; set; }
 
     /// <summary>
-    /// 开发人员，用户的名字逗号分隔，与salesid对于，
+    /// 开发人员：Sys_User.UserID 的逗号分隔串（与老系统一致）。
+    /// 数据库中并无 SaleID 列，故 SaleId 标记为 NotMapped，持久化只写本字段；
+    /// 姓名只在展示时翻译（列表由 SQL 的 OUTER APPLY + STRING_AGG 完成）。
     /// </summary>
     [StringLength(500)]
     public string Sales { get; set; }
