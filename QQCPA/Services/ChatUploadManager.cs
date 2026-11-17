@@ -381,7 +381,9 @@ public class ChatUploadManager : IDisposable
         // 7) 收尾
         if (failures.Count == 0)
         {
-            await FinishAsync(task, local.Count, totalBytes);
+            // pending.Count = 本轮真正新上传的文件数（failures==0 时 pending 全部成功）。
+            // 收尾提醒只看它，不看 totalFiles：全部「已存在跳过」的重拖文件夹不发提醒。
+            await FinishAsync(task, local.Count, totalBytes, pending.Count);
             return;
         }
 
@@ -403,8 +405,9 @@ public class ChatUploadManager : IDisposable
     }
 
     /// <summary>全部传完：聊天域写唯一一条 MessageType=2 消息 → 广播；文件管理域不写任何消息（spec §7）。
-    /// 两个域都发一条钉钉提醒（一次任务完成 = 一条提醒，不是每个文件一条）。</summary>
-    private async Task FinishAsync(ProjUploadTask task, int totalFiles, long totalBytes)
+    /// 两个域都发一条钉钉提醒（一次任务完成 = 一条提醒，不是每个文件一条）；
+    /// 但仅当本轮**确实新上传**了文件（newFilesUploaded &gt; 0）才发——全部命中「已存在跳过」不发。</summary>
+    private async Task FinishAsync(ProjUploadTask task, int totalFiles, long totalBytes, int newFilesUploaded)
     {
         if ((UploadTaskDomain)task.TaskType == UploadTaskDomain.Chat)
         {
@@ -421,7 +424,7 @@ public class ChatUploadManager : IDisposable
         SetFailCount(task.UploadTaskId, 0);
         SetStatus(task.UploadTaskId, UploadTaskStatus.Completed);
 
-        if (totalFiles > 0)
+        if (newFilesUploaded > 0)
         {
             var domain = (UploadTaskDomain)task.TaskType;
             _ = _chat.DingTalkNotifier?.NotifyFolderAsync(
@@ -431,9 +434,11 @@ public class ChatUploadManager : IDisposable
 
     /// <summary>直测缝：执行一次与 worker 完全相同的「文件夹收尾」路径（聊天域写消息、
     /// 两域发提醒、置完成），不启动 worker、不要求任务行存在。
+    /// newFilesUploaded 与 worker 传入的 pending.Count 同义：本轮真正新上传的文件数。
     /// 本仓没有 InternalsVisibleTo，故为 public（与其它 *ForTest 缝一致）。生产不使用。</summary>
-    public Task FinishTaskForTestAsync(ProjUploadTask task, int totalFiles, long totalBytes = 0)
-        => FinishAsync(task, totalFiles, totalBytes);
+    public Task FinishTaskForTestAsync(
+        ProjUploadTask task, int totalFiles, int newFilesUploaded, long totalBytes = 0)
+        => FinishAsync(task, totalFiles, totalBytes, newFilesUploaded);
 
     // ---------- 状态写库 ----------
 

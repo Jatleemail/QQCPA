@@ -15,7 +15,8 @@ namespace QQCPA.UITests;
 /// <summary>
 /// Task 7 触发点接线直测：
 /// 1) DingTalkNotifier=null 时各触发形态（null 条件调用）不抛出；
-/// 2) ChatUploadManager 的文件夹收尾在**两个域**都会发一次 NotifyFolderAsync。
+/// 2) ChatUploadManager 的文件夹收尾仅在**本轮有新上传文件**时、两个域各发一次 NotifyFolderAsync；
+///    全部「已存在跳过」的重拖任务不发（spec §通知粒度）。
 ///
 /// 面板的「本轮新文件聚合」无法在后端直测里驱动 WPF，故用 Manager 的 Finisher 直测缝
 /// （FinishTaskForTestAsync，与 worker 的 FinishAsync 同一实现）代替；空清单不发单由
@@ -47,10 +48,13 @@ public class DingTalkNotifyWiringTests
         Assert.NotNull(DingTalkNotifyService.Create());
     }
 
-    [Theory(DisplayName = "TC-DTW-02 文件夹任务完成：两个域各发一条文件夹提醒（域标注正确）")]
-    [InlineData(UploadTaskDomain.Chat)]
-    [InlineData(UploadTaskDomain.ProjectFiles)]
-    public async Task CompletedFolderTask_SendsOneFolderNotification(UploadTaskDomain domain)
+    [Theory(DisplayName = "TC-DTW-02 文件夹任务完成：仅本轮有新上传文件才发一条提醒（两域）")]
+    [InlineData(UploadTaskDomain.Chat, 3)]
+    [InlineData(UploadTaskDomain.Chat, 0)]
+    [InlineData(UploadTaskDomain.ProjectFiles, 3)]
+    [InlineData(UploadTaskDomain.ProjectFiles, 0)]
+    public async Task CompletedFolderTask_NotifiesOnlyWhenNewFilesUploaded(
+        UploadTaskDomain domain, int newFilesUploaded)
     {
         BackendSession.LoginAsTestUser();
         var (projectId, senderId, _) = PickProjectWithActivePair();
@@ -76,16 +80,27 @@ public class DingTalkNotifyWiringTests
 
         try
         {
-            await manager.FinishTaskForTestAsync(task, totalFiles: 3);
+            await manager.FinishTaskForTestAsync(
+                task, totalFiles: 3, newFilesUploaded: newFilesUploaded);
 
-            WaitFor(() => client.Calls.Count > 0, TimeSpan.FromSeconds(20));
-            var call = Assert.Single(client.Calls);
-            _out.WriteLine($"域={domain}；文案={call.Content}");
+            if (newFilesUploaded > 0)
+            {
+                WaitFor(() => client.Calls.Count > 0, TimeSpan.FromSeconds(20));
+                var call = Assert.Single(client.Calls);
+                _out.WriteLine($"域={domain}；文案={call.Content}");
 
-            Assert.StartsWith("【QQCPA·", call.Content);
-            Assert.Contains(folder, call.Content);
-            Assert.Contains("3 个文件", call.Content);
-            Assert.Contains(DingTalkNotifyService.DomainLabel(domain), call.Content);
+                Assert.StartsWith("【QQCPA·", call.Content);
+                Assert.Contains(folder, call.Content);
+                Assert.Contains("3 个文件", call.Content);
+                Assert.Contains(DingTalkNotifyService.DomainLabel(domain), call.Content);
+            }
+            else
+            {
+                // 全部「已存在跳过」：收尾照常完成，但不得发提醒。给错误实现留出足够时间暴露。
+                await Task.Delay(TimeSpan.FromSeconds(2));
+                Assert.Empty(client.Calls);
+                _out.WriteLine($"域={domain}；全部跳过 → 未发送提醒（符合预期）");
+            }
 
             using (var check = new SageLightDbContext())
             {
