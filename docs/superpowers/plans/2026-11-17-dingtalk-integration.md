@@ -18,7 +18,7 @@
 - 钉钉凭证只放 FileServer `appsettings.json`（`DingTalk:ClientId` / `DingTalk:ClientSecret` / `DingTalk:RobotCode`），客户端不持有 secret。
 - FileServer 基址沿用客户端现有 `ChatServerUrl`（App.config，默认 http://localhost:5000）。
 - 钉钉接口基址：token/通讯录 `https://oapi.dingtalk.com`，机器人 `https://api.dingtalk.com`。
-- 钉钉凭证（写入 FileServer appsettings.json 时使用）：ClientId=dingvinli9yacrtimi9x，ClientSecret=REDACTED-dtAC，RobotCode=dingvinli9yacrtimi9x。**不要把 secret 写进任何提交到 git 的测试或客户端代码。**
+- 钉钉凭证：ClientId=dingvinli9yacrtimi9x，RobotCode=dingvinli9yacrtimi9x；ClientSecret **不写入任何入库文件**，只放在本机 `QQCPA.FileServer/appsettings.local.json`（已在 .gitignore）。**不要把 secret 写进任何提交到 git 的测试或客户端代码。**
 
 ## Review Focus
 
