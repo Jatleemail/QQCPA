@@ -53,8 +53,12 @@
                 <dxe:ComboBoxEdit x:Name="CmbUser" Width="140" Height="26" Margin="0,0,15,0"
                                   DisplayMember="Name" ValueMember="UserId"
                                   IsTextEditable="False"/>
-                <TextBlock Text="操作类型:" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                <dxe:TextEdit x:Name="TxtWorkType" Width="120" Height="26" Margin="0,0,15,0"/>
+                <TextBlock Text="操作:" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                <dxe:ComboBoxEdit x:Name="CmbWorkType" Width="100" Height="26" Margin="0,0,15,0"
+                                  IsTextEditable="False"/>
+                <TextBlock Text="模块:" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                <dxe:ComboBoxEdit x:Name="CmbModule" Width="140" Height="26" Margin="0,0,15,0"
+                                  IsTextEditable="False"/>
                 <TextBlock Text="内容:" VerticalAlignment="Center" Margin="0,0,5,0"/>
                 <dxe:TextEdit x:Name="TxtKeyword" Width="180" Height="26" Margin="0,0,15,0"/>
                 <TextBlock Text="日期范围:" VerticalAlignment="Center" Margin="0,0,5,0"/>
@@ -68,25 +72,15 @@
 
         <dxg:GridControl Grid.Row="2" x:Name="gridControl">
             <dxg:GridControl.Columns>
-                <dxg:GridColumn FieldName="UserLogId" Header="日志ID" Width="80"/>
-                <dxg:GridColumn FieldName="UserName" Header="用户" Width="120"/>
-                <dxg:GridColumn FieldName="WorkType" Header="操作类型" Width="120"/>
-                <dxg:GridColumn FieldName="WorkContent" Header="内容" Width="380"/>
-                <dxg:GridColumn FieldName="BeginTime" Header="开始时间" Width="130">
+                <dxg:GridColumn FieldName="CreateTime" Header="时间" Width="140">
                     <dxg:GridColumn.EditSettings>
                         <dxe:DateEditSettings DisplayFormat="g"/>
                     </dxg:GridColumn.EditSettings>
                 </dxg:GridColumn>
-                <dxg:GridColumn FieldName="EndTime" Header="结束时间" Width="130">
-                    <dxg:GridColumn.EditSettings>
-                        <dxe:DateEditSettings DisplayFormat="g"/>
-                    </dxg:GridColumn.EditSettings>
-                </dxg:GridColumn>
-                <dxg:GridColumn FieldName="CreateTime" Header="记录时间" Width="130">
-                    <dxg:GridColumn.EditSettings>
-                        <dxe:DateEditSettings DisplayFormat="g"/>
-                    </dxg:GridColumn.EditSettings>
-                </dxg:GridColumn>
+                <dxg:GridColumn FieldName="UserName" Header="用户" Width="110"/>
+                <dxg:GridColumn FieldName="ModuleName" Header="功能模块" Width="130"/>
+                <dxg:GridColumn FieldName="WorkType" Header="操作" Width="80"/>
+                <dxg:GridColumn FieldName="WorkContent" Header="操作内容" Width="520"/>
             </dxg:GridControl.Columns>
             <dxg:GridControl.View>
                 <dxg:TableView x:Name="gridView" AutoWidth="False"

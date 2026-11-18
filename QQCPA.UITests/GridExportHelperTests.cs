@@ -182,9 +182,8 @@ public class GridExportHelperTests
             return captured.Select(o => o.Header).ToList();
         });
 
-        Assert.Equal(7, headers.Count);
-        Assert.Contains("日志ID", headers);
-        Assert.Contains("记录时间", headers);
+        Assert.Equal(5, headers.Count);
+        Assert.Equal(new[] { "时间", "用户", "功能模块", "操作", "操作内容" }, headers);
     }
 
     [Fact(DisplayName = "TC-GRIDEXP-04 勾选清单排除无表头列")]

@@ -4,6 +4,7 @@ using Microsoft.Win32;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
+using QQCPA.Services;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -38,6 +39,28 @@ public partial class LogPage : UserControl
         CmbUser.ItemsSource = users;
         CmbUser.EditValue = 0;
 
+        CmbWorkType.DisplayMember = "Text";
+        CmbWorkType.ValueMember = "Value";
+        CmbWorkType.ItemsSource = new[]
+        {
+            new ComboOption { Value = "", Text = "全部" },
+            new ComboOption { Value = "登录", Text = "登录" },
+            new ComboOption { Value = "退出", Text = "退出" },
+            new ComboOption { Value = "新增", Text = "新增" },
+            new ComboOption { Value = "修改", Text = "修改" },
+            new ComboOption { Value = "删除", Text = "删除" }
+        };
+        CmbWorkType.EditValue = "";
+
+        CmbModule.DisplayMember = "Text";
+        CmbModule.ValueMember = "Value";
+        var modules = _db.SysUserLogs.AsNoTracking()
+            .Where(l => l.ModuleName != null && l.ModuleName != "")
+            .Select(l => l.ModuleName).Distinct().OrderBy(m => m).ToList();
+        CmbModule.ItemsSource = new[] { new ComboOption { Value = "", Text = "全部模块" } }
+            .Concat(modules.Select(m => new ComboOption { Value = m, Text = m })).ToList();
+        CmbModule.EditValue = "";
+
         DtFrom.EditValue = DateTime.Today.AddDays(-30);
         DtTo.EditValue = DateTime.Today;
 
@@ -48,40 +71,29 @@ public partial class LogPage : UserControl
     {
         if (!UserLogAccess.CanView) return;
 
-        var q = _db.SysUserLogs.AsNoTracking().AsQueryable();
-
-        if (CmbUser.EditValue is int uid && uid != 0)
-            q = q.Where(l => l.UserId == uid);
-
-        var wt = TxtWorkType.Text?.Trim();
-        if (!string.IsNullOrEmpty(wt))
-            q = q.Where(l => l.WorkType != null && l.WorkType.Contains(wt));
-
-        var kw = TxtKeyword.Text?.Trim();
-        if (!string.IsNullOrEmpty(kw))
-            q = q.Where(l => l.WorkContent != null && l.WorkContent.Contains(kw));
-
-        if (DtFrom.EditValue is DateTime from)
-            q = q.Where(l => l.CreateTime >= from);
-
-        if (DtTo.EditValue is DateTime to)
-            q = q.Where(l => l.CreateTime <= to.AddDays(1));
-
-        var logs = q.OrderByDescending(l => l.CreateTime).Take(2000).ToList();
-        var list = logs.Select(l => new LogViewModel
+        var filter = new UserLogFilter
         {
-            UserLogId = l.UserLogId,
-            UserId = l.UserId,
-            UserName = _userMap.TryGetValue(l.UserId, out var n) ? n : l.UserId.ToString(),
-            WorkType = l.WorkType,
-            WorkContent = l.WorkContent,
-            BeginTime = l.BeginTime,
-            EndTime = l.EndTime,
-            CreateTime = l.CreateTime
-        }).ToList();
+            UserId = CmbUser.EditValue is int uid && uid != 0 ? uid : null,
+            WorkType = CmbWorkType.EditValue as string,
+            ModuleName = CmbModule.EditValue as string,
+            Keyword = TxtKeyword.Text,
+            From = DtFrom.EditValue as DateTime?,
+            To = DtTo.EditValue as DateTime?
+        };
+        var list = UserLogQueryService.Load(_db, filter)
+            .Select(l => new LogViewModel
+            {
+                UserLogId = l.UserLogId,
+                UserId = l.UserId,
+                UserName = _userMap.TryGetValue(l.UserId, out var n) ? n : "#" + l.UserId,
+                ModuleName = UserLogQueryService.NormalizeModuleName(l.ModuleName, l.WorkType) ?? "",
+                WorkType = UserLogQueryService.NormalizeWorkType(l.WorkType) ?? "",
+                WorkContent = l.WorkContent,
+                CreateTime = l.CreateTime
+            }).ToList();
 
         gridControl.ItemsSource = list;
-        DataCountText.Text = $"共 {list.Count} 条日志 (最多 2000 条)";
+        DataCountText.Text = $"共 {list.Count} 条（最多 2000 条）";
     }
 
     private void SearchButton_Click(object sender, RoutedEventArgs e) => LoadData();
@@ -89,7 +101,8 @@ public partial class LogPage : UserControl
     private void ResetButton_Click(object sender, RoutedEventArgs e)
     {
         CmbUser.EditValue = 0;
-        TxtWorkType.Text = string.Empty;
+        CmbWorkType.EditValue = "";
+        CmbModule.EditValue = "";
         TxtKeyword.Text = string.Empty;
         DtFrom.EditValue = DateTime.Today.AddDays(-30);
         DtTo.EditValue = DateTime.Today;
@@ -111,7 +124,7 @@ public partial class LogPage : UserControl
                 var dlg = new SaveFileDialog
                 {
                     Filter = "Excel 文件 (*.xlsx)|*.xlsx",
-                    FileName = $"系统日志_{DateTime.Now:yyyyMMddHHmmss}.xlsx"
+                    FileName = $"用户日志_{DateTime.Now:yyyyMMddHHmmss}.xlsx"
                 };
                 if (dlg.ShowDialog() != true) return null;
                 path = dlg.FileName;
@@ -122,15 +135,20 @@ public partial class LogPage : UserControl
         MessageBox.Show($"已导出到\n{path}", "导出成功");
     }
 
+    private sealed class ComboOption
+    {
+        public string Value { get; set; }
+        public string Text { get; set; }
+    }
+
     public sealed class LogViewModel
     {
         public int UserLogId { get; set; }
         public int UserId { get; set; }
         public string UserName { get; set; }
+        public string ModuleName { get; set; }
         public string WorkType { get; set; }
         public string WorkContent { get; set; }
-        public DateTime? BeginTime { get; set; }
-        public DateTime? EndTime { get; set; }
         public DateTime? CreateTime { get; set; }
     }
 }
