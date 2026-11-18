@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using System.Threading;
@@ -232,9 +233,10 @@ public static class UserAuditLogService
 
             return result;
         }
-        catch
+        catch (Exception ex)
         {
             // 审计是旁路：反射/属性访问等意外异常绝不能影响业务保存。
+            Trace.TraceError($"用户审计日志构建失败：{ex.GetType().Name}: {ex.Message}");
             return new List<SysUserLog>();
         }
     }
@@ -252,8 +254,9 @@ public static class UserAuditLogService
             db.SysUserLogs.AddRange(logs);
             save();
         }
-        catch
+        catch (Exception ex)
         {
+            Trace.TraceError($"用户审计日志写入失败：{ex.GetType().Name}: {ex.Message}");
             foreach (var log in logs) db.Entry(log).State = EntityState.Detached;
         }
     }
@@ -279,9 +282,10 @@ public static class UserAuditLogService
             });
             db.SaveChanges();
         }
-        catch
+        catch (Exception ex)
         {
             // 显式审计日志失败不得影响已提交的业务操作
+            Trace.TraceError($"显式审计日志写入失败：{ex.GetType().Name}: {ex.Message}");
         }
     }
 

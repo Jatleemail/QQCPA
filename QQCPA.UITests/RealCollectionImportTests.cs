@@ -494,13 +494,12 @@ public sealed class RealCollectionImportTests
             Assert.Equal(master.RealCollectionTime, detail.PaymentsReceivedDate);
 
             // 导入应只写一条汇总日志（不是每组一条）。
-            var log = db.SysUserLogs.AsNoTracking()
-                .Where(l => l.UserLogId > baselineLogId &&
-                            l.ModuleName == "收款管理" && l.WorkType == "新增" &&
-                            l.WorkContent != null && l.WorkContent.Contains("导入成功"))
-                .OrderByDescending(l => l.UserLogId).FirstOrDefault();
-            Assert.NotNull(log);
-            Assert.Contains("组", log!.WorkContent);
+            var logs = db.SysUserLogs.AsNoTracking()
+                .Where(l => l.UserLogId > baselineLogId && l.ModuleName == "收款管理")
+                .ToList();
+            var log = Assert.Single(logs);
+            Assert.Equal("新增", log.WorkType);
+            Assert.Equal("新增 实收款项：导入成功 1 组（共 1 组）", log.WorkContent);
             Assert.Equal(auditUser.UserId, log.UserId);
         }
         finally

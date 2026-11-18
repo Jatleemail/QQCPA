@@ -9,7 +9,7 @@ IF COL_LENGTH('dbo.Sys_UserLog', 'ModuleName') IS NULL
 IF EXISTS (SELECT 1 FROM sys.columns
            WHERE object_id = OBJECT_ID('dbo.Sys_UserLog')
              AND name = 'WorkContent'
-             AND max_length < 1000)
+             AND max_length BETWEEN 1 AND 999)
     ALTER TABLE dbo.Sys_UserLog ALTER COLUMN WorkContent NVARCHAR(500) NULL;
 
 GO

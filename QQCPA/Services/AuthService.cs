@@ -4,6 +4,7 @@ using QQCPA.Helpers;
 using QQCPA.Models;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 
 namespace QQCPA.Services;
@@ -83,9 +84,10 @@ public class AuthService
             _db.SysUserLogs.Add(log);
             _db.SaveChanges();
         }
-        catch
+        catch (Exception ex)
         {
             // 登录/退出日志失败不得阻断登录流程；避免脏跟踪影响后续保存
+            Trace.TraceError($"登录/退出审计日志写入失败：{ex.GetType().Name}: {ex.Message}");
             _db.Entry(log).State = EntityState.Detached;
         }
     }

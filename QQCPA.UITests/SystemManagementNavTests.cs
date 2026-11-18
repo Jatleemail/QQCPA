@@ -51,7 +51,8 @@ public class SystemManagementNavTests
             var btn = UiHelpers.FindById(_fx.MainWindow, id, TimeSpan.FromSeconds(5));
             Assert.True(btn != null, $"系统管理一级页缺少卡片入口「{id}」");
         }
-        _out.WriteLine("系统管理一级页 9 个卡片入口均已渲染 ✓");
+        Assert.Null(UiHelpers.FindById(_fx.MainWindow, "BtnLog", TimeSpan.FromSeconds(1)));
+        _out.WriteLine("系统管理一级页 9 个卡片入口均已渲染，用户日志卡片已隐藏 ✓");
         UiHelpers.Capture(_fx.MainWindow, "TC-SYSNAV-01_overview");
     }
 

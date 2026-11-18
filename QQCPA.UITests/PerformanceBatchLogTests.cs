@@ -69,7 +69,8 @@ public sealed class PerformanceBatchLogTests
 
             using var logDb = new SageLightDbContext();
             var log = logDb.SysUserLogs.AsNoTracking()
-                .Where(l => l.ModuleName == "人员管理" && l.WorkType == "修改" &&
+                .Where(l => l.UserLogId > logIdBefore &&
+                            l.ModuleName == "人员管理" && l.WorkType == "修改" &&
                             l.WorkContent != null && l.WorkContent.Contains("项目绩效"))
                 .OrderByDescending(l => l.UserLogId).FirstOrDefault();
             Assert.NotNull(log);
