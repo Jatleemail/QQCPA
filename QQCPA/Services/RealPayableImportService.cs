@@ -637,6 +637,7 @@ public static class RealPayableImportService
         var done = 0;
 
         using var db = new SageLightDbContext();
+        using var auditScope = UserAuditLogService.Suppress();
         foreach (var group in preview.Groups)
         {
             if (!group.CanImport)
@@ -652,6 +653,12 @@ public static class RealPayableImportService
         }
 
         progress?.Report(new RealPayableImportProgress(done, total, ""));
+
+        var success = rows.Count(r => r.IsSuccess);
+        if (success > 0)
+            UserAuditLogService.WriteExplicit("付款管理", "新增", "实付款项",
+                $"导入成功 {success} 组（共 {total} 组）");
+
         return new RealPayableImportResult { Rows = rows };
     }
 

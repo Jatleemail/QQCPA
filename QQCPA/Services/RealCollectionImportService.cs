@@ -568,6 +568,7 @@ public static class RealCollectionImportService
         var done = 0;
 
         using var db = new SageLightDbContext();
+        using var auditScope = UserAuditLogService.Suppress();
         foreach (var group in preview.Groups)
         {
             if (!group.CanImport)
@@ -583,6 +584,12 @@ public static class RealCollectionImportService
         }
 
         progress?.Report(new RealCollectionImportProgress(done, total, ""));
+
+        var success = rows.Count(r => r.IsSuccess);
+        if (success > 0)
+            UserAuditLogService.WriteExplicit("收款管理", "新增", "实收款项",
+                $"导入成功 {success} 组（共 {total} 组）");
+
         return new RealCollectionImportResult { Rows = rows };
     }
 

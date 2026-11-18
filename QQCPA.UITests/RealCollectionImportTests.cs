@@ -5,6 +5,7 @@ using System.Linq;
 using Microsoft.EntityFrameworkCore;
 using OfficeOpenXml;
 using QQCPA.Data;
+using QQCPA.Helpers;
 using QQCPA.Services;
 using Xunit;
 
@@ -456,8 +457,18 @@ public sealed class RealCollectionImportTests
         var project = RealCollectionImportTestData.PickProjects(1)[0];
         var title = ImportTitlePrefix + Guid.NewGuid().ToString("N")[..8];
         var path = WriteValidWorkbook(project, amount: 10m, title: title);
+        var originalUser = Session.CurrentUser;
+        var originalEnabled = UserAuditLogService.Enabled;
+        int baselineLogId;
+        using (var db = new SageLightDbContext())
+            baselineLogId = db.SysUserLogs.AsNoTracking()
+                .Select(l => (int?)l.UserLogId).Max() ?? 0;
         try
         {
+            var auditUser = BackendSession.LoginAsTestUser();
+            Session.CurrentUser = auditUser;
+            UserAuditLogService.Enabled = true;
+
             var preview = RealCollectionImportService.ParseAndValidate(path);
             var result = RealCollectionImportService.Commit(preview, userId: 1);
 
@@ -481,11 +492,34 @@ public sealed class RealCollectionImportTests
             Assert.Equal(project.Name, detail.Title);
             Assert.StartsWith("SK", detail.HasReceivedNumber);
             Assert.Equal(master.RealCollectionTime, detail.PaymentsReceivedDate);
+
+            // 导入应只写一条汇总日志（不是每组一条）。
+            var log = db.SysUserLogs.AsNoTracking()
+                .Where(l => l.UserLogId > baselineLogId &&
+                            l.ModuleName == "收款管理" && l.WorkType == "新增" &&
+                            l.WorkContent != null && l.WorkContent.Contains("导入成功"))
+                .OrderByDescending(l => l.UserLogId).FirstOrDefault();
+            Assert.NotNull(log);
+            Assert.Contains("组", log!.WorkContent);
+            Assert.Equal(auditUser.UserId, log.UserId);
         }
         finally
         {
+            UserAuditLogService.Enabled = originalEnabled;
+            Session.CurrentUser = originalUser;
+            using (UserAuditLogService.Suppress())
+            {
+                using (var db = new SageLightDbContext())
+                {
+                    db.SysUserLogs.RemoveRange(db.SysUserLogs.Where(l =>
+                        l.UserLogId > baselineLogId &&
+                        l.ModuleName == "收款管理" &&
+                        l.WorkContent != null && l.WorkContent.Contains("导入成功")));
+                    db.SaveChanges();
+                }
+                RealCollectionImportTestData.CleanupByTitlePrefix(ImportTitlePrefix);
+            }
             File.Delete(path);
-            RealCollectionImportTestData.CleanupByTitlePrefix(ImportTitlePrefix);
         }
     }
 
