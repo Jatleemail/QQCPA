@@ -3,11 +3,18 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Threading;
+using DevExpress.Xpf.Grid;
 using Microsoft.EntityFrameworkCore;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
 using QQCPA.Services;
+using QQCPA.Views.SystemManagement;
 using Xunit;
 
 namespace QQCPA.UITests;
@@ -605,6 +612,8 @@ public sealed class UserAuditLogTests : IDisposable
         var originalModules = Session.ModulePermissions;
         try
         {
+            // 清空环境权限：admin 必须走 LoginName 分支，不能靠残留的 008014 授权通过。
+            Session.ModulePermissions = new List<SysModule>();
             Session.CurrentUser = new SysUser { UserId = 999, LoginName = "admin", Name = "管理员" };
             Assert.True(UserLogAccess.CanView);
 
@@ -636,6 +645,73 @@ public sealed class UserAuditLogTests : IDisposable
             Session.CurrentUser = originalUser;
             Session.ModulePermissions = originalModules;
         }
+    }
+
+    [Fact(DisplayName = "TC-AUDIT-ACCESS-03 未授权 LogPage 不加载数据")]
+    public void TC_AUDIT_ACCESS_03_LogPageGate()
+    {
+        var originalUser = Session.CurrentUser;
+        var originalModules = Session.ModulePermissions;
+        try
+        {
+            var state = RunOnSta(() =>
+            {
+                Session.CurrentUser = new SysUser { UserId = 1000, LoginName = "liujw", Name = "李剑" };
+                Session.ModulePermissions = new List<SysModule>();
+
+                var page = new LogPage();
+                page.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+
+                // 工具栏同样是数据入口：未授权时点查询/刷新也不得加载或重绑数据。
+                ((Button)page.FindName("SearchButton")!)
+                    .RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                ((Button)page.FindName("RefreshButton")!)
+                    .RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+                var grid = (GridControl)page.FindName("gridControl")!;
+                var count = (TextBlock)page.FindName("DataCountText")!;
+                return (grid.Visibility, count.Text, Items: grid.ItemsSource);
+            });
+
+            Assert.Equal(Visibility.Collapsed, state.Visibility);
+            Assert.Equal("无权限查看用户日志", state.Text);
+            Assert.Null(state.Items);
+        }
+        finally
+        {
+            Session.CurrentUser = originalUser;
+            Session.ModulePermissions = originalModules;
+        }
+    }
+
+    private static readonly TimeSpan StaTimeout = TimeSpan.FromSeconds(240);
+
+    /// <summary>同本仓其它直测（各自持有一份，无共享基类）。</summary>
+    private static T RunOnSta<T>(Func<T> action)
+    {
+        Exception? error = null;
+        T result = default!;
+        using var done = new ManualResetEventSlim(false);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var dispatcher = Dispatcher.CurrentDispatcher;
+                SynchronizationContext.SetSynchronizationContext(
+                    new DispatcherSynchronizationContext(dispatcher));
+                result = action();
+            }
+            catch (Exception ex) { error = ex; }
+            finally { done.Set(); }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.IsBackground = true;
+        thread.Start();
+        if (!done.Wait(StaTimeout))
+            throw new TimeoutException($"STA 线程未在 {StaTimeout.TotalSeconds:0} 秒内完成");
+        if (error is not null)
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
+        return result;
     }
 
     public void Dispose()

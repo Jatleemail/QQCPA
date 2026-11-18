@@ -46,6 +46,8 @@ public partial class LogPage : UserControl
 
     private void LoadData()
     {
+        if (!UserLogAccess.CanView) return;
+
         var q = _db.SysUserLogs.AsNoTracking().AsQueryable();
 
         if (CmbUser.EditValue is int uid && uid != 0)
@@ -98,6 +100,8 @@ public partial class LogPage : UserControl
 
     private void ExportButton_Click(object sender, RoutedEventArgs e)
     {
+        if (!UserLogAccess.CanView) return;
+
         string? path = null;
         var exported = GridExportHelper.ExportWithFieldSelection(
             (TableView)gridControl.View,
