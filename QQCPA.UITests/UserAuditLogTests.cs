@@ -435,20 +435,85 @@ public sealed class UserAuditLogTests : IDisposable
     public void TC_AUDIT_LOGIN_01()
     {
         UserAuditLogService.Enabled = true;
+        var before = CurrentMaxLogId();
+        try
+        {
+            using var db = new SageLightDbContext();
+            var auth = new AuthService(db);
+            var user = auth.Login(TestConfig.LoginName, TestConfig.Password);
+            Assert.NotNull(user);
+
+            using var verify = new SageLightDbContext();
+            var logs = verify.SysUserLogs.AsNoTracking()
+                .Where(l => l.UserLogId > before)
+                .OrderByDescending(l => l.UserLogId)
+                .ToList();
+            Assert.Single(logs);
+            Assert.Equal("登录", logs[0].WorkType);
+            Assert.Equal("系统登录", logs[0].ModuleName);
+            Assert.Contains(TestConfig.LoginName, logs[0].WorkContent);
+        }
+        finally
+        {
+            // 断言失败也要清理：登录日志内容不含 UITEST_AUDIT_ 前缀，Dispose 兜不住。
+            DeleteLogsAfter(before);
+        }
+    }
+
+    [Fact(DisplayName = "TC-AUDIT-LOGIN-02 退出写中文日志")]
+    public void TC_AUDIT_LOGIN_02_Logout()
+    {
+        var savedUser = Session.CurrentUser;
+        var savedModules = Session.ModulePermissions;
+        var savedPermissions = Session.RolePermissions;
+        var user = LoginForAudit(); // 结束后 Enabled = true；登录本身不写日志
+        var before = CurrentMaxLogId();
+        try
+        {
+            using var db = new SageLightDbContext();
+            new AuthService(db).Logout();
+
+            using var verify = new SageLightDbContext();
+            var logs = verify.SysUserLogs.AsNoTracking()
+                .Where(l => l.UserLogId > before)
+                .OrderByDescending(l => l.UserLogId)
+                .ToList();
+            Assert.Single(logs);
+            Assert.Equal("退出", logs[0].WorkType);
+            Assert.Equal("系统登录", logs[0].ModuleName);
+            Assert.Contains(TestConfig.LoginName, logs[0].WorkContent);
+        }
+        finally
+        {
+            DeleteLogsAfter(before);
+            // Logout 会清空会话，用例结束前恢复，避免影响同集合后续用例。
+            Session.CurrentUser = savedUser;
+            Session.ModulePermissions = savedModules;
+            Session.RolePermissions = savedPermissions;
+        }
+    }
+
+    private static int CurrentMaxLogId()
+    {
         using var db = new SageLightDbContext();
-        var auth = new AuthService(db);
-        var user = auth.Login(TestConfig.LoginName, TestConfig.Password);
-        Assert.NotNull(user);
+        return db.SysUserLogs.Max(l => (int?)l.UserLogId) ?? 0;
+    }
 
-        using var verify = new SageLightDbContext();
-        var log = verify.SysUserLogs.AsNoTracking()
-            .OrderByDescending(l => l.UserLogId).First();
-        Assert.Equal("登录", log.WorkType);
-        Assert.Equal("系统登录", log.ModuleName);
-        Assert.Contains(TestConfig.LoginName, log.WorkContent);
-
-        verify.SysUserLogs.Remove(log); // 清理本次登录日志，避免污染真实数据
-        verify.SaveChanges();
+    private static void DeleteLogsAfter(int before)
+    {
+        try
+        {
+            using var db = new SageLightDbContext();
+            using (UserAuditLogService.Suppress())
+            {
+                db.SysUserLogs.RemoveRange(db.SysUserLogs.Where(l => l.UserLogId > before));
+                db.SaveChanges();
+            }
+        }
+        catch
+        {
+            // 收尾清理尽力而为，不得掩盖原始断言失败。
+        }
     }
 
     [Fact(DisplayName = "TC-AUDIT-QUERY-01 按用户与内容过滤")]
@@ -510,6 +575,27 @@ public sealed class UserAuditLogTests : IDisposable
         var rows = UserLogQueryService.Load(db, new UserLogFilter { UserId = user.UserId, Keyword = marker });
         Assert.Equal(2, rows.Count);
         Assert.True(rows[0].UserLogId > rows[1].UserLogId);
+    }
+
+    [Fact(DisplayName = "TC-AUDIT-QUERY-04 空模块名 Login 归入系统登录")]
+    public void TC_AUDIT_QUERY_04()
+    {
+        var user = LoginForAudit();
+        var marker = Prefix + "空模块" + Guid.NewGuid().ToString("N")[..4];
+        using var db = new SageLightDbContext();
+        db.SysUserLogs.Add(new SysUserLog
+        {
+            UserId = user.UserId, ModuleName = "", WorkType = "Login",
+            WorkContent = marker, CreateTime = DateTime.Now, CreateUserId = user.UserId
+        });
+        db.SaveChanges();
+
+        var rows = UserLogQueryService.Load(db, new UserLogFilter
+        {
+            UserId = user.UserId, ModuleName = "系统登录", Keyword = marker
+        });
+        Assert.Single(rows);
+        Assert.Equal("系统登录", UserLogQueryService.NormalizeModuleName(rows[0].ModuleName, rows[0].WorkType));
     }
 
     public void Dispose()

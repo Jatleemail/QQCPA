@@ -38,7 +38,7 @@ public static class UserLogQueryService
             var m = filter.ModuleName.Trim();
             q = m == "系统登录"
                 ? q.Where(l => l.ModuleName == "系统登录" ||
-                               (l.ModuleName == null && (l.WorkType == "Login" || l.WorkType == "Logout")))
+                               (string.IsNullOrEmpty(l.ModuleName) && (l.WorkType == "Login" || l.WorkType == "Logout")))
                 : q.Where(l => l.ModuleName == m);
         }
         if (!string.IsNullOrWhiteSpace(filter.WorkType))
