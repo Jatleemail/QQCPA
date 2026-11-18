@@ -684,6 +684,78 @@ public sealed class UserAuditLogTests : IDisposable
         }
     }
 
+    [Fact(DisplayName = "TC-AUDIT-SOFT-01 用户软删除记删除日志")]
+    public void TC_AUDIT_SOFT_01()
+    {
+        LoginForAudit();
+        var login = Prefix + "del" + Guid.NewGuid().ToString("N")[..6];
+        var name = Prefix + "离职用户";
+        using var db = new SageLightDbContext();
+        var user = new SysUser
+        {
+            LoginName = login, Name = name, Sex = "男", Status = 1, EncryptPassword = "x",
+            UserGuid = Guid.NewGuid().ToString()
+        };
+        db.SysUsers.Add(user);
+        UserAuditLogService.Enabled = false;
+        db.SaveChanges();
+        UserAuditLogService.Enabled = true;
+
+        using (UserAuditLogService.Suppress())
+        {
+            var tracked = db.SysUsers.Find(user.UserId)!;
+            tracked.Status = 0;
+            db.SaveChanges();
+        }
+        UserAuditLogService.WriteExplicit("用户管理", "删除", "用户", $"{name}（标记为离职）");
+
+        var log = db.SysUserLogs.AsNoTracking()
+            .Where(l => l.WorkContent != null && l.WorkContent.Contains(name))
+            .OrderByDescending(l => l.UserLogId).FirstOrDefault();
+        Assert.NotNull(log);
+        Assert.Equal("删除", log!.WorkType);
+        Assert.Contains("标记为离职", log.WorkContent);
+
+        using (UserAuditLogService.Suppress())
+        {
+            db.SysUsers.RemoveRange(db.SysUsers.Where(u => u.LoginName.StartsWith(Prefix)));
+            db.SaveChanges();
+        }
+    }
+
+    [Fact(DisplayName = "TC-AUDIT-SOFT-02 客户软删除记删除日志")]
+    public void TC_AUDIT_SOFT_02()
+    {
+        LoginForAudit();
+        var name = Prefix + "终止客户";
+        using var db = new SageLightDbContext();
+        var customer = new CustOrganization { Name = name };
+        db.CustOrganizations.Add(customer);
+        UserAuditLogService.Enabled = false;
+        db.SaveChanges();
+        UserAuditLogService.Enabled = true;
+
+        using (UserAuditLogService.Suppress())
+        {
+            var tracked = db.CustOrganizations.Find(customer.CustId)!;
+            tracked.Status = 0;
+            db.SaveChanges();
+        }
+        UserAuditLogService.WriteExplicit("客户信息", "删除", "客户", $"{name}（标记为终止）");
+
+        var log = db.SysUserLogs.AsNoTracking()
+            .Where(l => l.WorkContent != null && l.WorkContent.Contains(name))
+            .OrderByDescending(l => l.UserLogId).FirstOrDefault();
+        Assert.NotNull(log);
+        Assert.Equal("删除", log!.WorkType);
+
+        using (UserAuditLogService.Suppress())
+        {
+            db.CustOrganizations.RemoveRange(db.CustOrganizations.Where(c => c.Name.StartsWith(Prefix)));
+            db.SaveChanges();
+        }
+    }
+
     private static readonly TimeSpan StaTimeout = TimeSpan.FromSeconds(240);
 
     /// <summary>同本仓其它直测（各自持有一份，无共享基类）。</summary>

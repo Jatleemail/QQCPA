@@ -656,8 +656,12 @@ public partial class CustomerWindow : DXWindow
         if (entity != null)
         {
             // 匹配老系统：设置为 Abort 状态而非物理删除
-            entity.Status = 0; // Abort status
-            _db.SaveChanges();
+            using (UserAuditLogService.Suppress())
+            {
+                entity.Status = 0; // Abort status
+                _db.SaveChanges();
+            }
+            UserAuditLogService.WriteExplicit("客户信息", "删除", "客户", $"{entity.Name}（标记为终止）");
         }
 
         MessageBox.Show("删除成功", "提示", MessageBoxButton.OK, MessageBoxImage.Information);

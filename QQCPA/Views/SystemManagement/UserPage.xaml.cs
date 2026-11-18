@@ -197,8 +197,12 @@ public partial class UserPage : UserControl
         if (user != null)
         {
             // Soft-delete: mark as 离职 (0) per old system behavior
-            user.Status = 0;
-            _db.SaveChanges();
+            using (UserAuditLogService.Suppress())
+            {
+                user.Status = 0; // 离职
+                _db.SaveChanges();
+            }
+            UserAuditLogService.WriteExplicit("用户管理", "删除", "用户", $"{vm.Name}（标记为离职）");
             LoadData();
         }
     }
