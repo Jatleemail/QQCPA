@@ -431,6 +431,87 @@ public sealed class UserAuditLogTests : IDisposable
         }
     }
 
+    [Fact(DisplayName = "TC-AUDIT-LOGIN-01 登录写中文日志")]
+    public void TC_AUDIT_LOGIN_01()
+    {
+        UserAuditLogService.Enabled = true;
+        using var db = new SageLightDbContext();
+        var auth = new AuthService(db);
+        var user = auth.Login(TestConfig.LoginName, TestConfig.Password);
+        Assert.NotNull(user);
+
+        using var verify = new SageLightDbContext();
+        var log = verify.SysUserLogs.AsNoTracking()
+            .OrderByDescending(l => l.UserLogId).First();
+        Assert.Equal("登录", log.WorkType);
+        Assert.Equal("系统登录", log.ModuleName);
+        Assert.Contains(TestConfig.LoginName, log.WorkContent);
+
+        verify.SysUserLogs.Remove(log); // 清理本次登录日志，避免污染真实数据
+        verify.SaveChanges();
+    }
+
+    [Fact(DisplayName = "TC-AUDIT-QUERY-01 按用户与内容过滤")]
+    public void TC_AUDIT_QUERY_01()
+    {
+        var user = LoginForAudit();
+        var marker = Prefix + "查询" + Guid.NewGuid().ToString("N")[..4];
+        using var db = new SageLightDbContext();
+        db.SysUserLogs.Add(new SysUserLog
+        {
+            UserId = user.UserId, ModuleName = "客户信息", WorkType = "新增",
+            WorkContent = marker, CreateTime = DateTime.Now, CreateUserId = user.UserId
+        });
+        db.SaveChanges();
+
+        var rows = UserLogQueryService.Load(db, new UserLogFilter
+        {
+            UserId = user.UserId, Keyword = marker,
+            From = DateTime.Today.AddDays(-1), To = DateTime.Today.AddDays(1)
+        });
+        Assert.Single(rows);
+        Assert.Equal(marker, rows[0].WorkContent);
+    }
+
+    [Fact(DisplayName = "TC-AUDIT-QUERY-02 存量 Login/Logout 归一化")]
+    public void TC_AUDIT_QUERY_02()
+    {
+        var user = LoginForAudit();
+        var marker = Prefix + "存量" + Guid.NewGuid().ToString("N")[..4];
+        using var db = new SageLightDbContext();
+        db.SysUserLogs.Add(new SysUserLog
+        {
+            UserId = user.UserId, ModuleName = null, WorkType = "Login",
+            WorkContent = marker, CreateTime = DateTime.Now, CreateUserId = user.UserId
+        });
+        db.SaveChanges();
+
+        var rows = UserLogQueryService.Load(db, new UserLogFilter
+        {
+            UserId = user.UserId, WorkType = "登录", Keyword = marker
+        });
+        Assert.Single(rows);
+        Assert.Equal("登录", UserLogQueryService.NormalizeWorkType(rows[0].WorkType));
+        Assert.Equal("系统登录", UserLogQueryService.NormalizeModuleName(rows[0].ModuleName, rows[0].WorkType));
+    }
+
+    [Fact(DisplayName = "TC-AUDIT-QUERY-03 同分钟按 UserLogID 倒序")]
+    public void TC_AUDIT_QUERY_03()
+    {
+        var user = LoginForAudit();
+        var marker = Prefix + "排序" + Guid.NewGuid().ToString("N")[..4];
+        var time = DateTime.Now;
+        using var db = new SageLightDbContext();
+        db.SysUserLogs.AddRange(
+            new SysUserLog { UserId = user.UserId, WorkType = "新增", WorkContent = marker + "1", CreateTime = time },
+            new SysUserLog { UserId = user.UserId, WorkType = "新增", WorkContent = marker + "2", CreateTime = time });
+        db.SaveChanges();
+
+        var rows = UserLogQueryService.Load(db, new UserLogFilter { UserId = user.UserId, Keyword = marker });
+        Assert.Equal(2, rows.Count);
+        Assert.True(rows[0].UserLogId > rows[1].UserLogId);
+    }
+
     public void Dispose()
     {
         try

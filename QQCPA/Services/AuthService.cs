@@ -53,28 +53,40 @@ public class AuthService
                     CanDelete: g.Any(rm => rm.CanDelete == true),
                     CanManage: g.Any(rm => rm.CanManage == true)));
 
-        LogOperation("Login", $"User {loginName} logged in");
+        LogOperation("登录", $"用户 {user.Name}（{loginName}）登录系统");
         return user;
     }
 
     public void Logout()
     {
-        LogOperation("Logout", $"User {Session.CurrentUser?.LoginName} logged out");
+        // Session.Clear() 之后拿不到当前用户，先记日志再清空。
+        var user = Session.CurrentUser;
+        LogOperation("退出", $"用户 {user?.Name}（{user?.LoginName}）退出系统");
         Session.Clear();
     }
 
-    private void LogOperation(string module, string detail)
+    private void LogOperation(string operation, string detail)
     {
-        if (Session.CurrentUser == null) return;
+        if (!UserAuditLogService.Enabled || Session.CurrentUser == null) return;
 
-        _db.SysUserLogs.Add(new SysUserLog
+        var log = new SysUserLog
         {
             UserId = Session.CurrentUser.UserId,
-            WorkType = module,
+            ModuleName = "系统登录",
+            WorkType = operation,
             WorkContent = detail,
             CreateTime = DateTime.Now,
             CreateUserId = Session.CurrentUser.UserId
-        });
-        _db.SaveChanges();
+        };
+        try
+        {
+            _db.SysUserLogs.Add(log);
+            _db.SaveChanges();
+        }
+        catch
+        {
+            // 登录/退出日志失败不得阻断登录流程；避免脏跟踪影响后续保存
+            _db.Entry(log).State = EntityState.Detached;
+        }
     }
 }
