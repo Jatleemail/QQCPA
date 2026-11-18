@@ -184,27 +184,44 @@ public partial class SageLightDbContext : DbContext
     // BuildLogs 必须在 base.SaveChanges 之前取快照（保存后状态变为 Unchanged）；
     // 日志用 base.SaveChanges 写入，绝不能调用 this.SaveChanges（会递归）。
     // SysUserLog 在排除名单中，日志写入本身不会再产生日志。
+    //
+    // 限制（R16）：acceptAllChangesOnSuccess == false 时跳过审计写入。该模式下业务实体
+    // 保存后仍处于 Added/Modified，若随后保存日志（base.SaveChanges）会重复提交业务实体，
+    // 造成重复插入或标识键冲突。宁可不写这一条审计，也绝不让审计破坏业务保存。
     // ---------------------------------------------------------------------
 
+    /// <summary>
+    /// 保存并写入操作审计：先取变更快照，业务保存成功后再提交日志。
+    /// 限制：<paramref name="acceptAllChangesOnSuccess"/> 为 <c>false</c> 时不写审计，
+    /// 因为业务实体仍处于 Added/Modified，继续保存日志会重复提交它们。
+    /// </summary>
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
-        var logs = UserAuditLogService.BuildLogs(this);
+        var logs = acceptAllChangesOnSuccess ? UserAuditLogService.BuildLogs(this) : null;
         var result = base.SaveChanges(acceptAllChangesOnSuccess);
-        UserAuditLogService.WriteLogs(this, logs, () => base.SaveChanges(true));
+        if (logs != null)
+            UserAuditLogService.WriteLogs(this, logs, () => base.SaveChanges(true));
         return result;
     }
 
+    /// <summary>保存并写入操作审计（等价于 <see cref="SaveChanges(bool)"/> 传 <c>true</c>）。</summary>
     public override int SaveChanges() => SaveChanges(true);
 
+    /// <summary>
+    /// 异步保存并写入操作审计。限制同 <see cref="SaveChanges(bool)"/>：
+    /// <paramref name="acceptAllChangesOnSuccess"/> 为 <c>false</c> 时不写审计。
+    /// </summary>
     public override async Task<int> SaveChangesAsync(
         bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
-        var logs = UserAuditLogService.BuildLogs(this);
+        var logs = acceptAllChangesOnSuccess ? UserAuditLogService.BuildLogs(this) : null;
         var result = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
-        UserAuditLogService.WriteLogs(this, logs, () => base.SaveChanges(true));
+        if (logs != null)
+            UserAuditLogService.WriteLogs(this, logs, () => base.SaveChanges(true));
         return result;
     }
 
+    /// <summary>异步保存并写入操作审计（等价于传 <c>true</c>）。</summary>
     public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
         => SaveChangesAsync(true, cancellationToken);
 

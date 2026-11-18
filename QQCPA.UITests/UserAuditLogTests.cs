@@ -284,6 +284,8 @@ public sealed class UserAuditLogTests : IDisposable
         {
             db.CustOrganizations.Add(new CustOrganization { Name = name });
             db.SaveChanges();
+            // 回滚前先证明日志确实在事务内写过，否则“回滚后无日志”会空洞地通过。
+            Assert.True(db.SysUserLogs.Any(l => l.WorkContent != null && l.WorkContent.Contains(name)));
             tx.Rollback();
         }
         using var verify = new SageLightDbContext();
@@ -372,6 +374,61 @@ public sealed class UserAuditLogTests : IDisposable
         Assert.Equal("项目信息", log.ModuleName);
         Assert.Equal(user.UserId, log.CreateUserId);
         Assert.True(log.WorkContent!.Length <= 500);
+    }
+
+    [Fact(DisplayName = "TC-AUDIT-SAVE-07 SaveChanges(false) 不写审计且不重复提交")]
+    public void TC_AUDIT_SAVE_07_SaveChangesFalseSkipsAudit()
+    {
+        LoginForAudit();
+        var name = Prefix + "不审计" + Guid.NewGuid().ToString("N")[..4];
+
+        // acceptAllChangesOnSuccess:false 时不得再写审计：业务实体仍是 Added/Modified，
+        // 日志保存会重复提交它们（重复插入或标识键冲突）。上下文直接 Dispose，不再保存。
+        var ex = Record.Exception(() =>
+        {
+            using var db = new SageLightDbContext();
+            db.CustOrganizations.Add(new CustOrganization { Name = name });
+            db.SaveChanges(acceptAllChangesOnSuccess: false);
+        });
+        Assert.Null(ex);
+
+        using var verify = new SageLightDbContext();
+        Assert.Equal(1, verify.CustOrganizations.Count(c => c.Name == name));
+        Assert.False(verify.SysUserLogs.Any(l => l.WorkContent != null && l.WorkContent.Contains(name)));
+
+        using (UserAuditLogService.Suppress())
+        {
+            verify.CustOrganizations.RemoveRange(verify.CustOrganizations.Where(c => c.Name == name));
+            verify.SaveChanges();
+        }
+    }
+
+    [Fact(DisplayName = "TC-AUDIT-SAVE-08 WriteExplicit 总开关关闭/未登录时不写入")]
+    public void TC_AUDIT_SAVE_08_WriteExplicitNoOps()
+    {
+        LoginForAudit();
+        var savedUser = Session.CurrentUser;
+        var savedEnabled = UserAuditLogService.Enabled;
+        try
+        {
+            var markerOff = Prefix + "关闭" + Guid.NewGuid().ToString("N")[..4];
+            UserAuditLogService.Enabled = false;
+            UserAuditLogService.WriteExplicit("客户信息", "新增", "客户", markerOff);
+
+            var markerAnon = Prefix + "匿名显式" + Guid.NewGuid().ToString("N")[..4];
+            UserAuditLogService.Enabled = true;
+            Session.CurrentUser = null;
+            UserAuditLogService.WriteExplicit("客户信息", "新增", "客户", markerAnon);
+
+            using var verify = new SageLightDbContext();
+            Assert.False(verify.SysUserLogs.Any(l => l.WorkContent != null && l.WorkContent.Contains(markerOff)));
+            Assert.False(verify.SysUserLogs.Any(l => l.WorkContent != null && l.WorkContent.Contains(markerAnon)));
+        }
+        finally
+        {
+            Session.CurrentUser = savedUser;
+            UserAuditLogService.Enabled = savedEnabled;
+        }
     }
 
     public void Dispose()

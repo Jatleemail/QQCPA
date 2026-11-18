@@ -273,7 +273,7 @@ public static class UserAuditLogService
                 UserId = Session.CurrentUser.UserId,
                 ModuleName = Truncate(moduleName, 50),
                 WorkType = Truncate(operation, 50),
-                WorkContent = Truncate($"{operation} {entityName}：{content}", 500),
+                WorkContent = Truncate($"{operation} {entityName}：{content}", MaxContentLength),
                 CreateTime = DateTime.Now,
                 CreateUserId = Session.CurrentUser.UserId
             });
