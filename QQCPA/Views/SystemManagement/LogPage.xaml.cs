@@ -24,6 +24,13 @@ public partial class LogPage : UserControl
 
     private void Page_Loaded(object sender, RoutedEventArgs e)
     {
+        if (!UserLogAccess.CanView)
+        {
+            gridControl.Visibility = Visibility.Collapsed;
+            DataCountText.Text = "无权限查看用户日志";
+            return;
+        }
+
         _userMap = _db.SysUsers.AsNoTracking().ToDictionary(u => u.UserId, u => u.Name);
 
         var users = new List<SysUser> { new SysUser { UserId = 0, Name = "<全部用户>" } };

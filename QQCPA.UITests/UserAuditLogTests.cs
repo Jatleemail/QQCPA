@@ -598,6 +598,46 @@ public sealed class UserAuditLogTests : IDisposable
         Assert.Equal("系统登录", UserLogQueryService.NormalizeModuleName(rows[0].ModuleName, rows[0].WorkType));
     }
 
+    [Fact(DisplayName = "TC-AUDIT-ACCESS-01 admin 或已授权角色可见")]
+    public void TC_AUDIT_ACCESS_01()
+    {
+        var originalUser = Session.CurrentUser;
+        var originalModules = Session.ModulePermissions;
+        try
+        {
+            Session.CurrentUser = new SysUser { UserId = 999, LoginName = "admin", Name = "管理员" };
+            Assert.True(UserLogAccess.CanView);
+
+            Session.CurrentUser = new SysUser { UserId = 1000, LoginName = "liujw", Name = "李剑" };
+            Session.ModulePermissions = new List<SysModule>
+                { new() { ModuleId = UserLogAccess.ModuleId, ModuleName = "用户日志" } };
+            Assert.True(UserLogAccess.CanView);
+        }
+        finally
+        {
+            Session.CurrentUser = originalUser;
+            Session.ModulePermissions = originalModules;
+        }
+    }
+
+    [Fact(DisplayName = "TC-AUDIT-ACCESS-02 未授权非 admin 不可见")]
+    public void TC_AUDIT_ACCESS_02()
+    {
+        var originalUser = Session.CurrentUser;
+        var originalModules = Session.ModulePermissions;
+        try
+        {
+            Session.CurrentUser = new SysUser { UserId = 1000, LoginName = "liujw", Name = "李剑" };
+            Session.ModulePermissions = new List<SysModule>();
+            Assert.False(UserLogAccess.CanView);
+        }
+        finally
+        {
+            Session.CurrentUser = originalUser;
+            Session.ModulePermissions = originalModules;
+        }
+    }
+
     public void Dispose()
     {
         try
