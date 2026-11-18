@@ -22,7 +22,10 @@ public partial class SysUserLog
     [StringLength(50)]
     public string WorkType { get; set; }
 
-    [StringLength(100)]
+    [StringLength(50)]
+    public string ModuleName { get; set; }
+
+    [StringLength(500)]
     public string WorkContent { get; set; }
 
     [Column(TypeName = "smalldatetime")]
