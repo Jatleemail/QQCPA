@@ -252,7 +252,7 @@ public static class TestNavigator
     /// 故本方法仅用于打开窗口验证渲染；CRUD/权限由后端直测承担。
     /// </summary>
     /// <param name="entryButtonId">卡片按钮 x:Name：BtnUser/BtnRole/BtnAuthority/BtnOrg/BtnInstitution/BtnDict/BtnWorkflow/BtnLog/BtnProjNum/BtnOther</param>
-    /// <param name="windowTitle">弹窗标题：用户管理/角色管理/权限查看/部门管理/机构管理/字典管理/流程配置/系统日志/项目编号规则/其他设置</param>
+    /// <param name="windowTitle">弹窗标题：用户管理/角色管理/权限查看/部门管理/机构管理/字典管理/流程配置/用户日志/项目编号规则/其他设置</param>
     public static FlaUI.Core.AutomationElements.Window? OpenSystemSubPage(
         AppFixture fx, string entryButtonId, string windowTitle, ITestOutputHelper? log = null)
     {

@@ -10,7 +10,7 @@ namespace QQCPA.UITests;
 /// 系统管理模块的 UI 导航用例（FlaUI.UIA3）。
 ///
 /// 路径：已登录主窗口（liujw）→ 选中「系统管理」根节点(Module_008) → 一级页 OverviewPage
-/// → 点击卡片入口按钮（用户/角色/权限查看/部门/机构/字典/流程设置/系统日志/项目编号规则/其他设置）
+/// → 点击卡片入口按钮（用户/角色/权限查看/部门/机构/字典/流程设置/用户日志/项目编号规则/其他设置）
 /// → 弹出对应页面窗口，验证窗口标题与内容渲染。
 ///
 /// 各页面的「新增/修改/删除」交互在 DevExpress 模态体系下无法被 UIA 稳定触发
@@ -35,24 +35,27 @@ public class SystemManagementNavTests
     private void RequireLogin()
         => Assert.True(_fx.LoginSucceeded, $"前置登录失败：{_fx.LaunchError}");
 
-    [Fact(DisplayName = "TC-SYSNAV-01 选中系统管理根节点显示一级页 10 个卡片入口")]
+    [Fact(DisplayName = "TC-SYSNAV-01 选中系统管理根节点显示一级页 9 个卡片入口（用户日志按权限隐藏）")]
     public void TC_SYSNAV_01_Overview()
     {
         RequireLogin();
         Assert.True(TestNavigator.OpenSystemOverview(_fx, _out), "未能进入系统管理一级页");
 
-        // 一级页应渲染 10 个卡片入口（按 AutomationId 断言其存在）
+        // 一级页应渲染 9 个卡片入口（按 AutomationId 断言其存在）。
+        // BtnLog（用户日志）由 UserLogAccess.CanView 控制：仅 admin 或拥有 008014 权限的用户可见。
+        // 测试账号 liujw 非 admin 且无 008014 授权，故该卡片隐藏；此处不为其单独授予 008014。
+        // 用户日志的可访问性由 UserAuditLogTests.TC_AUDIT_ACCESS_* 后端直测以及管理员账号人工检查覆盖。
         foreach (var id in new[] { "BtnUser", "BtnRole", "BtnAuthority", "BtnOrg", "BtnInstitution",
-                                   "BtnDict", "BtnWorkflow", "BtnLog", "BtnProjNum", "BtnOther" })
+                                   "BtnDict", "BtnWorkflow", "BtnProjNum", "BtnOther" })
         {
             var btn = UiHelpers.FindById(_fx.MainWindow, id, TimeSpan.FromSeconds(5));
             Assert.True(btn != null, $"系统管理一级页缺少卡片入口「{id}」");
         }
-        _out.WriteLine("系统管理一级页 10 个卡片入口均已渲染 ✓");
+        _out.WriteLine("系统管理一级页 9 个卡片入口均已渲染 ✓");
         UiHelpers.Capture(_fx.MainWindow, "TC-SYSNAV-01_overview");
     }
 
-    [Theory(DisplayName = "TC-SYSNAV-02~11 点击卡片入口打开对应页面窗口并渲染")]
+    [Theory(DisplayName = "TC-SYSNAV-02~10 点击卡片入口打开对应页面窗口并渲染")]
     [InlineData("BtnUser", "用户管理")]
     [InlineData("BtnRole", "角色管理")]
     [InlineData("BtnAuthority", "权限查看")]
@@ -60,7 +63,9 @@ public class SystemManagementNavTests
     [InlineData("BtnInstitution", "机构管理")]
     [InlineData("BtnDict", "字典管理")]
     [InlineData("BtnWorkflow", "流程配置")]
-    [InlineData("BtnLog", "系统日志")]
+    // BtnLog（用户日志）对 liujw 隐藏：该卡片仅 admin 或 008014 权限用户可见，
+    // 权限与页面访问由 UserAuditLogTests.TC_AUDIT_ACCESS_* 及管理员人工检查覆盖，
+    // 不为此测试给 liujw/角色授予 008014。
     [InlineData("BtnProjNum", "项目编号规则")]
     [InlineData("BtnOther", "其他设置")]
     public void TC_SYSNAV_OpenSubPage(string entryButtonId, string windowTitle)
