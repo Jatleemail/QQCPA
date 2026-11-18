@@ -445,7 +445,10 @@ public static class PerformanceBatchService
         var result = Import(path, progress);
         try
         {
-            return SaveBatch(result, fileName, userId, userName);
+            var batchId = SaveBatch(result, fileName, userId, userName);
+            UserAuditLogService.WriteExplicit("人员管理", "修改", "项目绩效",
+                $"导入成功 {result.Success} 个项目（共 {result.Total} 行）");
+            return batchId;
         }
         catch (Exception ex)
         {

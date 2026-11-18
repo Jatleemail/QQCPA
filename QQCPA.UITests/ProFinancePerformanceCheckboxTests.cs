@@ -10,7 +10,9 @@ using DevExpress.Xpf.Grid;
 using Microsoft.EntityFrameworkCore;
 using QQCPA.Config;
 using QQCPA.Data;
+using QQCPA.Helpers;
 using QQCPA.Models;
+using QQCPA.Services;
 using QQCPA.Views.FinanceManagement;
 using Xunit;
 using Xunit.Abstractions;
@@ -191,27 +193,55 @@ public sealed class ProFinancePerformanceCheckboxTests
         }
     }
 
-    [Fact(DisplayName = "TC-PERF-CB-04 批量绩效写入落库")]
+    [Fact(DisplayName = "TC-PERF-CB-04 批量绩效写入落库并写审计日志")]
     public void SavePerformanceBatch_WritesToDb()
     {
         TestConfigBootstrap.Ensure();
         var a = CreateProject(isPerformance: false);
         var b = CreateProject(isPerformance: false);
+        var originalUser = Session.CurrentUser;
+        var originalEnabled = UserAuditLogService.Enabled;
+        var logIdBefore = MaxUserLogId();
         try
         {
+            Session.CurrentUser = BackendSession.LoginAsTestUser();
+            UserAuditLogService.Enabled = true;
+
             ProFinanceDataSummaryPage.SavePerformanceBatch(new[] { a.Id, b.Id }, true);
             Assert.True(ReadDbPerformance(a.Id), $"批量勾选后 {a.Id} 应为 true");
             Assert.True(ReadDbPerformance(b.Id), $"批量勾选后 {b.Id} 应为 true");
 
+            using var db = new SageLightDbContext();
+            var log = db.SysUserLogs.AsNoTracking()
+                .Where(l => l.ModuleName == "财务总表" && l.WorkType == "修改" &&
+                            l.WorkContent != null && l.WorkContent.Contains("项目绩效"))
+                .OrderByDescending(l => l.UserLogId).FirstOrDefault();
+            Assert.NotNull(log);
+            Assert.Contains("2 个项目", log!.WorkContent);
+
             ProFinanceDataSummaryPage.SavePerformanceBatch(new[] { a.Id, b.Id }, false);
             Assert.False(ReadDbPerformance(a.Id), $"批量取消后 {a.Id} 应为 false");
             Assert.False(ReadDbPerformance(b.Id), $"批量取消后 {b.Id} 应为 false");
-            _out.WriteLine($"批量写库：{a.Id},{b.Id} true→false 均已落库 ✓");
+            _out.WriteLine($"批量写库：{a.Id},{b.Id} true→false 均已落库，审计日志={log.WorkContent} ✓");
         }
         finally
         {
-            DeleteProject(a.Id);
-            DeleteProject(b.Id);
+            // 清理在抑制作用域内执行，且先关总开关，避免清理本身再写审计日志。
+            UserAuditLogService.Enabled = false;
+            try
+            {
+                using (UserAuditLogService.Suppress())
+                {
+                    DeleteProject(a.Id);
+                    DeleteProject(b.Id);
+                    DeleteLogsAfter(logIdBefore);
+                }
+            }
+            finally
+            {
+                Session.CurrentUser = originalUser;
+                UserAuditLogService.Enabled = originalEnabled;
+            }
         }
     }
 
@@ -270,6 +300,19 @@ public sealed class ProFinancePerformanceCheckboxTests
         using var db = new SageLightDbContext();
         db.ProjBaseInfos.Where(p => p.ProjectId == id)
             .ExecuteUpdate(s => s.SetProperty(p => p.IsPerformance, value));
+    }
+
+    private static int MaxUserLogId()
+    {
+        using var db = new SageLightDbContext();
+        return db.SysUserLogs.Max(l => (int?)l.UserLogId) ?? 0;
+    }
+
+    /// <summary>删除本用例期间新增的审计日志（集合内串行，开关由本用例独占）。</summary>
+    private static void DeleteLogsAfter(int logIdBefore)
+    {
+        using var db = new SageLightDbContext();
+        db.SysUserLogs.Where(l => l.UserLogId > logIdBefore).ExecuteDelete();
     }
 
     /// <summary>按行模型定位该行的绩效勾选框（单元格模板 DataContext 是 GridCellData，Row 即行对象）。

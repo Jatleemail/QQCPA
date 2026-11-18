@@ -5,6 +5,7 @@ using System.Linq;
 using Microsoft.EntityFrameworkCore;
 using OfficeOpenXml;
 using QQCPA.Data;
+using QQCPA.Helpers;
 using QQCPA.Services;
 using Xunit;
 
@@ -27,8 +28,14 @@ public sealed class PerformanceBatchLogTests
         // 与 RunImport 传入的文件名一致，用于 SaveBatch 中途失败时按唯一文件名兜底清理。
         var fileName = Path.GetFileName(importPath);
         int? batchId = null;
+        var originalUser = Session.CurrentUser;
+        var originalEnabled = UserAuditLogService.Enabled;
+        var logIdBefore = MaxUserLogId();
         try
         {
+            Session.CurrentUser = BackendSession.LoginAsTestUser();
+            UserAuditLogService.Enabled = true;
+
             ExcelPackage.LicenseContext = LicenseContext.NonCommercial;
             using (var pkg = new ExcelPackage())
             {
@@ -59,39 +66,72 @@ public sealed class PerformanceBatchLogTests
             var outSheet = outPkg.Workbook.Worksheets[0];
             Assert.Equal("行号", outSheet.Cells[1, 1].Text);
             Assert.Equal(2, outSheet.Dimension.End.Row);
+
+            using var logDb = new SageLightDbContext();
+            var log = logDb.SysUserLogs.AsNoTracking()
+                .Where(l => l.ModuleName == "人员管理" && l.WorkType == "修改" &&
+                            l.WorkContent != null && l.WorkContent.Contains("项目绩效"))
+                .OrderByDescending(l => l.UserLogId).FirstOrDefault();
+            Assert.NotNull(log);
+            Assert.Contains("导入成功", log!.WorkContent);
         }
         finally
         {
-            if (batchId.HasValue)
+            // 清理在抑制作用域内执行，且先关总开关，避免清理本身再写审计日志。
+            UserAuditLogService.Enabled = false;
+            try
             {
-                using var cleanup = new SageLightDbContext();
-                cleanup.SysPerformanceBatchLogDetails
-                    .Where(d => d.BatchId == batchId.Value)
-                    .ExecuteDelete();
-                cleanup.SysPerformanceBatchLogs
-                    .Where(b => b.BatchId == batchId.Value)
-                    .ExecuteDelete();
+                using (UserAuditLogService.Suppress())
+                {
+                    if (batchId.HasValue)
+                    {
+                        using var cleanup = new SageLightDbContext();
+                        cleanup.SysPerformanceBatchLogDetails
+                            .Where(d => d.BatchId == batchId.Value)
+                            .ExecuteDelete();
+                        cleanup.SysPerformanceBatchLogs
+                            .Where(b => b.BatchId == batchId.Value)
+                            .ExecuteDelete();
+                    }
+                    // SaveBatch 中途失败时 batchId 仍为 null，按本次唯一文件名兜底清理。
+                    using (var cleanup = new SageLightDbContext())
+                    {
+                        cleanup.SysPerformanceBatchLogDetails
+                            .Where(d => cleanup.SysPerformanceBatchLogs
+                                .Any(b => b.BatchId == d.BatchId && b.FileName == fileName))
+                            .ExecuteDelete();
+                        cleanup.SysPerformanceBatchLogs
+                            .Where(b => b.FileName == fileName)
+                            .ExecuteDelete();
+                    }
+                    using (var cleanupLogs = new SageLightDbContext())
+                    {
+                        cleanupLogs.SysUserLogs
+                            .Where(l => l.UserLogId > logIdBefore)
+                            .ExecuteDelete();
+                    }
+                    using (var restore = new SageLightDbContext())
+                    {
+                        restore.Database.ExecuteSqlRaw(
+                            "UPDATE Proj_BaseInfo SET IsPerformance = @p0 WHERE ProjectID = @p1",
+                            original, sample.ProjectId);
+                    }
+                }
             }
-            // SaveBatch 中途失败时 batchId 仍为 null，按本次唯一文件名兜底清理。
-            using (var cleanup = new SageLightDbContext())
+            finally
             {
-                cleanup.SysPerformanceBatchLogDetails
-                    .Where(d => cleanup.SysPerformanceBatchLogs
-                        .Any(b => b.BatchId == d.BatchId && b.FileName == fileName))
-                    .ExecuteDelete();
-                cleanup.SysPerformanceBatchLogs
-                    .Where(b => b.FileName == fileName)
-                    .ExecuteDelete();
-            }
-            using (var restore = new SageLightDbContext())
-            {
-                restore.Database.ExecuteSqlRaw(
-                    "UPDATE Proj_BaseInfo SET IsPerformance = @p0 WHERE ProjectID = @p1",
-                    original, sample.ProjectId);
+                Session.CurrentUser = originalUser;
+                UserAuditLogService.Enabled = originalEnabled;
             }
             if (File.Exists(importPath)) File.Delete(importPath);
             if (File.Exists(exportPath)) File.Delete(exportPath);
         }
+    }
+
+    private static int MaxUserLogId()
+    {
+        using var db = new SageLightDbContext();
+        return db.SysUserLogs.Max(l => (int?)l.UserLogId) ?? 0;
     }
 
     [Fact(DisplayName = "TC-PBATCH-LOG-02 超长明细/头字段落库前截断")]

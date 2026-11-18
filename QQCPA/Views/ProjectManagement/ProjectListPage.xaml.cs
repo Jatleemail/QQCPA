@@ -887,6 +887,9 @@ public partial class ProjectListPage : UserControl
                 tx.Commit();
             }
 
+            UserAuditLogService.WriteExplicit("项目信息", "删除", "项目",
+                $"{names}（{targets.Count} 个）");
+
             LoadData();
         }
         catch (Exception ex)

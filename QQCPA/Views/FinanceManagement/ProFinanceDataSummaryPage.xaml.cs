@@ -52,6 +52,9 @@ public partial class ProFinanceDataSummaryPage : UserControl
                 .ExecuteUpdate(s => s.SetProperty(p => p.IsPerformance, value));
         }
         transaction.Commit();
+
+        UserAuditLogService.WriteExplicit("财务总表", "修改", "项目绩效",
+            $"{projectIds.Count} 个项目，绩效={(value ? "是" : "否")}");
     }
 
     public ProFinanceDataSummaryPage()
@@ -314,6 +317,9 @@ LEFT JOIN (SELECT ProjectID, SUM(Amount) AS Amount FROM Fina_HasPayable GROUP BY
             db.ProjBaseInfos
                 .Where(p => p.ProjectId == row.ProjectId)
                 .ExecuteUpdate(s => s.SetProperty(p => p.IsPerformance, row.IsPerformance));
+
+            UserAuditLogService.WriteExplicit("财务总表", "修改", "项目绩效",
+                $"项目ID={row.ProjectId}，绩效={(row.IsPerformance ? "是" : "否")}");
         }
         catch (Exception ex)
         {
