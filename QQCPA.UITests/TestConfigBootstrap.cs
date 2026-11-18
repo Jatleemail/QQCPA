@@ -24,6 +24,9 @@ internal static class TestConfigBootstrap
             if (_done) return;
             if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("SAGELIGHTDB_CONNECTION")))
                 Environment.SetEnvironmentVariable("SAGELIGHTDB_CONNECTION", ConnString);
+            // 全量测试默认不写审计日志，避免数百处 SaveChanges 污染真实日志；
+            // 日志专项用例在用例内临时打开并由 Dispose 还原。
+            QQCPA.Services.UserAuditLogService.Enabled = false;
             _done = true;
         }
     }
