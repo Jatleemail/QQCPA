@@ -2,13 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
 using QQCPA.Services;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace QQCPA.UITests;
 
@@ -16,12 +16,10 @@ namespace QQCPA.UITests;
 public sealed class UserAuditLogTests : IDisposable
 {
     private const string Prefix = "UITEST_AUDIT_";
-    private readonly ITestOutputHelper _out;
     private readonly bool _originalEnabled;
 
-    public UserAuditLogTests(ITestOutputHelper output)
+    public UserAuditLogTests()
     {
-        _out = output;
         TestConfigBootstrap.Ensure();
         _originalEnabled = UserAuditLogService.Enabled;
         UserAuditLogService.Enabled = false; // 用例内再 LoginForAudit() 打开
@@ -66,13 +64,15 @@ public sealed class UserAuditLogTests : IDisposable
         Assert.Equal((short?)1014, menu.Sort);
 
         // 静态校验初始化脚本：不得插入 Sys_RoleModule（008014 默认仅 admin 可见）。
-        // 改成查脚本而非查运行库，管理员事后合法授权也不会让本用例失败。
+        // 改成查脚本而非查运行库，管理员事后合法授权也不会让本用例失败；
+        // 先剥离 SQL 注释，注释里只是“提到”表名/模块号不应判失败。
         var repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", ".."));
         var sqlPath = Path.Combine(repoRoot, "database", "user-audit-log.sql");
         Assert.True(File.Exists(sqlPath), $"未找到初始化脚本：{sqlPath}");
         var script = File.ReadAllText(sqlPath);
-        Assert.False(script.Contains("Sys_RoleModule"),
-            "初始化脚本不得插入角色授权，008014 默认仅 admin 可见");
+        var code = Regex.Replace(script, @"--[^\r\n]*|/\*.*?\*/", " ", RegexOptions.Singleline);
+        Assert.DoesNotMatch(@"(?is)\binsert\s+into\s+(?:\[?dbo\]?\.)?\[?Sys_RoleModule", code);
+        Assert.DoesNotMatch(@"(?is)\bgrant\b[^;]*(?:Sys_RoleModule|008014)", code);
     }
 
     [Fact(DisplayName = "TC-AUDIT-BUILD-01 新增客户生成中文摘要")]
@@ -210,20 +210,191 @@ public sealed class UserAuditLogTests : IDisposable
         Assert.Contains("2 条", logs[0].WorkContent);
     }
 
-    public void Dispose()
+    [Fact(DisplayName = "TC-AUDIT-BUILD-08 密码提示不受三字段上限影响")]
+    public void TC_AUDIT_BUILD_08()
     {
-        UserAuditLogService.Enabled = false;
+        LoginForAudit();
+        var login = Prefix + "p" + Guid.NewGuid().ToString("N")[..6];
         using var db = new SageLightDbContext();
-        db.SysUserLogs.RemoveRange(db.SysUserLogs.Where(l => l.WorkContent != null && l.WorkContent.Contains(Prefix)));
+        var user = new SysUser
+        {
+            LoginName = login, Name = Prefix + "用户", Sex = "男",
+            EncryptPassword = "old", Status = 1,
+            UserGuid = Guid.NewGuid().ToString()
+        };
+        db.SysUsers.Add(user);
+        UserAuditLogService.Enabled = false;
+        db.SaveChanges();
+        UserAuditLogService.Enabled = true;
+
+        // 改 6 个非敏感字段（确保无论属性枚举顺序如何都填满 3 个展示位），再改密码：
+        // 密码提示仍必须出现。字段必须覆盖属性名字母序与声明序两种情况。
+        var tracked = db.SysUsers.Find(user.UserId)!;
+        tracked.Name = Prefix + "改名";
+        tracked.Phone = "13800000001";
+        tracked.CellPhone = "13900000002";
+        tracked.Email = "audit@example.com";
+        tracked.Address = "审计路 1 号";
+        tracked.Description = "审计字段上限校验";
+        tracked.EncryptPassword = "secret-should-not-leak";
+        var logs = UserAuditLogService.BuildLogs(db);
+
+        Assert.Single(logs);
+        Assert.Equal("修改", logs[0].WorkType);
+        Assert.Contains("密码已修改", logs[0].WorkContent);
+        Assert.DoesNotContain("secret-should-not-leak", logs[0].WorkContent);
+    }
+
+    [Fact(DisplayName = "TC-AUDIT-SAVE-01 SaveChanges 写入审计行")]
+    public void TC_AUDIT_SAVE_01()
+    {
+        var user = LoginForAudit();
+        var name = Prefix + "保存" + Guid.NewGuid().ToString("N")[..4];
+        try
+        {
+            using var db = new SageLightDbContext();
+            db.CustOrganizations.Add(new CustOrganization { Name = name });
+            db.SaveChanges();
+            using var verify = new SageLightDbContext();
+            var log = verify.SysUserLogs.AsNoTracking()
+                .Where(l => l.WorkContent != null && l.WorkContent.Contains(name))
+                .OrderByDescending(l => l.UserLogId).FirstOrDefault();
+            Assert.NotNull(log);
+            Assert.Equal("客户信息", log!.ModuleName);
+            Assert.Equal(user.UserId, log.UserId);
+        }
+        finally
+        {
+            using var cleanup = new SageLightDbContext();
+            using (UserAuditLogService.Suppress())
+            {
+                cleanup.CustOrganizations.RemoveRange(cleanup.CustOrganizations.Where(c => c.Name.StartsWith(Prefix)));
+                cleanup.SaveChanges();
+            }
+        }
+    }
+
+    [Fact(DisplayName = "TC-AUDIT-SAVE-02 事务回滚不留日志")]
+    public void TC_AUDIT_SAVE_02()
+    {
+        LoginForAudit();
+        var name = Prefix + "回滚" + Guid.NewGuid().ToString("N")[..4];
+        using (var db = new SageLightDbContext())
+        using (var tx = db.Database.BeginTransaction())
+        {
+            db.CustOrganizations.Add(new CustOrganization { Name = name });
+            db.SaveChanges();
+            tx.Rollback();
+        }
+        using var verify = new SageLightDbContext();
+        Assert.False(verify.CustOrganizations.Any(c => c.Name == name));
+        Assert.False(verify.SysUserLogs.Any(l => l.WorkContent != null && l.WorkContent.Contains(name)));
+    }
+
+    [Fact(DisplayName = "TC-AUDIT-SAVE-03 无登录用户不写日志且不抛异常")]
+    public void TC_AUDIT_SAVE_03()
+    {
+        var saved = Session.CurrentUser;
+        try
+        {
+            UserAuditLogService.Enabled = true; // 确保走的是“无用户”分支，而不是总开关关闭
+            Session.CurrentUser = null;
+            var name = Prefix + "匿名" + Guid.NewGuid().ToString("N")[..4];
+            using var db = new SageLightDbContext();
+            db.CustOrganizations.Add(new CustOrganization { Name = name });
+            var ex = Record.Exception(() => db.SaveChanges());
+            Assert.Null(ex);
+            Assert.False(db.SysUserLogs.AsNoTracking()
+                .Any(l => l.WorkContent != null && l.WorkContent.Contains(name)));
+            using (UserAuditLogService.Suppress())
+            {
+                db.CustOrganizations.RemoveRange(db.CustOrganizations.Where(c => c.Name == name));
+                db.SaveChanges();
+            }
+        }
+        finally { Session.CurrentUser = saved; }
+    }
+
+    [Fact(DisplayName = "TC-AUDIT-SAVE-04 抑制作用域关闭自动日志")]
+    public void TC_AUDIT_SAVE_04()
+    {
+        LoginForAudit();
+        var a = Prefix + "抑制" + Guid.NewGuid().ToString("N")[..4];
+        var b = Prefix + "恢复" + Guid.NewGuid().ToString("N")[..4];
+        using var db = new SageLightDbContext();
         using (UserAuditLogService.Suppress())
         {
-            db.CustOrganizations.RemoveRange(db.CustOrganizations.Where(c => c.Name.StartsWith(Prefix)));
-            db.SysUsers.RemoveRange(db.SysUsers.Where(u => u.LoginName.StartsWith(Prefix)));
-            db.FileManagements.RemoveRange(db.FileManagements.Where(f => f.Name.StartsWith(Prefix)));
-            db.ProjChatMessages.RemoveRange(db.ProjChatMessages.Where(m => m.MessageContent.StartsWith(Prefix)));
-            db.SysFileDictionaries.RemoveRange(db.SysFileDictionaries.Where(f => f.Name.StartsWith(Prefix)));
+            db.CustOrganizations.Add(new CustOrganization { Name = a });
             db.SaveChanges();
         }
-        UserAuditLogService.Enabled = _originalEnabled;
+        db.CustOrganizations.Add(new CustOrganization { Name = b });
+        db.SaveChanges();
+
+        Assert.False(db.SysUserLogs.AsNoTracking().Any(l => l.WorkContent!.Contains(a)));
+        Assert.True(db.SysUserLogs.AsNoTracking().Any(l => l.WorkContent!.Contains(b)));
+
+        using (UserAuditLogService.Suppress())
+        {
+            db.CustOrganizations.RemoveRange(db.CustOrganizations.Where(c => c.Name == a || c.Name == b));
+            db.SaveChanges();
+        }
+    }
+
+    [Fact(DisplayName = "TC-AUDIT-SAVE-05 日志写入失败不影响业务")]
+    public void TC_AUDIT_SAVE_05()
+    {
+        LoginForAudit();
+        using var db = new SageLightDbContext();
+        var logs = new List<SysUserLog>
+        {
+            new() { ModuleName = "客户信息", WorkType = "新增", WorkContent = "测试", CreateTime = DateTime.Now }
+        };
+        var ex = Record.Exception(() =>
+            UserAuditLogService.WriteLogs(db, logs, () => throw new InvalidOperationException("boom")));
+        Assert.Null(ex);
+        Assert.All(logs, l => Assert.Equal(EntityState.Detached, db.Entry(l).State));
+    }
+
+    [Fact(DisplayName = "TC-AUDIT-SAVE-06 显式写入落库并截断")]
+    public void TC_AUDIT_SAVE_06()
+    {
+        var user = LoginForAudit();
+        var marker = Prefix + "显式" + Guid.NewGuid().ToString("N")[..4];
+        var content = marker + new string('长', 600);
+        UserAuditLogService.WriteExplicit("项目信息", "删除", "项目", content);
+
+        using var db = new SageLightDbContext();
+        var log = db.SysUserLogs.AsNoTracking()
+            .Where(l => l.WorkContent != null && l.WorkContent.Contains(marker))
+            .OrderByDescending(l => l.UserLogId).FirstOrDefault();
+        Assert.NotNull(log);
+        Assert.Equal("删除", log!.WorkType);
+        Assert.Equal("项目信息", log.ModuleName);
+        Assert.Equal(user.UserId, log.CreateUserId);
+        Assert.True(log.WorkContent!.Length <= 500);
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            UserAuditLogService.Enabled = false;
+            using var db = new SageLightDbContext();
+            db.SysUserLogs.RemoveRange(db.SysUserLogs.Where(l => l.WorkContent != null && l.WorkContent.Contains(Prefix)));
+            using (UserAuditLogService.Suppress())
+            {
+                db.CustOrganizations.RemoveRange(db.CustOrganizations.Where(c => c.Name.StartsWith(Prefix)));
+                db.SysUsers.RemoveRange(db.SysUsers.Where(u => u.LoginName.StartsWith(Prefix)));
+                db.FileManagements.RemoveRange(db.FileManagements.Where(f => f.Name.StartsWith(Prefix)));
+                db.ProjChatMessages.RemoveRange(db.ProjChatMessages.Where(m => m.MessageContent.StartsWith(Prefix)));
+                db.SysFileDictionaries.RemoveRange(db.SysFileDictionaries.Where(f => f.Name.StartsWith(Prefix)));
+                db.SaveChanges();
+            }
+        }
+        finally
+        {
+            // 清理抛异常也必须还原总开关，避免污染同一集合中的后续用例。
+            UserAuditLogService.Enabled = _originalEnabled;
+        }
     }
 }

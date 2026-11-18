@@ -14,9 +14,10 @@ namespace QQCPA.Services;
 /// <summary>
 /// 用户日志（操作审计）核心构建器。
 ///
-/// 本任务只负责“从 EF 变更跟踪器生成可读摘要”（<see cref="BuildLogs"/>）与抑制作用域
-/// （<see cref="Suppress"/>）；保存拦截（<c>SageLightDbContext</c> 覆写）与显式写入
-/// （<c>WriteLogs</c>/<c>WriteExplicit</c>）在后续任务补齐。
+/// 负责“从 EF 变更跟踪器生成可读摘要”（<see cref="BuildLogs"/>）、抑制作用域
+/// （<see cref="Suppress"/>）、保存后的日志落库（<see cref="WriteLogs"/>）与显式汇总写入
+/// （<see cref="WriteExplicit"/>）；保存拦截本身在 <c>SageLightDbContext</c> 的四个
+/// <c>SaveChanges</c> 覆写中完成。
 ///
 /// 规则严格对齐 Spec §2–§3：实体目录、排除名单、展示字段、中文属性名、敏感字段脱敏、
 /// 值/内容截断，以及按 <c>(ModuleName, EntityName, WorkType)</c> 聚合。
@@ -182,52 +183,106 @@ public static class UserAuditLogService
     public static List<SysUserLog> BuildLogs(SageLightDbContext db)
     {
         var result = new List<SysUserLog>();
-        if (!Enabled || SuppressDepth.Value > 0 || Session.CurrentUser == null) return result;
-
-        var user = Session.CurrentUser;
-        var captures = new List<Capture>();
-
-        foreach (var entry in db.ChangeTracker.Entries())
+        try
         {
-            if (entry.State != EntityState.Added
-                && entry.State != EntityState.Modified
-                && entry.State != EntityState.Deleted)
-                continue;
+            if (!Enabled || SuppressDepth.Value > 0 || Session.CurrentUser == null) return result;
 
-            var type = entry.Metadata.ClrType;
-            if (IsExcluded(type)) continue;
+            var user = Session.CurrentUser;
+            var captures = new List<Capture>();
 
-            // 文件字典只记业务服务类型（ServiceSystem）；Folder（用户目录）不记。
-            if (type == typeof(SysFileDictionary)
-                && !string.Equals(GetPropertyValue(entry, "FileType") as string,
-                    "ServiceSystem", StringComparison.OrdinalIgnoreCase))
-                continue;
-
-            var capture = CaptureEntry(entry);
-            if (capture != null) captures.Add(capture);
-        }
-
-        if (captures.Count == 0) return result;
-
-        // 聚合键 (ModuleName, EntityName, WorkType)。GroupBy 保留首次出现顺序。
-        foreach (var group in captures.GroupBy(c => new { c.ModuleName, c.EntityName, c.Operation }))
-        {
-            var items = group.ToList();
-            var first = items[0];
-            var content = BuildContent(first, items, items.Count);
-
-            result.Add(new SysUserLog
+            foreach (var entry in db.ChangeTracker.Entries())
             {
-                UserId = user.UserId,
-                ModuleName = Truncate(first.ModuleName, 50),
-                WorkType = Truncate(first.Operation, 50),
-                WorkContent = Truncate(content, MaxContentLength),
-                CreateTime = DateTime.Now,
-                CreateUserId = user.UserId,
-            });
-        }
+                if (entry.State != EntityState.Added
+                    && entry.State != EntityState.Modified
+                    && entry.State != EntityState.Deleted)
+                    continue;
 
-        return result;
+                var type = entry.Metadata.ClrType;
+                if (IsExcluded(type)) continue;
+
+                // 文件字典只记业务服务类型（ServiceSystem）；Folder（用户目录）不记。
+                if (type == typeof(SysFileDictionary)
+                    && !string.Equals(GetPropertyValue(entry, "FileType") as string,
+                        "ServiceSystem", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var capture = CaptureEntry(entry);
+                if (capture != null) captures.Add(capture);
+            }
+
+            if (captures.Count == 0) return result;
+
+            // 聚合键 (ModuleName, EntityName, WorkType)。GroupBy 保留首次出现顺序。
+            foreach (var group in captures.GroupBy(c => new { c.ModuleName, c.EntityName, c.Operation }))
+            {
+                var items = group.ToList();
+                var first = items[0];
+                var content = BuildContent(first, items, items.Count);
+
+                result.Add(new SysUserLog
+                {
+                    UserId = user.UserId,
+                    ModuleName = Truncate(first.ModuleName, 50),
+                    WorkType = Truncate(first.Operation, 50),
+                    WorkContent = Truncate(content, MaxContentLength),
+                    CreateTime = DateTime.Now,
+                    CreateUserId = user.UserId,
+                });
+            }
+
+            return result;
+        }
+        catch
+        {
+            // 审计是旁路：反射/属性访问等意外异常绝不能影响业务保存。
+            return new List<SysUserLog>();
+        }
+    }
+
+    /// <summary>
+    /// 在业务保存完成后写入审计行。写入失败时回滚（分离）新增的日志实体，
+    /// 绝不让审计失败冒泡到调用方；<paramref name="save"/> 必须调用 <c>base.SaveChanges</c>，
+    /// 否则会递归进入拦截器。
+    /// </summary>
+    public static void WriteLogs(SageLightDbContext db, IReadOnlyList<SysUserLog> logs, Func<int> save)
+    {
+        if (logs.Count == 0) return;
+        try
+        {
+            db.SysUserLogs.AddRange(logs);
+            save();
+        }
+        catch
+        {
+            foreach (var log in logs) db.Entry(log).State = EntityState.Detached;
+        }
+    }
+
+    /// <summary>
+    /// 显式写入一条业务语义日志（批量导入、软删除等操作的汇总）。
+    /// 不检查抑制深度：调用方常在抑制作用域内主动写这条汇总。
+    /// </summary>
+    public static void WriteExplicit(string moduleName, string operation, string entityName, string content)
+    {
+        if (!Enabled || Session.CurrentUser == null) return;
+        try
+        {
+            using var db = new SageLightDbContext();
+            db.SysUserLogs.Add(new SysUserLog
+            {
+                UserId = Session.CurrentUser.UserId,
+                ModuleName = Truncate(moduleName, 50),
+                WorkType = Truncate(operation, 50),
+                WorkContent = Truncate($"{operation} {entityName}：{content}", 500),
+                CreateTime = DateTime.Now,
+                CreateUserId = Session.CurrentUser.UserId
+            });
+            db.SaveChanges();
+        }
+        catch
+        {
+            // 显式审计日志失败不得影响已提交的业务操作
+        }
     }
 
     private static string BuildContent(Capture first, List<Capture> items, int count)
@@ -310,8 +365,9 @@ public static class UserAuditLogService
             if (IsSameValue(oldValue, newValue)) continue;
 
             hasChange = true;
-            if (listed >= MaxModifiedFields) continue;
 
+            // 敏感字段优先识别，且不占用 3 个字段的展示上限：即使前面已列满，
+            // 也必须留下“密码已修改”的痕迹（绝不输出值）。
             if (IsSensitive(name))
             {
                 if (!passwordNoted)
@@ -319,12 +375,12 @@ public static class UserAuditLogService
                     diffs.Add("密码已修改");
                     passwordNoted = true;
                 }
-            }
-            else
-            {
-                diffs.Add($"{FieldLabel(name)} {FormatValue(oldValue)}→{FormatValue(newValue)}");
+                continue;
             }
 
+            if (listed >= MaxModifiedFields) continue;
+
+            diffs.Add($"{FieldLabel(name)} {FormatValue(oldValue)}→{FormatValue(newValue)}");
             listed++;
         }
 

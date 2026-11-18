@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using QQCPA.Models;
+using QQCPA.Services;
 
 namespace QQCPA.Data;
 
@@ -175,6 +178,35 @@ public partial class SageLightDbContext : DbContext
     public virtual DbSet<ViewProjectSettleAmount> ViewProjectSettleAmounts { get; set; }
 
     public virtual DbSet<ViewTest> ViewTests { get; set; }
+
+    // ---------------------------------------------------------------------
+    // 用户日志（操作审计）保存拦截。
+    // BuildLogs 必须在 base.SaveChanges 之前取快照（保存后状态变为 Unchanged）；
+    // 日志用 base.SaveChanges 写入，绝不能调用 this.SaveChanges（会递归）。
+    // SysUserLog 在排除名单中，日志写入本身不会再产生日志。
+    // ---------------------------------------------------------------------
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        var logs = UserAuditLogService.BuildLogs(this);
+        var result = base.SaveChanges(acceptAllChangesOnSuccess);
+        UserAuditLogService.WriteLogs(this, logs, () => base.SaveChanges(true));
+        return result;
+    }
+
+    public override int SaveChanges() => SaveChanges(true);
+
+    public override async Task<int> SaveChangesAsync(
+        bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        var logs = UserAuditLogService.BuildLogs(this);
+        var result = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        UserAuditLogService.WriteLogs(this, logs, () => base.SaveChanges(true));
+        return result;
+    }
+
+    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+        => SaveChangesAsync(true, cancellationToken);
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
