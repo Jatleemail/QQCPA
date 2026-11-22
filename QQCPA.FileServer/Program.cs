@@ -35,17 +35,28 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
 
 var chatRoot = builder.Configuration.GetValue<string>("Chat:RootPath") ?? "C:\\QQCPA_ChatFiles";
 Directory.CreateDirectory(chatRoot);
-var chatSvc = new ChatUploadService(chatRoot);
+
+// ---- COS（spec 2026-11-22）：主存储，密钥只在 appsettings.local.json ----
+var cosBucket = builder.Configuration.GetValue<string>("Cos:Bucket") ?? "qqcpa-1253429497";
+var cosRegion = builder.Configuration.GetValue<string>("Cos:Region") ?? "ap-beijing";
+var cosSecretId = builder.Configuration.GetValue<string>("Cos:SecretId");
+var cosSecretKey = builder.Configuration.GetValue<string>("Cos:SecretKey");
+if (string.IsNullOrEmpty(cosSecretId) || string.IsNullOrEmpty(cosSecretKey))
+    throw new InvalidOperationException("COS 密钥未配置：请在 QQCPA.FileServer/appsettings.local.json 填写 Cos:SecretId/SecretKey");
+var cosStorage = new CosStorageService(cosBucket, cosRegion, cosSecretId, cosSecretKey);
+
+var chatSvc = new ChatUploadService(chatRoot, cosStorage, "QQCPA/Chat");
 builder.Services.AddSingleton(chatSvc);
 
 // 项目文件管理：与聊天同机制、不同物理根（spec 2026-09-16 §5.1/§6）
 var projectFilesRoot = builder.Configuration.GetValue<string>("ProjectFiles:RootPath") ?? "C:\\QQCPA_ProjectFiles";
 Directory.CreateDirectory(projectFilesRoot);
-var projectSvc = new ChatUploadService(projectFilesRoot);
+var projectSvc = new ChatUploadService(projectFilesRoot, cosStorage, "QQCPA/ProjectFiles");
 
-// 知识库 HTTP 通道（spec 2026-10-04 §5）：物理根与 FTP 同树，默认即 FTP 根
+// 知识库 HTTP 通道（spec 2026-10-04 §5）：物理根与 FTP 同树，默认即 FTP 根；
+// COS 基键为 QQCPA（rel 本身以 Knowledge/… 开头）
 var knowledgeRoot = builder.Configuration.GetValue<string>("Knowledge:RootPath") ?? ftpRoot;
-var knowledgeSvc = new ChatUploadService(knowledgeRoot);
+var knowledgeSvc = new ChatUploadService(knowledgeRoot, cosStorage, "QQCPA");
 
 // 钉钉代理（token 缓存单例；凭证来自 DingTalk:* 配置，secret 只在 appsettings.local.json）
 builder.Services.AddSingleton(sp => new DingTalkApi(sp.GetRequiredService<IConfiguration>()));

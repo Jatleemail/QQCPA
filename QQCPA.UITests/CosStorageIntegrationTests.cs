@@ -13,36 +13,12 @@ namespace QQCPA.UITests;
 /// CosStorageService 直连真实桶的集成测试（前缀 QQCPA/_test/，测完清理）。
 /// 凭据取 QQCPA.FileServer/appsettings.local.json 的 Cos 节；缺失时跳过（本机无密钥的机器）。
 /// </summary>
+[Collection("QQCPA Cos")]
 public class CosStorageIntegrationTests : IDisposable
 {
     private const string TestPrefix = "QQCPA/_test";
     private readonly ITestOutputHelper _out;
-    private static readonly Lazy<ICosStorage?> Storage = new(CreateStorage);
-
-    private static ICosStorage? CreateStorage()
-    {
-        // 测试 bin → 仓库根/QQCPA.FileServer/；合并读 appsettings.json（Bucket/Region）与
-        // appsettings.local.json（SecretId/SecretKey，不入库）
-        var dir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../QQCPA.FileServer"));
-        if (!File.Exists(Path.Combine(dir, "appsettings.json"))) return null;
-
-        string? bucket = null, region = null, sid = null, skey = null;
-        foreach (var name in new[] { "appsettings.json", "appsettings.local.json" })
-        {
-            var path = Path.Combine(dir, name);
-            if (!File.Exists(path)) continue;
-            using var doc = JsonDocument.Parse(File.ReadAllText(path));
-            if (!doc.RootElement.TryGetProperty("Cos", out var cos)) continue;
-            if (cos.TryGetProperty("Bucket", out var b) && b.GetString() is { } bv) bucket = bv;
-            if (cos.TryGetProperty("Region", out var r) && r.GetString() is { } rv) region = rv;
-            if (cos.TryGetProperty("SecretId", out var s) && s.GetString() is { } sv) sid = sv;
-            if (cos.TryGetProperty("SecretKey", out var k) && k.GetString() is { } kv) skey = kv;
-        }
-        if (string.IsNullOrEmpty(bucket) || string.IsNullOrEmpty(region) ||
-            string.IsNullOrEmpty(sid) || string.IsNullOrEmpty(skey))
-            return null;
-        return new CosStorageService(bucket, region, sid, skey);
-    }
+    private static readonly Lazy<ICosStorage?> Storage = new(() => CosTestConfig.CreateStorage());
 
     public CosStorageIntegrationTests(ITestOutputHelper output) => _out = output;
 

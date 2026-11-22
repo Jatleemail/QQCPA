@@ -4,7 +4,8 @@ using System.Text;
 
 namespace QQCPA.FileServer;
 
-/// <summary>聊天文件分块上传的服务端存储逻辑，与 HTTP 层解耦。</summary>
+/// <summary>聊天文件分块上传的服务端存储逻辑，与 HTTP 层解耦。
+/// 2026-11 COS 迁移（spec 2026-11-22）：Complete 双写——COS 为主存储，本地磁盘为尽力而为的灾备副本。</summary>
 public class ChatUploadService
 {
     /// <summary>Windows 绝对路径长度上限（32767）。相对路径本身超过它，加上聊天根前缀后必然超限，
@@ -12,12 +13,28 @@ public class ChatUploadService
     private const int MaxRelativePathLength = 32767;
 
     private readonly string _chatRoot;
+    private readonly ICosStorage? _cos;
+    /// <summary>COS 基键（全键前缀）：聊天 "QQCPA/Chat"、项目文件 "QQCPA/ProjectFiles"、知识库 "QQCPA"
+    /// （知识库的 rel 本身以 Knowledge/ 开头）。null = 本地盘模式（仅旧测试/无 COS 配置时）。</summary>
+    private readonly string? _cosBaseKey;
 
     public ChatUploadService(string chatRoot)
     {
         _chatRoot = chatRoot;
         Directory.CreateDirectory(Path.Combine(_chatRoot, "_temp"));
     }
+
+    /// <summary>COS 双写模式：Complete 先上传 COS（主），成功后再落本地副本（尽力而为）。</summary>
+    public ChatUploadService(string chatRoot, ICosStorage cos, string cosBaseKey)
+    {
+        _chatRoot = chatRoot;
+        _cos = cos;
+        _cosBaseKey = cosBaseKey;
+        Directory.CreateDirectory(Path.Combine(_chatRoot, "_temp"));
+    }
+
+    /// <summary>规范化相对路径对应的 COS 全键（含基前缀，QQCPA/…）。</summary>
+    private string CosKey(string rel) => $"{_cosBaseKey}/{rel}";
 
     /// <summary>确定性 uploadId：同 scope+相对路径+大小 → 同 uploadId（断点续传依赖）。</summary>
     public static string ComputeUploadId(string scope, string relativePath, long totalSize)
@@ -106,7 +123,7 @@ public class ChatUploadService
         return new ChatUploadInitResult(uploadId, tempSize, totalSize, tempSize == totalSize);
     }
 
-    /// <summary>知识库完成上传：校验长度后原子落盘（与项目版同语义）。</summary>
+    /// <summary>知识库完成上传：校验长度后写 COS（主）+ 本地副本（尽力而为）。</summary>
     public ChatUploadCompleteResult Complete(string uploadId, string relativePath, long totalSize)
     {
         var rel = SanitizeRelativePath(relativePath);
@@ -117,9 +134,7 @@ public class ChatUploadService
         var info = new FileInfo(tempPath);
         if (info.Length != totalSize)
             throw new InvalidDataException($"expected={totalSize}, actual={info.Length}");
-        var destPath = ResolveWithinRoot(rel);
-        Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
-        File.Move(tempPath, destPath, overwrite: true);
+        CompleteCore(tempPath, CosKey(rel), () => ResolveWithinRoot(rel));
         return new ChatUploadCompleteResult(rel, info.Length);
     }
 
@@ -230,7 +245,7 @@ public class ChatUploadService
         return stream.Length;
     }
 
-    /// <summary>校验完整性后移动临时文件到最终路径，返回相对路径与大小。</summary>
+    /// <summary>校验完整性后写 COS（主）+ 本地副本（尽力而为），返回相对路径与大小。</summary>
     public ChatUploadCompleteResult Complete(string uploadId, int projectId, string relativePath, long totalSize)
     {
         var rel = SanitizeRelativePath(relativePath);
@@ -240,10 +255,29 @@ public class ChatUploadService
         var info = new FileInfo(tempPath);
         if (info.Length != totalSize)
             throw new InvalidDataException($"expected={totalSize}, actual={info.Length}");
-        var destPath = ResolveWithinProject(projectId, rel);
-        Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
-        File.Move(tempPath, destPath, overwrite: true);
+        CompleteCore(tempPath, $"{_cosBaseKey}/{projectId}/{rel}", () => ResolveWithinProject(projectId, rel));
         return new ChatUploadCompleteResult(rel, info.Length);
+    }
+
+    /// <summary>Complete 的共同落点：COS 成功后本地 File.Move 尽力而为（磁盘满/杀软锁不阻断上传）；
+    /// COS 失败直接上抛（.part 未动，客户端可重试）。cosKey 为完整 COS 键（含项目/域段）。</summary>
+    private void CompleteCore(string tempPath, string cosKey, Func<string> resolveDest)
+    {
+        if (_cos is not null && _cosBaseKey is not null)
+        {
+            using var fs = File.OpenRead(tempPath);
+            _cos.PutObjectAsync(cosKey, fs).GetAwaiter().GetResult();
+        }
+        try
+        {
+            var destPath = resolveDest();
+            Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
+            File.Move(tempPath, destPath, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"本地副本落盘失败(尽力而为, cosKey={cosKey}): {ex.Message}");
+        }
     }
 
     public string GetFileFullPath(int projectId, string relativePath) =>
