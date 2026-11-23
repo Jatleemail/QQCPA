@@ -18,12 +18,6 @@ public class ChatUploadService
     /// （知识库的 rel 本身以 Knowledge/ 开头）。null = 本地盘模式（仅旧测试/无 COS 配置时）。</summary>
     private readonly string? _cosBaseKey;
 
-    public ChatUploadService(string chatRoot)
-    {
-        _chatRoot = chatRoot;
-        Directory.CreateDirectory(Path.Combine(_chatRoot, "_temp"));
-    }
-
     /// <summary>COS 双写模式：Complete 先上传 COS（主），成功后再落本地副本（尽力而为）。</summary>
     public ChatUploadService(string chatRoot, ICosStorage cos, string cosBaseKey)
     {
@@ -71,6 +65,30 @@ public class ChatUploadService
         return joined;
     }
 
+    /// <summary>知识库域（无 projectId）的路径校验（审查 I1）：知识库实例的 COS 基键是 "QQCPA"，
+    /// rel 本身以 Knowledge/… 或 MyFiles/… 开头。若不限制首段，rel 可指向 Chat/ 或 ProjectFiles/，
+    /// 从而跨域读写，甚至用 delete 递归删掉别的域。首段只允许 Knowledge / MyFiles（大小写严格对齐 COS 键）；
+    /// 空路径同样非法（知识库操作没有「根」这一文件语义）。
+    /// 所有 knowledge 重载必须在产生任何 COS 或本地副作用之前调用本方法。</summary>
+    private static string SanitizeKnowledgeRelativePath(string relativePath)
+    {
+        var rel = SanitizeRelativePath(relativePath);
+        if (rel.Length == 0)
+            throw new ArgumentException("相对路径不能为空", nameof(relativePath));
+        return EnsureKnowledgeDomain(rel, nameof(relativePath));
+    }
+
+    /// <summary>知识库域首段校验（批量判存等已自行规范化的路径复用）。跨域直接抛 ArgumentException，
+    /// 由端点折算为 400——不能让跨域路径悄悄降级成 invalid 后仍然放行。</summary>
+    private static string EnsureKnowledgeDomain(string rel, string paramName)
+    {
+        var first = rel.Split('/', 2)[0];
+        if (!string.Equals(first, "Knowledge", StringComparison.Ordinal) &&
+            !string.Equals(first, "MyFiles", StringComparison.Ordinal))
+            throw new ArgumentException("知识库相对路径必须以 Knowledge 或 MyFiles 开头", paramName);
+        return rel;
+    }
+
     /// <summary>把规范化后的相对路径解析为 &lt;chatRoot&gt;/&lt;projectId&gt;/ 内的绝对路径，并做包含性校验：
     /// 结果必须「就等于项目根」（rel 为空的既有语义：列整个项目根）或以「项目根 + 目录分隔符」开头，
     /// 否则抛 ArgumentException。判定用字符串比较而非长度比较——长度相等不代表路径相同，
@@ -105,11 +123,11 @@ public class ChatUploadService
         return full;
     }
 
-    /// <summary>知识库初始化上传（spec 2026-10-04 §5）：scope 固定 "knowledge"，相对路径不能为空。</summary>
+    /// <summary>知识库初始化上传（spec 2026-10-04 §5）：scope 固定 "knowledge"，相对路径不能为空。
+    /// 路径须落在 Knowledge/ 或 MyFiles/ 域内（审查 I1），且在写临时文件前校验。</summary>
     public ChatUploadInitResult Init(string relativePath, long totalSize)
     {
-        var rel = SanitizeRelativePath(relativePath);
-        if (rel.Length == 0) throw new ArgumentException("相对路径不能为空", nameof(relativePath));
+        var rel = SanitizeKnowledgeRelativePath(relativePath);
         var uploadId = ComputeUploadId("knowledge", rel, totalSize);
         var tempPath = GetTempPath(uploadId);
         var tempSize = File.Exists(tempPath) ? new FileInfo(tempPath).Length : 0;
@@ -123,11 +141,11 @@ public class ChatUploadService
         return new ChatUploadInitResult(uploadId, tempSize, totalSize, tempSize == totalSize);
     }
 
-    /// <summary>知识库完成上传：校验长度后写 COS（主）+ 本地副本（尽力而为）。</summary>
+    /// <summary>知识库完成上传：校验长度后写 COS（主）+ 本地副本（尽力而为）。
+    /// 域校验在读取分片/写 COS 之前完成（审查 I1）。</summary>
     public ChatUploadCompleteResult Complete(string uploadId, string relativePath, long totalSize)
     {
-        var rel = SanitizeRelativePath(relativePath);
-        if (rel.Length == 0) throw new ArgumentException("相对路径不能为空", nameof(relativePath));
+        var rel = SanitizeKnowledgeRelativePath(relativePath);
         var tempPath = GetTempPath(uploadId);
         if (!File.Exists(tempPath))
             throw new FileNotFoundException();
@@ -140,8 +158,7 @@ public class ChatUploadService
 
     public string GetFileFullPath(string relativePath)
     {
-        var rel = SanitizeRelativePath(relativePath);
-        if (rel.Length == 0) throw new ArgumentException("相对路径不能为空", nameof(relativePath));
+        var rel = SanitizeKnowledgeRelativePath(relativePath);
         return ResolveWithinRoot(rel);
     }
 
@@ -149,8 +166,7 @@ public class ChatUploadService
     /// 本地盘模式沿用磁盘判定。</summary>
     public async Task<bool> FileExistsAsync(string relativePath)
     {
-        var rel = SanitizeRelativePath(relativePath);
-        if (rel.Length == 0) return false;
+        var rel = SanitizeKnowledgeRelativePath(relativePath);
         if (_cos is null || _cosBaseKey is null)
             return File.Exists(GetFileFullPath(rel));
         if (rel.EndsWith('/')) return false;   // 目录标记对象不是文件
@@ -171,17 +187,24 @@ public class ChatUploadService
 
         foreach (var raw in relativePaths)
         {
+            string rel;
             try
             {
-                var rel = SanitizeRelativePath(raw);
+                rel = SanitizeRelativePath(raw);
                 if (rel.Length == 0) { invalid.Add(raw); continue; }
-                if (rel.EndsWith('/')) { invalid.Add(raw); continue; }   // 标记对象 / 目录不是文件
-                normalized.Add(rel);
             }
             catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
             {
                 invalid.Add(raw);
+                continue;
             }
+
+            // 知识库域（无 projectId）额外限制首段（审查 I1）：跨域路径整批 400，不降级为 invalid。
+            // 放在 try 之外，确保不会被上面的 per-path 容错吞掉。
+            if (projectId is null) EnsureKnowledgeDomain(rel, nameof(relativePaths));
+
+            if (rel.EndsWith('/')) { invalid.Add(raw); continue; }   // 标记对象 / 目录不是文件
+            normalized.Add(rel);
         }
         if (normalized.Count == 0)
             return new ChatExistsResult(existing, invalid);
@@ -222,10 +245,11 @@ public class ChatUploadService
     }
 
     /// <summary>知识库物理目录清单（共享 Tab 浏览用）：语义与项目版 ListFiles 一致。
-    /// COS 模式下列举 COS 键（递归；mkdir 标记对象归入目录项）。</summary>
+    /// COS 模式下列举 COS 键（递归；mkdir 标记对象归入目录项）。
+    /// 无「列出知识库根」的合法调用方，空 prefix 与跨域首段一律拒绝（审查 I1）。</summary>
     public ChatFolderListResult ListFiles(string prefix, int max)
     {
-        var rel = SanitizeRelativePath(prefix);
+        var rel = SanitizeKnowledgeRelativePath(prefix);
         if (_cos is not null && _cosBaseKey is not null)
         {
             var dirKey = rel.Length == 0 ? $"{_cosBaseKey}/" : $"{_cosBaseKey}/{rel}/";
@@ -261,9 +285,8 @@ public class ChatUploadService
     /// 与项目域同约定，COS 上以 0 字节标记对象 "{rel}/" 表示空目录，本地目录为尽力而为副本。</summary>
     public string CreateDirectory(string relativePath)
     {
-        var rel = SanitizeRelativePath(relativePath);
-        if (rel.Length == 0) throw new ArgumentException("相对路径不能为空", nameof(relativePath));
-        // 先解析校验（拒绝 _temp 首段/越界）再落 COS：避免校验失败时留下半截标记对象。
+        var rel = SanitizeKnowledgeRelativePath(relativePath);
+        // 先解析校验（拒绝跨域/_temp/越界）再落 COS：避免校验失败时留下半截标记对象。
         var full = ResolveWithinRoot(rel);
         if (_cos is not null && _cosBaseKey is not null)
             _cos.PutObjectAsync($"{_cosBaseKey}/{rel}/", new MemoryStream()).GetAwaiter().GetResult();
@@ -279,9 +302,8 @@ public class ChatUploadService
     /// 路径合法性与上传/下载同标准（含拒绝 _temp 首段）。</summary>
     public ProjectFilesDeleteResult Delete(string relativePath)
     {
-        var rel = SanitizeRelativePath(relativePath);
-        if (rel.Length == 0) throw new ArgumentException("相对路径不能为空", nameof(relativePath));
-        // 先解析校验再删 COS：避免校验失败时已经删掉对象。
+        var rel = SanitizeKnowledgeRelativePath(relativePath);
+        // 先解析校验（拒绝跨域/_temp/越界）再删 COS：避免校验失败时已经删掉对象。
         var full = ResolveWithinRoot(rel);
         if (_cos is not null && _cosBaseKey is not null)
             return DeleteFromCos($"{_cosBaseKey}/{rel}", () => full);
@@ -388,6 +410,8 @@ public class ChatUploadService
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Console.Error.WriteLine($"本地副本落盘失败(尽力而为, cosKey={cosKey}): {ex.Message}");
+            // COS 已成功，本地 Move 失败时删除整份 .part，避免占满临时目录（客户端重发会重新分片）。
+            try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { /* 清理尽力而为 */ }
         }
     }
 
@@ -404,10 +428,10 @@ public class ChatUploadService
         return GetFileSizeCoreAsync($"{_cosBaseKey}/{projectId}/{rel}");
     }
 
-    /// <summary>知识库域文件大小（COS 对象头）；不存在返回 null。</summary>
+    /// <summary>知识库域文件大小（COS 对象头）；不存在返回 null。跨域首段在访问 COS 前拒绝。</summary>
     public Task<long?> GetFileSizeAsync(string relativePath)
     {
-        var rel = SanitizeRelativePath(relativePath);
+        var rel = SanitizeKnowledgeRelativePath(relativePath);
         return GetFileSizeCoreAsync($"{_cosBaseKey}/{rel}");
     }
 
@@ -425,10 +449,10 @@ public class ChatUploadService
         return OpenReadCoreAsync($"{_cosBaseKey}/{projectId}/{rel}", first: 0, last: -1);
     }
 
-    /// <summary>知识库域打开全量读取流。不存在返回 null。</summary>
+    /// <summary>知识库域打开全量读取流。不存在返回 null。跨域首段在访问 COS 前拒绝。</summary>
     public Task<CosOpenReadResult?> OpenReadAsync(string relativePath)
     {
-        var rel = SanitizeRelativePath(relativePath);
+        var rel = SanitizeKnowledgeRelativePath(relativePath);
         return OpenReadCoreAsync($"{_cosBaseKey}/{rel}", first: 0, last: -1);
     }
 
@@ -439,10 +463,10 @@ public class ChatUploadService
         return OpenReadCoreAsync($"{_cosBaseKey}/{projectId}/{rel}", first, last);
     }
 
-    /// <summary>知识库域打开读取流（Range 语义同上）。不存在返回 null。</summary>
+    /// <summary>知识库域打开读取流（Range 语义同上）。不存在返回 null。跨域首段在访问 COS 前拒绝。</summary>
     public Task<CosOpenReadResult?> OpenReadAsync(string relativePath, long first, long last)
     {
-        var rel = SanitizeRelativePath(relativePath);
+        var rel = SanitizeKnowledgeRelativePath(relativePath);
         return OpenReadCoreAsync($"{_cosBaseKey}/{rel}", first, last);
     }
 

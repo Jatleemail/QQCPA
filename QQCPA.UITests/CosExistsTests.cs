@@ -82,15 +82,23 @@ public class CosExistsTests : IDisposable
         Assert.Empty(batch.Existing);
     }
 
-    [Fact(DisplayName = "COS-EX-04 知识库域 exists 同样走 COS")]
+    [Fact(DisplayName = "COS-EX-04 知识库域 exists 同样走 COS，且只接受 Knowledge/MyFiles 首段")]
     public async Task Exists_KnowledgeScope()
     {
         if (_cos is null) return;
         var svc = new ChatUploadService(_localRoot, _cos, Base);
         await _cos.PutObjectAsync($"{Base}/Knowledge/Share/a.doc", new MemoryStream(new byte[] { 1 }));
+        await _cos.PutObjectAsync($"{Base}/MyFiles/1/p.doc", new MemoryStream(new byte[] { 2 }));
 
         Assert.True(await svc.FileExistsAsync("Knowledge/Share/a.doc"));
         Assert.False(await svc.FileExistsAsync("Knowledge/Share/b.doc"));
+        Assert.True(await svc.FileExistsAsync("MyFiles/1/p.doc"));
+
+        // 审查 I1：跨域首段（Chat/ProjectFiles/空）在访问 COS 前拒绝
+        await Assert.ThrowsAsync<ArgumentException>(() => svc.FileExistsAsync("Chat/1/x.bin"));
+        await Assert.ThrowsAsync<ArgumentException>(() => svc.FileExistsAsync("ProjectFiles/52987/x.bin"));
+        await Assert.ThrowsAsync<ArgumentException>(() => svc.FileExistsAsync(""));
+        await Assert.ThrowsAsync<ArgumentException>(() => svc.GetExistingAsync(new[] { "ProjectFiles/52987/x.bin" }));
     }
 
     [Fact(DisplayName = "COS-EX-05 exists 批量 20000 条秒级返回")]

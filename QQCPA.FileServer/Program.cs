@@ -328,10 +328,15 @@ static void MapKnowledgeEndpoints(IEndpointRouteBuilder endpoints, ChatUploadSer
         try { rel = ChatUploadService.SanitizeRelativePath(path); }
         catch (ArgumentException) { return Results.BadRequest("非法相对路径"); }
         if (rel.Length == 0) return Results.BadRequest("非法相对路径");
-        return await SendCosFileAsync(ctx, rel,
-            () => svc.GetFileSizeAsync(rel),
-            () => svc.OpenReadAsync(rel),
-            (f, l) => svc.OpenReadAsync(rel, f, l));
+        try
+        {
+            // 域校验在 svc 内（Knowledge/ 或 MyFiles/ 首段）；跨域 ArgumentException 折算为 400。
+            return await SendCosFileAsync(ctx, rel,
+                () => svc.GetFileSizeAsync(rel),
+                () => svc.OpenReadAsync(rel),
+                (f, l) => svc.OpenReadAsync(rel, f, l));
+        }
+        catch (ArgumentException) { return Results.BadRequest("非法相对路径"); }
     });
 
     endpoints.MapPost("/api/knowledge/upload/exists", async (KnowledgeUploadExistsRequest req) =>

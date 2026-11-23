@@ -118,4 +118,34 @@ public class KnowledgeFileServiceTests
         }
         finally { File.Delete(save); }
     }
+
+    [Fact(DisplayName = "TC-KFS-05 overwrite=true 覆盖已有目标：全量下载后原子替换，内容与远程逐字节一致")]
+    public async Task DownloadToFileAsync_Overwrite_ReplacesExistingInsteadOfResuming()
+    {
+        const string remote = "REMOTE-CONTENT";
+        var sawRange = false;
+        var handler = new FakeHandler();
+        handler.Respond = req =>
+        {
+            sawRange = req.Headers.Range is not null;
+            // 若客户端仍按续传发 Range，服务端会 416 → 旧实现直接返回旧文件（本用例失败）。
+            return req.Headers.Range is not null
+                ? new HttpResponseMessage(HttpStatusCode.RequestedRangeNotSatisfiable)
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(remote) };
+        };
+        var svc = new KnowledgeFileService("http://x", handler);
+        var save = Path.Combine(Path.GetTempPath(), "kfs-dl-" + Guid.NewGuid().ToString("N") + ".txt");
+        File.WriteAllText(save, "STALE-DIFFERENT-CONTENT-LONGER");
+        try
+        {
+            var n = await svc.DownloadToFileAsync("Knowledge/Share/a.txt", save, overwrite: true);
+
+            Assert.False(sawRange, "overwrite 下载不得携带 Range（已有目标长度不能当作续传起点）");
+            Assert.Equal(remote, File.ReadAllText(save));
+            Assert.Equal(remote.Length, n);
+            Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(save)!,
+                "." + Path.GetFileName(save) + ".*.part"));
+        }
+        finally { File.Delete(save); }
+    }
 }

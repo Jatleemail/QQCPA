@@ -25,8 +25,9 @@ namespace QQCPA.UITests;
 [Collection("QQCPA Backend")]
 public class KnowledgeMkdirDeleteEndpointTests : IDisposable
 {
-    // 探测前缀固定落在 QQCPA/_test/ 下（spec 要求），避免测试残留污染生产知识树 Knowledge/…。
-    private const string Root = "_test/knowledge6";
+    // 知识库域只接受 Knowledge/ 或 MyFiles/ 首段（审查 I1），故探测前缀落在
+    // Knowledge/_test/knowledge6（COS 键 QQCPA/Knowledge/_test/…），测完由 Dispose 清理。
+    private const string Root = "Knowledge/_test/knowledge6";
     private static readonly HttpClient Http = new() { BaseAddress = new Uri("http://localhost:5000") };
 
     private readonly ITestOutputHelper _out;
@@ -143,6 +144,48 @@ public class KnowledgeMkdirDeleteEndpointTests : IDisposable
         using var resp = await Http.PostAsJsonAsync("/api/knowledge/mkdir", new { relativePath = "_temp/x" });
         Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
         Assert.Null(await _cos!.HeadObjectAsync("QQCPA/_temp/x/"));
+    }
+
+    [Fact(DisplayName = "TC-KMD-11 跨域 delete 拒绝 400，目标域 COS 对象完好（审查 I1）")]
+    public async Task CrossDomain_Delete_Rejected_TargetIntact()
+    {
+        RequireServer();
+        Assert.NotNull(_cos);
+        // 模拟审查给出的攻击路径：knowledge 通道 rel 指向 ProjectFiles 域。
+        // 对象放在 ProjectFiles/_test/ 子前缀下，测完立即删除，避免污染业务数据。
+        var crossRel = $"ProjectFiles/_test/knowledge6-cross/{Guid.NewGuid():N}/victim.txt";
+        var key = $"QQCPA/{crossRel}";
+        await _cos!.PutObjectAsync(key, Bytes("must-survive"));
+        try
+        {
+            using var resp = await Http.PostAsJsonAsync("/api/knowledge/delete",
+                new { relativePath = crossRel });
+            _out.WriteLine($"delete -> {(int)resp.StatusCode}");
+            Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+
+            var head = await _cos.HeadObjectAsync(key);
+            Assert.NotNull(head);
+            Assert.Equal(Encoding.UTF8.GetByteCount("must-survive"), head!.Size);
+        }
+        finally
+        {
+            try { await _cos.DeleteObjectAsync(key); } catch { /* 尽力而为 */ }
+        }
+    }
+
+    [Fact(DisplayName = "TC-KMD-12 跨域 mkdir 拒绝 400，不写任何跨域标记对象（审查 I1）")]
+    public async Task CrossDomain_Mkdir_Rejected_NoMarker()
+    {
+        RequireServer();
+        Assert.NotNull(_cos);
+        var crossRel = $"Chat/_test/knowledge6-cross/{Guid.NewGuid():N}/evil";
+        var markerKey = $"QQCPA/{crossRel}/";
+
+        using var resp = await Http.PostAsJsonAsync("/api/knowledge/mkdir",
+            new { relativePath = crossRel });
+        _out.WriteLine($"mkdir -> {(int)resp.StatusCode}");
+        Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+        Assert.Null(await _cos!.HeadObjectAsync(markerKey));
     }
 }
 

@@ -139,14 +139,46 @@ public class KnowledgeFileService
         return new ChatFolderFilesResult(list, doc.RootElement.GetProperty("truncated").GetBoolean());
     }
 
-    /// <summary>下载到 savePath，Range 续传（206 追加 / 200 截断 / 416 视作完成，语义同 ChatFileService）。</summary>
+    /// <summary>下载到 savePath，Range 续传（206 追加 / 200 截断 / 416 视作完成，语义同 ChatFileService）。
+    /// overwrite=true 时不做续传：先落同目录唯一临时文件，成功后再原子替换目标。否则已有文件长度会被
+    /// 当成“已下载部分”（416 直接保留旧文件；206 旧字节 + 远程尾巴 → 损坏）。审查 I2。</summary>
     public async Task<long> DownloadToFileAsync(string relativePath, string savePath,
-        IProgress<long>? progress = null, CancellationToken ct = default)
+        IProgress<long>? progress = null, CancellationToken ct = default, bool overwrite = false)
+    {
+        var url = BuildDownloadUrl(relativePath);
+        if (!overwrite)
+            return await DownloadResumeAsync(url, savePath, progress, ct);
+
+        var fullSavePath = Path.GetFullPath(savePath);
+        var saveDir = Path.GetDirectoryName(fullSavePath) ?? ".";
+        Directory.CreateDirectory(saveDir);
+        var tempPath = Path.Combine(saveDir,
+            "." + Path.GetFileName(fullSavePath) + "." + Guid.NewGuid().ToString("N") + ".part");
+        try
+        {
+            // 临时文件必然不存在 → 走全量下载（不带 Range）。
+            await DownloadResumeAsync(url, tempPath, progress, ct);
+            File.Move(tempPath, fullSavePath, overwrite: true);
+            return new FileInfo(fullSavePath).Length;
+        }
+        finally
+        {
+            try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { /* 临时文件清理尽力而为 */ }
+        }
+    }
+
+    private static string BuildDownloadUrl(string relativePath)
     {
         var escaped = string.Join("/", (relativePath ?? "").Replace('\\', '/')
             .Split('/', StringSplitOptions.RemoveEmptyEntries)
             .Select(Uri.EscapeDataString));
-        var url = $"{Api}/files/{escaped}";
+        return $"{Api}/files/{escaped}";
+    }
+
+    /// <summary>当前实现语义：目标已存在则带 Range 续传。</summary>
+    private async Task<long> DownloadResumeAsync(string url, string savePath,
+        IProgress<long>? progress, CancellationToken ct)
+    {
         var dir = Path.GetDirectoryName(savePath);
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
         var existing = File.Exists(savePath) ? new FileInfo(savePath).Length : 0;

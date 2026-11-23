@@ -178,6 +178,38 @@ public class KnowledgeEndpointTests
         }
     }
 
+    [Fact(DisplayName = "TC-KAPI-04 知识库通道拒绝跨域首段（download/exists/folder/init → 400）（审查 I1）")]
+    public async Task CrossDomainPaths_Rejected()
+    {
+        RequireServer();
+
+        using (var resp = await Http.GetAsync("/api/knowledge/files/Chat/_test/knowledge6-cross/x.txt"))
+        {
+            _out.WriteLine($"download Chat/... -> {(int)resp.StatusCode}");
+            Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+        }
+
+        using (var resp = await Http.PostAsJsonAsync("/api/knowledge/upload/exists",
+            new { paths = new[] { "ProjectFiles/_test/knowledge6-cross/x.txt" } }))
+        {
+            _out.WriteLine($"exists ProjectFiles/... -> {(int)resp.StatusCode}");
+            Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+        }
+
+        using (var resp = await Http.GetAsync("/api/knowledge/upload/folder?prefix=ProjectFiles"))
+        {
+            _out.WriteLine($"folder ProjectFiles -> {(int)resp.StatusCode}");
+            Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+        }
+
+        using (var resp = await Http.PostAsJsonAsync("/api/knowledge/upload/init",
+            new { relativePath = "Chat/_test/knowledge6-cross/x.txt", totalSize = 1L }))
+        {
+            _out.WriteLine($"init Chat/... -> {(int)resp.StatusCode}");
+            Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+        }
+    }
+
     /// <summary>镜像客户端 ComputeUploadId：SHA256("knowledge|rel|size") 前 32 位小写。</summary>
     private static async Task<string> UploadIdOf(string rel, long size)
     {

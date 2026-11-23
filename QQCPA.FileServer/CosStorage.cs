@@ -166,7 +166,12 @@ public sealed class CosStorageService : ICosStorage
 
     public async Task DeleteObjectAsync(string key)
     {
-        await Task.Run(() => _cos.DeleteObject(new DeleteObjectRequest(_bucket, key)));
+        // SDK 对某些失败不抛异常，必须按 httpCode 判定；否则上层会把失败当成功（"已删除"但对象仍在）。
+        // 删除不存在的键 COS 返回 204（2xx），仍是幂等成功。
+        var result = await Task.Run(() => _cos.DeleteObject(new DeleteObjectRequest(_bucket, key)));
+        if (result.httpCode is not (>= 200 and < 300))
+            throw new IOException(
+                $"COS DeleteObject {key} 失败: HTTP {result.httpCode} {result.httpMessage}");
     }
 
     public async Task<int> DeletePrefixAsync(string prefix)
@@ -174,15 +179,25 @@ public sealed class CosStorageService : ICosStorage
         var listed = await ListAsync(prefix, null, int.MaxValue);
         if (listed.Items.Count == 0) return 0;
 
-        // COS 单次批量删除上限 1000
+        // COS 单次批量删除上限 1000。非 quiet 模式才会逐个返回 Deleted/Error，
+        // 计数必须以响应中实际删除成功的对象为准（quiet 模式只回错误，无法计数）。
         var deleted = 0;
         foreach (var batch in listed.Items.Chunk(1000))
         {
             var request = new DeleteMultiObjectRequest(_bucket);
             request.SetObjectKeys(batch.Select(i => i.Key).ToList());
-            request.SetDeleteQuiet(true);
-            await Task.Run(() => _cos.DeleteMultiObjects(request));
-            deleted += batch.Length;
+            request.SetDeleteQuiet(false);
+            var result = await Task.Run(() => _cos.DeleteMultiObjects(request));
+            if (result.httpCode is not (>= 200 and < 300))
+                throw new IOException(
+                    $"COS DeleteMultiObjects {prefix} 失败: HTTP {result.httpCode} {result.httpMessage}");
+
+            var errors = result.deleteResult?.errorList;
+            if (errors is { Count: > 0 })
+                throw new IOException(
+                    $"COS DeleteMultiObjects {prefix} 部分失败: {errors.Count} 个对象未删除" +
+                    $"（首个: {errors[0].key} {errors[0].code} {errors[0].message}）");
+            deleted += result.deleteResult?.deletedList?.Count ?? 0;
         }
         return deleted;
     }

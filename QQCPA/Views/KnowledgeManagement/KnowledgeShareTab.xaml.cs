@@ -220,7 +220,8 @@ public partial class KnowledgeShareTab : UserControl
         if (dlg.ShowDialog() != true) return;
         try
         {
-            await _http.DownloadToFileAsync(vm.RelPath, dlg.FileName);
+            // 覆盖保存：不能走 Range 续传（已有文件长度会被当成已下载部分而跳过/拼接损坏）。
+            await _http.DownloadToFileAsync(vm.RelPath, dlg.FileName, overwrite: true);
             MessageBox.Show("下载完成", "提示", MessageBoxButton.OK);
         }
         catch (Exception ex)

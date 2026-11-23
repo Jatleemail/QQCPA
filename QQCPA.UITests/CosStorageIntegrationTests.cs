@@ -152,6 +152,40 @@ public class CosStorageIntegrationTests : IDisposable
         Assert.Empty(after.Items);
     }
 
+    [Fact(DisplayName = "COS-07 删除不存在的对象/前缀为幂等成功，计数为 0")]
+    public async Task DeleteMissing_IsNoOp()
+    {
+        var cos = GetStorageOrNull();
+        if (cos is null) return;
+        var missing = $"{TestPrefix}/delmissing/{Guid.NewGuid():N}.bin";
+
+        // 单对象删除不存在键：COS 返回 204，不得抛出
+        await cos.DeleteObjectAsync(missing);
+        Assert.Null(await cos.HeadObjectAsync(missing));
+
+        // 空前缀删除：计数 0
+        Assert.Equal(0, await cos.DeletePrefixAsync($"{TestPrefix}/delmissing/"));
+    }
+
+    [Fact(DisplayName = "COS-08 DeletePrefix 计数等于实际存在的对象数（非 quiet 逐对象结果）")]
+    public async Task DeletePrefix_CountMatchesPresentObjects()
+    {
+        var cos = GetStorageOrNull();
+        if (cos is null) return;
+        var dir = $"{TestPrefix}/delcount/{Guid.NewGuid():N}/";
+        var keys = new[] { dir + "a.bin", dir + "sub/b.bin", dir + "sub/deep/c.bin", dir + "empty-dir/" };
+        foreach (var key in keys)
+            await cos.PutObjectAsync(key, new MemoryStream(key == keys[3] ? Array.Empty<byte>() : new byte[] { 7 }));
+
+        var present = await cos.ListAsync(dir, null, 100);
+        Assert.Equal(keys.Length, present.Items.Count);
+
+        var deleted = await cos.DeletePrefixAsync(dir);
+
+        Assert.Equal(keys.Length, deleted);
+        Assert.Empty((await cos.ListAsync(dir, null, 100)).Items);
+    }
+
     /// <summary>可 Seek 但不分配真实内存的长流：Length 直接报 5GB+1。</summary>
     private sealed class FakeLongStream(long length) : Stream
     {
