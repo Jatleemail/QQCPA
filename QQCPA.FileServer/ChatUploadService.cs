@@ -145,27 +145,80 @@ public class ChatUploadService
         return ResolveWithinRoot(rel);
     }
 
-    public bool FileExists(string relativePath) => File.Exists(GetFileFullPath(relativePath));
+    /// <summary>单个文件存在性：COS 模式查 COS 对象头（mkdir 标记对象不算文件）；
+    /// 本地盘模式沿用磁盘判定。</summary>
+    public async Task<bool> FileExistsAsync(string relativePath)
+    {
+        var rel = SanitizeRelativePath(relativePath);
+        if (rel.Length == 0) return false;
+        if (_cos is null || _cosBaseKey is null)
+            return File.Exists(GetFileFullPath(rel));
+        if (rel.EndsWith('/')) return false;   // 目录标记对象不是文件
+        return await _cos.HeadObjectAsync($"{_cosBaseKey}/{rel}") is not null;
+    }
 
-    /// <summary>知识库批量存在性：单条坏路径降级 invalid，不拖垮整批（与项目版同取舍）。</summary>
-    public ChatExistsResult GetExisting(IEnumerable<string> relativePaths)
+    /// <summary>知识库批量存在性：单条坏路径降级 invalid，不拖垮整批（与项目版同取舍）。
+    /// COS 模式按父目录前缀分组列举（≤200 个父目录）或全量列举，避免逐条 HeadObject。</summary>
+    public Task<ChatExistsResult> GetExistingAsync(IEnumerable<string> relativePaths)
+        => GetExistingCoreAsync(null, relativePaths);
+
+    /// <summary>批量存在性的共同实现：projectId 为 null 时走知识库域（rel 直接拼基键）。</summary>
+    private async Task<ChatExistsResult> GetExistingCoreAsync(int? projectId, IEnumerable<string> relativePaths)
     {
         var existing = new List<string>();
         var invalid = new List<string>();
+        var normalized = new List<string>();
+
         foreach (var raw in relativePaths)
         {
             try
             {
                 var rel = SanitizeRelativePath(raw);
                 if (rel.Length == 0) { invalid.Add(raw); continue; }
-                if (FileExists(rel)) existing.Add(rel);
+                if (rel.EndsWith('/')) { invalid.Add(raw); continue; }   // 标记对象 / 目录不是文件
+                normalized.Add(rel);
             }
             catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
             {
                 invalid.Add(raw);
             }
         }
+        if (normalized.Count == 0)
+            return new ChatExistsResult(existing, invalid);
+
+        var scopeBase = projectId is null ? _cosBaseKey! : $"{_cosBaseKey}/{projectId}";
+        var present = await ListKeySetAsync(scopeBase, normalized);
+
+        foreach (var rel in normalized)
+        {
+            if (present.Contains($"{scopeBase}/{rel}")) existing.Add(rel);
+        }
         return new ChatExistsResult(existing, invalid);
+    }
+
+    /// <summary>把一批相对路径换算成「存在的 COS 键集合」。父目录数 ≤200 时逐父目录列举，
+    /// 否则对整个域前缀做一次全量列举（2 万条仍只需 1-200 次 List 而非 2 万次 Head）。</summary>
+    private async Task<HashSet<string>> ListKeySetAsync(string scopeBase, List<string> rels)
+    {
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        var parents = rels
+            .Select(r => { var i = r.LastIndexOf('/'); return i < 0 ? "" : r[..(i + 1)]; })
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        if (parents.Count <= 200)
+        {
+            foreach (var parent in parents)
+            {
+                var listed = await _cos!.ListAsync($"{scopeBase}/{parent}", null, 50000);
+                foreach (var item in listed.Items) keys.Add(item.Key);
+            }
+            return keys;
+        }
+
+        var all = await _cos!.ListAsync($"{scopeBase}/", null, 50000);
+        foreach (var item in all.Items) keys.Add(item.Key);
+        return keys;
     }
 
     /// <summary>知识库物理目录清单（共享 Tab 浏览用）：语义与项目版 ListFiles 一致。</summary>
@@ -283,33 +336,23 @@ public class ChatUploadService
     public string GetFileFullPath(int projectId, string relativePath) =>
         ResolveWithinProject(projectId, SanitizeRelativePath(relativePath));
 
-    public bool FileExists(int projectId, string relativePath) =>
-        File.Exists(GetFileFullPath(projectId, relativePath));
-
-    /// <summary>批量存在性：只回已存在的（规范化后的）相对路径；非法路径原样进 invalid。
-    /// 单条坏路径不使整批失败——否则一条坏路径会把「694 个文件的续传判定」整批打成 400 从而卡死续传。
-    /// 规范化与存在性判定包在同一处 per-path try 内：存在性判定同属会抛的计算
-    /// （FileExists → GetFileFullPath → Path.GetFullPath），无法解析的路径（NUL、超长 →
-    /// PathTooLongException/IOException、盘符、..）一律就地降级为 invalid，绝不让整批 500（spec §6.2）。</summary>
-    public ChatExistsResult GetExisting(int projectId, IEnumerable<string> relativePaths)
+    /// <summary>项目域单文件存在性：COS 模式查 COS 对象头；本地盘模式沿用磁盘判定。</summary>
+    public async Task<bool> FileExistsAsync(int projectId, string relativePath)
     {
-        var existing = new List<string>();
-        var invalid = new List<string>();
-        foreach (var raw in relativePaths)
-        {
-            try
-            {
-                var rel = SanitizeRelativePath(raw);
-                if (rel.Length == 0) { invalid.Add(raw); continue; }
-                if (FileExists(projectId, rel)) existing.Add(rel);
-            }
-            catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
-            {
-                invalid.Add(raw);
-            }
-        }
-        return new ChatExistsResult(existing, invalid);
+        var rel = SanitizeRelativePath(relativePath);
+        if (rel.Length == 0) return false;
+        if (_cos is null || _cosBaseKey is null)
+            return File.Exists(GetFileFullPath(projectId, rel));
+        if (rel.EndsWith('/')) return false;
+        return await _cos.HeadObjectAsync($"{_cosBaseKey}/{projectId}/{rel}") is not null;
     }
+
+    /// <summary>项目域批量存在性：只回已存在的（规范化后的）相对路径；非法路径原样进 invalid。
+    /// 单条坏路径不使整批失败——否则一条坏路径会把「694 个文件的续传判定」整批打成 400 从而卡死续传。
+    /// 规范化与存在性判定包在同一处 per-path try 内：任何无法解析的路径（NUL、超长、盘符、..）
+    /// 一律就地降级为 invalid，绝不让整批 500（spec §6.2）。</summary>
+    public Task<ChatExistsResult> GetExistingAsync(int projectId, IEnumerable<string> relativePaths)
+        => GetExistingCoreAsync(projectId, relativePaths);
 
     /// <summary>项目文件管理：创建目录（mkdir）。空目录是报告文件夹/通知的落点。
     /// 路径合法性与上传/下载同标准；Directory.CreateDirectory 天然幂等。</summary>

@@ -37,6 +37,32 @@ public class KnowledgeEndpointTests
 
     private static string ProbeDir => Path.Combine(ServerKnowledgeRoot, "Knowledge", "_endpointtest");
 
+    /// <summary>经知识库上传端点造一个真实文件（COS 迁移后 exists 读 COS，直接写本地盘已不够）。</summary>
+    private static async Task UploadViaEndpointAsync(string relativePath, byte[] content)
+    {
+        using (var initResp = await Http.PostAsJsonAsync("/api/knowledge/upload/init",
+            new { relativePath, totalSize = content.Length }))
+        {
+            initResp.EnsureSuccessStatusCode();
+            using var initDoc = JsonDocument.Parse(await initResp.Content.ReadAsStringAsync());
+            var uploadId = initDoc.RootElement.GetProperty("uploadId").GetString();
+            using var chunkResp = await Http.PostAsync(
+                $"/api/knowledge/upload/chunk?uploadId={uploadId}&offset=0", new ByteArrayContent(content));
+            chunkResp.EnsureSuccessStatusCode();
+            using var doneResp = await Http.PostAsJsonAsync("/api/knowledge/upload/complete",
+                new { uploadId, relativePath, totalSize = content.Length });
+            doneResp.EnsureSuccessStatusCode();
+        }
+    }
+
+    /// <summary>清理本测试类在 COS 上留下的探测对象（直删存储层）。</summary>
+    private static void CleanupCosPrefix(string prefix)
+    {
+        var cos = CosTestConfig.CreateStorage();
+        if (cos is null) return;
+        try { cos.DeletePrefixAsync(prefix).GetAwaiter().GetResult(); } catch { /* 尽力而为 */ }
+    }
+
     [Fact(DisplayName = "TC-KAPI-01 init/chunk/complete 上传往返，文件落到知识库根下")]
     public async Task UploadRoundtrip_WritesFileUnderKnowledgeRoot()
     {
@@ -74,8 +100,7 @@ public class KnowledgeEndpointTests
     public async Task ExistsAndFolder_SeparateInvalid_ListRecursive()
     {
         RequireServer();
-        Directory.CreateDirectory(Path.Combine(ProbeDir, "sub"));
-        await File.WriteAllTextAsync(Path.Combine(ProbeDir, "sub", "c.txt"), "ccc");
+        await UploadViaEndpointAsync("Knowledge/_endpointtest/sub/c.txt", "ccc"u8.ToArray());
         try
         {
             var payload = new
@@ -105,6 +130,7 @@ public class KnowledgeEndpointTests
         finally
         {
             try { Directory.Delete(ProbeDir, true); } catch { }
+            CleanupCosPrefix("QQCPA/Knowledge/_endpointtest/");
         }
     }
 

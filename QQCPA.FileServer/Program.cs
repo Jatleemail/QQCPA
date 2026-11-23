@@ -182,12 +182,12 @@ static void MapFileTransferEndpoints(IEndpointRouteBuilder endpoints, string api
         catch (ArgumentException) { return Results.BadRequest("非法相对路径"); }
     });
 
-    endpoints.MapPost($"/{apiPrefix}/upload/exists", (ChatUploadExistsRequest req) =>
+    endpoints.MapPost($"/{apiPrefix}/upload/exists", async (ChatUploadExistsRequest req) =>
     {
         if (req.Paths is null || req.Paths.Count == 0)
             return Results.Ok(new ChatExistsResult(Array.Empty<string>(), Array.Empty<string>()));
         if (req.Paths.Count > 20000) return Results.BadRequest("paths 超过 20000 条");
-        try { return Results.Ok(svc.GetExisting(req.ProjectId, req.Paths)); }
+        try { return Results.Ok(await svc.GetExistingAsync(req.ProjectId, req.Paths)); }
         catch (ArgumentException) { return Results.BadRequest("非法路径"); }
     });
 
@@ -249,12 +249,12 @@ static void MapKnowledgeEndpoints(IEndpointRouteBuilder endpoints, ChatUploadSer
         catch (ArgumentException) { return Results.BadRequest("非法相对路径"); }
     });
 
-    endpoints.MapPost("/api/knowledge/upload/exists", (KnowledgeUploadExistsRequest req) =>
+    endpoints.MapPost("/api/knowledge/upload/exists", async (KnowledgeUploadExistsRequest req) =>
     {
         if (req.Paths is null || req.Paths.Count == 0)
             return Results.Ok(new ChatExistsResult(Array.Empty<string>(), Array.Empty<string>()));
         if (req.Paths.Count > 20000) return Results.BadRequest("paths 超过 20000 条");
-        try { return Results.Ok(svc.GetExisting(req.Paths)); }
+        try { return Results.Ok(await svc.GetExistingAsync(req.Paths)); }
         catch (ArgumentException) { return Results.BadRequest("非法路径"); }
     });
 

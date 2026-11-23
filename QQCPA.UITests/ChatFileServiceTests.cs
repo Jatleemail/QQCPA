@@ -4,6 +4,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using QQCPA.Services;
@@ -25,9 +26,9 @@ public class ChatFileServiceTests
     [Fact(DisplayName = "TC-CHATFS-01 GetExistingAsync 命中已存在文件并隔离非法路径")]
     public async Task GetExistingAsync_ReturnsExistingAndInvalid()
     {
+        // COS 迁移后 exists 读 COS：经上传端点造数据（双写 COS+本地），直接写本地盘已不够
         var dir = Path.Combine(ServerChatRoot, ProjectId.ToString(), "FsProbe");
-        Directory.CreateDirectory(dir);
-        File.WriteAllText(Path.Combine(dir, "x.txt"), "x");
+        await UploadViaEndpointAsync("FsProbe/x.txt", "x"u8.ToArray());
 
         try
         {
@@ -43,7 +44,27 @@ public class ChatFileServiceTests
         finally
         {
             try { Directory.Delete(dir, true); } catch { }
+            CosTestConfig.CreateStorage()?.DeletePrefixAsync($"QQCPA/Chat/{ProjectId}/FsProbe/")
+                .GetAwaiter().GetResult();
         }
+    }
+
+    /// <summary>经聊天上传端点造一个真实文件（init/chunk/complete）。</summary>
+    private static async Task UploadViaEndpointAsync(string relativePath, byte[] content)
+    {
+        using var http = new HttpClient { BaseAddress = new Uri("http://localhost:5000") };
+        var fileName = relativePath.Split('/').Last();
+        using var initResp = await http.PostAsJsonAsync("/api/chat/upload/init",
+            new { projectId = ProjectId, relativePath, fileName, totalSize = content.Length });
+        initResp.EnsureSuccessStatusCode();
+        using var initDoc = System.Text.Json.JsonDocument.Parse(await initResp.Content.ReadAsStringAsync());
+        var uploadId = initDoc.RootElement.GetProperty("uploadId").GetString();
+        using var chunkResp = await http.PostAsync(
+            $"/api/chat/upload/chunk?uploadId={uploadId}&offset=0", new ByteArrayContent(content));
+        chunkResp.EnsureSuccessStatusCode();
+        using var doneResp = await http.PostAsJsonAsync("/api/chat/upload/complete",
+            new { uploadId, projectId = ProjectId, relativePath, totalSize = content.Length });
+        doneResp.EnsureSuccessStatusCode();
     }
 
     [Fact(DisplayName = "TC-CHATFS-02 ListFolderFilesAsync 返回相对路径与大小，缺失前缀返回空")]

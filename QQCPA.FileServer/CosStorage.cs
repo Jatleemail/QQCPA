@@ -89,7 +89,13 @@ public sealed class CosStorageService : ICosStorage
         if (content.CanSeek && content.Length > PutObjectMaxBytes)
             throw new InvalidOperationException($"单文件超过 5GB（{content.Length} 字节），COS 单次上传上限，已拒绝");
 
-        await Task.Run(() => _cos.PutObject(new PutObjectRequest(_bucket, key, content)));
+        // 空内容（如 mkdir 的 0 字节标记对象）：SDK 的流重载会以 "stream invalid" 拒绝，改走 byte[] 重载
+        var result = await Task.Run(() =>
+            content.CanSeek && content.Length == 0
+                ? _cos.PutObject(new PutObjectRequest(_bucket, key, Array.Empty<byte>()))
+                : _cos.PutObject(new PutObjectRequest(_bucket, key, content)));
+        if (result.httpCode is not (>= 200 and < 300))
+            throw new IOException($"COS PutObject {key} 失败: HTTP {result.httpCode}");
     }
 
     public async Task<Stream?> GetObjectAsync(string key)
