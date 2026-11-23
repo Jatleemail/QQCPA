@@ -41,6 +41,15 @@ public class ProjectFileManageE2ETests
                                     && m.FilePath.StartsWith(prefix)).ExecuteDelete();
         try { Directory.Delete(Path.Combine(FilesRoot, ProjectId.ToString(), prefix), true); } catch { }
         try { Directory.Delete(Path.Combine(ChatRoot, ProjectId.ToString(), prefix), true); } catch { }
+        // COS 迁移后 exists 读 COS：残留对象会让续传判定误以为文件已上传（跳过 → 本地无文件）。
+        // 与 ChatUploadManagerTests.ResetFolder 同款：无凭据时 storage 为 null（无操作），失败尽力而为。
+        try
+        {
+            var cos = CosTestConfig.CreateStorage();
+            cos?.DeletePrefixAsync($"QQCPA/ProjectFiles/{ProjectId}/{prefix}/").GetAwaiter().GetResult();
+            cos?.DeletePrefixAsync($"QQCPA/Chat/{ProjectId}/{prefix}/").GetAwaiter().GetResult();
+        }
+        catch { }
         var tempDir = Path.Combine(FilesRoot, "_temp");
         if (Directory.Exists(tempDir))
             foreach (var p in Directory.EnumerateFiles(tempDir, "*.part"))
