@@ -12,6 +12,8 @@
     <PackageReference Include="FlaUI.UIA3" Version="5.0.0" />
     <PackageReference Include="FluentFTP" Version="52.1.0" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <!-- COS 直连测试（L2/L3）：官方 SDK 只有 netstandard2.0 资产，Task 0 spike 已确认在 net9.0-windows 可用 -->
+    <PackageReference Include="Tencent.QCloud.Cos.Sdk" Version="5.4.51" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
