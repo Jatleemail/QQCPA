@@ -18,6 +18,24 @@ public class ChatUploadService
     /// （知识库的 rel 本身以 Knowledge/ 开头）。null = 本地盘模式（仅旧测试/无 COS 配置时）。</summary>
     private readonly string? _cosBaseKey;
 
+    /// <summary>无 projectId 的 HTTP 通道允许的顶层段（审查 I1 及其回归修复）。知识库实例的 COS 基键是
+    /// "QQCPA"，rel 本身以这些业务根开头：Knowledge（知识库树）、MyFiles（个人文件），以及各业务
+    /// FilePanel 的附件根 Customer/Finance/Personnel（FilePanel 经 FileService 走同一 HTTP 通道）。
+    /// 其余域（尤其 Chat、ProjectFiles）与任意其它首段都必须拒绝，避免跨域读写/递归删除。</summary>
+    private static readonly HashSet<string> AllowedChannelRoots = new(StringComparer.Ordinal)
+    {
+        "Knowledge", "MyFiles", "Customer", "Finance", "Personnel"
+    };
+
+    /// <summary>本地盘模式（无 COS）构造：供直接调用 ListFiles / 本地分支的旧调用方与
+    /// ChatUploadEndpointTests 的反射测试使用。COS 相关方法在 _cos/_cosBaseKey 为 null 时
+    /// 必须走本地分支或返回空，不得解引用空字段。</summary>
+    public ChatUploadService(string chatRoot)
+    {
+        _chatRoot = chatRoot;
+        Directory.CreateDirectory(Path.Combine(_chatRoot, "_temp"));
+    }
+
     /// <summary>COS 双写模式：Complete 先上传 COS（主），成功后再落本地副本（尽力而为）。</summary>
     public ChatUploadService(string chatRoot, ICosStorage cos, string cosBaseKey)
     {
@@ -65,10 +83,11 @@ public class ChatUploadService
         return joined;
     }
 
-    /// <summary>知识库域（无 projectId）的路径校验（审查 I1）：知识库实例的 COS 基键是 "QQCPA"，
-    /// rel 本身以 Knowledge/… 或 MyFiles/… 开头。若不限制首段，rel 可指向 Chat/ 或 ProjectFiles/，
-    /// 从而跨域读写，甚至用 delete 递归删掉别的域。首段只允许 Knowledge / MyFiles（大小写严格对齐 COS 键）；
-    /// 空路径同样非法（知识库操作没有「根」这一文件语义）。
+    /// <summary>知识/附件 HTTP 通道（无 projectId）的路径校验（审查 I1 + 回归修复）：知识库实例的
+    /// COS 基键是 "QQCPA"，rel 本身以业务根开头。若不限制首段，rel 可指向 Chat/ 或 ProjectFiles/，
+    /// 从而跨域读写，甚至用 delete 递归删掉别的域。首段只允许 AllowedChannelRoots
+    /// （Knowledge/MyFiles/Customer/Finance/Personnel，大小写严格对齐 COS 键）；
+    /// 空路径同样非法（这些通道没有「根」这一文件语义）。
     /// 所有 knowledge 重载必须在产生任何 COS 或本地副作用之前调用本方法。</summary>
     private static string SanitizeKnowledgeRelativePath(string relativePath)
     {
@@ -78,14 +97,14 @@ public class ChatUploadService
         return EnsureKnowledgeDomain(rel, nameof(relativePath));
     }
 
-    /// <summary>知识库域首段校验（批量判存等已自行规范化的路径复用）。跨域直接抛 ArgumentException，
+    /// <summary>通道首段校验（批量判存等已自行规范化的路径复用）。跨域直接抛 ArgumentException，
     /// 由端点折算为 400——不能让跨域路径悄悄降级成 invalid 后仍然放行。</summary>
     private static string EnsureKnowledgeDomain(string rel, string paramName)
     {
         var first = rel.Split('/', 2)[0];
-        if (!string.Equals(first, "Knowledge", StringComparison.Ordinal) &&
-            !string.Equals(first, "MyFiles", StringComparison.Ordinal))
-            throw new ArgumentException("知识库相对路径必须以 Knowledge 或 MyFiles 开头", paramName);
+        if (!AllowedChannelRoots.Contains(first))
+            throw new ArgumentException(
+                "相对路径必须以 Knowledge/MyFiles/Customer/Finance/Personnel 开头", paramName);
         return rel;
     }
 
@@ -209,7 +228,27 @@ public class ChatUploadService
         if (normalized.Count == 0)
             return new ChatExistsResult(existing, invalid);
 
-        var scopeBase = projectId is null ? _cosBaseKey! : $"{_cosBaseKey}/{projectId}";
+        // 本地盘模式（单参构造，无 COS）：逐个按磁盘存在性判定，不得解引用 _cos/_cosBaseKey。
+        if (_cos is null || _cosBaseKey is null)
+        {
+            foreach (var rel in normalized)
+            {
+                try
+                {
+                    var full = projectId is null
+                        ? ResolveWithinRoot(rel)
+                        : ResolveWithinProject(projectId.Value, rel);
+                    if (File.Exists(full)) existing.Add(rel);
+                }
+                catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+                {
+                    invalid.Add(rel);
+                }
+            }
+            return new ChatExistsResult(existing, invalid);
+        }
+
+        var scopeBase = projectId is null ? _cosBaseKey : $"{_cosBaseKey}/{projectId}";
         var present = await ListKeySetAsync(scopeBase, normalized);
 
         foreach (var rel in normalized)

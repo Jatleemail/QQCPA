@@ -210,6 +210,90 @@ public class KnowledgeEndpointTests
         }
     }
 
+    [Theory(DisplayName = "TC-KAPI-05 各合法业务根（Knowledge/MyFiles/Customer/Finance/Personnel）上传/判存/下载/删除均可用")]
+    [InlineData("Knowledge")]
+    [InlineData("MyFiles")]
+    [InlineData("Customer")]
+    [InlineData("Finance")]
+    [InlineData("Personnel")]
+    public async Task AllowedChannelRoots_WorkEndToEnd(string domain)
+    {
+        RequireServer();
+        var guid = Guid.NewGuid().ToString("N");
+        var rel = $"{domain}/_test/knowledge6-allowed/{guid}/probe.txt";
+        var localPath = Path.Combine(ServerKnowledgeRoot, rel.Replace('/', '\\'));
+        var content = Encoding.UTF8.GetBytes("allowed-domain-body");
+        try
+        {
+            // init → chunk → complete（上传）
+            await UploadViaEndpointAsync(rel, content);
+
+            // exists
+            using (var resp = await Http.PostAsJsonAsync("/api/knowledge/upload/exists",
+                new { paths = new[] { rel } }))
+            {
+                Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+                using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+                var existing = doc.RootElement.GetProperty("existing").EnumerateArray()
+                    .Select(e => e.GetString()).ToList();
+                Assert.Contains(rel, existing);
+            }
+
+            // download（全量，逐字节）
+            var escaped = string.Join("/", rel.Split('/').Select(Uri.EscapeDataString));
+            using (var resp = await Http.GetAsync($"/api/knowledge/files/{escaped}"))
+            {
+                Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+                Assert.Equal(content, await resp.Content.ReadAsByteArrayAsync());
+            }
+
+            // delete
+            using (var resp = await Http.PostAsJsonAsync("/api/knowledge/delete",
+                new { relativePath = rel }))
+            {
+                Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+                using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+                Assert.Equal("file", doc.RootElement.GetProperty("kind").GetString());
+                Assert.Equal(1, doc.RootElement.GetProperty("deletedFiles").GetInt32());
+            }
+
+            var cos = CosTestConfig.CreateStorage();
+            if (cos is not null)
+                Assert.Null(await cos.HeadObjectAsync($"QQCPA/{rel}"));
+        }
+        finally
+        {
+            CleanupCosPrefix($"QQCPA/{domain}/_test/knowledge6-allowed/{guid}/");
+            try { Directory.Delete(Path.GetDirectoryName(localPath)!, true); } catch { }
+        }
+    }
+
+    [Theory(DisplayName = "TC-KAPI-06 禁止首段（Chat/ProjectFiles/Legacy/_test）的 download/exists/init/delete 一律 400")]
+    [InlineData("Chat/_test/knowledge6-cross/x.txt")]
+    [InlineData("ProjectFiles/_test/knowledge6-cross/x.txt")]
+    [InlineData("Legacy/_test/knowledge6-cross/x.txt")]
+    [InlineData("_test/knowledge6-cross/x.txt")]
+    public async Task DisallowedChannelRoots_Rejected(string rel)
+    {
+        RequireServer();
+
+        var escaped = string.Join("/", rel.Split('/').Select(Uri.EscapeDataString));
+        using (var resp = await Http.GetAsync($"/api/knowledge/files/{escaped}"))
+            Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+
+        using (var resp = await Http.PostAsJsonAsync("/api/knowledge/upload/exists",
+            new { paths = new[] { rel } }))
+            Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+
+        using (var resp = await Http.PostAsJsonAsync("/api/knowledge/upload/init",
+            new { relativePath = rel, totalSize = 1L }))
+            Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+
+        using (var resp = await Http.PostAsJsonAsync("/api/knowledge/delete",
+            new { relativePath = rel }))
+            Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+    }
+
     /// <summary>镜像客户端 ComputeUploadId：SHA256("knowledge|rel|size") 前 32 位小写。</summary>
     private static async Task<string> UploadIdOf(string rel, long size)
     {

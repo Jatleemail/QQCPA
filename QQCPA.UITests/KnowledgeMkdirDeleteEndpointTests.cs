@@ -25,7 +25,7 @@ namespace QQCPA.UITests;
 [Collection("QQCPA Backend")]
 public class KnowledgeMkdirDeleteEndpointTests : IDisposable
 {
-    // 知识库域只接受 Knowledge/ 或 MyFiles/ 首段（审查 I1），故探测前缀落在
+    // 通道只接受 Knowledge/MyFiles/Customer/Finance/Personnel 首段（审查 I1），故探测前缀落在
     // Knowledge/_test/knowledge6（COS 键 QQCPA/Knowledge/_test/…），测完由 Dispose 清理。
     private const string Root = "Knowledge/_test/knowledge6";
     private static readonly HttpClient Http = new() { BaseAddress = new Uri("http://localhost:5000") };
