@@ -93,6 +93,13 @@ public class KnowledgeFileService
         return (rel, totalSize);
     }
 
+    /// <summary>单路径判存（上传重名检测用）：复用批量 exists 端点，只传 1 条。</summary>
+    internal async Task<bool> ExistsAsync(string relativePath, CancellationToken ct = default)
+    {
+        var result = await GetExistingAsync(new[] { relativePath }, ct);
+        return result.Existing.Count > 0;
+    }
+
     public async Task<ChatUploadExistsResult> GetExistingAsync(IReadOnlyList<string> relPaths,
         CancellationToken ct = default)
     {

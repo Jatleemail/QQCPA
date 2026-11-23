@@ -16,13 +16,14 @@ namespace QQCPA.UITests;
 /// 背景：文件管理工具栏为 DevExpress BarButtonItem，其 ItemClick 无法被 FlaUI/UIA
 /// 自动化触发（InvokePattern 空操作、合成鼠标与 LegacyIAccessible.DoDefaultAction 均不响应），
 /// 故上传/下载/重名改为直接调用应用真正使用的 FileService + SageLightDbContext 进行
-/// 真实端到端验证：真实 FTP（localhost:21, qqcpa/qqcpa123）、真实数据库（sagelightdb）、
-/// 真实文件（用户指定 Untitled-2.txt）、真实重名加数字逻辑。覆盖与 UI 点击完全相同的核心代码路径。
+/// 真实端到端验证：真实知识库 HTTP 通道（localhost:5000 /api/knowledge/*，COS 存储）、
+/// 真实数据库（sagelightdb）、真实文件（用户指定 Untitled-2.txt）、真实重名加数字逻辑。
+/// 覆盖与 UI 点击完全相同的核心代码路径。前置：新版 FileServer 在线。
 ///
 /// 自清理：所有上传集中在「服务体系」根目录（folderId=0），测试结束用 FileService.DeleteFileAsync
-/// 删除本测试新增的 File_Management 记录与对应 FTP 文件，不残留垃圾数据。
+/// 删除本测试新增的 File_Management 记录与对应远程对象，不残留垃圾数据。
 /// </summary>
-[Collection("QQCPA App")]
+[Collection("QQCPA Backend")]
 public sealed class FileServiceE2ETests : IDisposable
 {
     private readonly ITestOutputHelper _out;
@@ -71,7 +72,7 @@ public sealed class FileServiceE2ETests : IDisposable
         return record;
     }
 
-    [Fact(DisplayName = "TC-FILE-05 上传真实文件到服务体系根目录（FTP+DB 校验）")]
+    [Fact(DisplayName = "TC-FILE-05 上传真实文件到服务体系根目录（HTTP+DB 校验）")]
     public async System.Threading.Tasks.Task TC_FILE_05_Upload()
     {
         Assert.True(File.Exists(UserFile), $"待上传文件不存在: {UserFile}");
@@ -91,13 +92,13 @@ public sealed class FileServiceE2ETests : IDisposable
         Assert.NotNull(dbRow);
         Assert.Equal(record.Name, dbRow!.Name);
 
-        // 3) FTP 上文件真实存在且内容一致（通过下载流校验）
+        // 3) 远程对象真实存在且内容一致（HTTP 下载流校验）
         var remotePath = $"{record.Path}/{record.Name}";
         using var stream = await _fs.DownloadFileAsync(remotePath);
         using var ms = new MemoryStream();
         stream.CopyTo(ms);
         Assert.Equal(expected, ms.ToArray());
-        _out.WriteLine("FTP 文件存在且字节一致 ✓");
+        _out.WriteLine("HTTP 下载字节一致 ✓");
     }
 
     [Fact(DisplayName = "TC-FILE-07 下载文件并按字节校验内容一致")]
@@ -133,7 +134,7 @@ public sealed class FileServiceE2ETests : IDisposable
         Assert.EndsWith(ext, second.Name);
         Assert.Contains("(", second.Name); // 形如 Untitled-2(1).txt
 
-        // 两个文件在 FTP 上都真实存在
+        // 两个文件在远程存储上都真实存在
         foreach (var rec in new[] { first, second })
         {
             var exists = await _fs.DownloadFileAsync($"{rec.Path}/{rec.Name}");
@@ -143,7 +144,7 @@ public sealed class FileServiceE2ETests : IDisposable
         _out.WriteLine($"重名加数字生效：{first.Name} 与 {second.Name} 共存 ✓");
     }
 
-    /// <summary>删除本测试上传的所有文件（DB 记录 + FTP 文件），不残留垃圾数据。</summary>
+    /// <summary>删除本测试上传的所有文件（DB 记录 + 远程对象），不残留垃圾数据。</summary>
     public void Dispose()
     {
         foreach (var id in _createdFileIds)
