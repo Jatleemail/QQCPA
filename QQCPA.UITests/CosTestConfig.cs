@@ -59,7 +59,9 @@ public static class CosTestConfig
 
     /// <summary>
     /// 构造已签名的 COS 客户端。后续任务统一从这里取实例，避免各处重复拼装配置。
-    /// SDK 5.4.51 的客户端类型是 <see cref="CosXmlServer"/>（继承自 CosXml，即旧文档里的 COSClient）。
+    /// SDK 5.4.51 的客户端类型是 <see cref="CosXmlServer"/>（实现 CosXml 接口）。
+    /// 注意：5.4.51 没有 GetBucketAsync/HeadObjectAsync 等异步方法，用同步的
+    /// GetBucket/HeadObject/PutObject/DeleteObject 系列。
     /// </summary>
     public static CosXmlServer CreateClient()
     {
