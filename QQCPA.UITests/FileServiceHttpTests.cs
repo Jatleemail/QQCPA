@@ -99,9 +99,34 @@ public class FileServiceHttpTests
             if (request.Method == HttpMethod.Get && pathAndQuery.StartsWith("/api/knowledge/files/"))
             {
                 var rel = Uri.UnescapeDataString(pathAndQuery["/api/knowledge/files/".Length..]);
-                return Downloads.TryGetValue(rel, out var bytes)
-                    ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) }
-                    : new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("nf") };
+                if (!Downloads.TryGetValue(rel, out var bytes))
+                    return new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("nf") };
+
+                // 与真实 KnowledgeFileService 契约一致：支持 Range + 416，才能测出
+                // “续传写进用户已有文件” 的回归。
+                if (request.Headers.Range?.Ranges.FirstOrDefault()?.From is long from)
+                {
+                    if (from >= bytes.Length)
+                    {
+                        var unsatisfiable = new HttpResponseMessage(HttpStatusCode.RequestedRangeNotSatisfiable)
+                        {
+                            Content = new StringContent("")
+                        };
+                        unsatisfiable.Content.Headers.ContentRange =
+                            new System.Net.Http.Headers.ContentRangeHeaderValue(bytes.Length);
+                        return unsatisfiable;
+                    }
+                    var tail = bytes[(int)from..];
+                    var partial = new HttpResponseMessage(HttpStatusCode.PartialContent)
+                    {
+                        Content = new ByteArrayContent(tail)
+                    };
+                    partial.Content.Headers.ContentRange =
+                        new System.Net.Http.Headers.ContentRangeHeaderValue(from, bytes.Length - 1, bytes.Length);
+                    return partial;
+                }
+
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) };
             }
 
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}") };
@@ -302,5 +327,62 @@ public class FileServiceHttpTests
         var delete = handler.Requests.Single(r => r.PathAndQuery.StartsWith("/api/knowledge/delete"));
         Assert.Contains(relDir, delete.Body);
         Assert.Contains(relDir, handler.Deleted);
+    }
+
+    [Fact(DisplayName = "TC-FSHTTP-05 下载到已存在文件必须整体覆盖（不被 Range 续传旧文件短路/污染）")]
+    public async Task Download_ToExistingPath_Overwrites()
+    {
+        TestConfigBootstrap.Ensure();
+        var handler = new FakeKnowledgeServer();
+        using var db = new SageLightDbContext();
+        var fs = NewFileService(handler, db);
+        var dir = NewDir();
+        var name = $"existing-{Guid.NewGuid():N}.txt";
+        var remote = Encoding.UTF8.GetBytes("remote-fresh");   // 12 字节
+        handler.Downloads[dir.TrimStart('/') + "/" + name] = remote;
+
+        var record = new FileManagement
+        {
+            Name = name,
+            Path = dir,
+            FullPath = $"{dir}/{name}",
+            FileSize = remote.Length,
+            FileType = "txt",
+            Keyword = "",
+            CreateTime = DateTime.Now,
+            CreateUserId = 0
+        };
+        db.FileManagements.Add(record);
+        await db.SaveChangesAsync();
+
+        var saveDir = Path.Combine(Path.GetTempPath(), "fshttp-existing-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(saveDir);
+        try
+        {
+            // 三种旧文件：更长（旧实现 416 直接成功 → 旧字节全留）、同长（416 → 旧字节）、
+            // 更短（旧实现 206 append → 旧字节 + 远程尾巴，内容损坏）。都必须覆盖成远程内容。
+            var cases = new (string Tag, byte[] Old)[]
+            {
+                ("longer", Encoding.UTF8.GetBytes("old-content-that-is-much-longer-than-remote")),
+                ("same-length", Encoding.UTF8.GetBytes("123456789012")),
+                ("shorter", Encoding.UTF8.GetBytes("old"))
+            };
+
+            foreach (var (tag, old) in cases)
+            {
+                var savePath = Path.Combine(saveDir, tag + ".txt");
+                await File.WriteAllBytesAsync(savePath, old);
+
+                await fs.DownloadFileAsync(record.FileId, savePath);
+
+                Assert.Equal(remote, await File.ReadAllBytesAsync(savePath));
+            }
+            Assert.Empty(Directory.GetFiles(saveDir, "*.part"));   // 临时文件已清理
+        }
+        finally
+        {
+            KnowledgeFileRecords.DeleteFileRecord(db, dir, name);
+            try { Directory.Delete(saveDir, true); } catch { }
+        }
     }
 }

@@ -181,7 +181,23 @@ public class FileService
             ?? throw new Exception("文件不存在");
 
         var remotePath = BuildRemotePath(file);
-        await _http.DownloadToFileAsync(ToRelative(remotePath), savePath);
+        // 必须覆盖目标文件：HTTP 下载是 Range 续传语义，直接写 savePath 会把已有文件长度当成
+        // “已下载部分”——同长/更长时 416 直接成功返回旧文件，更短时旧字节 + 远程尾巴（损坏）。
+        // FTP 时代是 FtpLocalExists.Overwrite。先下到同目录临时文件，成功后再原子替换；
+        // 下载失败时保留用户原有文件。
+        var fullSavePath = Path.GetFullPath(savePath);
+        var saveDir = Path.GetDirectoryName(fullSavePath) ?? ".";
+        var tempPath = Path.Combine(saveDir,
+            "." + Path.GetFileName(fullSavePath) + "." + Guid.NewGuid().ToString("N") + ".part");
+        try
+        {
+            await _http.DownloadToFileAsync(ToRelative(remotePath), tempPath);
+            File.Move(tempPath, fullSavePath, overwrite: true);
+        }
+        finally
+        {
+            try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { /* 尽力而为 */ }
+        }
     }
 
     public async Task OpenFileAsync(int fileId)
