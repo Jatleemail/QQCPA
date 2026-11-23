@@ -130,14 +130,10 @@ public class ProjectFilesEndpointTests
         RequireServer();
         var prefix = $"PfDel-{Guid.NewGuid():N}";
         var root = Path.Combine(ServerFilesRoot, ProjectId.ToString(), prefix);
-        Directory.CreateDirectory(Path.Combine(root, "sub"));
-        File.WriteAllText(Path.Combine(root, "a.txt"), "a");
-        File.WriteAllText(Path.Combine(root, "sub", "b.txt"), "b");
-        // 隐藏+系统文件：folder 清单会列出它（ListFiles 的 AttributesToSkip=None），
-        // 删除计数也必须算上它，否则「清单 N 行、删完报 N-1」对不上账。
-        var hidden = Path.Combine(root, "sub", "hidden.ini");
-        File.WriteAllText(hidden, "h");
-        File.SetAttributes(hidden, FileAttributes.Hidden | FileAttributes.System);
+        // COS 迁移后删除以 COS 键为准：经上传端点造数据（双写 COS+本地）
+        await ServerProbeFiles.UploadAsync("projectfiles", ProjectId, $"{prefix}/a.txt", "a"u8.ToArray());
+        await ServerProbeFiles.UploadAsync("projectfiles", ProjectId, $"{prefix}/sub/b.txt", "b"u8.ToArray());
+        await ServerProbeFiles.UploadAsync("projectfiles", ProjectId, $"{prefix}/sub/hidden.ini", "h"u8.ToArray());
         try
         {
             using (var r = await Http.PostAsJsonAsync("/api/projectfiles/delete",
@@ -155,7 +151,7 @@ public class ProjectFilesEndpointTests
                 r.EnsureSuccessStatusCode();
                 using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync());
                 Assert.Equal("folder", doc.RootElement.GetProperty("kind").GetString());
-                // 2 = sub/b.txt + sub/hidden.ini（隐藏+系统）——计数须与清单语义一致
+                // 2 = sub/b.txt + sub/hidden.ini —— 计数与 COS 键语义一致
                 Assert.Equal(2, doc.RootElement.GetProperty("deletedFiles").GetInt32());
             }
             Assert.False(Directory.Exists(root), "文件夹未递归删除");
@@ -167,6 +163,7 @@ public class ProjectFilesEndpointTests
         finally
         {
             try { Directory.Delete(root, true); } catch { }
+            ServerProbeFiles.CleanupCos("projectfiles", ProjectId, prefix);
         }
     }
 }

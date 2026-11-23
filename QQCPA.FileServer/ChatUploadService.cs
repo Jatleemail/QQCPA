@@ -221,10 +221,18 @@ public class ChatUploadService
         return keys;
     }
 
-    /// <summary>知识库物理目录清单（共享 Tab 浏览用）：语义与项目版 ListFiles 一致。</summary>
+    /// <summary>知识库物理目录清单（共享 Tab 浏览用）：语义与项目版 ListFiles 一致。
+    /// COS 模式下列举 COS 键（递归；mkdir 标记对象归入目录项）。</summary>
     public ChatFolderListResult ListFiles(string prefix, int max)
     {
         var rel = SanitizeRelativePath(prefix);
+        if (_cos is not null && _cosBaseKey is not null)
+        {
+            var dirKey = rel.Length == 0 ? $"{_cosBaseKey}/" : $"{_cosBaseKey}/{rel}/";
+            var cosResult = ListFromCos(dirKey, rel, max).GetAwaiter().GetResult();
+            return new ChatFolderListResult(cosResult.Files, cosResult.Truncated, cosResult.Directories);
+        }
+
         var root = ResolveWithinRoot(rel);
         if (!Directory.Exists(root))
             return new ChatFolderListResult(Array.Empty<ChatFolderFile>(), false);
@@ -355,22 +363,34 @@ public class ChatUploadService
         => GetExistingCoreAsync(projectId, relativePaths);
 
     /// <summary>项目文件管理：创建目录（mkdir）。空目录是报告文件夹/通知的落点。
-    /// 路径合法性与上传/下载同标准；Directory.CreateDirectory 天然幂等。</summary>
+    /// 路径合法性与上传/下载同标准。COS 上以 0 字节标记对象 "{rel}/" 表示空目录（腾讯控制台同约定）；
+    /// 本地目录为尽力而为的副本。</summary>
     public string CreateDirectory(int projectId, string relativePath)
     {
         var rel = SanitizeRelativePath(relativePath);
         if (rel.Length == 0) throw new ArgumentException("相对路径不能为空", nameof(relativePath));
-        Directory.CreateDirectory(ResolveWithinProject(projectId, rel));
+        if (_cos is not null && _cosBaseKey is not null)
+            _cos.PutObjectAsync($"{_cosBaseKey}/{projectId}/{rel}/", new MemoryStream()).GetAwaiter().GetResult();
+        try { Directory.CreateDirectory(ResolveWithinProject(projectId, rel)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"本地 mkdir 失败(尽力而为, rel={rel}): {ex.Message}");
+        }
         return rel;
     }
 
-    /// <summary>列举 chatRoot/&lt;projectId&gt;/&lt;prefix&gt; 下的常规文件与目录（路径升序）。
+    /// <summary>列举 projectId/&lt;prefix&gt; 下的常规文件与目录（路径升序，递归）。
     /// 前缀不存在返回空清单，不抛异常。目录项让「新建后尚未上传文件」的空文件夹也能出现在文件面板里。
-    /// 只取前 max+1 条再排序，避免为一个 5 万条上限物化并排序整个子树；max+1 存在即为截断。
-    /// IgnoreInaccessible=true：个别子目录不可列举不应让整个项目的续传清单整批失败。</summary>
+    /// COS 模式下列举 COS 键；本地盘模式沿用目录枚举。</summary>
     public ChatFolderListResult ListFiles(int projectId, string prefix, int max)
     {
         var rel = SanitizeRelativePath(prefix);
+        if (_cos is not null && _cosBaseKey is not null)
+        {
+            var dirKey = rel.Length == 0 ? $"{_cosBaseKey}/{projectId}/" : $"{_cosBaseKey}/{projectId}/{rel}/";
+            return ListFromCos(dirKey, rel, max).GetAwaiter().GetResult();
+        }
+
         var root = ResolveWithinProject(projectId, rel);
         if (!Directory.Exists(root))
             return new ChatFolderListResult(Array.Empty<ChatFolderFile>(), false, Array.Empty<ChatFolderDir>());
@@ -404,6 +424,89 @@ public class ChatUploadService
         return new ChatFolderListResult(files, truncated || dirsTruncated, directories);
     }
 
+    /// <summary>COS 版清单：递归列出 dirKey 下全部键（不含 delimiter，语义对齐本地递归枚举）。
+    /// 键以 "/" 结尾的是 mkdir 标记对象，归入目录项；其余为文件。
+    /// 目录集合 = 文件键的所有父路径 ∪ 标记键本身（每个中间层都算一个目录，同本地递归语义）。</summary>
+    private async Task<ChatFolderListResult> ListFromCos(string dirKey, string rel, int max)
+    {
+        var probe = max < int.MaxValue ? max + 1 : 50000;
+        var listed = await _cos!.ListAsync(dirKey, null, probe);
+        var prefixPart = rel.Length == 0 ? "" : rel + "/";
+
+        var fileRows = new List<ChatFolderFile>();
+        var dirSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var item in listed.Items)
+        {
+            if (!item.Key.StartsWith(dirKey, StringComparison.Ordinal)) continue;
+            var sub = item.Key[dirKey.Length..];
+            if (sub.Length == 0) continue;
+
+            if (item.Key.EndsWith('/'))
+            {
+                dirSet.Add(prefixPart + sub.TrimEnd('/'));
+                AddParentDirs(dirSet, prefixPart, sub.TrimEnd('/'));
+                continue;
+            }
+            fileRows.Add(new ChatFolderFile(prefixPart + sub, item.Size, item.LastModified));
+            AddParentDirs(dirSet, prefixPart, sub);
+        }
+
+        var files = fileRows.OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase).Take(max).ToList();
+        var directories = dirSet.OrderBy(d => d, StringComparer.OrdinalIgnoreCase).Take(max)
+            .Select(d => new ChatFolderDir(d, null)).ToList();
+        var truncated = fileRows.Count > max || dirSet.Count > max || listed.Truncated;
+        return new ChatFolderListResult(files, truncated, directories);
+    }
+
+    /// <summary>COS 版删除：键存在（且不是目录标记）→ file；前缀下有对象 → folder（计数含标记对象）；
+    /// 都没有 → missing。本地副本尽力而为删除（失败只记日志）。</summary>
+    private ProjectFilesDeleteResult DeleteFromCos(string key, Func<string> localPath)
+    {
+        var head = _cos!.HeadObjectAsync(key).GetAwaiter().GetResult();
+        if (head is not null && !key.EndsWith('/'))
+        {
+            _cos.DeleteObjectAsync(key).GetAwaiter().GetResult();
+            TryDeleteLocal(localPath);
+            return new ProjectFilesDeleteResult("file", 1);
+        }
+
+        var listed = _cos.ListAsync($"{key}/", null, 50000).GetAwaiter().GetResult();
+        if (listed.Items.Count > 0)
+        {
+            var deleted = _cos.DeletePrefixAsync($"{key}/").GetAwaiter().GetResult();
+            TryDeleteLocal(localPath);
+            return new ProjectFilesDeleteResult("folder", deleted);
+        }
+        return new ProjectFilesDeleteResult("missing", 0);
+    }
+
+    /// <summary>删除本地副本（文件或目录），失败只记日志——COS 是唯一事实源。</summary>
+    private static void TryDeleteLocal(Func<string> localPath)
+    {
+        try
+        {
+            var path = localPath();
+            if (File.Exists(path)) File.Delete(path);
+            else if (Directory.Exists(path)) Directory.Delete(path, true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"本地删除失败(尽力而为): {ex.Message}");
+        }
+    }
+
+    /// <summary>把 sub 路径的每一级父目录加入集合（不含自身文件名）。</summary>
+    private static void AddParentDirs(HashSet<string> dirs, string prefixPart, string sub)
+    {
+        var idx = sub.LastIndexOf('/');
+        while (idx > 0)
+        {
+            dirs.Add(prefixPart + sub[..idx]);
+            idx = sub.LastIndexOf('/', idx - 1);
+        }
+    }
+
     private static DateTime? TryGetDirectoryTime(string path)
     {
         try { return Directory.GetLastWriteTimeUtc(path); }
@@ -417,6 +520,9 @@ public class ChatUploadService
     {
         var rel = SanitizeRelativePath(relativePath);
         if (rel.Length == 0) throw new ArgumentException("相对路径不能为空", nameof(relativePath));
+        if (_cos is not null && _cosBaseKey is not null)
+            return DeleteFromCos($"{_cosBaseKey}/{projectId}/{rel}", () => ResolveWithinProject(projectId, rel));
+
         var full = ResolveWithinProject(projectId, rel);
         if (File.Exists(full))
         {

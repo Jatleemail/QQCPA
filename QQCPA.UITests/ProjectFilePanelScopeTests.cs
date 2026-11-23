@@ -30,9 +30,13 @@ public sealed class ProjectFilePanelScopeTests
     [Fact(DisplayName = "TC-PFSCOPE-01 限定根：面包屑从报告文件夹开始，返回上级不能越过它")]
     public void ScopeRoot_ClampsNavigation()
     {
-        Directory.CreateDirectory(Path.Combine(ScopeRootAbs, "sub"));
-        File.WriteAllText(Path.Combine(ScopeRootAbs, "scope_inside_probe.txt"), "x");
-        File.WriteAllText(Path.Combine(ProjectRoot, "scope_outside_probe.txt"), "x");
+        // 经上传/mkdir 端点造数据（清单读 COS；本地副本由双写生成）
+        ServerProbeFiles.UploadAsync("projectfiles", ProjectId,
+            $"{ProbeReportFolder}/scope_inside_probe.txt", "x"u8.ToArray()).GetAwaiter().GetResult();
+        ServerProbeFiles.MkdirAsync("projectfiles", ProjectId, $"{ProbeReportFolder}/sub")
+            .GetAwaiter().GetResult();
+        ServerProbeFiles.UploadAsync("projectfiles", ProjectId, "scope_outside_probe.txt", "x"u8.ToArray())
+            .GetAwaiter().GetResult();
 
         try
         {
@@ -98,6 +102,8 @@ public sealed class ProjectFilePanelScopeTests
         {
             try { Directory.Delete(Path.Combine(ProjectRoot, "历史文件", "报告信息 # 999999"), true); } catch { }
             try { File.Delete(Path.Combine(ProjectRoot, "scope_outside_probe.txt")); } catch { }
+            ServerProbeFiles.CleanupCos("projectfiles", ProjectId, ProbeReportFolder);
+            ServerProbeFiles.CleanupCos("projectfiles", ProjectId, "scope_outside_probe.txt");
         }
     }
 

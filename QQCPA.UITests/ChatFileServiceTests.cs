@@ -70,9 +70,8 @@ public class ChatFileServiceTests
     [Fact(DisplayName = "TC-CHATFS-02 ListFolderFilesAsync 返回相对路径与大小，缺失前缀返回空")]
     public async Task ListFolderFilesAsync_ReturnsFiles_EmptyWhenMissing()
     {
-        var dir = Path.Combine(ServerChatRoot, ProjectId.ToString(), "FsProbe2", "deep");
-        Directory.CreateDirectory(dir);
-        File.WriteAllText(Path.Combine(dir, "y.txt"), "yy");
+        // COS 迁移后 folder 清单读 COS：经上传端点造数据（双写 COS+本地）
+        await UploadViaEndpointAsync("FsProbe2/deep/y.txt", "yy"u8.ToArray());
 
         try
         {
@@ -90,6 +89,8 @@ public class ChatFileServiceTests
         finally
         {
             try { Directory.Delete(Path.Combine(ServerChatRoot, ProjectId.ToString(), "FsProbe2"), true); } catch { }
+            CosTestConfig.CreateStorage()?.DeletePrefixAsync($"QQCPA/Chat/{ProjectId}/FsProbe2/")
+                .GetAwaiter().GetResult();
         }
     }
 
@@ -123,8 +124,8 @@ public class ChatFileServiceTests
     public async Task ListFolderFilesAsync_ParsesDirectories()
     {
         var prefix = $"FsDirs-{Guid.NewGuid():N}";
-        var dir = Path.Combine(@"C:\QQCPA_ProjectFiles", ProjectId.ToString(), prefix, "空目录");
-        Directory.CreateDirectory(dir);
+        // COS 迁移后清单读 COS：空目录经 mkdir 端点造标记对象
+        await ServerProbeFiles.MkdirAsync("projectfiles", ProjectId, $"{prefix}/空目录");
         try
         {
             var svc = new ChatFileService(null, "projectfiles");
@@ -136,6 +137,7 @@ public class ChatFileServiceTests
         finally
         {
             try { Directory.Delete(Path.Combine(@"C:\QQCPA_ProjectFiles", ProjectId.ToString(), prefix), true); } catch { }
+            ServerProbeFiles.CleanupCos("projectfiles", ProjectId, prefix);
         }
     }
 

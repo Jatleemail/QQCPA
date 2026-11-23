@@ -77,9 +77,9 @@ public class ProjectFilePanelRenderTests
     public void LoadAsync_ListsServerFiles()
     {
         RequireServer();
-        var dir = Path.Combine(FilesRoot, ProjectId.ToString(), ProbePrefix, "sub");
-        Directory.CreateDirectory(dir);
-        File.WriteAllText(Path.Combine(dir, "probe.txt"), "x");
+        // 经上传端点造数据（清单读 COS；本地副本由双写生成）
+        ServerProbeFiles.UploadAsync("projectfiles", ProjectId, $"{ProbePrefix}/sub/probe.txt", "x"u8.ToArray())
+            .GetAwaiter().GetResult();
         try
         {
             var s = RunOnSta(async () =>
@@ -103,6 +103,7 @@ public class ProjectFilePanelRenderTests
         finally
         {
             try { Directory.Delete(Path.Combine(FilesRoot, ProjectId.ToString(), ProbePrefix), true); } catch { }
+            ServerProbeFiles.CleanupCos("projectfiles", ProjectId, ProbePrefix);
         }
     }
 
@@ -238,8 +239,8 @@ public class ProjectFilePanelRenderTests
         RequireServer();
         var prefix = $"PfEmpty-{Guid.NewGuid():N}";
         const string reportFolder = "报告信息 # 1";
-        var dir = Path.Combine(FilesRoot, ProjectId.ToString(), prefix, reportFolder);
-        Directory.CreateDirectory(dir);
+        ServerProbeFiles.MkdirAsync("projectfiles", ProjectId, $"{prefix}/{reportFolder}")
+            .GetAwaiter().GetResult();
         try
         {
             var s = RunOnSta(async () =>
@@ -270,6 +271,7 @@ public class ProjectFilePanelRenderTests
         finally
         {
             try { Directory.Delete(Path.Combine(FilesRoot, ProjectId.ToString(), prefix), true); } catch { }
+            ServerProbeFiles.CleanupCos("projectfiles", ProjectId, prefix);
         }
     }
 
