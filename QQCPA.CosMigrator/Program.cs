@@ -103,15 +103,16 @@ internal static class Program
 
         try
         {
-            using var writer = new StreamWriter(reportPath, append: false, new UTF8Encoding(true));
-            var writeLock = new object();
-            var consoleLock = new object();
-            writer.WriteLine("SourceKey,DestKey,Size,Status,DbRef");
-
+            // 先完成列举再打开报告：列举失败时不破坏上一次成功的报告文件。
             Console.WriteLine("列举源前缀（243k 量级，可能耗时数分钟）...");
             var listWatch = Stopwatch.StartNew();
             var listing = await cos.ListAsync(options.SourcePrefix + "/", null, int.MaxValue);
             Console.WriteLine($"列举完成: {listing.Items.Count:N0} 个对象，用时 {Fmt(listWatch.Elapsed)}。");
+
+            using var writer = new StreamWriter(reportPath, append: false, new UTF8Encoding(true));
+            var writeLock = new object();
+            var consoleLock = new object();
+            writer.WriteLine("SourceKey,DestKey,Size,Status,DbRef,Error");
 
             // dry-run 用预期目标键集合做 DB 核对（不发 Head）；执行模式无需该集合。
             HashSet<string>? plannedDest = options.DryRun
@@ -127,10 +128,7 @@ internal static class Program
                 Interlocked.Increment(ref counters.TotalObjects);
                 Interlocked.Add(ref counters.TotalBytes, item.Size);
 
-                var target = KeyMapper.Map(options.SourcePrefix, options.DestPrefix, item.Key,
-                    lookup.ProjectExists, lookup.ReportToProject, lookup.SignReportToReport,
-                    options.IncludeRoot);
-
+                // DbRef 是纯内存索引，放在 try 外，保证失败行也能带上引用信息且计数完整。
                 var dbRef = dbSnapshot.References.Describe(item.Key);
                 if (dbRef == DbReferenceIndex.None)
                 {
@@ -143,35 +141,43 @@ internal static class Program
                         counters.DbRefByType.AddOrUpdate(type, 1, (_, v) => v + 1);
                 }
 
-                var rel = item.Key.Length > prefixLen ? item.Key[prefixLen..] : string.Empty;
-                var isProjectBranch = rel.StartsWith(KeyMapper.ProjectBranch, StringComparison.Ordinal);
+                // 映射/老库查询与 Head/Copy 共用同一 per-object catch：
+                // 瞬时 SQL 错误也只记一行 failed 并继续，不再中断整轮迁移。
+                string? destKey = null;
+                try
+                {
+                    var target = KeyMapper.Map(options.SourcePrefix, options.DestPrefix, item.Key,
+                        lookup.ProjectExists, lookup.ReportToProject, lookup.SignReportToReport,
+                        options.IncludeRoot);
+                    destKey = target?.DestKey;
 
-                if (target is null || target.DestKey is null)
-                {
-                    Interlocked.Increment(ref counters.ReportOnly);
-                    WriteRowLocked(writer, writeLock, item.Key, null, item.Size,
-                        KeyMapper.ReportOnly, dbRef);
-                }
-                else if (options.DryRun)
-                {
-                    Interlocked.Increment(ref counters.Planned);
-                    counters.MapperStatus.AddOrUpdate(target.Status, 1, (_, v) => v + 1);
-                    if (isProjectBranch)
+                    var rel = item.Key.Length > prefixLen ? item.Key[prefixLen..] : string.Empty;
+                    var isProjectBranch = rel.StartsWith(KeyMapper.ProjectBranch, StringComparison.Ordinal);
+
+                    if (target is null || target.DestKey is null)
                     {
-                        if (target.Status == KeyMapper.OrphanTarget)
-                            Interlocked.Increment(ref counters.ProjectOrphan);
-                        else if (target.Status == KeyMapper.CopiedTarget)
-                            Interlocked.Increment(ref counters.ProjectResolved);
+                        Interlocked.Increment(ref counters.ReportOnly);
+                        WriteRowLocked(writer, writeLock, item.Key, null, item.Size,
+                            KeyMapper.ReportOnly, dbRef);
                     }
-                    // dry-run 为顺序执行，HashSet 无需加锁。
-                    if (!plannedDest!.Add(target.DestKey))
-                        Interlocked.Increment(ref counters.DuplicateTargets);
-                    WriteRowLocked(writer, writeLock, item.Key, target.DestKey, item.Size,
-                        target.Status, dbRef);
-                }
-                else
-                {
-                    try
+                    else if (options.DryRun)
+                    {
+                        Interlocked.Increment(ref counters.Planned);
+                        counters.MapperStatus.AddOrUpdate(target.Status, 1, (_, v) => v + 1);
+                        if (isProjectBranch)
+                        {
+                            if (target.Status == KeyMapper.OrphanTarget)
+                                Interlocked.Increment(ref counters.ProjectOrphan);
+                            else if (target.Status == KeyMapper.CopiedTarget)
+                                Interlocked.Increment(ref counters.ProjectResolved);
+                        }
+                        // dry-run 为顺序执行，HashSet 无需加锁。
+                        if (!plannedDest!.Add(target.DestKey))
+                            Interlocked.Increment(ref counters.DuplicateTargets);
+                        WriteRowLocked(writer, writeLock, item.Key, target.DestKey, item.Size,
+                            target.Status, dbRef);
+                    }
+                    else
                     {
                         var head = await cos.HeadObjectAsync(target.DestKey);
                         if (head is not null && head.Size == item.Size)
@@ -189,16 +195,18 @@ internal static class Program
                                 "copied", dbRef);
                         }
                     }
-                    catch (Exception ex)
-                    {
-                        // 单对象失败不中断：记 failed，继续下一个；最终以非零退出码收尾。
-                        Interlocked.Increment(ref counters.Failed);
-                        WriteRowLocked(writer, writeLock, item.Key, target.DestKey, item.Size,
-                            "failed", dbRef);
-                        lock (consoleLock)
-                            Console.Error.WriteLine(
-                                $"拷贝失败: {item.Key} → {target.DestKey}: {ex.Message}");
-                    }
+                }
+                catch (Exception ex)
+                {
+                    // 单对象失败不中断：记 failed（含映射/DB 查询失败），继续下一个；
+                    // 最终以非零退出码收尾。错误消息进 CSV 的 Error 列与 stderr。
+                    Interlocked.Increment(ref counters.Failed);
+                    var error = ex.Message.ReplaceLineEndings(" ");
+                    WriteRowLocked(writer, writeLock, item.Key, destKey, item.Size,
+                        "failed", dbRef, error);
+                    lock (consoleLock)
+                        Console.Error.WriteLine(
+                            $"处理失败: {item.Key} → {(destKey ?? "(未映射)")}: {ex.Message}");
                 }
 
                 var processed = Volatile.Read(ref counters.TotalObjects);
@@ -396,7 +404,7 @@ internal static class Program
     private static void PrintProgress(Counters c, int total, bool dryRun, TimeSpan elapsed)
     {
         var outcome = dryRun
-            ? $"planned={c.Planned:N0} dup={c.DuplicateTargets:N0}"
+            ? $"planned={c.Planned:N0} dup={c.DuplicateTargets:N0} failed={c.Failed:N0}"
             : $"copied={c.Copied:N0} skipped={c.Skipped:N0} failed={c.Failed:N0}";
         Console.WriteLine(
             $"[{Volatile.Read(ref c.TotalObjects):N0}/{total:N0}] " +
@@ -426,6 +434,7 @@ internal static class Program
                 Console.WriteLine($"  {kv.Key}: {kv.Value:N0}");
             Console.WriteLine($"Project 分支: 命中 {c.ProjectResolved:N0} / _orphan {c.ProjectOrphan:N0}");
             Console.WriteLine($"report-only: {c.ReportOnly:N0}");
+            Console.WriteLine($"failed: {c.Failed:N0}");
             Console.WriteLine($"目标键重复: {c.DuplicateTargets:N0}");
             Console.WriteLine("dry-run: 未写入任何 COS 对象。");
         }
@@ -458,18 +467,18 @@ internal static class Program
     }
 
     private static void WriteRowLocked(TextWriter writer, object writeLock, string? sourceKey,
-        string? destKey, long? size, string status, string dbRef)
+        string? destKey, long? size, string status, string dbRef, string? error = null)
     {
-        lock (writeLock) WriteRow(writer, sourceKey, destKey, size, status, dbRef);
+        lock (writeLock) WriteRow(writer, sourceKey, destKey, size, status, dbRef, error);
     }
 
     private static void WriteRow(TextWriter writer, string? sourceKey, string? destKey, long? size,
-        string status, string dbRef)
+        string status, string dbRef, string? error = null)
     {
         writer.WriteLine(string.Join(',',
             Csv(sourceKey), Csv(destKey),
             size?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
-            Csv(status), Csv(dbRef)));
+            Csv(status), Csv(dbRef), Csv(error)));
     }
 
     private static string Csv(string? value)
@@ -522,11 +531,12 @@ internal static class Program
               --include-root    散置根对象也迁移到 {dest}/Legacy/_root/{name}（默认 report-only）
               --concurrency     真实拷贝并发数（1=顺序，1..64），默认 12；dry-run 恒为顺序映射
 
-            CSV 列: SourceKey,DestKey,Size,Status,DbRef
+            CSV 列: SourceKey,DestKey,Size,Status,DbRef,Error
               Status: dry-run 为映射分类（copied-target/orphan-target/legacy-target/report-only），
                       执行模式为结果（copied/skipped/failed/report-only），
                       老库核对行为 verify-miss/unmappable。
               DbRef: none 或引用该源对象的老库表名（多表用 '+' 连接）。
+              Error: failed 行的异常消息（单行化），其余为空。
 
             凭据: 读 QQCPA.FileServer/appsettings.json + appsettings.local.json 的 Cos 节，
                   密钥只加载不回显。
@@ -734,19 +744,59 @@ internal static class Program
 
         public CachedLookup(ProjectLookup inner) => _inner = inner;
 
-        public bool ProjectExists(int id) =>
-            _projectExists.GetOrAdd(id,
+        public bool ProjectExists(int id)
+        {
+            var lazy = _projectExists.GetOrAdd(id,
                 key => new Lazy<bool>(() => _inner.ProjectExists(key),
-                    LazyThreadSafetyMode.ExecutionAndPublication)).Value;
+                    LazyThreadSafetyMode.ExecutionAndPublication));
+            try
+            {
+                return lazy.Value;
+            }
+            catch
+            {
+                Forget(_projectExists, id, lazy);
+                throw;
+            }
+        }
 
-        public int? ReportToProject(int id) =>
-            _reportToProject.GetOrAdd(id,
+        public int? ReportToProject(int id)
+        {
+            var lazy = _reportToProject.GetOrAdd(id,
                 key => new Lazy<int?>(() => _inner.ReportToProject(key),
-                    LazyThreadSafetyMode.ExecutionAndPublication)).Value;
+                    LazyThreadSafetyMode.ExecutionAndPublication));
+            try
+            {
+                return lazy.Value;
+            }
+            catch
+            {
+                Forget(_reportToProject, id, lazy);
+                throw;
+            }
+        }
 
-        public int? SignReportToReport(int id) =>
-            _signReportToReport.GetOrAdd(id,
+        public int? SignReportToReport(int id)
+        {
+            var lazy = _signReportToReport.GetOrAdd(id,
                 key => new Lazy<int?>(() => _inner.SignReportToReport(key),
-                    LazyThreadSafetyMode.ExecutionAndPublication)).Value;
+                    LazyThreadSafetyMode.ExecutionAndPublication));
+            try
+            {
+                return lazy.Value;
+            }
+            catch
+            {
+                Forget(_signReportToReport, id, lazy);
+                throw;
+            }
+        }
+
+        /// <summary>瞬时失败不缓存：移除本次 faulted Lazy，后续对象可重试同一 id。</summary>
+        private static void Forget<T>(ConcurrentDictionary<int, Lazy<T>> cache, int id, Lazy<T> lazy)
+        {
+            if (cache.TryGetValue(id, out var current) && ReferenceEquals(current, lazy))
+                cache.TryRemove(id, out _);
+        }
     }
 }

@@ -11,7 +11,7 @@ public sealed record MigrationTarget(string? DestKey, string Status);
 ///
 /// 源键去掉 sourcePrefix 后的相对路径 rel：
 /// <list type="bullet">
-/// <item>rel 为空（前缀本身/目录标记）或含 '/' → 散置根对象：默认 report-only，includeRoot 时 → Legacy/_root/{name}</item>
+/// <item>rel 为空（前缀本身/目录标记）或不含 '/' → 散置根对象：默认 report-only，includeRoot 时 → Legacy/_root/{name}</item>
 /// <item>Project/Project/{category}/{id}/...：id 非数字或解析器未命中 → ProjectFiles/_orphan/{category}/{原始目录名}/...；
 ///       命中 → ProjectFiles/{项目ID}/历史文件/{中文分类}/...</item>
 /// <item>Knowledge/... → destPrefix/{rel}</item>
