@@ -25,7 +25,8 @@ namespace QQCPA.UITests;
 [Collection("QQCPA Backend")]
 public class KnowledgeMkdirDeleteEndpointTests : IDisposable
 {
-    private const string Root = "Knowledge/_endpointtest6";
+    // 探测前缀固定落在 QQCPA/_test/ 下（spec 要求），避免测试残留污染生产知识树 Knowledge/…。
+    private const string Root = "_test/knowledge6";
     private static readonly HttpClient Http = new() { BaseAddress = new Uri("http://localhost:5000") };
 
     private readonly ITestOutputHelper _out;
