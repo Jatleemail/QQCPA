@@ -142,11 +142,10 @@ public class ProjectFileManageE2ETests
     {
         ChatUploadManagerTests.RequireNoAppProcess();
         RequireServer();
-        var serverPath = Path.Combine(FilesRoot, ProjectId.ToString(), "PfDl", "a.dat");
-        Directory.CreateDirectory(Path.GetDirectoryName(serverPath)!);
         var content = new byte[10000];
         new Random(42).NextBytes(content);
-        File.WriteAllBytes(serverPath, content);
+        // 下载读 COS：经上传端点造数据（双写 COS+本地）
+        await ServerProbeFiles.UploadAsync("projectfiles", ProjectId, "PfDl/a.dat", content);
         var targetDir = Path.Combine(Path.GetTempPath(), "qqcpa-pfdl-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(targetDir);
         try
@@ -166,8 +165,8 @@ public class ProjectFileManageE2ETests
         finally
         {
             try { Directory.Delete(targetDir, true); } catch { }
-            try { File.Delete(serverPath); } catch { }
             try { Directory.Delete(Path.Combine(FilesRoot, ProjectId.ToString(), "PfDl"), true); } catch { }
+            ServerProbeFiles.CleanupCos("projectfiles", ProjectId, "PfDl");
         }
     }
 

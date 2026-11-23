@@ -47,8 +47,13 @@ public static class ServerProbeFiles
     {
         var cos = CosTestConfig.CreateStorage();
         if (cos is null) return;
-        var baseKey = apiPrefix == "chat" ? "QQCPA/Chat" : "QQCPA/ProjectFiles";
-        try { cos.DeletePrefixAsync($"{baseKey}/{projectId}/{prefix}/").GetAwaiter().GetResult(); }
+        var key = apiPrefix switch
+        {
+            "chat" => $"QQCPA/Chat/{projectId}/{prefix}/",
+            "knowledge" => $"QQCPA/{prefix}/",   // knowledge 的相对路径已以 Knowledge/… 开头
+            _ => $"QQCPA/ProjectFiles/{projectId}/{prefix}/",
+        };
+        try { cos.DeletePrefixAsync(key).GetAwaiter().GetResult(); }
         catch { /* 尽力而为 */ }
     }
 }

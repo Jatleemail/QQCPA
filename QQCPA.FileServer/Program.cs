@@ -130,6 +130,94 @@ Console.WriteLine($"Knowledge HTTP endpoints at /api/knowledge/* (root: {knowled
 
 await app.RunAsync();
 
+/// <summary>从 COS 流式返回文件（spec 2026-11-22）：支持单区间 Range（断点续传依赖）。
+/// 200 全量 / 206 区间（Content-Range: bytes a-b/len）/ 416 起点越界 / 404 不存在。
+/// 仅支持 "bytes=a-b" 与 "bytes=a-"（a&lt;=b）；格式非法、多区间或后缀区间按 200 全量处理
+/// （RFC 允许服务器忽略 Range；客户端对 200 走截断重写，不会写坏文件）。</summary>
+static async Task<IResult> SendCosFileAsync(HttpContext ctx, string rel,
+    Func<Task<long?>> getSize,
+    Func<Task<CosOpenReadResult?>> openFull,
+    Func<long, long, Task<CosOpenReadResult?>> openRange)
+{
+    long length, start = 0, end;
+    var hasRange = TryParseSingleRange(ctx.Request.Headers.Range.ToString(), out var from, out var to);
+    CosOpenReadResult? opened;
+
+    if (hasRange)
+    {
+        // 先取真实长度：416 判定与 Content-Range 的 "/len" 都需要它（GetObjectRange 自身会截断 b）
+        var size = await getSize();
+        if (size is null) return Results.NotFound();
+        length = size.Value;
+
+        if (from >= length)
+        {
+            ctx.Response.StatusCode = StatusCodes.Status416RangeNotSatisfiable;
+            ctx.Response.Headers.ContentRange = $"bytes */{length}";
+            return Results.Empty;
+        }
+
+        start = from;
+        end = to is null ? length - 1 : Math.Min(to.Value, length - 1);
+        opened = await openRange(start, end);
+    }
+    else
+    {
+        opened = await openFull();
+        if (opened is null) return Results.NotFound();
+        length = opened.Length;
+        end = length - 1;
+    }
+    if (opened is null) return Results.NotFound();
+
+    var fileName = Path.GetFileName(rel);
+    var disposition = new Microsoft.Net.Http.Headers.ContentDispositionHeaderValue("attachment");
+    disposition.SetHttpFileName(fileName);
+
+    ctx.Response.ContentType = "application/octet-stream";
+    ctx.Response.Headers.ContentDisposition = disposition.ToString();
+    ctx.Response.ContentLength = hasRange ? end - start + 1 : length;
+    if (hasRange)
+    {
+        ctx.Response.StatusCode = StatusCodes.Status206PartialContent;
+        ctx.Response.Headers.ContentRange = $"bytes {start}-{end}/{length}";
+    }
+    await using (opened.Stream)
+        await opened.Stream.CopyToAsync(ctx.Response.Body);
+    return Results.Empty;
+}
+
+/// <summary>解析单区间 Range 头。仅接受 "bytes=a-b"（a&lt;=b）与 "bytes=a-"（到末尾）；
+/// 不含负数/后缀（"bytes=-n"）、多区间（含逗号）或其它单位。失败按「无 Range」处理（200 全量）。</summary>
+static bool TryParseSingleRange(string? header, out long from, out long? to)
+{
+    from = 0;
+    to = null;
+    const string prefix = "bytes=";
+    if (string.IsNullOrWhiteSpace(header) || !header.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        return false;
+
+    var spec = header[prefix.Length..].Trim();
+    if (spec.Length == 0 || spec.Contains(',')) return false;
+
+    var dash = spec.IndexOf('-');
+    if (dash <= 0) return false;   // 无 "-" 或后缀区间（-n）不支持
+
+    var fromStr = spec[..dash].Trim();
+    var toStr = spec[(dash + 1)..].Trim();
+    if (!long.TryParse(fromStr, System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out from))
+        return false;
+
+    if (toStr.Length == 0) return true;   // bytes=a-
+    if (!long.TryParse(toStr, System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out var parsed) || parsed < from)
+        return false;
+
+    to = parsed;
+    return true;
+}
+
 /// <summary>聊天与项目文件两组端点的共享映射（同一实现、不同根与路由前缀）。</summary>
 static void MapFileTransferEndpoints(IEndpointRouteBuilder endpoints, string apiPrefix, ChatUploadService svc)
 {
@@ -168,18 +256,16 @@ static void MapFileTransferEndpoints(IEndpointRouteBuilder endpoints, string api
         catch (ArgumentException) { return Results.BadRequest("非法 uploadId 或相对路径"); }
     });
 
-    endpoints.MapGet($"/{apiPrefix}/files/{{projectId}}/{{**path}}", (int projectId, string path) =>
+    endpoints.MapGet($"/{apiPrefix}/files/{{projectId}}/{{**path}}", async (HttpContext ctx, int projectId, string path) =>
     {
-        try
-        {
-            var rel = ChatUploadService.SanitizeRelativePath(path);
-            var fullPath = svc.GetFileFullPath(projectId, rel);
-            if (!File.Exists(fullPath)) return Results.NotFound();
-            // enableRangeProcessing：断点续传的前提（chat spec §14.7），两组端点同样开启
-            return Results.File(fullPath, "application/octet-stream", Path.GetFileName(rel),
-                enableRangeProcessing: true);
-        }
+        string rel;
+        try { rel = ChatUploadService.SanitizeRelativePath(path); }
         catch (ArgumentException) { return Results.BadRequest("非法相对路径"); }
+        if (rel.Length == 0) return Results.BadRequest("非法相对路径");
+        return await SendCosFileAsync(ctx, rel,
+            () => svc.GetFileSizeAsync(projectId, rel),
+            () => svc.OpenReadAsync(projectId, rel),
+            (f, l) => svc.OpenReadAsync(projectId, rel, f, l));
     });
 
     endpoints.MapPost($"/{apiPrefix}/upload/exists", async (ChatUploadExistsRequest req) =>
@@ -236,17 +322,16 @@ static void MapKnowledgeEndpoints(IEndpointRouteBuilder endpoints, ChatUploadSer
         catch (ArgumentException) { return Results.BadRequest("非法 uploadId 或相对路径"); }
     });
 
-    endpoints.MapGet("/api/knowledge/files/{**path}", (string path) =>
+    endpoints.MapGet("/api/knowledge/files/{**path}", async (HttpContext ctx, string path) =>
     {
-        try
-        {
-            var rel = ChatUploadService.SanitizeRelativePath(path);
-            var fullPath = svc.GetFileFullPath(rel);
-            if (!File.Exists(fullPath)) return Results.NotFound();
-            return Results.File(fullPath, "application/octet-stream", Path.GetFileName(rel),
-                enableRangeProcessing: true);
-        }
+        string rel;
+        try { rel = ChatUploadService.SanitizeRelativePath(path); }
         catch (ArgumentException) { return Results.BadRequest("非法相对路径"); }
+        if (rel.Length == 0) return Results.BadRequest("非法相对路径");
+        return await SendCosFileAsync(ctx, rel,
+            () => svc.GetFileSizeAsync(rel),
+            () => svc.OpenReadAsync(rel),
+            (f, l) => svc.OpenReadAsync(rel, f, l));
     });
 
     endpoints.MapPost("/api/knowledge/upload/exists", async (KnowledgeUploadExistsRequest req) =>

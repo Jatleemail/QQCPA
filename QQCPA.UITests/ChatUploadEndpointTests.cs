@@ -104,9 +104,9 @@ public class ChatUploadEndpointTests
     {
         RequireServer();
 
-        var dir = Path.Combine(ServerChatRoot, ProjectId.ToString(), "FolderProbe", "sub");
-        Directory.CreateDirectory(dir);
-        File.WriteAllText(Path.Combine(dir, "c.txt"), "ccc");
+        var dir = Path.Combine(ServerChatRoot, ProjectId.ToString(), "FolderProbe");
+        // 清单读 COS：经上传端点造数据
+        await UploadViaEndpointAsync(ProjectId, "FolderProbe/sub/c.txt", "ccc"u8.ToArray());
 
         try
         {
@@ -143,6 +143,7 @@ public class ChatUploadEndpointTests
         finally
         {
             try { Directory.Delete(Path.Combine(ServerChatRoot, ProjectId.ToString(), "FolderProbe"), true); } catch { }
+            CleanupCosPrefix($"QQCPA/Chat/{ProjectId}/FolderProbe/");
         }
     }
 
@@ -234,10 +235,9 @@ public class ChatUploadEndpointTests
         RequireServer();
 
         var dir = Path.Combine(ServerChatRoot, ProjectId.ToString(), "RangeProbe");
-        Directory.CreateDirectory(dir);
         var payload = new byte[5000];
         new Random(21).NextBytes(payload);
-        File.WriteAllBytes(Path.Combine(dir, "r.bin"), payload);
+        await UploadViaEndpointAsync(ProjectId, "RangeProbe/r.bin", payload);
 
         try
         {
@@ -255,6 +255,7 @@ public class ChatUploadEndpointTests
         finally
         {
             try { Directory.Delete(dir, true); } catch { }
+            CleanupCosPrefix($"QQCPA/Chat/{ProjectId}/RangeProbe/");
         }
     }
 

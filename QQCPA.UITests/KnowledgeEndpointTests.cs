@@ -138,8 +138,8 @@ public class KnowledgeEndpointTests
     public async Task Download_RangeSupported_TraversalRejected()
     {
         RequireServer();
-        Directory.CreateDirectory(ProbeDir);
-        await File.WriteAllTextAsync(Path.Combine(ProbeDir, "range.txt"), "0123456789");
+        // 下载读 COS：经上传端点造数据
+        await UploadViaEndpointAsync("Knowledge/_endpointtest/range.txt", "0123456789"u8.ToArray());
         try
         {
             using (var req = new HttpRequestMessage(HttpMethod.Get,
@@ -174,6 +174,7 @@ public class KnowledgeEndpointTests
         finally
         {
             try { Directory.Delete(ProbeDir, true); } catch { }
+            CleanupCosPrefix("QQCPA/Knowledge/_endpointtest/");
         }
     }
 

@@ -344,6 +344,82 @@ public class ChatUploadService
     public string GetFileFullPath(int projectId, string relativePath) =>
         ResolveWithinProject(projectId, SanitizeRelativePath(relativePath));
 
+    // ---- 下载（COS 为主存储，spec 2026-11-22）----
+
+    /// <summary>项目域文件大小（COS 对象头）；不存在返回 null。
+    /// 端点先取长度才能判定 Range 起点越界（416，Content-Range: bytes */len）。</summary>
+    public Task<long?> GetFileSizeAsync(int projectId, string relativePath)
+    {
+        var rel = SanitizeRelativePath(relativePath);
+        return GetFileSizeCoreAsync($"{_cosBaseKey}/{projectId}/{rel}");
+    }
+
+    /// <summary>知识库域文件大小（COS 对象头）；不存在返回 null。</summary>
+    public Task<long?> GetFileSizeAsync(string relativePath)
+    {
+        var rel = SanitizeRelativePath(relativePath);
+        return GetFileSizeCoreAsync($"{_cosBaseKey}/{rel}");
+    }
+
+    private async Task<long?> GetFileSizeCoreAsync(string key)
+    {
+        if (_cos is null) return null;
+        var head = await _cos.HeadObjectAsync(key);
+        return head?.Size;
+    }
+
+    /// <summary>项目域打开全量读取流（COS Head 取长度 → GetObject）。不存在返回 null。</summary>
+    public Task<CosOpenReadResult?> OpenReadAsync(int projectId, string relativePath)
+    {
+        var rel = SanitizeRelativePath(relativePath);
+        return OpenReadCoreAsync($"{_cosBaseKey}/{projectId}/{rel}", first: 0, last: -1);
+    }
+
+    /// <summary>知识库域打开全量读取流。不存在返回 null。</summary>
+    public Task<CosOpenReadResult?> OpenReadAsync(string relativePath)
+    {
+        var rel = SanitizeRelativePath(relativePath);
+        return OpenReadCoreAsync($"{_cosBaseKey}/{rel}", first: 0, last: -1);
+    }
+
+    /// <summary>项目域打开读取流：[first,last] 为闭区间（end=-1 表到末尾，超出末尾按末尾截断）。不存在返回 null。</summary>
+    public Task<CosOpenReadResult?> OpenReadAsync(int projectId, string relativePath, long first, long last)
+    {
+        var rel = SanitizeRelativePath(relativePath);
+        return OpenReadCoreAsync($"{_cosBaseKey}/{projectId}/{rel}", first, last);
+    }
+
+    /// <summary>知识库域打开读取流（Range 语义同上）。不存在返回 null。</summary>
+    public Task<CosOpenReadResult?> OpenReadAsync(string relativePath, long first, long last)
+    {
+        var rel = SanitizeRelativePath(relativePath);
+        return OpenReadCoreAsync($"{_cosBaseKey}/{rel}", first, last);
+    }
+
+    /// <summary>共同实现：HeadObject 取真实长度 → Get/GetRange。长度一并返回，端点据此写 Content-Length/Content-Range。
+    /// COSXML 的 Head/Get 对 404 不抛异常（返回 httpCode），封装层已把「不存在」折算成 null。
+    /// first &gt;= length 属于端点层的 416 分支；此处防御性返回 null（不发起注定失败的 Get）。</summary>
+    private async Task<CosOpenReadResult?> OpenReadCoreAsync(string key, long first, long last)
+    {
+        if (_cos is null) return null;
+        var head = await _cos.HeadObjectAsync(key);
+        if (head is null) return null;
+        var length = head.Size;
+
+        Stream? stream;
+        if (first <= 0 && last < 0)
+        {
+            stream = await _cos.GetObjectAsync(key);
+        }
+        else
+        {
+            if (first >= length) return null;
+            var end = last < 0 || last >= length ? length - 1 : last;
+            stream = await _cos.GetObjectRangeAsync(key, first, end);
+        }
+        return stream is null ? null : new CosOpenReadResult(stream, length);
+    }
+
     /// <summary>项目域单文件存在性：COS 模式查 COS 对象头；本地盘模式沿用磁盘判定。</summary>
     public async Task<bool> FileExistsAsync(int projectId, string relativePath)
     {
@@ -560,6 +636,10 @@ public class ChatUploadService
         }
     }
 }
+
+/// <summary>下载读取结果：读取流 + 对象真实长度（Content-Length/Content-Range 用）。
+/// 流 Dispose 时删除承载它的 COS 临时文件。</summary>
+public sealed record CosOpenReadResult(Stream Stream, long Length);
 
 /// <summary>init 请求体</summary>
 public record ChatUploadInitRequest(int ProjectId, string RelativePath, string FileName, long TotalSize);

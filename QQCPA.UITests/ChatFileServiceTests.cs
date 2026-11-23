@@ -98,10 +98,10 @@ public class ChatFileServiceTests
     public async Task DownloadToFileAsync_WritesWholeFile_WhenTargetMissing()
     {
         var dir = Path.Combine(ServerChatRoot, ProjectId.ToString(), "FsProbe3");
-        Directory.CreateDirectory(dir);
         var payload = new byte[100_000];
         new Random(7).NextBytes(payload);
-        File.WriteAllBytes(Path.Combine(dir, "a.bin"), payload);
+        // 下载读 COS：经上传端点造数据（双写 COS+本地）
+        await UploadViaEndpointAsync("FsProbe3/a.bin", payload);
 
         var targetDir = Path.Combine(Path.GetTempPath(), "qqcpa_dl_" + Guid.NewGuid().ToString("N"));
         var target = Path.Combine(targetDir, "a.bin");
@@ -116,6 +116,12 @@ public class ChatFileServiceTests
         finally
         {
             try { Directory.Delete(dir, true); } catch { }
+            try
+            {
+                CosTestConfig.CreateStorage()?.DeletePrefixAsync($"QQCPA/Chat/{ProjectId}/FsProbe3/")
+                    .GetAwaiter().GetResult();
+            }
+            catch { /* 尽力而为 */ }
             try { Directory.Delete(targetDir, true); } catch { }
         }
     }

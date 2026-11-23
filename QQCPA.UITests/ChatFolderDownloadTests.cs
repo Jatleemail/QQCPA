@@ -38,13 +38,14 @@ public class ChatFolderDownloadTests
     public async Task RunAsync_DownloadsWholeTree()
     {
         var src = ServerFolder("FsDl1");
-        Directory.CreateDirectory(Path.Combine(src, "deep", "deeper"));
+        Directory.CreateDirectory(src);
         var a = Bytes(5, 3000);
         var b = Bytes(6, 12345);
         var c = Bytes(7, 17);
-        File.WriteAllBytes(Path.Combine(src, "a.bin"), a);
-        File.WriteAllBytes(Path.Combine(src, "deep", "b.bin"), b);
-        File.WriteAllBytes(Path.Combine(src, "deep", "deeper", "c.bin"), c);
+        // 下载与清单均以 COS 为准：经上传端点造数据（双写 COS+本地）
+        await ServerProbeFiles.UploadAsync("chat", ProjectId, "FsDl1/a.bin", a);
+        await ServerProbeFiles.UploadAsync("chat", ProjectId, "FsDl1/deep/b.bin", b);
+        await ServerProbeFiles.UploadAsync("chat", ProjectId, "FsDl1/deep/deeper/c.bin", c);
 
         var target = NewTempDir();
         try
@@ -66,6 +67,7 @@ public class ChatFolderDownloadTests
         finally
         {
             try { Directory.Delete(src, true); } catch { }
+            ServerProbeFiles.CleanupCos("chat", ProjectId, "FsDl1");
             try { Directory.Delete(target, true); } catch { }
         }
     }
@@ -75,7 +77,8 @@ public class ChatFolderDownloadTests
     {
         var src = ServerFolder("FsDl2");
         Directory.CreateDirectory(src);
-        File.WriteAllBytes(Path.Combine(src, "x.bin"), Bytes(8, 2000));
+        // 下载与清单均以 COS 为准：经上传端点造数据
+        await ServerProbeFiles.UploadAsync("chat", ProjectId, "FsDl2/x.bin", Bytes(8, 2000));
 
         var target = NewTempDir();
         try
@@ -98,6 +101,7 @@ public class ChatFolderDownloadTests
         finally
         {
             try { Directory.Delete(src, true); } catch { }
+            ServerProbeFiles.CleanupCos("chat", ProjectId, "FsDl2");
             try { Directory.Delete(target, true); } catch { }
         }
     }
@@ -116,8 +120,9 @@ public class ChatFolderDownloadTests
         var src = ServerFolder("FsDl4");
         Directory.CreateDirectory(src);
         var good = Bytes(10, 100);
-        File.WriteAllBytes(Path.Combine(src, "bad.bin"), Bytes(11, 100));
-        File.WriteAllBytes(Path.Combine(src, "good.bin"), good);
+        // 下载与清单均以 COS 为准：经上传端点造数据
+        await ServerProbeFiles.UploadAsync("chat", ProjectId, "FsDl4/bad.bin", Bytes(11, 100));
+        await ServerProbeFiles.UploadAsync("chat", ProjectId, "FsDl4/good.bin", good);
 
         var target = NewTempDir();
         try
@@ -137,6 +142,7 @@ public class ChatFolderDownloadTests
         finally
         {
             try { Directory.Delete(src, true); } catch { }
+            ServerProbeFiles.CleanupCos("chat", ProjectId, "FsDl4");
             try { Directory.Delete(target, true); } catch { }
         }
     }
@@ -147,9 +153,10 @@ public class ChatFolderDownloadTests
         var src = ServerFolder("FsDl5");
         Directory.CreateDirectory(src);
         var a = Bytes(12, 200);
-        File.WriteAllBytes(Path.Combine(src, "a.bin"), a);
-        File.WriteAllBytes(Path.Combine(src, "b.bin"), Bytes(13, 200));
-        File.WriteAllBytes(Path.Combine(src, "c.bin"), Bytes(14, 200));
+        // 下载与清单均以 COS 为准：经上传端点造数据
+        await ServerProbeFiles.UploadAsync("chat", ProjectId, "FsDl5/a.bin", a);
+        await ServerProbeFiles.UploadAsync("chat", ProjectId, "FsDl5/b.bin", Bytes(13, 200));
+        await ServerProbeFiles.UploadAsync("chat", ProjectId, "FsDl5/c.bin", Bytes(14, 200));
 
         var target = NewTempDir();
         try
@@ -172,6 +179,7 @@ public class ChatFolderDownloadTests
         finally
         {
             try { Directory.Delete(src, true); } catch { }
+            ServerProbeFiles.CleanupCos("chat", ProjectId, "FsDl5");
             try { Directory.Delete(target, true); } catch { }
         }
     }
@@ -200,7 +208,8 @@ public class ChatFolderDownloadTests
         var src = ServerFolder("FsDl7");
         Directory.CreateDirectory(src);
         var payload = Bytes(15, 8000);
-        File.WriteAllBytes(Path.Combine(src, "z.bin"), payload);
+        // 下载与清单均以 COS 为准：经上传端点造数据
+        await ServerProbeFiles.UploadAsync("chat", ProjectId, "FsDl7/z.bin", payload);
 
         var target = NewTempDir();
         try
@@ -227,6 +236,7 @@ public class ChatFolderDownloadTests
         finally
         {
             try { Directory.Delete(src, true); } catch { }
+            ServerProbeFiles.CleanupCos("chat", ProjectId, "FsDl7");
             try { Directory.Delete(target, true); } catch { }
         }
     }
@@ -236,8 +246,9 @@ public class ChatFolderDownloadTests
     {
         var src = ServerFolder("FsDl8");
         Directory.CreateDirectory(src);
-        File.WriteAllBytes(Path.Combine(src, "a.bin"), Bytes(16, 500));
-        File.WriteAllBytes(Path.Combine(src, "b.bin"), Bytes(17, 500));
+        // 下载与清单均以 COS 为准：经上传端点造数据
+        await ServerProbeFiles.UploadAsync("chat", ProjectId, "FsDl8/a.bin", Bytes(16, 500));
+        await ServerProbeFiles.UploadAsync("chat", ProjectId, "FsDl8/b.bin", Bytes(17, 500));
 
         var target = NewTempDir();
         try
@@ -267,6 +278,7 @@ public class ChatFolderDownloadTests
         finally
         {
             try { Directory.Delete(src, true); } catch { }
+            ServerProbeFiles.CleanupCos("chat", ProjectId, "FsDl8");
             try { Directory.Delete(target, true); } catch { }
         }
     }
@@ -277,9 +289,10 @@ public class ChatFolderDownloadTests
         var src = ServerFolder("FsDl9");
         Directory.CreateDirectory(src);
         var a = Bytes(18, 400);
-        File.WriteAllBytes(Path.Combine(src, "a.bin"), a);
-        File.WriteAllBytes(Path.Combine(src, "b.bin"), Bytes(19, 400));
-        File.WriteAllBytes(Path.Combine(src, "c.bin"), Bytes(20, 400));
+        // 下载与清单均以 COS 为准：经上传端点造数据
+        await ServerProbeFiles.UploadAsync("chat", ProjectId, "FsDl9/a.bin", a);
+        await ServerProbeFiles.UploadAsync("chat", ProjectId, "FsDl9/b.bin", Bytes(19, 400));
+        await ServerProbeFiles.UploadAsync("chat", ProjectId, "FsDl9/c.bin", Bytes(20, 400));
 
         var target = NewTempDir();
         try
@@ -308,6 +321,7 @@ public class ChatFolderDownloadTests
         finally
         {
             try { Directory.Delete(src, true); } catch { }
+            ServerProbeFiles.CleanupCos("chat", ProjectId, "FsDl9");
             try { Directory.Delete(target, true); } catch { }
         }
     }
@@ -359,7 +373,8 @@ public class ChatFolderDownloadTests
         var src = ServerFolder("FsDl3");
         Directory.CreateDirectory(src);
         var payload = Bytes(9, 8000);
-        File.WriteAllBytes(Path.Combine(src, "y.bin"), payload);
+        // 下载与清单均以 COS 为准：经上传端点造数据
+        await ServerProbeFiles.UploadAsync("chat", ProjectId, "FsDl3/y.bin", payload);
 
         var target = NewTempDir();
         try
@@ -380,6 +395,7 @@ public class ChatFolderDownloadTests
         finally
         {
             try { Directory.Delete(src, true); } catch { }
+            ServerProbeFiles.CleanupCos("chat", ProjectId, "FsDl3");
             try { Directory.Delete(target, true); } catch { }
         }
     }
