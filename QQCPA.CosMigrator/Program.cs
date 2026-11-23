@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
@@ -17,6 +18,7 @@ internal static class Program
     private const string DefaultSourcePrefix = "Oldsagelight/全企新系统/Upload";
     private const string DefaultDestPrefix = "QQCPA";
     private const string DefaultReportPath = "cos-migration-report.csv";
+    private const int DefaultConcurrency = 12;
 
     public static async Task<int> Main(string[] args)
     {
@@ -61,6 +63,7 @@ internal static class Program
         Console.WriteLine($"源前缀: {options.SourcePrefix}/");
         Console.WriteLine($"目标前缀: {options.DestPrefix}/");
         Console.WriteLine($"include-root: {(options.IncludeRoot ? "是" : "否")}");
+        Console.WriteLine($"并发: {(options.DryRun ? "dry-run（逐对象顺序映射）" : options.Concurrency.ToString(CultureInfo.InvariantCulture))}");
         Console.WriteLine($"报告: {reportPath}");
 
         var lookup = new CachedLookup(new ProjectLookup(options.Conn));
@@ -77,6 +80,22 @@ internal static class Program
             return 2;
         }
 
+        // 老库记录只读一遍：既用于逐对象 DbRef 标注，也用于迁移后的核对。
+        DbSnapshot dbSnapshot;
+        try
+        {
+            dbSnapshot = LoadDbSnapshot(options, lookup);
+            Console.WriteLine(
+                $"老库记录已载入: File_Management {dbSnapshot.FileMgmtRows:N0} / " +
+                $"Sys_MessageBoard {dbSnapshot.MessageRows:N0} / " +
+                $"Proj_ModifyReportLog {dbSnapshot.ModifyRows:N0}；引用源键 {dbSnapshot.References.KeyCount:N0}。");
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"老库记录读取失败: {ex.Message}");
+            return 2;
+        }
+
         var cos = new CosStorageService(cosSettings.Bucket, cosSettings.Region,
             cosSettings.SecretId, cosSettings.SecretKey);
         var counters = new Counters();
@@ -85,7 +104,9 @@ internal static class Program
         try
         {
             using var writer = new StreamWriter(reportPath, append: false, new UTF8Encoding(true));
-            writer.WriteLine("SourceKey,DestKey,Size,Status");
+            var writeLock = new object();
+            var consoleLock = new object();
+            writer.WriteLine("SourceKey,DestKey,Size,Status,DbRef");
 
             Console.WriteLine("列举源前缀（243k 量级，可能耗时数分钟）...");
             var listWatch = Stopwatch.StartNew();
@@ -101,35 +122,52 @@ internal static class Program
             var prefixLen = options.SourcePrefix.Length + 1;
             var total = listing.Items.Count;
 
-            foreach (var item in listing.Items)
+            async Task ProcessOneAsync(CosListItem item)
             {
-                counters.TotalObjects++;
-                counters.TotalBytes += item.Size;
+                Interlocked.Increment(ref counters.TotalObjects);
+                Interlocked.Add(ref counters.TotalBytes, item.Size);
 
                 var target = KeyMapper.Map(options.SourcePrefix, options.DestPrefix, item.Key,
                     lookup.ProjectExists, lookup.ReportToProject, lookup.SignReportToReport,
                     options.IncludeRoot);
+
+                var dbRef = dbSnapshot.References.Describe(item.Key);
+                if (dbRef == DbReferenceIndex.None)
+                {
+                    Interlocked.Increment(ref counters.DbUnreferenced);
+                }
+                else
+                {
+                    Interlocked.Increment(ref counters.DbReferenced);
+                    foreach (var type in dbRef.Split('+'))
+                        counters.DbRefByType.AddOrUpdate(type, 1, (_, v) => v + 1);
+                }
 
                 var rel = item.Key.Length > prefixLen ? item.Key[prefixLen..] : string.Empty;
                 var isProjectBranch = rel.StartsWith(KeyMapper.ProjectBranch, StringComparison.Ordinal);
 
                 if (target is null || target.DestKey is null)
                 {
-                    counters.ReportOnly++;
-                    WriteRow(writer, item.Key, null, item.Size, KeyMapper.ReportOnly);
+                    Interlocked.Increment(ref counters.ReportOnly);
+                    WriteRowLocked(writer, writeLock, item.Key, null, item.Size,
+                        KeyMapper.ReportOnly, dbRef);
                 }
                 else if (options.DryRun)
                 {
-                    counters.Planned++;
-                    counters.MapperStatus[target.Status] =
-                        counters.MapperStatus.GetValueOrDefault(target.Status) + 1;
+                    Interlocked.Increment(ref counters.Planned);
+                    counters.MapperStatus.AddOrUpdate(target.Status, 1, (_, v) => v + 1);
                     if (isProjectBranch)
                     {
-                        if (target.Status == KeyMapper.OrphanTarget) counters.ProjectOrphan++;
-                        else if (target.Status == KeyMapper.CopiedTarget) counters.ProjectResolved++;
+                        if (target.Status == KeyMapper.OrphanTarget)
+                            Interlocked.Increment(ref counters.ProjectOrphan);
+                        else if (target.Status == KeyMapper.CopiedTarget)
+                            Interlocked.Increment(ref counters.ProjectResolved);
                     }
-                    if (!plannedDest!.Add(target.DestKey)) counters.DuplicateTargets++;
-                    WriteRow(writer, item.Key, target.DestKey, item.Size, target.Status);
+                    // dry-run 为顺序执行，HashSet 无需加锁。
+                    if (!plannedDest!.Add(target.DestKey))
+                        Interlocked.Increment(ref counters.DuplicateTargets);
+                    WriteRowLocked(writer, writeLock, item.Key, target.DestKey, item.Size,
+                        target.Status, dbRef);
                 }
                 else
                 {
@@ -138,37 +176,58 @@ internal static class Program
                         var head = await cos.HeadObjectAsync(target.DestKey);
                         if (head is not null && head.Size == item.Size)
                         {
-                            counters.Skipped++;
-                            WriteRow(writer, item.Key, target.DestKey, item.Size, "skipped");
+                            Interlocked.Increment(ref counters.Skipped);
+                            WriteRowLocked(writer, writeLock, item.Key, target.DestKey, item.Size,
+                                "skipped", dbRef);
                         }
                         else
                         {
+                            // CopyObjectAsync 对非 2xx 抛 IOException（与 PutObject 同契约）。
                             await cos.CopyObjectAsync(item.Key, target.DestKey);
-                            counters.Copied++;
-                            WriteRow(writer, item.Key, target.DestKey, item.Size, "copied");
+                            Interlocked.Increment(ref counters.Copied);
+                            WriteRowLocked(writer, writeLock, item.Key, target.DestKey, item.Size,
+                                "copied", dbRef);
                         }
                     }
                     catch (Exception ex)
                     {
                         // 单对象失败不中断：记 failed，继续下一个；最终以非零退出码收尾。
-                        counters.Failed++;
-                        WriteRow(writer, item.Key, target.DestKey, item.Size, "failed");
-                        Console.Error.WriteLine($"拷贝失败: {item.Key} → {target.DestKey}: {ex.Message}");
+                        Interlocked.Increment(ref counters.Failed);
+                        WriteRowLocked(writer, writeLock, item.Key, target.DestKey, item.Size,
+                            "failed", dbRef);
+                        lock (consoleLock)
+                            Console.Error.WriteLine(
+                                $"拷贝失败: {item.Key} → {target.DestKey}: {ex.Message}");
                     }
                 }
 
-                if (counters.TotalObjects % 5000 == 0)
+                var processed = Volatile.Read(ref counters.TotalObjects);
+                if (processed % 5000 == 0)
                 {
-                    writer.Flush();
-                    PrintProgress(counters, total, options.DryRun, runWatch.Elapsed);
+                    lock (writeLock) writer.Flush();
+                    lock (consoleLock) PrintProgress(counters, total, options.DryRun, runWatch.Elapsed);
                 }
             }
 
-            writer.Flush();
+            if (options.DryRun)
+            {
+                // dry-run 保持顺序（无写操作），仅列举是一次性全量。
+                foreach (var item in listing.Items)
+                    await ProcessOneAsync(item);
+            }
+            else
+            {
+                // 有界并发：Head+Copy 是网络 IO 主导；CSV/计数器均线程安全。
+                await Parallel.ForEachAsync(listing.Items,
+                    new ParallelOptions { MaxDegreeOfParallelism = options.Concurrency },
+                    async (item, _) => await ProcessOneAsync(item));
+            }
+
+            lock (writeLock) writer.Flush();
             Console.WriteLine($"逐对象处理完成，用时 {Fmt(runWatch.Elapsed)}。");
 
-            var db = await ReconcileDatabaseAsync(options, cos, lookup, writer, plannedDest);
-            writer.Flush();
+            var db = await ReconcileDatabaseAsync(options, cos, writer, writeLock, plannedDest, dbSnapshot);
+            lock (writeLock) writer.Flush();
 
             PrintSummary(options, counters, db, totalWatch.Elapsed, reportPath);
             return counters.Failed > 0 ? 1 : 0;
@@ -180,108 +239,90 @@ internal static class Program
         }
     }
 
-    // ---------------------------------------------------------------- 老库核对
+    // ---------------------------------------------------------------- 老库加载/核对
 
-    private static async Task<DbCounters> ReconcileDatabaseAsync(Options options, ICosStorage cos,
-        CachedLookup lookup, TextWriter writer, HashSet<string>? plannedDest)
+    private static DbSnapshot LoadDbSnapshot(Options options, CachedLookup lookup)
     {
-        var rc = new DbCounters();
-        Console.WriteLine("开始老库核对（File_Management / Sys_MessageBoard / Proj_ModifyReportLog）...");
+        var snapshot = new DbSnapshot();
+        using var conn = new SqlConnection(options.Conn);
+        conn.Open();
 
-        await using var conn = new SqlConnection(options.Conn);
-        await conn.OpenAsync();
-
-        // File_Management：期望源键 = Path（去首尾斜杠）+ / + Name；Path/FullPath 均空 → unmappable。
-        await using (var cmd = new SqlCommand(
-                         "SELECT FileID, Name, Path, FullPath FROM File_Management ORDER BY FileID", conn)
-                     { CommandTimeout = 120 })
-        await using (var r = await cmd.ExecuteReaderAsync())
+        // File_Management：期望源键 = Path（归一）+ / + Name；Path/FullPath 均空 → unmappable。
+        using (var cmd = new SqlCommand(
+                   "SELECT FileID, Name, Path, FullPath FROM File_Management ORDER BY FileID", conn)
+               { CommandTimeout = 120 })
+        using (var r = cmd.ExecuteReader())
         {
-            while (await r.ReadAsync())
+            while (r.Read())
             {
-                rc.FileMgmtRows++;
+                snapshot.FileMgmtRows++;
                 var fileId = r.GetInt32(0);
                 var name = r.IsDBNull(1) ? string.Empty : r.GetString(1);
                 var path = r.IsDBNull(2) ? null : r.GetString(2);
                 var fullPath = r.IsDBNull(3) ? null : r.GetString(3);
 
-                var pathEmpty = string.IsNullOrWhiteSpace(path);
-                var fullEmpty = string.IsNullOrWhiteSpace(fullPath);
-                if (pathEmpty && fullEmpty)
+                var rel = DbPathRules.FileManagementRelativePath(path, fullPath, name);
+                if (rel is null)
                 {
-                    rc.FileMgmtUnmappable++;
-                    rc.Unmappable++;
-                    WriteRow(writer, $"File_Management:{fileId}/{name}", null, null, "unmappable");
+                    snapshot.FileMgmtUnmappable++;
+                    snapshot.Unmappables.Add(new DbCheckItem(
+                        $"File_Management:{fileId}/{name}", null, DbRecordTypes.FileManagement));
                     continue;
                 }
 
-                string rel;
-                if (!pathEmpty)
-                {
-                    var dir = path!.Trim().Trim('/');
-                    rel = dir.Length == 0 ? name : $"{dir}/{name}";
-                }
-                else
-                {
-                    // 仅在 Path 为空时用 FullPath 兜底（本库 389 行 FullPath 全为 NULL）。
-                    rel = fullPath!.Trim().TrimStart('/');
-                }
-
-                await CheckOneAsync(options, cos, lookup, writer, plannedDest, rc, rel);
+                AddDbCheck(snapshot, options, lookup, rel, DbRecordTypes.FileManagement);
             }
         }
 
         // Sys_MessageBoard：FilePath 为空的行只计数（本库 3812/3877 行为空，不刷屏）。
-        await using (var cmd = new SqlCommand(
-                         "SELECT ID, FilePath FROM Sys_MessageBoard ORDER BY ID", conn)
-                     { CommandTimeout = 120 })
-        await using (var r = await cmd.ExecuteReaderAsync())
+        using (var cmd = new SqlCommand(
+                   "SELECT ID, FilePath FROM Sys_MessageBoard ORDER BY ID", conn)
+               { CommandTimeout = 120 })
+        using (var r = cmd.ExecuteReader())
         {
-            while (await r.ReadAsync())
+            while (r.Read())
             {
-                rc.MessageRows++;
+                snapshot.MessageRows++;
                 var filePath = r.IsDBNull(1) ? null : r.GetString(1);
                 if (string.IsNullOrWhiteSpace(filePath))
                 {
-                    rc.MessageNullPath++;
+                    snapshot.MessageNullPath++;
                     continue;
                 }
-                rc.MessageChecked++;
-                await CheckOneAsync(options, cos, lookup, writer, plannedDest, rc,
-                    filePath.Trim().TrimStart('/'));
+                snapshot.MessageChecked++;
+                AddDbCheck(snapshot, options, lookup, DbPathRules.Normalize(filePath),
+                    DbRecordTypes.MessageBoard);
             }
         }
 
-        // Proj_ModifyReportLog：DocPath 为 nchar（尾部空格），Trim 后再映射。
-        await using (var cmd = new SqlCommand(
-                         "SELECT ReportID, DocPath FROM Proj_ModifyReportLog ORDER BY ReportID", conn)
-                     { CommandTimeout = 120 })
-        await using (var r = await cmd.ExecuteReaderAsync())
+        // Proj_ModifyReportLog：DocPath 为 nchar（尾部空格），归一后再映射。
+        using (var cmd = new SqlCommand(
+                   "SELECT ReportID, DocPath FROM Proj_ModifyReportLog ORDER BY ReportID", conn)
+               { CommandTimeout = 120 })
+        using (var r = cmd.ExecuteReader())
         {
-            while (await r.ReadAsync())
+            while (r.Read())
             {
-                rc.ModifyRows++;
+                snapshot.ModifyRows++;
                 var docPath = r.IsDBNull(1) ? null : r.GetString(1);
                 if (string.IsNullOrWhiteSpace(docPath))
                 {
-                    rc.ModifyNullPath++;
+                    snapshot.ModifyNullPath++;
                     continue;
                 }
-                rc.ModifyChecked++;
-                await CheckOneAsync(options, cos, lookup, writer, plannedDest, rc,
-                    docPath.Trim().TrimStart('/'));
+                snapshot.ModifyChecked++;
+                AddDbCheck(snapshot, options, lookup, DbPathRules.Normalize(docPath),
+                    DbRecordTypes.ModifyReportLog);
             }
         }
 
-        return rc;
+        return snapshot;
     }
 
-    private static async Task CheckOneAsync(Options options, ICosStorage cos, CachedLookup lookup,
-        TextWriter writer, HashSet<string>? plannedDest, DbCounters rc, string rel)
+    /// <summary>DB 记录 → 同一套 KeyMapper 规则；成功映射的源键进入 DbRef 索引。</summary>
+    private static void AddDbCheck(DbSnapshot snapshot, Options options, CachedLookup lookup,
+        string rel, string recordType)
     {
-        // 老库数据瑕疵：FileID 300 的 Path 含 "ServiceSystem//2/77"。
-        // 仅对 DB 推导路径折叠重复斜杠（COS 源键本身不折叠，列举结果才是事实源）。
-        rel = NormalizeDbRelativePath(rel);
         var sourceKey = $"{options.SourcePrefix}/{rel}";
         var target = KeyMapper.Map(options.SourcePrefix, options.DestPrefix, sourceKey,
             lookup.ProjectExists, lookup.ReportToProject, lookup.SignReportToReport, options.IncludeRoot);
@@ -289,40 +330,65 @@ internal static class Program
         if (target is null || target.DestKey is null)
         {
             // 记录存在但推不出可迁移目标（如根级散置路径）→ unmappable
-            rc.Unmappable++;
-            WriteRow(writer, sourceKey, null, null, "unmappable");
+            snapshot.Unmappables.Add(new DbCheckItem(sourceKey, null, recordType));
             return;
         }
 
-        rc.Checked++;
-        bool exists;
-        if (options.DryRun)
-        {
-            // dry-run 绝不发 Head：以源列举得到的预期目标键集合判断。
-            exists = plannedDest is not null && plannedDest.Contains(target.DestKey);
-        }
-        else
-        {
-            exists = await cos.HeadObjectAsync(target.DestKey) is not null;
-        }
-
-        if (exists)
-        {
-            rc.Verified++;
-        }
-        else
-        {
-            rc.Missing++;
-            WriteRow(writer, sourceKey, target.DestKey, null, "verify-miss");
-        }
+        snapshot.Checks.Add(new DbCheckItem(sourceKey, target.DestKey, recordType));
+        snapshot.References.Add(sourceKey, recordType);
     }
 
-    private static string NormalizeDbRelativePath(string raw)
+    private static async Task<DbCounters> ReconcileDatabaseAsync(Options options, ICosStorage cos,
+        TextWriter writer, object writeLock, HashSet<string>? plannedDest, DbSnapshot snapshot)
     {
-        var rel = raw.Trim().Trim('/');
-        while (rel.Contains("//", StringComparison.Ordinal))
-            rel = rel.Replace("//", "/", StringComparison.Ordinal);
-        return rel;
+        var rc = new DbCounters
+        {
+            FileMgmtRows = snapshot.FileMgmtRows,
+            FileMgmtUnmappable = snapshot.FileMgmtUnmappable,
+            MessageRows = snapshot.MessageRows,
+            MessageNullPath = snapshot.MessageNullPath,
+            MessageChecked = snapshot.MessageChecked,
+            ModifyRows = snapshot.ModifyRows,
+            ModifyNullPath = snapshot.ModifyNullPath,
+            ModifyChecked = snapshot.ModifyChecked,
+            Checked = snapshot.Checks.Count,
+        };
+
+        Console.WriteLine("开始老库核对（File_Management / Sys_MessageBoard / Proj_ModifyReportLog）...");
+
+        foreach (var item in snapshot.Checks)
+        {
+            bool exists;
+            if (options.DryRun)
+            {
+                // dry-run 绝不发 Head：以源列举得到的预期目标键集合判断。
+                exists = plannedDest is not null && plannedDest.Contains(item.DestKey!);
+            }
+            else
+            {
+                exists = await cos.HeadObjectAsync(item.DestKey!) is not null;
+            }
+
+            if (exists)
+            {
+                rc.Verified++;
+            }
+            else
+            {
+                rc.Missing++;
+                WriteRowLocked(writer, writeLock, item.SourceKey, item.DestKey, null,
+                    "verify-miss", snapshot.References.Describe(item.SourceKey));
+            }
+        }
+
+        foreach (var item in snapshot.Unmappables)
+        {
+            rc.Unmappable++;
+            WriteRowLocked(writer, writeLock, item.SourceKey, null, null,
+                "unmappable", item.RecordType);
+        }
+
+        return rc;
     }
 
     // ---------------------------------------------------------------- 输出
@@ -333,7 +399,8 @@ internal static class Program
             ? $"planned={c.Planned:N0} dup={c.DuplicateTargets:N0}"
             : $"copied={c.Copied:N0} skipped={c.Skipped:N0} failed={c.Failed:N0}";
         Console.WriteLine(
-            $"[{c.TotalObjects:N0}/{total:N0}] report-only={c.ReportOnly:N0} {outcome} 已用 {Fmt(elapsed)}");
+            $"[{Volatile.Read(ref c.TotalObjects):N0}/{total:N0}] " +
+            $"report-only={Volatile.Read(ref c.ReportOnly):N0} {outcome} 已用 {Fmt(elapsed)}");
     }
 
     private static void PrintSummary(Options options, Counters c, DbCounters db, TimeSpan elapsed,
@@ -342,7 +409,16 @@ internal static class Program
         Console.WriteLine();
         Console.WriteLine("=== 迁移汇总 ===");
         Console.WriteLine(
-            $"对象总数: {c.TotalObjects:N0}，总字节: {c.TotalBytes:N0}（{c.TotalBytes / 1024d / 1024d / 1024d:F2} GB）");
+            $"对象总数: {c.TotalObjects:N0}，总字节: {Interlocked.Read(ref c.TotalBytes):N0}" +
+            $"（{Interlocked.Read(ref c.TotalBytes) / 1024d / 1024d / 1024d:F2} GB）");
+        Console.WriteLine(
+            $"老库引用（逐对象）: 有记录 {c.DbReferenced:N0} / 无记录 {c.DbUnreferenced:N0}（none）");
+        if (!c.DbRefByType.IsEmpty)
+        {
+            Console.WriteLine("  按记录类型（对象数，可重复计）: " + string.Join("，",
+                c.DbRefByType.OrderBy(k => k.Key, StringComparer.Ordinal)
+                    .Select(kv => $"{kv.Key} {kv.Value:N0}")));
+        }
 
         if (options.DryRun)
         {
@@ -362,6 +438,9 @@ internal static class Program
             Console.WriteLine(c.Failed > 0 ? "存在失败对象，退出码 1。" : "全部对象处理成功。");
         }
 
+        Console.WriteLine(
+            $"并发: {(options.DryRun ? "dry-run（逐对象顺序映射）" : options.Concurrency.ToString(CultureInfo.InvariantCulture))}");
+
         Console.WriteLine();
         Console.WriteLine("=== 老库核对 ===");
         Console.WriteLine(
@@ -372,19 +451,25 @@ internal static class Program
             $"Proj_ModifyReportLog: {db.ModifyRows:N0} 行；DocPath 空 {db.ModifyNullPath:N0}；核对 {db.ModifyChecked:N0}");
         var mode = options.DryRun ? "（dry-run：按源列举的预期目标键判断）" : string.Empty;
         Console.WriteLine(
-            $"核对结果{mode}: 命中 {db.Verified:N0} / 缺失 {db.Missing:N0} / 不可映射 {db.Unmappable:N0}");
+            $"核对结果{mode}: 命中 {db.Verified:N0} / 缺失 {db.Missing:N0} / 核对 {db.Checked:N0} / 不可映射 {db.Unmappable:N0}");
         Console.WriteLine();
         Console.WriteLine($"用时: {Fmt(elapsed)}");
         Console.WriteLine($"报告: {reportPath}");
     }
 
+    private static void WriteRowLocked(TextWriter writer, object writeLock, string? sourceKey,
+        string? destKey, long? size, string status, string dbRef)
+    {
+        lock (writeLock) WriteRow(writer, sourceKey, destKey, size, status, dbRef);
+    }
+
     private static void WriteRow(TextWriter writer, string? sourceKey, string? destKey, long? size,
-        string status)
+        string status, string dbRef)
     {
         writer.WriteLine(string.Join(',',
             Csv(sourceKey), Csv(destKey),
             size?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
-            Csv(status)));
+            Csv(status), Csv(dbRef)));
     }
 
     private static string Csv(string? value)
@@ -426,7 +511,7 @@ internal static class Program
 
             用法:
               QQCPA.CosMigrator --conn "<老库连接串>" [--source-prefix <前缀>] [--dest-prefix <前缀>]
-                                [--report <csv>] [--dry-run] [--include-root]
+                                [--report <csv>] [--dry-run] [--include-root] [--concurrency <n>]
 
             选项:
               --conn            必填；OldSageLightDB 连接串（只读：项目 ID 解析与对账）
@@ -435,6 +520,13 @@ internal static class Program
               --report          报告路径（UTF-8 BOM），默认 cos-migration-report.csv
               --dry-run         只列举、映射、对账，不写 COS
               --include-root    散置根对象也迁移到 {dest}/Legacy/_root/{name}（默认 report-only）
+              --concurrency     真实拷贝并发数（1=顺序，1..64），默认 12；dry-run 恒为顺序映射
+
+            CSV 列: SourceKey,DestKey,Size,Status,DbRef
+              Status: dry-run 为映射分类（copied-target/orphan-target/legacy-target/report-only），
+                      执行模式为结果（copied/skipped/failed/report-only），
+                      老库核对行为 verify-miss/unmappable。
+              DbRef: none 或引用该源对象的老库表名（多表用 '+' 连接）。
 
             凭据: 读 QQCPA.FileServer/appsettings.json + appsettings.local.json 的 Cos 节，
                   密钥只加载不回显。
@@ -497,7 +589,8 @@ internal static class Program
                 Path.GetDirectoryName(typeof(Program).Assembly.Location) ?? string.Empty,
             };
 
-            foreach (var start in starts.Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.OrdinalIgnoreCase))
+            foreach (var start in starts.Where(s => !string.IsNullOrWhiteSpace(s))
+                         .Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 var dir = Path.GetFullPath(start);
                 while (!string.IsNullOrEmpty(dir))
@@ -529,6 +622,7 @@ internal static class Program
         public string Report { get; private set; } = DefaultReportPath;
         public bool DryRun { get; private set; }
         public bool IncludeRoot { get; private set; }
+        public int Concurrency { get; private set; } = DefaultConcurrency;
         public bool ShowHelp { get; private set; }
 
         public static Options Parse(string[] args)
@@ -542,6 +636,9 @@ internal static class Program
                     case "--source-prefix": o.SourcePrefix = RequireValue(args, ref i, "--source-prefix"); break;
                     case "--dest-prefix": o.DestPrefix = RequireValue(args, ref i, "--dest-prefix"); break;
                     case "--report": o.Report = RequireValue(args, ref i, "--report"); break;
+                    case "--concurrency":
+                        o.Concurrency = ParseConcurrency(RequireValue(args, ref i, "--concurrency"));
+                        break;
                     case "--dry-run": o.DryRun = true; break;
                     case "--include-root": o.IncludeRoot = true; break;
                     case "--help" or "-h" or "/?": o.ShowHelp = true; break;
@@ -558,6 +655,14 @@ internal static class Program
             if (o.DestPrefix.Length == 0) throw new ArgumentException("--dest-prefix 不能为空");
             if (string.IsNullOrWhiteSpace(o.Report)) throw new ArgumentException("--report 不能为空");
             return o;
+        }
+
+        private static int ParseConcurrency(string value)
+        {
+            if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n)
+                || n < 1 || n > 64)
+                throw new ArgumentException("--concurrency 必须是 1..64 的整数（1=顺序）");
+            return n;
         }
 
         private static string RequireValue(string[] args, ref int index, string name)
@@ -580,8 +685,28 @@ internal static class Program
         public int ProjectResolved;
         public int ProjectOrphan;
         public int DuplicateTargets;
-        public readonly Dictionary<string, int> MapperStatus = new(StringComparer.Ordinal);
+        public int DbReferenced;
+        public int DbUnreferenced;
+        public readonly ConcurrentDictionary<string, int> MapperStatus = new(StringComparer.Ordinal);
+        public readonly ConcurrentDictionary<string, int> DbRefByType = new(StringComparer.Ordinal);
     }
+
+    private sealed class DbSnapshot
+    {
+        public int FileMgmtRows;
+        public int FileMgmtUnmappable;
+        public int MessageRows;
+        public int MessageNullPath;
+        public int MessageChecked;
+        public int ModifyRows;
+        public int ModifyNullPath;
+        public int ModifyChecked;
+        public readonly List<DbCheckItem> Checks = new();
+        public readonly List<DbCheckItem> Unmappables = new();
+        public readonly DbReferenceIndex References = new();
+    }
+
+    private sealed record DbCheckItem(string SourceKey, string? DestKey, string RecordType);
 
     private sealed class DbCounters
     {
@@ -599,38 +724,29 @@ internal static class Program
         public int Unmappable;
     }
 
-    /// <summary>ProjectLookup 的记忆化包装：按 id 缓存，避免 24 万对象逐键开连接。</summary>
+    /// <summary>ProjectLookup 的记忆化包装：按 id 缓存（并发安全），避免 24 万对象逐键开连接。</summary>
     private sealed class CachedLookup
     {
         private readonly ProjectLookup _inner;
-        private readonly Dictionary<int, bool> _projectExists = new();
-        private readonly Dictionary<int, int?> _reportToProject = new();
-        private readonly Dictionary<int, int?> _signReportToReport = new();
+        private readonly ConcurrentDictionary<int, Lazy<bool>> _projectExists = new();
+        private readonly ConcurrentDictionary<int, Lazy<int?>> _reportToProject = new();
+        private readonly ConcurrentDictionary<int, Lazy<int?>> _signReportToReport = new();
 
         public CachedLookup(ProjectLookup inner) => _inner = inner;
 
-        public bool ProjectExists(int id)
-        {
-            if (_projectExists.TryGetValue(id, out var cached)) return cached;
-            var value = _inner.ProjectExists(id);
-            _projectExists[id] = value;
-            return value;
-        }
+        public bool ProjectExists(int id) =>
+            _projectExists.GetOrAdd(id,
+                key => new Lazy<bool>(() => _inner.ProjectExists(key),
+                    LazyThreadSafetyMode.ExecutionAndPublication)).Value;
 
-        public int? ReportToProject(int id)
-        {
-            if (_reportToProject.TryGetValue(id, out var cached)) return cached;
-            var value = _inner.ReportToProject(id);
-            _reportToProject[id] = value;
-            return value;
-        }
+        public int? ReportToProject(int id) =>
+            _reportToProject.GetOrAdd(id,
+                key => new Lazy<int?>(() => _inner.ReportToProject(key),
+                    LazyThreadSafetyMode.ExecutionAndPublication)).Value;
 
-        public int? SignReportToReport(int id)
-        {
-            if (_signReportToReport.TryGetValue(id, out var cached)) return cached;
-            var value = _inner.SignReportToReport(id);
-            _signReportToReport[id] = value;
-            return value;
-        }
+        public int? SignReportToReport(int id) =>
+            _signReportToReport.GetOrAdd(id,
+                key => new Lazy<int?>(() => _inner.SignReportToReport(key),
+                    LazyThreadSafetyMode.ExecutionAndPublication)).Value;
     }
 }

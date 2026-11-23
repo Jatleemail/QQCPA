@@ -194,7 +194,12 @@ public sealed class CosStorageService : ICosStorage
         request.SetCopySource(source);
         // 拷贝保留源对象元数据（大小校验依赖一致的 Content-Length）
         request.SetCopyMetaDataDirective(CosMetaDataDirective.Copy);
-        await Task.Run(() => _cos.CopyObject(request));
+        var result = await Task.Run(() => _cos.CopyObject(request));
+        // 与 PutObject 同一契约：SDK 对某些失败不抛异常，必须按 httpCode 判定，
+        // 否则迁移工具会把失败记成 copied。
+        if (result.httpCode is not (>= 200 and < 300))
+            throw new IOException(
+                $"COS CopyObject {sourceKey} → {destKey} 失败: HTTP {result.httpCode}");
     }
 
     /// <summary>下载（可带 Range）到临时文件。404（COSXML 不抛异常，靠 httpCode 判定）返回 null；
