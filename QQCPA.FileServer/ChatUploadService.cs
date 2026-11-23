@@ -257,6 +257,56 @@ public class ChatUploadService
         return new ChatFolderListResult(files, truncated);
     }
 
+    /// <summary>知识库域创建目录（无 projectId；rel 本身以 Knowledge/… 开头）：
+    /// 与项目域同约定，COS 上以 0 字节标记对象 "{rel}/" 表示空目录，本地目录为尽力而为副本。</summary>
+    public string CreateDirectory(string relativePath)
+    {
+        var rel = SanitizeRelativePath(relativePath);
+        if (rel.Length == 0) throw new ArgumentException("相对路径不能为空", nameof(relativePath));
+        // 先解析校验（拒绝 _temp 首段/越界）再落 COS：避免校验失败时留下半截标记对象。
+        var full = ResolveWithinRoot(rel);
+        if (_cos is not null && _cosBaseKey is not null)
+            _cos.PutObjectAsync($"{_cosBaseKey}/{rel}/", new MemoryStream()).GetAwaiter().GetResult();
+        try { Directory.CreateDirectory(full); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"本地 mkdir 失败(尽力而为, rel={rel}): {ex.Message}");
+        }
+        return rel;
+    }
+
+    /// <summary>知识库域删除：COS 为准，kind=file/folder/missing；本地副本尽力而为删除。
+    /// 路径合法性与上传/下载同标准（含拒绝 _temp 首段）。</summary>
+    public ProjectFilesDeleteResult Delete(string relativePath)
+    {
+        var rel = SanitizeRelativePath(relativePath);
+        if (rel.Length == 0) throw new ArgumentException("相对路径不能为空", nameof(relativePath));
+        // 先解析校验再删 COS：避免校验失败时已经删掉对象。
+        var full = ResolveWithinRoot(rel);
+        if (_cos is not null && _cosBaseKey is not null)
+            return DeleteFromCos($"{_cosBaseKey}/{rel}", () => full);
+
+        if (File.Exists(full))
+        {
+            File.Delete(full);
+            return new ProjectFilesDeleteResult("file", 1);
+        }
+        if (Directory.Exists(full))
+        {
+            var options = new EnumerationOptions
+            {
+                RecurseSubdirectories = true,
+                IgnoreInaccessible = true,
+                AttributesToSkip = FileAttributes.None,
+                MatchType = MatchType.Simple
+            };
+            var count = Directory.EnumerateFiles(full, "*", options).Count();
+            Directory.Delete(full, true);
+            return new ProjectFilesDeleteResult("folder", count);
+        }
+        return new ProjectFilesDeleteResult("missing", 0);
+    }
+
     /// <summary>临时文件路径。uploadId 必须是 ComputeUploadId 产出的 32 位小写十六进制，
     /// 否则拼接进路径可造成目录穿越（../ 逃逸 _temp）。所有入口统一在此校验。</summary>
     public string GetTempPath(string uploadId)

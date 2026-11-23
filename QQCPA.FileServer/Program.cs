@@ -348,4 +348,18 @@ static void MapKnowledgeEndpoints(IEndpointRouteBuilder endpoints, ChatUploadSer
         try { return Results.Ok(svc.ListFiles(prefix ?? "", 50000)); }
         catch (ArgumentException) { return Results.BadRequest("非法相对路径"); }
     });
+
+    // 知识库文件管理（spec 2026-11-23 Task 6）：复用项目域请求/响应体，
+    // 但无 projectId 维度——rel 本身以 Knowledge/… 开头，直接拼基键 QQCPA。
+    endpoints.MapPost("/api/knowledge/mkdir", (ProjectFilesMkdirRequest req) =>
+    {
+        try { return Results.Ok(new { path = svc.CreateDirectory(req.RelativePath) }); }
+        catch (ArgumentException) { return Results.BadRequest("非法相对路径"); }
+    });
+
+    endpoints.MapPost("/api/knowledge/delete", (ProjectFilesDeleteRequest req) =>
+    {
+        try { return Results.Ok(svc.Delete(req.RelativePath)); }
+        catch (ArgumentException) { return Results.BadRequest("非法相对路径"); }
+    });
 }

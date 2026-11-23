@@ -167,6 +167,32 @@ public class KnowledgeFileService
         return written;
     }
 
+    /// <summary>创建目录（知识库域）：服务端以 0 字节标记对象 "{rel}/" 表示空目录。
+    /// 返回服务端规范化后的相对路径（与上传/下载同口径）。</summary>
+    public async Task<string> MkdirAsync(string relativePath, CancellationToken ct = default)
+    {
+        var payload = JsonSerializer.Serialize(new { relativePath });
+        using var resp = await _http.PostAsync($"{Api}/mkdir",
+            new StringContent(payload, System.Text.Encoding.UTF8, "application/json"), ct);
+        resp.EnsureSuccessStatusCode();
+        using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
+        return doc.RootElement.GetProperty("path").GetString()!;
+    }
+
+    /// <summary>删除文件或递归删除文件夹（知识库域）。missing 幂等（服务端不返回 404）：
+    /// kind 为 file/folder/missing，deletedFiles 为实际删除的对象数。</summary>
+    public async Task<ProjectFilesDeleteResult> DeleteAsync(string relativePath, CancellationToken ct = default)
+    {
+        var payload = JsonSerializer.Serialize(new { relativePath });
+        using var resp = await _http.PostAsync($"{Api}/delete",
+            new StringContent(payload, System.Text.Encoding.UTF8, "application/json"), ct);
+        resp.EnsureSuccessStatusCode();
+        using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
+        return new ProjectFilesDeleteResult(
+            doc.RootElement.GetProperty("kind").GetString()!,
+            doc.RootElement.GetProperty("deletedFiles").GetInt32());
+    }
+
     private async Task<long> GetStatusAsync(string uploadId, CancellationToken ct)
     {
         using var resp = await _http.GetAsync($"{Api}/upload/status?uploadId={uploadId}", ct);
@@ -203,3 +229,7 @@ public class KnowledgeFileService
         return doc.RootElement.GetProperty("path").GetString()!;
     }
 }
+
+/// <summary>delete 响应（camelCase：kind/deletedFiles），与服务端 ProjectFilesDeleteResult 同形。
+/// kind：file/folder/missing。</summary>
+public sealed record ProjectFilesDeleteResult(string Kind, int DeletedFiles);
