@@ -17,6 +17,7 @@ namespace QQCPA.UITests;
 /// 每次运行使用随机子前缀避免并发/残留互串，每个用例创建的键都记入 <see cref="_createdKeys"/>，
 /// 由 <see cref="Dispose"/> 逐个删除。写入 1005 个对象是为了逼出「单页最多 1000 条」的翻页分支。
 /// </summary>
+[Collection("QQCPA CosTestBase")]
 [Trait("Category", "CosTestBase")]
 public class CosReadOnlyAssertsTests : IDisposable
 {
@@ -157,3 +158,13 @@ public class CosReadOnlyAssertsTests : IDisposable
         }
     }
 }
+
+/// <summary>
+/// 本集合专用于 <see cref="CosReadOnlyAssertsTests"/>：它的 TC-COS-04 断言整个
+/// <c>QQCPA/_test/</c> 前缀为空，而 L2 UI E2E（CosUiE2EFacts）会在同一前缀下写测试对象。
+/// <c>DisableParallelization = true</c>（对齐 <see cref="BackendCollection"/> 的既有做法）
+/// 保证本集合不与其它集合并行运行，从而不会读到 UI 用例正在写入的 <c>_test/</c> 对象。
+/// 该类不使用 AppFixture，单独成集合没有额外的应用启动成本。
+/// </summary>
+[CollectionDefinition("QQCPA CosTestBase", DisableParallelization = true)]
+public sealed class CosTestBaseCollection { }
