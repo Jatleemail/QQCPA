@@ -115,6 +115,13 @@ public class CosMigrationAuditTests
         _output.WriteLine($"明细总数：{report.Rows.Count}");
         _output.WriteLine($"源对象：copied={report.Copied}，missing={report.Missing}，size-mismatch={report.SizeMismatch}，report-only={report.ReportOnly}，dir-marker={report.DirMarkers}");
         _output.WriteLine($"老库核对：verify-hit={report.VerifyHit}，verify-miss={report.VerifyMiss}，unmappable={report.Unmappable}");
+
+        // DestKey 记录实际命中位置（含对称兜底），故这里能如实统计真正落在隔离区的已迁移文件。
+        var orphanCopied = report.Rows.Count(r =>
+            r.Status == CosMigrationAudit.StatusCopied
+            && r.DestKey.StartsWith(CosMigrationAudit.OrphanProjectPrefix, StringComparison.Ordinal));
+        _output.WriteLine($"隔离区：copied 且实际落在 {CosMigrationAudit.OrphanProjectPrefix} 的文件 = {orphanCopied}");
+
         _output.WriteLine($"按 Kind 统计：object={Count(report, CosMigrationAudit.KindObject)}，db-fm={Count(report, CosMigrationAudit.KindFileManagement)}，db-mb={Count(report, CosMigrationAudit.KindMessageBoard)}，db-rmrl={Count(report, CosMigrationAudit.KindModifyReportLog)}");
         _output.WriteLine($"报告：{CosMigrationAudit.ReportPath}");
 

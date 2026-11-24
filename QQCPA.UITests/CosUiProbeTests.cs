@@ -34,6 +34,8 @@ namespace QQCPA.UITests;
 /// （先例 ChatFolderUploadE2ETests 的进程内 ChatUploadManager 模式）。
 ///
 /// 探针结果矩阵见 docs/superpowers/plans/2026-11-24-cos-test-automation.md 末尾「探针结果」节。
+/// 2026-11-24 更正：上文「无法被 UIA 触发」的旧前提已被本探针自身结论推翻（「清除」的
+/// ItemClick 确被触发）；保留原文仅为记录探针缘起，勿据此判定控件不可点。
 /// </summary>
 [Collection("QQCPA App")]
 [Trait("Category", "CosUiProbe")]

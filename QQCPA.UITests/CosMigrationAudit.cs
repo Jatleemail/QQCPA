@@ -33,6 +33,13 @@ namespace QQCPA.UITests;
 /// 项目映射兜底：若老库查不到项目（最新项目可能晚于对账库快照），映射器会落
 /// <c>ProjectFiles/_orphan/{category}/{id}</c>；此时再按「项目 ID + 历史文件 + 分类」检查一次
 /// 目标桶，命中且等长仍记为 copied（否则会把已迁移文件虚报成 missing）。
+///
+/// 对称兜底（2026-11-24）：期望键与实际落点可能在「规范目录」与「_orphan」之间互换——
+/// 映射器按当前老库快照推键，而文件是按迁移当时快照落盘的。因此定位时双向复核：
+/// 规范键未命中再试 <c>_orphan</c> 键，<c>_orphan</c> 键未命中反试规范键。这样老库日后补全
+/// 当前缺失的项目 ID 时，不会把当初落在隔离区的已迁移文件虚报成 missing（反之亦然）。
+/// 命中后状态仍记 copied（不引入 copied-alt 这一新状态，保持汇总口径不变），DestKey 列写
+/// 实际命中的键，使实际落点可见；summary 另单列 <c>_orphan</c> 下的 copied 数量。
 /// </summary>
 public sealed class CosMigrationAudit
 {
@@ -41,6 +48,9 @@ public sealed class CosMigrationAudit
 
     /// <summary>目标 COS 前缀（全树列举范围）。</summary>
     public const string TargetPrefix = "QQCPA/";
+
+    /// <summary>项目隔离区前缀（老库查不到项目 / 解析失败时的落点）。与迁移器的键格式保持一致。</summary>
+    public const string OrphanProjectPrefix = "QQCPA/ProjectFiles/_orphan/";
 
     /// <summary>老库连接串，与 <c>QQCPA.MigrationTool/Program.cs</c> 的默认值一致（注意库名是 sagelightdb）。</summary>
     public const string DefaultConnectionString =
@@ -110,10 +120,10 @@ public sealed class CosMigrationAudit
                 continue;
             }
 
-            // 映射器落 _orphan 时，再用「项目 ID + 历史文件 + 分类」的规范目录复核一次。
-            var alternate = destKey.Contains("/_orphan/", StringComparison.Ordinal)
+            // 对称兜底：映射器落 _orphan 时再按规范目录复核；期望规范键时反向再试 _orphan 键。
+            var alternate = destKey.StartsWith(OrphanProjectPrefix, StringComparison.Ordinal)
                 ? AlternateProjectKey(rel)
-                : null;
+                : OrphanAlternateKey(rel);
             var (usedKey, destSize) = Locate(destKey, alternate, targetIndex);
             rows.Add(new AuditRow(KindObject, item.Key, usedKey, item.Size, destSize,
                 ObjectStatus(item.Size, destSize)));
@@ -147,8 +157,9 @@ public sealed class CosMigrationAudit
     }
 
     /// <summary>
-    /// 在目标索引里定位期望键（或项目兜底键）。索引未命中时再用 HeadOrNull 复核一次：
+    /// 在目标索引里定位期望键（或对称兜底键）。索引未命中时再用 HeadOrNull 复核一次：
     /// 命中说明是列举异常而非未迁移；确实 404 才返回 size=null（missing / verify-miss）。
+    /// 返回的 DestKey 是实际命中的键（可能是兜底位置），供 CSV 展示真实落点。
     /// </summary>
     private static (string DestKey, long? DestSize) Locate(string destKey, string? alternate,
         IReadOnlyDictionary<string, long> targetIndex)
@@ -199,7 +210,30 @@ public sealed class CosMigrationAudit
         if (categoryFolder is null) return null;
 
         var tail = parts.Length > 4 ? "/" + string.Join("/", parts, 4, parts.Length - 4) : string.Empty;
-        return $"QQCPA/ProjectFiles/{projectId}/历史文件/{categoryFolder}{tail}";
+        // 「历史文件」这一层名以 ProjectPathResolver.HistoryRootName / ProjectTarget.RelativePath
+        // 为唯一事实来源（此处用常量拼接，避免两边字面量漂移）。
+        return $"{TargetPrefix}ProjectFiles/{projectId}/{ProjectPathResolver.HistoryRootName}/{categoryFolder}{tail}";
+    }
+
+    /// <summary>
+    /// 反向兜底：期望键落在规范项目目录时，按源键推算同一文件的隔离区键
+    /// <c>QQCPA/ProjectFiles/_orphan/{源分类}/{id}{tail}</c>（保留源分类原名，与迁移器一致）。
+    /// 迁移时项目若不在当时的老库快照里，文件会落 _orphan；老库日后补全项目 ID 后，
+    /// 仅凭规范键定位会漏找。只覆盖 Project/Project/{分类}/{数字 id} 形式的源键。
+    /// </summary>
+    private static string? OrphanAlternateKey(string rel)
+    {
+        var parts = rel.Split('/');
+        if (parts.Length < 4
+            || !parts[0].Equals("Project", StringComparison.OrdinalIgnoreCase)
+            || !parts[1].Equals("Project", StringComparison.OrdinalIgnoreCase)
+            || !int.TryParse(parts[3], out _))
+        {
+            return null;
+        }
+
+        var tail = parts.Length > 4 ? "/" + string.Join("/", parts, 4, parts.Length - 4) : string.Empty;
+        return $"{OrphanProjectPrefix}{parts[2]}/{parts[3]}{tail}";
     }
 
     /// <summary>File_Management：优先用 FullPath（完整路径），否则 Path + "/" + Name；

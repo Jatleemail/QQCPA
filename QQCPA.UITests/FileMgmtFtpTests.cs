@@ -21,6 +21,9 @@ namespace QQCPA.UITests;
 ///
 /// 自清理：所有上传集中在「服务体系」根目录（folderId=0），测试结束用 FileService.DeleteFileAsync
 /// 删除本测试新增的 File_Management 记录与对应 FTP 文件，不残留垃圾数据。
+/// 2026-11-24 更正：本机探针实测 BarButtonItem 的 UIA Invoke 可触发 ItemClick（见 2026-11-24
+/// 计划「探针结果」节）；本用例保留服务层直测——上传/下载需真实 FTP + DB 校验，直测不依赖
+/// 文件对话框驱动，结果更稳定。
 /// </summary>
 [Collection("QQCPA App")]
 public sealed class FileServiceE2ETests : IDisposable

@@ -17,6 +17,8 @@ namespace QQCPA.UITests;
 /// 登录（真实 MD5 校验 + 真实角色模块权限聚合），并直接执行工具栏处理器调用的同一套
 /// <see cref="SageLightDbContext"/> 操作与 <see cref="Session"/> 权限闸门，覆盖与 UI 点击
 /// 完全相同的核心代码路径。
+/// 2026-11-24 更正：本机探针实测 BarButtonItem 的 UIA Invoke 可触发 ItemClick（见 2026-11-24
+/// 计划「探针结果」节）；本工具仍保留后端直测路径——不依赖 UI 焦点/线程，权限与数据断言更稳定。
 /// </summary>
 internal static class BackendSession
 {
