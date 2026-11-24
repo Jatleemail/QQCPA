@@ -136,3 +136,8 @@ html, body {
 
 .danger-zone { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; border-top: 1px solid #f3f4f6; padding-top: .75rem; }
 .danger-text { color: #b42318; font-size: .9rem; }
+
+.picker-row { display: flex; flex-direction: column; gap: .15rem; width: 100%; text-align: left; padding: .75rem; border: 1px solid #e5e7eb; border-radius: .5rem; background: #fff; margin-bottom: .5rem; }
+.picker-row:active { background: #f9fafb; }
+.picker-title { font-weight: 600; font-size: .95rem; }
+.picker-desc { color: #6b7280; font-size: .8rem; }

@@ -1,0 +1,245 @@
+@page "/reports/new"
+@page "/reports/{ReportId:int}"
+@attribute [Authorize]
+@using System.Security.Claims
+@using QQCPA.Server.Features.UC010_ReportEdit
+@inject ReportEditService Service
+@inject PermissionService Permissions
+@inject NavigationManager NavigationManager
+@inject AuthenticationStateProvider AuthenticationStateProvider
+
+<PageTitle>@(IsNew ? "新建报告" : "编辑报告")</PageTitle>
+
+<div class="edit-page">
+    <div class="edit-header">
+        <a href="/reports" class="edit-back">← 返回</a>
+        <h1>@(IsNew ? "新建报告" : "编辑报告")</h1>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(error))
+    {
+        <div class="auth-error">@error</div>
+    }
+
+    @if (IsNew && model.ProjectId == 0)
+    {
+        <div class="form-section">
+            <h2>选择项目</h2>
+            <div class="list-toolbar">
+                <DxTextBox @bind-Text="projectKeyword" NullText="项目编号 / 名称" CssClass="toolbar-grow" />
+                <DxButton Text="查找" Click="SearchProjectsAsync" RenderStyle="ButtonRenderStyle.Primary" />
+            </div>
+
+            @foreach (var project in projectResults)
+            {
+                <button type="button" class="picker-row" @onclick="() => SelectProjectAsync(project)">
+                    <span class="picker-title">@project.Name</span>
+                    <span class="picker-desc">#@project.ProjectId · @QQCPA.Server.Features.UC006_ProjectList.ProjectListQuery.StatusText(project.Status)</span>
+                </button>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="form-section">
+            <h2>报告信息</h2>
+
+            <label class="form-label">项目</label>
+            <DxTextBox Text="@model.ProjectName" ReadOnly="true" />
+
+            <label class="form-label">报告名称（自动）</label>
+            <DxTextBox Text="@model.ReportName" ReadOnly="true" NullText="保存后生成" />
+
+            <label class="form-label">报告编号</label>
+            <DxTextBox Text="@(string.IsNullOrWhiteSpace(model.ReportNumber) ? "保存后生成" : model.ReportNumber)" ReadOnly="true" />
+
+            <label class="form-label">服务单位</label>
+            <DxComboBox Data="@ServiceCompanies" @bind-Value="model.ServiceCampanyId"
+                        TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                        NullText="选择服务单位" Enabled="@(!ReceiptOnly)"
+                        ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+
+            <label class="form-label">子编号</label>
+            <DxTextBox @bind-Text="model.SunReportNumber" Enabled="@(!ReceiptOnly)" />
+
+            <label class="form-label">服务子类</label>
+            <DxComboBox Data="@subServiceTypes" @bind-Value="model.SunServiceTypeId"
+                        TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                        NullText="选择服务子类" Enabled="@(!ReceiptOnly)"
+                        ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+
+            <label class="form-label">报告份数</label>
+            <DxSpinEdit @bind-Value="model.ReportNum" MinValue="0" MaxValue="999" Enabled="@(!ReceiptOnly)" />
+
+            <label class="form-label">报告形式</label>
+            <DxComboBox Data="@ReportTypes" @bind-Value="model.ReportType"
+                        TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                        NullText="选择报告形式" Enabled="@(!ReceiptOnly)"
+                        ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+
+            <label class="form-label">防伪编号</label>
+            <DxTextBox @bind-Text="model.PreventMark" />
+
+            <label class="form-label">签字人</label>
+            <DxTagBox TData="LookupItem" TValue="int" Data="@Users"
+                      ValueFieldName="@nameof(LookupItem.Value)" TextFieldName="@nameof(LookupItem.Text)"
+                      Values="@selectedSigners"
+                      ValuesChanged="@(v => selectedSigners = v?.ToList() ?? new List<int>())"
+                      NullText="可多选" Enabled="@(!ReceiptOnly)" />
+
+            <label class="form-label">领取人</label>
+            <DxTextBox @bind-Text="model.TakenPerson" />
+
+            <label class="form-label">领取方式</label>
+            <DxComboBox Data="@TakenTypes" @bind-Value="model.TakenType"
+                        TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                        NullText="选择领取方式"
+                        ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+
+            <label class="form-label">开始日期</label>
+            <DxDateEdit @bind-Date="model.BeginTime" Enabled="@(!ReceiptOnly)" />
+
+            <label class="form-label">报告日期</label>
+            <DxDateEdit @bind-Date="model.ReportTime" Enabled="@(!ReceiptOnly)" />
+
+            <label class="form-label">结束日期</label>
+            <DxDateEdit @bind-Date="model.EndTime" Enabled="@(!ReceiptOnly)" />
+        </div>
+
+        <div class="edit-actions">
+            <DxButton Text="保存" Click="SaveAsync" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!saving)" />
+            <a href="/reports" class="edit-cancel">取消</a>
+        </div>
+
+        @if (ReceiptOnly)
+        {
+            <div class="form-section">
+                <span class="empty-hint">项目已完成：只能修改领取人、领取方式与防伪编号。</span>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter]
+    public int ReportId { get; set; }
+
+    private ReportEditModel model = new();
+    private ReportLookups? lookups;
+    private List<int> selectedSigners = new();
+    private IReadOnlyList<LookupItem> subServiceTypes = Array.Empty<LookupItem>();
+    private IReadOnlyList<ProjectBrief> projectResults = Array.Empty<ProjectBrief>();
+    private string? projectKeyword;
+    private string? error;
+    private bool saving;
+    private bool initialized;
+    private int currentUserId;
+    private ProjectBrief? selectedProject;
+
+    private bool IsNew => ReportId == 0;
+    private bool ReceiptOnly => selectedProject is { Status: 94 } && !Permissions.IsProjectChangeUser;
+
+    private IReadOnlyList<LookupItem> Users => lookups?.Users ?? Array.Empty<LookupItem>();
+    private IReadOnlyList<LookupItem> ReportTypes => lookups?.ReportTypes ?? Array.Empty<LookupItem>();
+    private IReadOnlyList<LookupItem> TakenTypes => lookups?.TakenTypes ?? Array.Empty<LookupItem>();
+    private IReadOnlyList<LookupItem> ServiceCompanies => lookups?.ServiceCompanies ?? Array.Empty<LookupItem>();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (initialized) return;
+        initialized = true;
+
+        var allowed = IsNew ? Permissions.CanCreate("003002002") : Permissions.CanModify("003002002");
+        if (!allowed)
+        {
+            NavigationManager.NavigateTo("/no-access", forceLoad: true);
+            return;
+        }
+
+        var state = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        _ = int.TryParse(state.User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out currentUserId);
+
+        lookups = await Service.GetLookupsAsync();
+
+        if (!IsNew)
+        {
+            var loaded = await Service.LoadAsync(ReportId);
+            if (loaded is null)
+            {
+                NavigationManager.NavigateTo("/reports", forceLoad: true);
+                return;
+            }
+
+            model = loaded;
+            selectedSigners = ParseCsv(loaded.AccountantLeader);
+            selectedProject = await Service.GetProjectAsync(loaded.ProjectId);
+            if (selectedProject is not null)
+            {
+                subServiceTypes = await Service.GetSubServiceTypesAsync(selectedProject.ServiceTypeId);
+            }
+        }
+    }
+
+    private async Task SearchProjectsAsync() =>
+        projectResults = await Service.SearchProjectsAsync(projectKeyword);
+
+    private async Task SelectProjectAsync(ProjectBrief project)
+    {
+        selectedProject = project;
+        model.ProjectId = project.ProjectId;
+        model.ProjectName = project.Name;
+        model.SunServiceTypeId = project.SubServiceTypeId;
+        subServiceTypes = await Service.GetSubServiceTypesAsync(project.ServiceTypeId);
+        projectResults = Array.Empty<ProjectBrief>();
+    }
+
+    private async Task SaveAsync()
+    {
+        saving = true;
+        error = null;
+
+        try
+        {
+            model.AccountantLeader = string.Join(",", selectedSigners);
+            var result = await Service.SaveAsync(model, Permissions, currentUserId);
+
+            switch (result.Status)
+            {
+                case SaveReportStatus.Ok:
+                    NavigationManager.NavigateTo("/reports");
+                    return;
+                case SaveReportStatus.ProjectRequired:
+                    error = "请选择所属项目。";
+                    break;
+                case SaveReportStatus.ProjectNotFound:
+                    error = "项目不存在。";
+                    break;
+                case SaveReportStatus.ReportNotFound:
+                    error = "报告不存在。";
+                    break;
+                case SaveReportStatus.StatusDenied:
+                    error = "当前项目状态或处理人不允许修改报告。";
+                    break;
+                default:
+                    error = "没有保存权限。";
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            error = $"保存失败：{ex.Message}";
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private static List<int> ParseCsv(string? csv) =>
+        string.IsNullOrWhiteSpace(csv)
+            ? new List<int>()
+            : csv.Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(s => int.TryParse(s.Trim(), out var id) ? id : 0)
+                .Where(id => id > 0)
+                .ToList();
+}
