@@ -1,0 +1,158 @@
+@page "/projects"
+@attribute [Authorize]
+@using QQCPA.Server.Features.UC006_ProjectList
+@inject ProjectListQuery Query
+@inject PermissionService Permissions
+@inject NavigationManager NavigationManager
+
+<PageTitle>项目信息</PageTitle>
+
+@if (!HasAccess)
+{
+    <div class="auth-error">没有项目信息模块的查看权限。</div>
+}
+else
+{
+    <div class="list-page">
+        <div class="list-toolbar">
+            <DxTextBox @bind-Text="keyword" NullText="项目编号 / 名称" CssClass="toolbar-grow" />
+
+            <DxComboBox Data="@Institutions" @bind-Value="institutionId"
+                        TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                        NullText="机构" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+
+            <DxComboBox Data="@Years" @bind-Value="annual"
+                        NullText="年度" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+
+            <DxComboBox Data="@ServiceTypes" @bind-Value="serviceTypeId" @bind-Value:after="OnServiceTypeChanged"
+                        TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                        NullText="服务类型" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+
+            <DxComboBox Data="@subServiceTypes" @bind-Value="subServiceTypeId"
+                        TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                        NullText="子服务类型" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+
+            <DxComboBox Data="@Statuses" @bind-Value="status"
+                        TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                        NullText="状态" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+
+            <DxComboBox Data="@Users" @bind-Value="pmUserId"
+                        TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                        NullText="项目经理" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+
+            <DxComboBox Data="@Users" @bind-Value="salesUserId"
+                        TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                        NullText="业务人员" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+
+            <DxDateEdit @bind-Date="beginFrom" NullText="开始日期起" />
+            <DxDateEdit @bind-Date="beginTo" NullText="开始日期止" />
+
+            <DxButton Text="搜索" Click="SearchAsync" RenderStyle="ButtonRenderStyle.Primary" />
+        </div>
+
+        <DxGrid Data="@rows" PagerVisible="false" CssClass="grid" TextWrapEnabled="false">
+            <Columns>
+                <DxGridDataColumn FieldName="@nameof(ProjectListRow.StatusText)" Caption="状态" AllowSort="false" Width="90px" />
+                <DxGridDataColumn FieldName="@nameof(ProjectListRow.ProjectNumberText)" Caption="项目编号" AllowSort="false" Width="140px" />
+                <DxGridDataColumn FieldName="@nameof(ProjectListRow.Name)" Caption="项目名称" AllowSort="false" MinWidth="200">
+                    <CellDisplayTemplate>
+                        @{
+                            var row = (ProjectListRow)context.DataItem;
+                        }
+                        <a href="@($"/projects/{row.ProjectId}")">@row.Name</a>
+                    </CellDisplayTemplate>
+                </DxGridDataColumn>
+                <DxGridDataColumn FieldName="@nameof(ProjectListRow.SalesUserName)" Caption="业务人员" AllowSort="false" />
+                <DxGridDataColumn FieldName="@nameof(ProjectListRow.ServiceTypeName)" Caption="服务类型" AllowSort="false" />
+                <DxGridDataColumn FieldName="@nameof(ProjectListRow.BeginTime)" Caption="开始日期" AllowSort="false" />
+                <DxGridDataColumn FieldName="@nameof(ProjectListRow.PmUserName)" Caption="项目经理" AllowSort="false" />
+                <DxGridDataColumn FieldName="@nameof(ProjectListRow.ReportChangeCount)" Caption="报告修改" AllowSort="false" Width="90px" />
+            </Columns>
+            <EmptyDataAreaTemplate>
+                <span class="empty-hint">没有匹配的项目</span>
+            </EmptyDataAreaTemplate>
+        </DxGrid>
+
+        <div class="list-footer">
+            <span class="list-count">共 @totalCount 条</span>
+            <DxPager PageCount="@PageCount" ActivePageIndex="@pageIndex"
+                     ActivePageIndexChanged="@OnPageChanged" VisibleNumericButtonCount="5" />
+        </div>
+    </div>
+}
+
+@code {
+    private const int PageSize = 20;
+
+    private string? keyword;
+    private int? institutionId;
+    private string? annual;
+    private int? serviceTypeId;
+    private int? subServiceTypeId;
+    private int? status;
+    private int? pmUserId;
+    private int? salesUserId;
+    private DateTime? beginFrom;
+    private DateTime? beginTo;
+    private int pageIndex;
+    private int totalCount;
+    private IReadOnlyList<ProjectListRow> rows = Array.Empty<ProjectListRow>();
+    private IReadOnlyList<LookupItem> subServiceTypes = Array.Empty<LookupItem>();
+    private ProjectLookups? lookups;
+
+    private static readonly IReadOnlyList<LookupItem> Statuses = new List<LookupItem>
+    {
+        new(90, "未启动"), new(92, "进行中"), new(93, "审核中"),
+        new(94, "已完成"), new(95, "已终止"), new(96, "已完结"),
+    };
+
+    private bool HasAccess => Permissions.CanLook("003002");
+    private int PageCount => Math.Max(1, (int)Math.Ceiling(totalCount / (double)PageSize));
+    private IReadOnlyList<LookupItem> Institutions => lookups?.Institutions ?? Array.Empty<LookupItem>();
+    private IReadOnlyList<LookupItem> ServiceTypes => lookups?.ServiceTypes ?? Array.Empty<LookupItem>();
+    private IReadOnlyList<LookupItem> Users => lookups?.Users ?? Array.Empty<LookupItem>();
+    private IReadOnlyList<string> Years => lookups?.Years ?? Array.Empty<string>();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!HasAccess)
+        {
+            NavigationManager.NavigateTo("/no-access", forceLoad: true);
+            return;
+        }
+
+        lookups = await Query.GetLookupsAsync();
+        await LoadAsync();
+    }
+
+    private async Task OnServiceTypeChanged()
+    {
+        subServiceTypeId = null;
+        subServiceTypes = await Query.GetSubServiceTypesAsync(serviceTypeId);
+    }
+
+    private async Task SearchAsync()
+    {
+        pageIndex = 0;
+        await LoadAsync();
+    }
+
+    private async Task OnPageChanged(int index)
+    {
+        pageIndex = index;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var result = await Query.ExecuteAsync(
+            new ProjectListRequest(
+                keyword, institutionId, annual, serviceTypeId, subServiceTypeId,
+                status, pmUserId, salesUserId, beginFrom, beginTo,
+                Skip: pageIndex * PageSize, Take: PageSize),
+            Permissions);
+
+        rows = result.Items;
+        totalCount = result.TotalCount;
+    }
+}

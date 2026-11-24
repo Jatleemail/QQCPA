@@ -53,6 +53,7 @@ builder.Services.AddScoped<QQCPA.Server.Features.UC002_CustomerList.CustomerList
 builder.Services.AddScoped<QQCPA.Server.Features.UC003_CustomerEdit.CustomerEditService>();
 builder.Services.AddScoped<QQCPA.Server.Features.UC004_CustomerDelete.CustomerDeleteService>();
 builder.Services.AddScoped<QQCPA.Server.Features.UC005_Channel.ChannelService>();
+builder.Services.AddScoped<QQCPA.Server.Features.UC006_ProjectList.ProjectListQuery>();
 
 builder.Services.AddScoped(sp =>
 {
