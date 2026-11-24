@@ -17,6 +17,8 @@ namespace QQCPA.UITests;
 /// （见记忆），故以后端直测验证功能。
 ///
 /// 自清理：唯一前缀命名 + 受控机构(1)，测试结束物理删除。
+/// 2026-11-24 更正：本机探针实测 BarButtonItem 的 UIA Invoke 可触发 ItemClick（见 2026-11-24
+/// 计划「探针结果」节）；本用例保留后端直测为稳妥路径（不依赖 UI 焦点，历史验收口径不变）。
 /// </summary>
 [Collection("QQCPA App")]
 public sealed class ContractCrudTests : IDisposable

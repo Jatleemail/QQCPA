@@ -19,6 +19,7 @@
 - 服务端代码与注释使用中文（对齐现有代码风格）。
 - COS 单对象 >5 GB：`PutObjectAsync` 抛 `InvalidOperationException`，不做分片上传。
 - COS 键为「全键」语义（含 `QQCPA/` 前缀），`CosStorageService` 不做前缀拼接；前缀由调用方（`ChatUploadService` 的 cosBaseKey / CosMigrator）决定。
+- L1 测试用例清单（验收标准）以 `docs/superpowers/specs/2026-11-24-cos-test-automation-design.md` §测试域 1 的 L1 表为准；Task 1~8 的 TDD 测试须覆盖表中对应行。
 
 ## Review Focus
 

@@ -29,6 +29,9 @@ namespace QQCPA.UITests;
 ///
 /// 覆盖不了的部分：FontSize 是否真的被 BarItemLink 继承并画出来、图标 PNG 是否好看，
 /// 属视觉判断，需要人眼过一遍（工具栏文字渲染不受这些属性断言保证）。
+/// 2026-11-24 更正：本机探针实测 BarButtonItem 的 UIA Invoke 可触发 ItemClick（见 2026-11-24
+/// 计划「探针结果」节）；本用例保留控件树断言——字号/图标属性检查比驱动点击更直接稳定，
+/// 真实点击路径由 L2 COS E2E（CosUiE2EFacts）承担。
 /// </summary>
 [Collection("QQCPA Backend")]
 public class KnowledgeUploadTabUiTests

@@ -21,6 +21,8 @@ namespace QQCPA.UITests;
 ///
 /// 入口按钮均为标准 WPF Button 但未设 x:Name，故以 Content 文本（UIA Name）定位 / Invoke。
 /// OverviewPage 用 ShowDialog 弹出模态窗口，故每个用例打开后立即关闭，避免阻塞后续用例。
+/// 2026-11-24 更正：本机探针实测 BarButtonItem 的 UIA Invoke 可触发 ItemClick（见 2026-11-24
+/// 计划「探针结果」节）；本文件仍聚焦导航/渲染，CRUD/权限由既有后端直测承担，暂不改为 UI 点击。
 /// </summary>
 [Collection("QQCPA App")]
 public class FinanceManagementNavTests

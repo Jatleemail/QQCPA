@@ -17,6 +17,8 @@ namespace QQCPA.UITests;
 /// BarButtonItem，无法被 UIA 触发（见记忆 devexpress-barbuttonitem-uia-limitation），
 /// 其增删改查与权限的功能验证由后端直测承担（Customer/Contract/SalesChannelCrudTests）。
 /// 本文件聚焦 UI 可达性与渲染。
+/// 2026-11-24 更正：本机探针实测 BarButtonItem 的 UIA Invoke 可触发 ItemClick（见 2026-11-24
+/// 计划「探针结果」节）；本文件仍聚焦导航/渲染，CRUD 由既有后端直测承担，暂不改为 UI 点击。
 /// </summary>
 [Collection("QQCPA App")]
 public class CustomerManagementNavTests

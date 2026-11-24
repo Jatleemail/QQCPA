@@ -23,6 +23,8 @@ namespace QQCPA.UITests;
 ///   · 删除分支 DbContext.Remove + SaveChanges
 ///
 /// 自清理：唯一前缀命名（Title），测试结束物理删除，不残留数据。
+/// 2026-11-24 更正：本机探针实测 BarButtonItem 的 UIA Invoke 可触发 ItemClick（见 2026-11-24
+/// 计划「探针结果」节）；本用例保留后端直测为稳妥路径（不依赖 UI 焦点，历史验收口径不变）。
 /// </summary>
 [Collection("QQCPA App")]
 public sealed class FinanceCrudTests : IDisposable

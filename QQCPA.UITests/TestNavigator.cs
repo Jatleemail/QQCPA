@@ -200,6 +200,8 @@ public static class TestNavigator
     /// 点击后以 ShowDialog 弹出列表页窗口（标题见 <paramref name="windowTitle"/>）。
     /// 注意：列表页内的「新增/修改/删除」工具栏为 DevExpress BarButtonItem，无法被 UIA 触发，
     /// 故仅用于打开窗口验证渲染；CRUD/权限由后端直测承担。
+    /// 2026-11-24 更正：本机探针实测 BarButtonItem 的 UIA Invoke 可触发 ItemClick（见 2026-11-24
+    /// 计划「探针结果」节）；本方法仍仅用于打开窗口验证渲染，CRUD/权限继续由后端直测承担。
     /// </summary>
     /// <param name="buttonText">入口按钮文本：发票管理 / 实收管理 / 已收记录 / 实付管理 / 已付记录 等</param>
     /// <param name="windowTitle">弹窗标题：发票管理 / 实收管理 / 已收记录 / 实付管理 / 已付记录 / 财务汇总 / 项目财务汇总</param>
@@ -250,6 +252,8 @@ public static class TestNavigator
     /// ThemedWindow（标题见 <paramref name="windowTitle"/>）。
     /// 注意：页面内的「新增/修改/删除」交互在 DevExpress 模态体系下无法被 UIA 稳定触发，
     /// 故本方法仅用于打开窗口验证渲染；CRUD/权限由后端直测承担。
+    /// 2026-11-24 更正：本机探针实测 BarButtonItem 的 UIA Invoke 可触发 ItemClick（见 2026-11-24
+    /// 计划「探针结果」节）；页面内模态编辑交互仍可能难驱动，故保留谨慎口径，CRUD/权限继续由后端直测承担。
     /// </summary>
     /// <param name="entryButtonId">卡片按钮 x:Name：BtnUser/BtnRole/BtnAuthority/BtnOrg/BtnInstitution/BtnDict/BtnWorkflow/BtnLog/BtnProjNum/BtnOther</param>
     /// <param name="windowTitle">弹窗标题：用户管理/角色管理/权限查看/部门管理/机构管理/字典管理/流程配置/用户日志/项目编号规则/其他设置</param>

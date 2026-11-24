@@ -374,3 +374,6 @@ dingtalk-sdk-cshap/
 
 # CosMigrator 默认生成的迁移报告（含老库中文路径，不入库）
 /cos-migration-report.csv
+
+# L3 COS 迁移对账运行产物（每次重跑覆盖，不入库）
+/docs/cos-migration-report.csv
