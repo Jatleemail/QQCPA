@@ -43,6 +43,11 @@ public class SageLightDbContext : DbContext
         modelBuilder.Entity<SysUserRole>().HasKey(x => new { x.UserId, x.RoleId });
         modelBuilder.Entity<SysRoleModule>().HasKey(x => new { x.RoleId, x.ModuleId });
 
+        // 老库这些表带数据库触发器：EF 默认用 OUTPUT 取回自增值，会被触发器拒绝。
+        modelBuilder.Entity<ProjBaseInfo>().ToTable(t => t.UseSqlOutputClause(false));
+        modelBuilder.Entity<ContractBaseInfo>().ToTable(t => t.UseSqlOutputClause(false));
+        modelBuilder.Entity<ProjReportInfo>().ToTable(t => t.UseSqlOutputClause(false));
+
         // 无导航的弱关联：显式声明外键关系，避免 EF 把 CSV 字符串误当外键。
         modelBuilder.Entity<ProjReportInfo>()
             .HasOne(r => r.Project)

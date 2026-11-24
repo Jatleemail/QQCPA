@@ -1,0 +1,240 @@
+@page "/projects/new"
+@page "/projects/{ProjectId:int}"
+@attribute [Authorize]
+@using System.Security.Claims
+@using QQCPA.Server.Features.UC007_ProjectEdit
+@inject ProjectEditService Service
+@inject PermissionService Permissions
+@inject NavigationManager NavigationManager
+@inject AuthenticationStateProvider AuthenticationStateProvider
+
+<PageTitle>@(IsNew ? "新建项目" : "编辑项目")</PageTitle>
+
+<div class="edit-page">
+    <div class="edit-header">
+        <a href="/projects" class="edit-back">← 返回</a>
+        <h1>@(IsNew ? "新建项目" : "编辑项目")</h1>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(error))
+    {
+        <div class="auth-error">@error</div>
+    }
+
+    @if (!IsNew)
+    {
+        <div class="form-section">
+            <h2>系统信息</h2>
+            <label class="form-label">项目名称（自动）</label>
+            <DxTextBox Text="@model.Name" ReadOnly="true" />
+            <label class="form-label">项目编号</label>
+            <DxTextBox Text="@(string.IsNullOrWhiteSpace(model.ProjectNumber) ? "待编号" : model.ProjectNumber)" ReadOnly="true" />
+            <label class="form-label">状态</label>
+            <DxTextBox Text="@StatusText" ReadOnly="true" />
+        </div>
+    }
+
+    <div class="form-section">
+        <h2>项目主档</h2>
+
+        <label class="form-label">客户 *（可多选）</label>
+        <DxTagBox TData="LookupItem" TValue="int" Data="@Customers"
+                  ValueFieldName="@nameof(LookupItem.Value)" TextFieldName="@nameof(LookupItem.Text)"
+                  Values="@selectedCustomers"
+                  ValuesChanged="@(v => selectedCustomers = v?.ToList() ?? new List<int>())"
+                  NullText="选择客户" />
+
+        <label class="form-label">年度 *</label>
+        <DxTextBox @bind-Text="model.Annual" NullText="如 2026" ReadOnly="@MasterLocked" />
+
+        <label class="form-label">服务类型 *</label>
+        <DxComboBox Data="@ServiceTypes" @bind-Value="model.ServiceTypeId" @bind-Value:after="OnServiceTypeChanged"
+                    TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                    NullText="选择服务类型" Enabled="@(!MasterLocked)"
+                    ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+
+        <label class="form-label">子服务类型</label>
+        <DxComboBox Data="@subServiceTypes" @bind-Value="model.SubServiceTypeId"
+                    TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                    NullText="选择子服务类型" Enabled="@(!MasterLocked)"
+                    ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+
+        <label class="form-label">文号</label>
+        <DxComboBox Data="@References" @bind-Value="model.ReferenceId"
+                    TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                    NullText="选择文号" Enabled="@(!MasterLocked)"
+                    ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+
+        <label class="form-label">机构</label>
+        <DxComboBox Data="@Institutions" @bind-Value="model.InstitutionId"
+                    TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                    NullText="选择机构" Enabled="@(!MasterLocked)"
+                    ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+
+        <label class="form-label">部门</label>
+        <DxComboBox Data="@Organizations" @bind-Value="model.OrganizationId"
+                    TextFieldName="@nameof(LookupTextItem.Text)" ValueFieldName="@nameof(LookupTextItem.Value)"
+                    NullText="选择部门" Enabled="@(!MasterLocked)"
+                    ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+
+        <label class="form-label">项目经理</label>
+        <DxComboBox Data="@Users" @bind-Value="model.PmUserId"
+                    TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                    NullText="选择项目经理" Enabled="@(!MasterLocked)"
+                    ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+
+        <label class="form-label">项目助理</label>
+        <DxTagBox TData="LookupItem" TValue="int" Data="@Users"
+                  ValueFieldName="@nameof(LookupItem.Value)" TextFieldName="@nameof(LookupItem.Text)"
+                  Values="@selectedAssistants"
+                  ValuesChanged="@(v => selectedAssistants = v?.ToList() ?? new List<int>())"
+                  NullText="可多选" Enabled="@(!MasterLocked)" />
+
+        <label class="form-label">工作方式</label>
+        <DxComboBox Data="@WorkMethods" @bind-Value="model.WorkMethod"
+                    TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                    NullText="选择工作方式" Enabled="@(!MasterLocked)"
+                    ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+
+        <label class="form-label">服务对象（可多选）</label>
+        <DxTagBox TData="LookupItem" TValue="int" Data="@Customers"
+                  ValueFieldName="@nameof(LookupItem.Value)" TextFieldName="@nameof(LookupItem.Text)"
+                  Values="@selectedServiceTargets"
+                  ValuesChanged="@(v => selectedServiceTargets = v?.ToList() ?? new List<int>())"
+                  NullText="默认同客户" />
+    </div>
+
+    <div class="edit-actions">
+        <DxButton Text="保存" Click="SaveAsync" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!saving)" />
+        <a href="/projects" class="edit-cancel">取消</a>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public int ProjectId { get; set; }
+
+    private ProjectEditModel model = new();
+    private ProjectEditLookups? lookups;
+    private List<int> selectedCustomers = new();
+    private List<int> selectedAssistants = new();
+    private List<int> selectedServiceTargets = new();
+    private IReadOnlyList<LookupItem> subServiceTypes = Array.Empty<LookupItem>();
+    private string? error;
+    private bool saving;
+    private bool initialized;
+    private int currentUserId;
+
+    private bool IsNew => ProjectId == 0;
+    private bool MasterLocked => !IsNew && model.Status != 90 && !Permissions.IsProjectChangeUser;
+    private string StatusText => QQCPA.Server.Features.UC006_ProjectList.ProjectListQuery.StatusText(model.Status);
+
+    private IReadOnlyList<LookupItem> References => lookups?.References ?? Array.Empty<LookupItem>();
+    private IReadOnlyList<LookupItem> Institutions => lookups?.Institutions ?? Array.Empty<LookupItem>();
+    private IReadOnlyList<LookupItem> ServiceTypes => lookups?.ServiceTypes ?? Array.Empty<LookupItem>();
+    private IReadOnlyList<LookupItem> Users => lookups?.Users ?? Array.Empty<LookupItem>();
+    private IReadOnlyList<LookupItem> WorkMethods => lookups?.WorkMethods ?? Array.Empty<LookupItem>();
+    private IReadOnlyList<LookupItem> Customers => lookups?.Customers ?? Array.Empty<LookupItem>();
+    private IReadOnlyList<LookupTextItem> Organizations => lookups?.Organizations ?? Array.Empty<LookupTextItem>();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (initialized) return;
+        initialized = true;
+
+        var allowed = IsNew ? Permissions.CanCreate("003002") : Permissions.CanModify("003002");
+        if (!allowed)
+        {
+            NavigationManager.NavigateTo("/no-access", forceLoad: true);
+            return;
+        }
+
+        var state = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        _ = int.TryParse(state.User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out currentUserId);
+
+        lookups = await Service.GetLookupsAsync();
+
+        if (!IsNew)
+        {
+            var loaded = await Service.LoadAsync(ProjectId);
+            if (loaded is null)
+            {
+                NavigationManager.NavigateTo("/projects", forceLoad: true);
+                return;
+            }
+
+            model = loaded;
+            selectedCustomers = ParseCsv(loaded.CustomerIds);
+            selectedAssistants = ParseCsv(loaded.AssistantUserIds);
+            selectedServiceTargets = ParseCsv(loaded.ServiceTargetIds);
+            subServiceTypes = await Service.GetSubServiceTypesAsync(loaded.ServiceTypeId);
+        }
+    }
+
+    private async Task OnServiceTypeChanged()
+    {
+        model.SubServiceTypeId = null;
+        subServiceTypes = await Service.GetSubServiceTypesAsync(model.ServiceTypeId);
+    }
+
+    private async Task SaveAsync()
+    {
+        saving = true;
+        error = null;
+
+        try
+        {
+            model.CustomerIds = string.Join(",", selectedCustomers);
+            model.AssistantUserIds = string.Join(",", selectedAssistants);
+            model.ServiceTargetIds = selectedServiceTargets.Count > 0
+                ? string.Join(",", selectedServiceTargets)
+                : model.CustomerIds;
+
+            var result = await Service.SaveAsync(model, Permissions, currentUserId);
+
+            switch (result.Status)
+            {
+                case SaveProjectStatus.Ok:
+                    NavigationManager.NavigateTo("/projects");
+                    return;
+                case SaveProjectStatus.CustomersRequired:
+                    error = "请至少选择一个客户。";
+                    break;
+                case SaveProjectStatus.AnnualRequired:
+                    error = "年度不能为空。";
+                    break;
+                case SaveProjectStatus.ServiceTypeRequired:
+                    error = "请选择服务类型。";
+                    break;
+                case SaveProjectStatus.Duplicate:
+                    error = $"已存在重复项目「{result.DuplicateName}」（年度、客户、服务类型及子类相同）。";
+                    break;
+                case SaveProjectStatus.OwnershipDenied:
+                    error = "不能为不属于您的客户创建项目：" + string.Join("、", result.ForeignCustomers ?? Array.Empty<string>());
+                    break;
+                case SaveProjectStatus.ProjectNotFound:
+                    error = "项目不存在，可能已被删除。";
+                    break;
+                default:
+                    error = "没有保存权限。";
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            error = $"保存失败：{ex.Message}";
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private static List<int> ParseCsv(string? csv) =>
+        string.IsNullOrWhiteSpace(csv)
+            ? new List<int>()
+            : csv.Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(s => int.TryParse(s.Trim(), out var id) ? id : 0)
+                .Where(id => id > 0)
+                .ToList();
+}
