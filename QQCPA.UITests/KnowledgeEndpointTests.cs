@@ -37,6 +37,32 @@ public class KnowledgeEndpointTests
 
     private static string ProbeDir => Path.Combine(ServerKnowledgeRoot, "Knowledge", "_endpointtest");
 
+    /// <summary>经知识库上传端点造一个真实文件（COS 迁移后 exists 读 COS，直接写本地盘已不够）。</summary>
+    private static async Task UploadViaEndpointAsync(string relativePath, byte[] content)
+    {
+        using (var initResp = await Http.PostAsJsonAsync("/api/knowledge/upload/init",
+            new { relativePath, totalSize = content.Length }))
+        {
+            initResp.EnsureSuccessStatusCode();
+            using var initDoc = JsonDocument.Parse(await initResp.Content.ReadAsStringAsync());
+            var uploadId = initDoc.RootElement.GetProperty("uploadId").GetString();
+            using var chunkResp = await Http.PostAsync(
+                $"/api/knowledge/upload/chunk?uploadId={uploadId}&offset=0", new ByteArrayContent(content));
+            chunkResp.EnsureSuccessStatusCode();
+            using var doneResp = await Http.PostAsJsonAsync("/api/knowledge/upload/complete",
+                new { uploadId, relativePath, totalSize = content.Length });
+            doneResp.EnsureSuccessStatusCode();
+        }
+    }
+
+    /// <summary>清理本测试类在 COS 上留下的探测对象（直删存储层）。</summary>
+    private static void CleanupCosPrefix(string prefix)
+    {
+        var cos = CosTestConfig.CreateStorage();
+        if (cos is null) return;
+        try { cos.DeletePrefixAsync(prefix).GetAwaiter().GetResult(); } catch { /* 尽力而为 */ }
+    }
+
     [Fact(DisplayName = "TC-KAPI-01 init/chunk/complete 上传往返，文件落到知识库根下")]
     public async Task UploadRoundtrip_WritesFileUnderKnowledgeRoot()
     {
@@ -74,8 +100,7 @@ public class KnowledgeEndpointTests
     public async Task ExistsAndFolder_SeparateInvalid_ListRecursive()
     {
         RequireServer();
-        Directory.CreateDirectory(Path.Combine(ProbeDir, "sub"));
-        await File.WriteAllTextAsync(Path.Combine(ProbeDir, "sub", "c.txt"), "ccc");
+        await UploadViaEndpointAsync("Knowledge/_endpointtest/sub/c.txt", "ccc"u8.ToArray());
         try
         {
             var payload = new
@@ -105,6 +130,7 @@ public class KnowledgeEndpointTests
         finally
         {
             try { Directory.Delete(ProbeDir, true); } catch { }
+            CleanupCosPrefix("QQCPA/Knowledge/_endpointtest/");
         }
     }
 
@@ -112,8 +138,8 @@ public class KnowledgeEndpointTests
     public async Task Download_RangeSupported_TraversalRejected()
     {
         RequireServer();
-        Directory.CreateDirectory(ProbeDir);
-        await File.WriteAllTextAsync(Path.Combine(ProbeDir, "range.txt"), "0123456789");
+        // 下载读 COS：经上传端点造数据
+        await UploadViaEndpointAsync("Knowledge/_endpointtest/range.txt", "0123456789"u8.ToArray());
         try
         {
             using (var req = new HttpRequestMessage(HttpMethod.Get,
@@ -148,7 +174,124 @@ public class KnowledgeEndpointTests
         finally
         {
             try { Directory.Delete(ProbeDir, true); } catch { }
+            CleanupCosPrefix("QQCPA/Knowledge/_endpointtest/");
         }
+    }
+
+    [Fact(DisplayName = "TC-KAPI-04 知识库通道拒绝跨域首段（download/exists/folder/init → 400）（审查 I1）")]
+    public async Task CrossDomainPaths_Rejected()
+    {
+        RequireServer();
+
+        using (var resp = await Http.GetAsync("/api/knowledge/files/Chat/_test/knowledge6-cross/x.txt"))
+        {
+            _out.WriteLine($"download Chat/... -> {(int)resp.StatusCode}");
+            Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+        }
+
+        using (var resp = await Http.PostAsJsonAsync("/api/knowledge/upload/exists",
+            new { paths = new[] { "ProjectFiles/_test/knowledge6-cross/x.txt" } }))
+        {
+            _out.WriteLine($"exists ProjectFiles/... -> {(int)resp.StatusCode}");
+            Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+        }
+
+        using (var resp = await Http.GetAsync("/api/knowledge/upload/folder?prefix=ProjectFiles"))
+        {
+            _out.WriteLine($"folder ProjectFiles -> {(int)resp.StatusCode}");
+            Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+        }
+
+        using (var resp = await Http.PostAsJsonAsync("/api/knowledge/upload/init",
+            new { relativePath = "Chat/_test/knowledge6-cross/x.txt", totalSize = 1L }))
+        {
+            _out.WriteLine($"init Chat/... -> {(int)resp.StatusCode}");
+            Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+        }
+    }
+
+    [Theory(DisplayName = "TC-KAPI-05 各合法业务根（Knowledge/MyFiles/Customer/Finance/Personnel）上传/判存/下载/删除均可用")]
+    [InlineData("Knowledge")]
+    [InlineData("MyFiles")]
+    [InlineData("Customer")]
+    [InlineData("Finance")]
+    [InlineData("Personnel")]
+    public async Task AllowedChannelRoots_WorkEndToEnd(string domain)
+    {
+        RequireServer();
+        var guid = Guid.NewGuid().ToString("N");
+        var rel = $"{domain}/_test/knowledge6-allowed/{guid}/probe.txt";
+        var localPath = Path.Combine(ServerKnowledgeRoot, rel.Replace('/', '\\'));
+        var content = Encoding.UTF8.GetBytes("allowed-domain-body");
+        try
+        {
+            // init → chunk → complete（上传）
+            await UploadViaEndpointAsync(rel, content);
+
+            // exists
+            using (var resp = await Http.PostAsJsonAsync("/api/knowledge/upload/exists",
+                new { paths = new[] { rel } }))
+            {
+                Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+                using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+                var existing = doc.RootElement.GetProperty("existing").EnumerateArray()
+                    .Select(e => e.GetString()).ToList();
+                Assert.Contains(rel, existing);
+            }
+
+            // download（全量，逐字节）
+            var escaped = string.Join("/", rel.Split('/').Select(Uri.EscapeDataString));
+            using (var resp = await Http.GetAsync($"/api/knowledge/files/{escaped}"))
+            {
+                Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+                Assert.Equal(content, await resp.Content.ReadAsByteArrayAsync());
+            }
+
+            // delete
+            using (var resp = await Http.PostAsJsonAsync("/api/knowledge/delete",
+                new { relativePath = rel }))
+            {
+                Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+                using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+                Assert.Equal("file", doc.RootElement.GetProperty("kind").GetString());
+                Assert.Equal(1, doc.RootElement.GetProperty("deletedFiles").GetInt32());
+            }
+
+            var cos = CosTestConfig.CreateStorage();
+            if (cos is not null)
+                Assert.Null(await cos.HeadObjectAsync($"QQCPA/{rel}"));
+        }
+        finally
+        {
+            CleanupCosPrefix($"QQCPA/{domain}/_test/knowledge6-allowed/{guid}/");
+            try { Directory.Delete(Path.GetDirectoryName(localPath)!, true); } catch { }
+        }
+    }
+
+    [Theory(DisplayName = "TC-KAPI-06 禁止首段（Chat/ProjectFiles/Legacy/_test）的 download/exists/init/delete 一律 400")]
+    [InlineData("Chat/_test/knowledge6-cross/x.txt")]
+    [InlineData("ProjectFiles/_test/knowledge6-cross/x.txt")]
+    [InlineData("Legacy/_test/knowledge6-cross/x.txt")]
+    [InlineData("_test/knowledge6-cross/x.txt")]
+    public async Task DisallowedChannelRoots_Rejected(string rel)
+    {
+        RequireServer();
+
+        var escaped = string.Join("/", rel.Split('/').Select(Uri.EscapeDataString));
+        using (var resp = await Http.GetAsync($"/api/knowledge/files/{escaped}"))
+            Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+
+        using (var resp = await Http.PostAsJsonAsync("/api/knowledge/upload/exists",
+            new { paths = new[] { rel } }))
+            Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+
+        using (var resp = await Http.PostAsJsonAsync("/api/knowledge/upload/init",
+            new { relativePath = rel, totalSize = 1L }))
+            Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+
+        using (var resp = await Http.PostAsJsonAsync("/api/knowledge/delete",
+            new { relativePath = rel }))
+            Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
     }
 
     /// <summary>镜像客户端 ComputeUploadId：SHA256("knowledge|rel|size") 前 32 位小写。</summary>

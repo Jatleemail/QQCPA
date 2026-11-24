@@ -41,6 +41,15 @@ public class ProjectFileManageE2ETests
                                     && m.FilePath.StartsWith(prefix)).ExecuteDelete();
         try { Directory.Delete(Path.Combine(FilesRoot, ProjectId.ToString(), prefix), true); } catch { }
         try { Directory.Delete(Path.Combine(ChatRoot, ProjectId.ToString(), prefix), true); } catch { }
+        // COS 迁移后 exists 读 COS：残留对象会让续传判定误以为文件已上传（跳过 → 本地无文件）。
+        // 与 ChatUploadManagerTests.ResetFolder 同款：无凭据时 storage 为 null（无操作），失败尽力而为。
+        try
+        {
+            var cos = CosTestConfig.CreateStorage();
+            cos?.DeletePrefixAsync($"QQCPA/ProjectFiles/{ProjectId}/{prefix}/").GetAwaiter().GetResult();
+            cos?.DeletePrefixAsync($"QQCPA/Chat/{ProjectId}/{prefix}/").GetAwaiter().GetResult();
+        }
+        catch { }
         var tempDir = Path.Combine(FilesRoot, "_temp");
         if (Directory.Exists(tempDir))
             foreach (var p in Directory.EnumerateFiles(tempDir, "*.part"))
@@ -142,11 +151,10 @@ public class ProjectFileManageE2ETests
     {
         ChatUploadManagerTests.RequireNoAppProcess();
         RequireServer();
-        var serverPath = Path.Combine(FilesRoot, ProjectId.ToString(), "PfDl", "a.dat");
-        Directory.CreateDirectory(Path.GetDirectoryName(serverPath)!);
         var content = new byte[10000];
         new Random(42).NextBytes(content);
-        File.WriteAllBytes(serverPath, content);
+        // 下载读 COS：经上传端点造数据（双写 COS+本地）
+        await ServerProbeFiles.UploadAsync("projectfiles", ProjectId, "PfDl/a.dat", content);
         var targetDir = Path.Combine(Path.GetTempPath(), "qqcpa-pfdl-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(targetDir);
         try
@@ -166,8 +174,8 @@ public class ProjectFileManageE2ETests
         finally
         {
             try { Directory.Delete(targetDir, true); } catch { }
-            try { File.Delete(serverPath); } catch { }
             try { Directory.Delete(Path.Combine(FilesRoot, ProjectId.ToString(), "PfDl"), true); } catch { }
+            ServerProbeFiles.CleanupCos("projectfiles", ProjectId, "PfDl");
         }
     }
 
@@ -177,10 +185,10 @@ public class ProjectFileManageE2ETests
         RequireServer();
         var prefix = $"PfDlFolder-{Guid.NewGuid():N}";
         var root = Path.Combine(FilesRoot, ProjectId.ToString(), prefix);
-        Directory.CreateDirectory(Path.Combine(root, "sub"));
-        File.WriteAllBytes(Path.Combine(root, "a.txt"), new byte[100]);
-        File.WriteAllBytes(Path.Combine(root, "b.bin"), new byte[5000]);
-        File.WriteAllBytes(Path.Combine(root, "sub", "c.txt"), new byte[200]);
+        // 清单读 COS：经上传端点造数据（本地副本由双写生成，下载端仍从本地读取）
+        await ServerProbeFiles.UploadAsync("projectfiles", ProjectId, $"{prefix}/a.txt", new byte[100]);
+        await ServerProbeFiles.UploadAsync("projectfiles", ProjectId, $"{prefix}/b.bin", new byte[5000]);
+        await ServerProbeFiles.UploadAsync("projectfiles", ProjectId, $"{prefix}/sub/c.txt", new byte[200]);
         var targetRoot = Path.Combine(Path.GetTempPath(), "qqcpa-pfdlf-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(targetRoot);
         File.WriteAllBytes(Path.Combine(targetRoot, "a.txt"), new byte[100]);       // 已完整 → 跳过
@@ -201,6 +209,7 @@ public class ProjectFileManageE2ETests
         {
             try { Directory.Delete(targetRoot, true); } catch { }
             try { Directory.Delete(root, true); } catch { }
+            ServerProbeFiles.CleanupCos("projectfiles", ProjectId, prefix);
         }
     }
 }

@@ -161,10 +161,18 @@ public class ChatFolderUploadE2ETests
         BackendSession.LoginAsTestUser();
         const string prefix = "LegacyCompat";
         var dir = Path.Combine(ServerChatRoot, ProjectId.ToString(), prefix);
-        Directory.CreateDirectory(dir);
         var rel = prefix + "/legacy.txt";
         var body = System.Text.Encoding.UTF8.GetBytes("legacy");   // 6 字节
-        File.WriteAllBytes(Path.Combine(dir, "legacy.txt"), body);
+
+        // 下载读 COS：历史消息的文件必须真实存在于 COS。无凭据时按既有约定跳过。
+        var cos = CosTestConfig.CreateStorage(_out);
+        if (cos is null)
+        {
+            _out.WriteLine("无 COS 凭据：跳过历史文件消息下载用例（视为通过）");
+            return;
+        }
+        var cosKey = $"QQCPA/Chat/{ProjectId}/{rel}";
+        await cos.PutObjectAsync(cosKey, new MemoryStream(body, writable: false));
 
         var chat = new ChatService();
         using (var db = new SageLightDbContext())
@@ -188,6 +196,7 @@ public class ChatFolderUploadE2ETests
         {
             using (var db = new SageLightDbContext())
                 db.ProjChatMessages.Where(m => m.GroupId == ProjectId && m.FilePath == rel).ExecuteDelete();
+            try { await cos.DeleteObjectAsync(cosKey); } catch { }
             try { Directory.Delete(dir, true); } catch { }
         }
     }

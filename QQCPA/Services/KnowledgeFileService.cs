@@ -93,6 +93,13 @@ public class KnowledgeFileService
         return (rel, totalSize);
     }
 
+    /// <summary>单路径判存（上传重名检测用）：复用批量 exists 端点，只传 1 条。</summary>
+    internal async Task<bool> ExistsAsync(string relativePath, CancellationToken ct = default)
+    {
+        var result = await GetExistingAsync(new[] { relativePath }, ct);
+        return result.Existing.Count > 0;
+    }
+
     public async Task<ChatUploadExistsResult> GetExistingAsync(IReadOnlyList<string> relPaths,
         CancellationToken ct = default)
     {
@@ -132,14 +139,46 @@ public class KnowledgeFileService
         return new ChatFolderFilesResult(list, doc.RootElement.GetProperty("truncated").GetBoolean());
     }
 
-    /// <summary>下载到 savePath，Range 续传（206 追加 / 200 截断 / 416 视作完成，语义同 ChatFileService）。</summary>
+    /// <summary>下载到 savePath，Range 续传（206 追加 / 200 截断 / 416 视作完成，语义同 ChatFileService）。
+    /// overwrite=true 时不做续传：先落同目录唯一临时文件，成功后再原子替换目标。否则已有文件长度会被
+    /// 当成“已下载部分”（416 直接保留旧文件；206 旧字节 + 远程尾巴 → 损坏）。审查 I2。</summary>
     public async Task<long> DownloadToFileAsync(string relativePath, string savePath,
-        IProgress<long>? progress = null, CancellationToken ct = default)
+        IProgress<long>? progress = null, CancellationToken ct = default, bool overwrite = false)
+    {
+        var url = BuildDownloadUrl(relativePath);
+        if (!overwrite)
+            return await DownloadResumeAsync(url, savePath, progress, ct);
+
+        var fullSavePath = Path.GetFullPath(savePath);
+        var saveDir = Path.GetDirectoryName(fullSavePath) ?? ".";
+        Directory.CreateDirectory(saveDir);
+        var tempPath = Path.Combine(saveDir,
+            "." + Path.GetFileName(fullSavePath) + "." + Guid.NewGuid().ToString("N") + ".part");
+        try
+        {
+            // 临时文件必然不存在 → 走全量下载（不带 Range）。
+            await DownloadResumeAsync(url, tempPath, progress, ct);
+            File.Move(tempPath, fullSavePath, overwrite: true);
+            return new FileInfo(fullSavePath).Length;
+        }
+        finally
+        {
+            try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { /* 临时文件清理尽力而为 */ }
+        }
+    }
+
+    private static string BuildDownloadUrl(string relativePath)
     {
         var escaped = string.Join("/", (relativePath ?? "").Replace('\\', '/')
             .Split('/', StringSplitOptions.RemoveEmptyEntries)
             .Select(Uri.EscapeDataString));
-        var url = $"{Api}/files/{escaped}";
+        return $"{Api}/files/{escaped}";
+    }
+
+    /// <summary>当前实现语义：目标已存在则带 Range 续传。</summary>
+    private async Task<long> DownloadResumeAsync(string url, string savePath,
+        IProgress<long>? progress, CancellationToken ct)
+    {
         var dir = Path.GetDirectoryName(savePath);
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
         var existing = File.Exists(savePath) ? new FileInfo(savePath).Length : 0;
@@ -165,6 +204,32 @@ public class KnowledgeFileService
             progress?.Report(written);
         }
         return written;
+    }
+
+    /// <summary>创建目录（知识库域）：服务端以 0 字节标记对象 "{rel}/" 表示空目录。
+    /// 返回服务端规范化后的相对路径（与上传/下载同口径）。</summary>
+    public async Task<string> MkdirAsync(string relativePath, CancellationToken ct = default)
+    {
+        var payload = JsonSerializer.Serialize(new { relativePath });
+        using var resp = await _http.PostAsync($"{Api}/mkdir",
+            new StringContent(payload, System.Text.Encoding.UTF8, "application/json"), ct);
+        resp.EnsureSuccessStatusCode();
+        using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
+        return doc.RootElement.GetProperty("path").GetString()!;
+    }
+
+    /// <summary>删除文件或递归删除文件夹（知识库域）。missing 幂等（服务端不返回 404）：
+    /// kind 为 file/folder/missing，deletedFiles 为实际删除的对象数。</summary>
+    public async Task<ProjectFilesDeleteResult> DeleteAsync(string relativePath, CancellationToken ct = default)
+    {
+        var payload = JsonSerializer.Serialize(new { relativePath });
+        using var resp = await _http.PostAsync($"{Api}/delete",
+            new StringContent(payload, System.Text.Encoding.UTF8, "application/json"), ct);
+        resp.EnsureSuccessStatusCode();
+        using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
+        return new ProjectFilesDeleteResult(
+            doc.RootElement.GetProperty("kind").GetString()!,
+            doc.RootElement.GetProperty("deletedFiles").GetInt32());
     }
 
     private async Task<long> GetStatusAsync(string uploadId, CancellationToken ct)
@@ -203,3 +268,7 @@ public class KnowledgeFileService
         return doc.RootElement.GetProperty("path").GetString()!;
     }
 }
+
+/// <summary>delete 响应（camelCase：kind/deletedFiles），与服务端 ProjectFilesDeleteResult 同形。
+/// kind：file/folder/missing。</summary>
+public sealed record ProjectFilesDeleteResult(string Kind, int DeletedFiles);

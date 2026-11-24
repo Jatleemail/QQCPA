@@ -49,12 +49,39 @@ public class ChatFolderDownloadScenarioTests
             .Select(p => Path.GetRelativePath(ServerRoot, p))
             .ToList();
 
+    /// <summary>聊天域 COS 全键：QQCPA/Chat/{projectId}/{prefix}/{相对路径}。</summary>
+    private static string CosKeyOf(string rel) =>
+        $"QQCPA/Chat/{ProjectId}/{RealPrefix}/{rel.Replace('\\', '/')}";
+
+    /// <summary>把本地真实数据补齐到 COS。下载与清单都已改为以 COS 为准，而生产迁移尚未执行，
+    /// 故本场景测试必须在开跑前把这份真实数据放进 COS。只补缺失键（幂等），不删不覆盖已有对象。</summary>
+    private static void EnsureCosSeed(ITestOutputHelper output)
+    {
+        var cos = CosTestConfig.CreateStorage(output);
+        Assert.NotNull(cos);
+        var files = ServerRelativeFiles();
+        var listed = cos!.ListAsync($"QQCPA/Chat/{ProjectId}/{RealPrefix}/", null, int.MaxValue)
+            .GetAwaiter().GetResult();
+        var existing = listed.Items.Select(i => i.Key).ToHashSet(StringComparer.Ordinal);
+        var missing = files.Where(f => !existing.Contains(CosKeyOf(f))).ToList();
+        output.WriteLine($"COS 种子：本地 {files.Count}，COS 已有 {files.Count - missing.Count}，需上传 {missing.Count}");
+        if (missing.Count == 0) return;
+
+        Parallel.ForEach(missing, new ParallelOptions { MaxDegreeOfParallelism = 8 }, rel =>
+        {
+            using var fs = File.OpenRead(Path.Combine(ServerRoot, rel));
+            cos.PutObjectAsync(CosKeyOf(rel), fs).GetAwaiter().GetResult();
+        });
+        output.WriteLine("COS 种子完成");
+    }
+
     [Fact(DisplayName = "TC-FSDL-01 服务端在线：694 文件真实文件夹整包下载，全数成功、抽样逐字节相等、无 .part 残留")]
     public async Task ServerOnline_RealFolder_DownloadsEveryFile()
     {
         var expected = ServerRelativeFiles();
         Assert.True(expected.Count >= 694,
             $"服务端真实数据异常：只剩 {expected.Count} 个文件（应为 694）");
+        EnsureCosSeed(_out);
 
         var target = NewTempDir();
         try
@@ -127,6 +154,7 @@ public class ChatFolderDownloadScenarioTests
         var expected = ServerRelativeFiles();
         Assert.True(expected.Count >= 694,
             $"服务端真实数据异常：只剩 {expected.Count} 个文件（应为 694）");
+        EnsureCosSeed(_out);
 
         var target = NewTempDir();
         try

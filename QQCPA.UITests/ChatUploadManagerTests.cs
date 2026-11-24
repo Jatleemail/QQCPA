@@ -64,6 +64,9 @@ public class ChatUploadManagerTests
             db.ProjUploadTasks.Where(t => t.ProjectId == ProjectId && t.FolderName == prefix).ExecuteDelete();
         }
         try { Directory.Delete(Path.Combine(ServerChatRoot, ProjectId.ToString(), prefix), true); } catch { }
+        // COS 迁移后 exists 读 COS：残留对象会让续传判定误以为文件已上传（跳过 → 本地无文件）。
+        CosTestConfig.CreateStorage()?.DeletePrefixAsync($"QQCPA/Chat/{ProjectId}/{prefix}/")
+            .GetAwaiter().GetResult();
         var tempDir = Path.Combine(ServerChatRoot, "_temp");
         if (Directory.Exists(tempDir))
             foreach (var p in Directory.EnumerateFiles(tempDir, "*.part"))

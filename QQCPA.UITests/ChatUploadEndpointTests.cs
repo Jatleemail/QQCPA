@@ -29,6 +29,34 @@ public class ChatUploadEndpointTests
 
     public ChatUploadEndpointTests(ITestOutputHelper output) => _out = output;
 
+    /// <summary>经聊天上传端点造一个真实文件（COS 迁移后 exists/folder 读 COS，直接写本地盘已不够）。
+    /// 完成双写后本地与 COS 都有该文件。</summary>
+    private static async Task UploadViaEndpointAsync(int projectId, string relativePath, byte[] content)
+    {
+        var fileName = relativePath.Split('/').Last();
+        using (var initResp = await Http.PostAsJsonAsync($"/api/chat/upload/init",
+            new { projectId, relativePath, fileName, totalSize = content.Length }))
+        {
+            initResp.EnsureSuccessStatusCode();
+            using var initDoc = JsonDocument.Parse(await initResp.Content.ReadAsStringAsync());
+            var uploadId = initDoc.RootElement.GetProperty("uploadId").GetString();
+            using var chunkResp = await Http.PostAsync(
+                $"/api/chat/upload/chunk?uploadId={uploadId}&offset=0", new ByteArrayContent(content));
+            chunkResp.EnsureSuccessStatusCode();
+            using var doneResp = await Http.PostAsJsonAsync($"/api/chat/upload/complete",
+                new { uploadId, projectId, relativePath, totalSize = content.Length });
+            doneResp.EnsureSuccessStatusCode();
+        }
+    }
+
+    /// <summary>清理本测试类在 COS 上留下的探测对象（聊天域没有删除端点，直删存储层）。</summary>
+    private static void CleanupCosPrefix(string prefix)
+    {
+        var cos = CosTestConfig.CreateStorage();
+        if (cos is null) return;
+        try { cos.DeletePrefixAsync(prefix).GetAwaiter().GetResult(); } catch { /* 尽力而为 */ }
+    }
+
     private static void RequireServer()
     {
         var resp = Http.GetAsync("/healthz").GetAwaiter().GetResult();
@@ -40,11 +68,10 @@ public class ChatUploadEndpointTests
     {
         RequireServer();
 
-        // 造两个真实文件 + 一个不存在的路径 + 一个非法路径
+        // 造两个真实文件（经上传端点双写 COS+本地）+ 一个不存在的路径 + 一个非法路径
         var dir = Path.Combine(ServerChatRoot, ProjectId.ToString(), "ExistsProbe");
-        Directory.CreateDirectory(dir);
-        File.WriteAllText(Path.Combine(dir, "a.txt"), "a");
-        File.WriteAllText(Path.Combine(dir, "b.txt"), "bb");
+        await UploadViaEndpointAsync(ProjectId, "ExistsProbe/a.txt", "a"u8.ToArray());
+        await UploadViaEndpointAsync(ProjectId, "ExistsProbe/b.txt", "bb"u8.ToArray());
 
         try
         {
@@ -68,6 +95,7 @@ public class ChatUploadEndpointTests
         finally
         {
             try { Directory.Delete(dir, true); } catch { }
+            CleanupCosPrefix($"QQCPA/Chat/{ProjectId}/ExistsProbe/");
         }
     }
 
@@ -76,9 +104,9 @@ public class ChatUploadEndpointTests
     {
         RequireServer();
 
-        var dir = Path.Combine(ServerChatRoot, ProjectId.ToString(), "FolderProbe", "sub");
-        Directory.CreateDirectory(dir);
-        File.WriteAllText(Path.Combine(dir, "c.txt"), "ccc");
+        var dir = Path.Combine(ServerChatRoot, ProjectId.ToString(), "FolderProbe");
+        // 清单读 COS：经上传端点造数据
+        await UploadViaEndpointAsync(ProjectId, "FolderProbe/sub/c.txt", "ccc"u8.ToArray());
 
         try
         {
@@ -115,6 +143,7 @@ public class ChatUploadEndpointTests
         finally
         {
             try { Directory.Delete(Path.Combine(ServerChatRoot, ProjectId.ToString(), "FolderProbe"), true); } catch { }
+            CleanupCosPrefix($"QQCPA/Chat/{ProjectId}/FolderProbe/");
         }
     }
 
@@ -206,10 +235,9 @@ public class ChatUploadEndpointTests
         RequireServer();
 
         var dir = Path.Combine(ServerChatRoot, ProjectId.ToString(), "RangeProbe");
-        Directory.CreateDirectory(dir);
         var payload = new byte[5000];
         new Random(21).NextBytes(payload);
-        File.WriteAllBytes(Path.Combine(dir, "r.bin"), payload);
+        await UploadViaEndpointAsync(ProjectId, "RangeProbe/r.bin", payload);
 
         try
         {
@@ -227,6 +255,7 @@ public class ChatUploadEndpointTests
         finally
         {
             try { Directory.Delete(dir, true); } catch { }
+            CleanupCosPrefix($"QQCPA/Chat/{ProjectId}/RangeProbe/");
         }
     }
 
@@ -336,8 +365,7 @@ public class ChatUploadEndpointTests
         RequireServer();
 
         var dir = Path.Combine(ServerChatRoot, ProjectId.ToString(), "ReReviewProbe");
-        Directory.CreateDirectory(dir);
-        File.WriteAllText(Path.Combine(dir, "ok.txt"), "ok");
+        await UploadViaEndpointAsync(ProjectId, "ReReviewProbe/ok.txt", "ok"u8.ToArray());
 
         try
         {
@@ -363,6 +391,7 @@ public class ChatUploadEndpointTests
         finally
         {
             try { Directory.Delete(dir, true); } catch { }
+            CleanupCosPrefix($"QQCPA/Chat/{ProjectId}/ReReviewProbe/");
         }
     }
 }
