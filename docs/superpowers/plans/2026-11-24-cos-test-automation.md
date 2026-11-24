@@ -234,12 +234,28 @@ GetRowByIndex(0) 失败：同上
 
 ### 对七条用例的落地含义
 
+**隔离约束（评审 C1）**：除用例 4（知识库保留真实点击）外，所有上传类用例都不走外部
+FileServer 的 `ChatFileService`/`ChatService`，改为在测试进程内按 L1 同一拼装构造服务端服务：
+`new ChatUploadService(临时灾备根, ICosStorage, "QQCPA/_test/Chat" | "QQCPA/_test/ProjectFiles")`
+（知识库用 `"QQCPA/_test"` + rel 以 `Knowledge/` 开头），再用
+`Init / AppendChunkAsync / Complete / CreateDirectory / Delete` 直调，写入只落 `_test` 前缀。
+`ICosStorage` 与三参构造器属 2026-11-23 计划 Task 1/2，尚未存在，故骨架只写注释。
+
+**键布局（评审 I1，2026-11-22 设计 §COS 键布局）**：聊天
+`QQCPA/Chat/{projectId}/{rel}`、项目文件 `QQCPA/ProjectFiles/{projectId}/{rel}`、
+知识库 `QQCPA/Knowledge/...`；测试隔离把首段换成 `QQCPA/_test`。**所有域最终键均待校准**
+（以 2026-11-23 实现落地的 `CosKey`/`cosBaseKey` 规则为准）。
+
+**渲染断言的半边（评审 I3）**：项目右列/文件面板的 UIA 导航不可用，渲染断言改引进程内先例
+`ProjectChatPanelRenderTests.cs` / `ProjectFilePanelRenderTests.cs`；知识库为
+`KnowledgeUploadTabUiTests.cs`。
+
 | Fact | 采用的路径 |
 |---|---|
-| 聊天文件上传 | 降级：`ChatFileService.UploadFileAsync` + `ChatService.AddFileMessageAsync`（同 UI 处理器） |
-| 项目文件上传 | 降级：`ChatFileService(…,"projectfiles").UploadFileAsync` |
-| 项目文件下载 | 降级：`ChatFileService.DownloadToFileAsync` + 源字节比对 |
-| 知识库上传走 HTTP | **真实点击优先**：BarButtonItem「上传文件」+ `DriveFileDialog`；降级 `KnowledgeFileService` |
-| 文件删除 | 降级：`ChatFileService.DeleteAsync`（知识库侧 `FileService.DeleteFileAsync`） |
-| 新建空文件夹 | 降级：`ChatFileService.CreateDirectoryAsync`（项目文件面板无「新建文件夹」按钮） |
-| 重名自动 (1) | HTTP 连续两次同名上传；注意 `KnowledgeUploadTab` 现有「判存跳过」会阻止第二次落对象 |
+| 聊天文件上传 | 降级：进程内 `ChatUploadService(…, "QQCPA/_test/Chat")` Init/Append/Complete；渲染半边 `ProjectChatPanelRenderTests` |
+| 项目文件上传 | 降级：进程内 `ChatUploadService(…, "QQCPA/_test/ProjectFiles")`；渲染半边 `ProjectFilePanelRenderTests` |
+| 项目文件下载 | 降级：同一进程内服务先上传 → `ChatUploadService.OpenReadAsync`（Task 5）或 `ICosStorage.GetObjectAsync` 直读比对；渲染半边同上 |
+| 知识库上传走 HTTP | **真实点击优先**：BarButtonItem「上传文件」+ `DriveFileDialog`；**前置：FileServer 须先具备 `_test` 前缀覆盖机制（2026-11-23 待办）**；降级仍走进程内 `ChatUploadService(…, "QQCPA/_test")` |
+| 文件删除 | 降级：进程内 `ChatUploadService.Delete(projectId, rel)`；渲染半边 `ProjectFilePanelRenderTests` |
+| 新建空文件夹 | 降级：进程内 `ChatUploadService.CreateDirectory(projectId, rel)`（客户端 API 为 `ChatFileService.CreateProjectDirectoryAsync`）；项目文件面板无「新建文件夹」按钮 |
+| 重名自动 (1) | 进程内 `ChatUploadService(…, "QQCPA/_test")` 同名上传两次；注意当前 Complete 同键覆盖、`KnowledgeUploadTab` 判存跳过，均会阻止 `(1)` 落对象 |

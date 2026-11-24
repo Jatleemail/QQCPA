@@ -293,10 +293,16 @@ public class CosUiProbeTests
             return;
         }
 
-        UiHelpers.SetTextSafe(box, sentinel);
+        // SetTextSafe 会吞异常并返回 false；必须先断言写入成功，否则「清除后为空」可能只是
+        // 一开始就没写进去的假象，会把「ItemClick 未触发」误判成「触发」。
+        var setOk = UiHelpers.SetTextSafe(box, sentinel);
         UiHelpers.Sleep(300);
         var before = ReadText(box);
-        _out.WriteLine($"[{tag}] 清除判定：写入后 TxtFileName='{before}'");
+        _out.WriteLine($"[{tag}] 清除判定·写入：SetTextSafe={setOk}, TxtFileName='{before}'");
+        AddRow(tag, "清除判定·写入", "TxtFileName", $"SetTextSafe={setOk}, before='{before}'", "-", "-",
+            null, null, null, 1);
+        Assert.True(setOk, "SetTextSafe 写入哨兵串失败（ValuePattern/文本回退都不可用），无法判定 ItemClick");
+        Assert.Equal(sentinel, before);
 
         var clear = SafeFindAll(win, cf => cf.ByName("清除"))
             .FirstOrDefault(el => Safe(() => el.ControlType.ToString()) == "Button");
@@ -312,16 +318,19 @@ public class CosUiProbeTests
         catch (Exception ex) { _out.WriteLine($"[{tag}] 「清除」Invoke 抛异常：{ex.GetType().Name}: {ex.Message}"); }
 
         var cleared = false;
+        var after = before;
         for (var i = 0; i < 50 && !cleared; i++)
         {
-            var now = ReadText(box);
-            cleared = now.Length == 0;
+            after = ReadText(box);
+            cleared = after.Length == 0;
             if (!cleared) Thread.Sleep(100);
         }
         _out.WriteLine($"[{tag}] 清除判定结果：ItemClick {(cleared ? "被触发（输入框已清空）" : "未触发（输入框仍为哨兵串）")}");
         AddRow(tag, "BarButtonItem Invoke 判定", "(按名)", "清除（判定用）",
             Safe(() => clear.ControlType.ToString()), Safe(() => clear.ClassName),
             SafeBool(() => clear.Patterns.Invoke.IsSupported), null, null, 1);
+        AddRow(tag, "清除判定·清除后", "TxtFileName", $"before='{before}', after='{after}'", "-", "-",
+            null, null, null, 1);
         AddRow(tag, "判定结果", "-", cleared ? "ItemClick 触发" : "ItemClick 未触发", "-", "-", null, null, null, 1);
     }
 

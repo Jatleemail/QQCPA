@@ -2,9 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Net.Http;
-using System.Text;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace QQCPA.UITests;
 
@@ -22,15 +20,30 @@ namespace QQCPA.UITests;
 ///   文件对话框」。
 /// - 项目列表页的 DevExpress 网格对 UIA <b>不暴露可选中行</b>（Grid.RowCount 有值，但
 ///   Grid.Select/GetRowByIndex 抛 NullReferenceException 或 0 行），右列（群聊 + 文件管理）
-///   无法用 UIA 展开；替代入口「新增」在本机 15 秒内也未打开「新增项目」窗。故项目文件 /
-///   聊天的上传、下载、删除、新建目录一律走「进程内直调同一服务层」——先例
-///   ChatFolderUploadE2ETests（ChatUploadManager）与 ProjectFileManageE2ETests
-///   （ChatFileService）。若将来项目窗可被自动化打开，再升级为真实点击。
-/// - 聊天面板/项目文件面板的入口本身是标准 WPF Button / DevExpress SimpleButton
-///   （进程内发现），不是 BarButtonItem。
+///   无法用 UIA 展开；替代入口「新增」在本机 15 秒内也未打开「新增项目」窗。
 ///
-/// **隔离与清理**：所有写入一律落在 COS <c>QQCPA/_test/</c> 前缀，Dispose 清理
-/// （同时删本地临时目录；DB 侧消息/任务行由各用例自行清理）。
+/// **隔离策略（评审 C1）**：除用例 4（知识库真实点击）外，所有上传类用例一律**不走外部
+/// FileServer 的客户端服务**（`ChatFileService` / `ChatService`），而是在测试进程内按 L1
+/// 的同一拼装方式直接构造服务端服务：
+///     var cos = new CosStorageService(bucket, region, secretId, secretKey);      // 2026-11-23 Task 1
+///     var svc = new ChatUploadService(localTempRoot, cos, "QQCPA/_test/Chat");    // Task 2 新构造器
+/// 再走 Init / AppendChunkAsync / Complete / CreateDirectory / Delete，
+/// 把写入限制在 <c>QQCPA/_test/</c> 前缀，绝不碰生产前缀 <c>QQCPA/</c>。
+/// `ICosStorage` 与三参 `ChatUploadService` 需等 2026-11-23 计划落地后才存在，故本文件当前
+/// 只能以注释记录调用方式，不引用这些尚不存在的类型。
+///
+/// **键布局（评审 I1，按 2026-11-22 设计 §COS 键布局）**：
+/// 聊天 <c>QQCPA/Chat/{projectId}/{rel}</c>、项目文件 <c>QQCPA/ProjectFiles/{projectId}/{rel}</c>、
+/// 知识库 <c>QQCPA/Knowledge/...</c>。测试隔离前缀把首个 <c>QQCPA</c> 段替换为
+/// <c>QQCPA/_test</c>。**所有域的最终键均标注「待校准」**——以 2026-11-23 实现落地时的
+/// `CosKey` / `cosBaseKey` 规则为准。
+///
+/// **导航渲染断言的半边（评审 I3）**：项目右列/项目文件面板的 UIA 导航不可用，渲染断言改用
+/// 进程内构造的既有先例 `ProjectChatPanelRenderTests.cs` 与 `ProjectFilePanelRenderTests.cs`；
+/// 知识库上传 Tab 的渲染先例为 `KnowledgeUploadTabUiTests.cs`。
+///
+/// **清理**：所有测试对象落 <c>QQCPA/_test/</c>；Dispose 删本地临时目录，实现后另删 COS 键
+/// （见 Dispose 的 TODO）。DB 侧任务/消息行由实现用例自行清理。
 /// </summary>
 [Collection("QQCPA App")]
 [Trait("Category", "CosUiE2E")]
@@ -42,10 +55,7 @@ public class CosUiE2EFacts : IDisposable
     /// <summary>现有端到端用例统一使用的项目（见 ChatFolderUploadE2ETests / ProjectFileManageE2ETests）。</summary>
     private const int ProjectId = 52987;
 
-    private static readonly TimeSpan Terminal = TimeSpan.FromMinutes(10);
-
     private readonly AppFixture _fx;
-    private readonly ITestOutputHelper _out;
 
     /// <summary>本用例创建过的 COS 键（实现后由 Dispose 删除）。</summary>
     private readonly List<string> _createdCosKeys = new();
@@ -53,11 +63,7 @@ public class CosUiE2EFacts : IDisposable
     /// <summary>本用例创建的本地临时目录（Dispose 递归删除）。</summary>
     private readonly List<string> _tempDirs = new();
 
-    public CosUiE2EFacts(AppFixture fx, ITestOutputHelper output)
-    {
-        _fx = fx;
-        _out = output;
-    }
+    public CosUiE2EFacts(AppFixture fx) => _fx = fx;
 
     // ================================================================== 用例 1
 
@@ -67,29 +73,38 @@ public class CosUiE2EFacts : IDisposable
         RequireCosFeature();
 
         // ------------------ 实现步骤（COS 功能落地后补全） ------------------
-        // 探针结论：右列无法经 UIA 展开 → 走进程内直调；入口处理器是
-        // ProjectChatPanel.UploadFileBtn_Click → UploadPathsAsync → UploadSingleAsync：
-        //     _file.UploadFileAsync(projectId, relativePath, localPath)   // 字节走 /api/chat
-        //     _chat.AddFileMessageAsync(projectId, name, rel, size)
+        // 探针结论：右列无法经 UIA 展开；为把写入限制在 _test 前缀，**不走外部 FileServer 的
+        // ChatFileService / ChatService**，改在测试进程内按 L1 同一拼装直接驱动服务端服务
+        // （2026-11-23 计划 Task 2 的测试接线）：
+        //     var cos = new CosStorageService(bucket, region, secretId, secretKey);   // Task 1
+        //     var localRoot = NewTempDir();                                         // 灾备副本根
+        //     var svc = new ChatUploadService(localRoot, cos, "QQCPA/_test/Chat");  // Task 2 构造器
         //
-        // 1) RequireServer(); RequireLogin(); CosTestConfig.RequireCos();
-        // 2) BackendSession.LoginAsTestUser();
-        //    var chat = new ChatService();
-        //    await chat.EnsureMembersAsync(ProjectId);
-        //    Assert.True(chat.CanAccessProjectChat(ProjectId), "liujw 对项目 52987 无群聊权限");
-        //    await chat.JoinProjectAsync(ProjectId);
-        // 3) var run = NewRunPrefix("Chat");
-        //    var local = MakeTempFile("cos-chat.txt", Encoding.UTF8.GetBytes("COS UI E2E chat"));
-        //    var rel = "CosUiE2E/" + run + "cos-chat.txt";
-        // 4) using var svc = new ChatFileService();                       // 聊天域默认构造函数
-        //    var (relOnServer, size) = await svc.UploadFileAsync(ProjectId, rel, local, progress: null);
-        //    await chat.AddFileMessageAsync(ProjectId, "cos-chat.txt", relOnServer, size);
-        // 5) TrackCosKey(TestRoot + "Chat/" + relOnServer);
-        //    var head = CosReadOnlyAsserts.HeadOrNull(TestRoot + "Chat/" + relOnServer);
+        // 导航渲染断言的半边（UIA 不可达 → 进程内渲染直测，先例 ProjectChatPanelRenderTests.cs）：
+        //     在 STA 线程构造 new ProjectChatPanel()，断言上传按钮/消息列表等渲染存在；
+        //     与上传字节断言相互独立，二者合起来覆盖「渲染 + 存储」两半。
+        //
+        // 具体步骤：
+        // 1) RequireLogin(); CosTestConfig.RequireCos();
+        //    // 本用例不经外部 FileServer；RequireServer() 只在需要端到端复核时加。
+        // 2) var run = NewRunPrefix();                       // 不再额外拼 "CosUiE2E/"
+        //    var body = new byte[] { ... };
+        //    var local = MakeTempFile("cos-chat.txt", body);
+        //    var rel = run + "cos-chat.txt";
+        // 3) var init = svc.Init(ProjectId, rel, body.Length);
+        //    using (var fs = File.OpenRead(local))
+        //        await svc.AppendChunkAsync(init.UploadId, 0, fs);
+        //    var done = svc.Complete(init.UploadId, ProjectId, rel, body.Length);
+        //    Assert.Equal(body.Length, done.Size);
+        // 4) var key = TestRoot + "Chat/" + ProjectId + "/" + rel;
+        //    // ⚠ 待校准：以 2026-11-23 实现落地的 CosKey/cosBaseKey 规则为准
+        //    TrackCosKey(key);
+        //    var head = CosReadOnlyAsserts.HeadOrNull(key);
         //    Assert.NotNull(head);
-        //    Assert.Equal(new FileInfo(local).Length, head!.Size);
-        // 6) 断言 DB：ProjChatMessages 出现 MessageType=1、FilePath=relOnServer。
-        // 7) 清理：删除该消息/任务行；Dispose 删 COS 键与临时目录。
+        //    Assert.Equal(body.Length, head!.Size);
+        // 5) 导航渲染断言：ProjectChatPanelRenderTests.cs 同款进程内构造与控件断言。
+        // 6) 清理：Dispose 删 COS 键 + 本地临时目录；本用例不经客户端，故无 ProjChatMessages 行。
+        //    （消息气泡落库/渲染由 ProjectChatPanelRenderTests 与 L1 端点测试覆盖。）
         // -------------------------------------------------------------------
     }
 
@@ -101,22 +116,27 @@ public class CosUiE2EFacts : IDisposable
         RequireCosFeature();
 
         // ------------------ 实现步骤 ------------------
-        // 探针结论：项目文件面板经 UIA 不可达 → 进程内直调；与 UI「上传文件」同一服务层：
-        // ProjectFilePanel.UploadFileBtn_Click → UploadPathsAsync → UploadFilesInlineAsync：
-        //     _file.UploadFileAsync(projectId, rel, localPath, progress, ct)   // /api/projectfiles
+        // 进程内拼装（L1 同一路径，cosBaseKey 换成 _test）：
+        //     var svc = new ChatUploadService(NewTempDir(), cos,
+        //                                     "QQCPA/_test/ProjectFiles");   // Task 2 构造器
         //
-        // 1) RequireServer(); RequireLogin(); CosTestConfig.RequireCos();
-        // 2) BackendSession.LoginAsTestUser();
-        // 3) var run = NewRunPrefix("ProjectFiles");
-        //    var local = MakeTempFile("cos-project.txt", Encoding.UTF8.GetBytes("COS UI E2E project"));
-        //    var rel = "CosUiE2E/" + run + "cos-project.txt";
-        // 4) using var svc = new ChatFileService(null, "projectfiles");
-        //    await svc.UploadFileAsync(ProjectId, rel, local, progress: null);
-        // 5) TrackCosKey(TestRoot + "ProjectFiles/" + rel);
-        //    Assert.NotNull(CosReadOnlyAsserts.HeadOrNull(TestRoot + "ProjectFiles/" + rel));
-        // 6) 断言列表刷新可见：可构造 ProjectFilePanel.NavigateToPathAsync(run)（进程内 STA），
-        //    或直接 ListAll 断言 COS 清单包含该对象。
-        // 7) 清理：Dispose 删 COS 键；必要时删除服务端目录。
+        // 导航渲染断言的半边（UIA 不可达 → 进程内渲染直测，先例 ProjectFilePanelRenderTests.cs）：
+        //     STA 线程构造 new ProjectFilePanel()，断言 UploadFileBtn/UploadFolderBtn/DownloadBtn/
+        //     DeleteBtn/RefreshBtn/FileGrid 等控件与列结构渲染存在（不调用 LoadAsync，避免外部服务）。
+        //
+        // 1) RequireLogin(); CosTestConfig.RequireCos();
+        // 2) var run = NewRunPrefix();
+        //    var body = new byte[] { ... };
+        //    var local = MakeTempFile("cos-project.txt", body);
+        //    var rel = run + "cos-project.txt";
+        // 3) init/chunk/complete 同用例 1，但 projectId=ProjectId，rel=rel：
+        //      svc.Init(ProjectId, rel, body.Length) → AppendChunkAsync → Complete(ProjectId, rel)
+        // 4) var key = TestRoot + "ProjectFiles/" + ProjectId + "/" + rel;
+        //    // ⚠ 待校准：以 2026-11-23 CosKey/cosBaseKey 规则为准
+        //    TrackCosKey(key);
+        //    Assert.NotNull(CosReadOnlyAsserts.HeadOrNull(key));
+        // 5) 导航渲染断言：ProjectFilePanelRenderTests.cs 同款进程内断言。
+        // 6) 清理：Dispose 删 COS 键与临时目录。
         // -------------------------------------------------------------------
     }
 
@@ -128,18 +148,26 @@ public class CosUiE2EFacts : IDisposable
         RequireCosFeature();
 
         // ------------------ 实现步骤 ------------------
-        // 1) RequireServer(); RequireLogin(); CosTestConfig.RequireCos();
-        // 2) 先上传一份已知字节的测试文件（同用例 2），得到 rel 与源字节。
-        // 3) 下载走与面板「下载」处理器同一服务层（ProjectFilePanel.DownloadSingleAsync）：
-        //      using var svc = new ChatFileService(null, "projectfiles");
-        //      var target = Path.Combine(NewTempDir(), "downloaded.bin");
-        //      await svc.DownloadToFileAsync(ProjectId, rel, target, new Progress<long>(_ => { }));
-        // 4) 内容一致：File.ReadAllBytes(target) 与源字节 SequenceEqual。
-        // 5) 与 COS 副本一致：用 COS SDK GetObjectRequest 读回 QQCPA/_test/ProjectFiles/{rel}
-        //    （CosReadOnlyAsserts 目前只有 Head/List；实现时补一个只读 GetBytes 辅助，
-        //     或在本用例内用 CosTestConfig.CreateClient().GetObject 读取，注意零写入）。
-        // 6) 断点续传归 L1（ChatFolderDownloadScenarioTests 先例），本 UI 用例只验完整下载。
-        // 7) 清理：删本地临时目录 + COS 测试对象。
+        // 上传侧同样走进程内 ChatUploadService（_test 前缀），下载侧走 2026-11-23 Task 5 新增的
+        // 服务端读取（ChatUploadService.OpenReadAsync）或 ICosStorage.GetObjectAsync 直读 COS；
+        // **不使用外部 FileServer 的 ChatFileService.DownloadToFileAsync**。
+        //
+        // 导航渲染断言的半边：ProjectFilePanelRenderTests.cs（进程内渲染直测）。
+        //
+        // 1) RequireLogin(); CosTestConfig.RequireCos();
+        // 2) var run = NewRunPrefix();
+        //    var body = new byte[] { ... };                    // 已知内容
+        //    var local = MakeTempFile("downloaded-source.bin", body);
+        //    var rel = run + "downloaded-source.bin";
+        // 3) 用 `new ChatUploadService(tempRoot, cos, "QQCPA/_test/ProjectFiles")` 的
+        //    Init/AppendChunkAsync/Complete(ProjectId, rel, body.Length) 先上传；
+        //    var key = TestRoot + "ProjectFiles/" + ProjectId + "/" + rel;   // ⚠ 待校准
+        // 4) 读回 COS：Task 5 落地后用 svc.OpenReadAsync(...) 取流；
+        //    当前可用 CosTestConfig.CreateClient().GetObject 直读 key（只读）；
+        //    把读回字节与 body 逐字节比对（SequenceEqual）。
+        // 5) 同时断言本地灾备副本 <localRoot>/{ProjectId}/{rel} 与源文件字节一致。
+        // 6) 导航渲染断言：ProjectFilePanelRenderTests.cs 同款进程内断言。
+        // 7) 清理：Dispose 删 COS 键、本地临时目录与灾备根。
         // -------------------------------------------------------------------
     }
 
@@ -152,23 +180,27 @@ public class CosUiE2EFacts : IDisposable
 
         // ------------------ 实现步骤 ------------------
         // 探针结论：知识库上传 Tab 的「上传文件」是 BarButtonItem，UIA Invoke 可触发 ItemClick
-        // （本机已用同型「清除」自证），因此**优先走真实点击**：
+        // （本机已用同型「清除」自证），因此本用例**保留真实点击路径**。
         //
-        // 路径 A（真实 UI）：
+        // ⚠ 前置（评审补充）：FileServer 须先具备 _test 前缀覆盖机制（2026-11-23 计划待办）。
+        //    否则真实点击会把测试对象写进生产前缀 QQCPA/Knowledge/...，违反「零写入生产前缀」。
+        //    该机制落地前，本用例的真实点击路径不得执行。
+        //
+        // 路径 A（真实 UI，需上述 _test 覆盖机制）：
         // 1) RequireServer(); RequireLogin(); CosTestConfig.RequireCos();
-        // 2) TestNavigator.OpenKnowledgeOverview(_fx, _out) → BtnSearch → 文件搜索窗 → 切「上传」页签；
+        // 2) TestNavigator.OpenKnowledgeOverview(_fx) → BtnSearch → 文件搜索窗 → 切「上传」页签；
         // 3) 点 UIA Name=「上传文件」的 BarButtonItem（ByControlType(Button).And(ByName)）；
         // 4) UiHelpers.DriveFileDialog(_fx.App, _fx.Automation, "选择文件上传", local, "打开")；
-        // 5) 等 KnowledgeUploadTab 状态行/列表出现该文件（可轮询 StatusText 或表格行）。
+        // 5) 等 KnowledgeUploadTab 状态行/列表出现该文件；走 HTTP /api/knowledge/* 通道。
         //
-        // 路径 B（降级，若文件对话框无法驱动）：
-        //    BackendSession.LoginAsTestUser();
-        //    using var http = new KnowledgeFileService();
-        //    await http.UploadFileAsync(rel, local);      // /api/knowledge/* 分块通道
+        // 路径 B（降级，仍走进程内 ChatUploadService，不碰外部客户端）：
+        //    var svc = new ChatUploadService(NewTempDir(), cos, "QQCPA/_test");  // knowledge cosBaseKey
+        //    var rel = "Knowledge/" + run + "cos-knowledge.txt";               // rel 以 Knowledge/ 开头
+        //    init/chunk/complete 同上（知识库重载无 projectId）。
         //
-        // 断言：COS 出现 QQCPA/_test/Knowledge/... 对象（键映射以 2026-11-23 实现落地时校准；
-        //       本用例按设计目标使用 TestRoot + "Knowledge/" 前缀），并断言请求走 HTTP：
-        //       可在 FileServer 侧或通过「FTP 目录无新增文件」证明走的是 HTTP 通道。
+        // 断言：COS 出现 TestRoot + "Knowledge/" + rel（⚠ 待校准：以 2026-11-23 实现键规则为准；
+        //       知识库无 projectId 段）。
+        // 导航渲染断言的半边：知识库上传 Tab 的渲染先例 KnowledgeUploadTabUiTests.cs（进程内 STA）。
         // 清理：删 COS 键 + DB File_Management 测试记录 + 本地临时目录。
         // -------------------------------------------------------------------
     }
@@ -181,15 +213,23 @@ public class CosUiE2EFacts : IDisposable
         RequireCosFeature();
 
         // ------------------ 实现步骤 ------------------
-        // 1) RequireServer(); RequireLogin(); CosTestConfig.RequireCos();
-        // 2) 先上传一份项目文件（同用例 2），断言 COS 存在。
-        // 3) 删除走与面板「删除」处理器同一服务层（ProjectFilePanel.DeleteBtn_Click）：
-        //      using var svc = new ChatFileService(null, "projectfiles");
-        //      await svc.DeleteAsync(ProjectId, rel);
-        //    // 知识库删除则对应 FileService.DeleteFileAsync / KnowledgeFileRecords 清理。
-        // 4) 断言 COS：Assert.Null(CosReadOnlyAsserts.HeadOrNull(TestRoot + "ProjectFiles/" + rel));
-        // 5) 断言本地副本消失（COS 实现后本地灾备副本同步删除；若保留灾备需按设计确认语义）。
-        // 6) 清理：Dispose 兜底删除测试前缀下可能残留的对象。
+        // 上传与删除都走进程内 ChatUploadService（_test 前缀），不碰外部客户端。
+        // 导航渲染断言的半边：ProjectFilePanelRenderTests.cs。
+        //
+        // 1) RequireLogin(); CosTestConfig.RequireCos();
+        // 2) var run = NewRunPrefix();
+        //    var body = new byte[] { ... };
+        //    var local = MakeTempFile("cos-delete.txt", body);
+        //    var rel = run + "cos-delete.txt";
+        //    var svc = new ChatUploadService(NewTempDir(), cos, "QQCPA/_test/ProjectFiles");
+        // 3) Init/AppendChunkAsync/Complete(ProjectId, rel, body.Length) 先确保对象存在；
+        //    var key = TestRoot + "ProjectFiles/" + ProjectId + "/" + rel;   // ⚠ 待校准
+        //    Assert.NotNull(CosReadOnlyAsserts.HeadOrNull(key));
+        // 4) 删除：svc.Delete(ProjectId, rel)（2026-11-23 Task 4 的 COS 删除路径）；
+        //    Assert.Null(CosReadOnlyAsserts.HeadOrNull(key));
+        // 5) 断言本地灾备副本同步消失（ChatUploadService.Delete 的本地分支尽力而为）。
+        // 6) 导航渲染断言：ProjectFilePanelRenderTests.cs 同款进程内断言。
+        // 7) 清理：Dispose 兜底删测试前缀残留。
         // -------------------------------------------------------------------
     }
 
@@ -201,24 +241,30 @@ public class CosUiE2EFacts : IDisposable
         RequireCosFeature();
 
         // ------------------ 实现步骤 ------------------
-        // 探针结论：ProjectFilePanel **没有**「新建文件夹」按钮（源码事实：工具栏只有
-        // 上传文件/上传文件夹/下载/删除/刷新）；知识库页签的「新建文件夹」是 BarButtonItem
-        // 且会弹 InputBox（模态输入框难驱动）。故本项目文件用例走进程内直调 mkdir 端点：
-        //      using var svc = new ChatFileService(null, "projectfiles");
-        //      await svc.CreateDirectoryAsync(ProjectId, "CosUiE2E/" + run + "empty-dir");
+        // 探针结论：ProjectFilePanel **没有**「新建文件夹」按钮（源码事实）；知识库页签的
+        // 「新建文件夹」是 BarButtonItem 且会弹 InputBox（模态输入框难驱动）。
+        // 故服务端侧直调文件创建接口（2026-11-23 Task 4）：
+        //     var svc = new ChatUploadService(NewTempDir(), cos, "QQCPA/_test/ProjectFiles");
+        //     svc.CreateDirectory(ProjectId, rel);          // ChatUploadService 公有签名（int, string）
+        // 注：若改从客户端侧调用，实际 API 是
+        //     ChatFileService.CreateProjectDirectoryAsync(int, string, CancellationToken = default)
+        // 本用例走服务端 in-process，不使用客户端服务。
         //
-        // 1) RequireServer(); RequireLogin(); CosTestConfig.RequireCos();
-        // 2) BackendSession.LoginAsTestUser();
-        // 3) var run = NewRunPrefix("ProjectFiles");
-        //    var dirKey = TestRoot + "ProjectFiles/CosUiE2E/" + run + "empty-dir/";
-        // 4) 调用 mkdir（/api/projectfiles/mkdir）。
-        // 5) TrackCosKey(dirKey);
-        //    var head = CosReadOnlyAsserts.HeadOrNull(dirKey);
+        // 导航渲染断言的半边：ProjectFilePanelRenderTests.cs（进程内渲染直测）。
+        //
+        // 1) RequireLogin(); CosTestConfig.RequireCos();
+        // 2) var run = NewRunPrefix();
+        //    var rel = run + "empty-dir";
+        //    var key = TestRoot + "ProjectFiles/" + ProjectId + "/" + rel + "/";
+        //    // ⚠ 待校准：以 2026-11-23 CosKey/cosBaseKey 规则为准；末尾 / 是 mkdir 标记
+        // 3) svc.CreateDirectory(ProjectId, rel);
+        // 4) TrackCosKey(key);
+        //    var head = CosReadOnlyAsserts.HeadOrNull(key);
         //    Assert.NotNull(head);
-        //    Assert.Equal(0, head!.Size);        // dir/ 标记 = 0 字节对象
-        // 6) 断言标记对象不可见：ListAll(".../empty-dir/")（不带 delimiter）不应把 dir/ 当成文件
-        //    （L1「mkdir 标记对象不可见」的 UI 侧复核），或面板清单里显示目录而非文件。
-        // 7) 清理：删标记对象与目录（如有子对象）。
+        //    Assert.Equal(0, head!.Size);      // dir/ 标记 = 0 字节对象
+        // 5) 断言标记对象不可见：ListAll(前缀) 不把它当文件（L1「mkdir 标记不可见」的 UI 侧复核）。
+        // 6) 导航渲染断言：ProjectFilePanelRenderTests.cs 同款进程内断言。
+        // 7) 清理：删标记对象与本地临时目录。
         // -------------------------------------------------------------------
     }
 
@@ -230,24 +276,36 @@ public class CosUiE2EFacts : IDisposable
         RequireCosFeature();
 
         // ------------------ 实现步骤 ------------------
-        // 1) RequireServer(); RequireLogin(); CosTestConfig.RequireCos();
-        // 2) 同一相对路径连续上传两次（走 KnowledgeFileService / /api/knowledge）：
-        //      using var http = new KnowledgeFileService();
-        //      await http.UploadFileAsync(rel, local1);
-        //      await http.UploadFileAsync(rel, local2);   // 同名
-        // 3) 目标前缀下列表断言恰好 2 个对象：
-        //      var items = CosReadOnlyAsserts.ListAll(TestRoot + "Knowledge/" + dir);
-        //      Assert.Equal(2, items.Count);
-        //      Assert.Contains(items, i => i.Key.EndsWith("cos-knowledge.txt"));
-        //      Assert.Contains(items, i => i.Key.EndsWith("cos-knowledge(1).txt"));  // 或「名 (1).ext」
-        //    具体命名格式以 2026-11-23 实现落地时为准（老系统 FileService.GetUniqueRemoteFileNameAsync
-        //    用 baseName(1).ext，可作为对齐基准）。
+        // 上传走进程内 ChatUploadService（knowledge 的 cosBaseKey = "QQCPA/_test"，rel 以
+        // "Knowledge/" 开头 → 最终键 QQCPA/_test/Knowledge/...）。
+        // 导航渲染断言的半边：KnowledgeUploadTabUiTests.cs（进程内 STA 渲染）。
         //
-        // ⚠ 已知冲突：当前 KnowledgeUploadTab.UploadFileListAsync 上传前会 GetExistingAsync 判存并跳过，
-        //   第二次同名上传不会产生新对象；若实现仍保留判存跳过，本用例会红——这正是它要钉住的语义：
-        //   要么服务端返回唯一名，要么 UI 侧去掉判存跳过（按 2026-11-23 设计确认）。
+        // 1) RequireLogin(); CosTestConfig.RequireCos();
+        // 2) var run = NewRunPrefix();
+        //    var dir = run;                                  // COS 目录段（不含 "CosUiE2E/" 重复段）
+        //    const string fileName = "cos-knowledge.txt";
+        //    var rel = "Knowledge/" + dir + fileName;        // 服务端相对路径（知识库无 projectId）
+        //    var local1 = MakeTempFile("cos-knowledge.txt", Encoding.UTF8.GetBytes("first"));
+        //    var local2 = MakeTempFile("cos-knowledge.txt", Encoding.UTF8.GetBytes("second"));
+        //    var svc = new ChatUploadService(NewTempDir(), cos, "QQCPA/_test");   // Task 2 构造器
+        // 3) 连续上传两次（Init/AppendChunkAsync/Complete 各一遍；第二次同 rel）：
+        //      svc.Init(rel, size1) → AppendChunkAsync → Complete(rel, size1)
+        //      svc.Init(rel, size2) → AppendChunkAsync → Complete(rel, size2)
+        // 4) var prefix = TestRoot + "Knowledge/" + dir;
+        //    // ⚠ 待校准：以 2026-11-23 CosKey/cosBaseKey 规则为准；知识库无 projectId 段
+        //    var items = CosReadOnlyAsserts.ListAll(prefix);
+        //    Assert.Equal(2, items.Count);
+        //    Assert.Contains(items, i => i.Key.EndsWith(fileName));
+        //    Assert.Contains(items, i => i.Key.EndsWith("cos-knowledge(1).txt"));  // 命名格式以实现为准
         //
-        // 清理：删两个 COS 对象 + DB 记录 + 本地临时目录。
+        // ⚠ 已知冲突：当前 ChatUploadService.Complete（Task 2）按 CosKey(rel) 同键覆盖，
+        //   不会自动生成 (1)；KnowledgeUploadTab.UploadFileListAsync 上传前还会判存跳过。
+        //   若实现仍不改这两处，本用例会红——这正是它要钉住的语义（按 2026-11-23 设计确认：
+        //   服务端唯一命名 / 去掉判存跳过二选一）。老系统 FileService.GetUniqueRemoteFileNameAsync
+        //   的 baseName(1).ext 可作为命名对齐基准。
+        //
+        // 5) 导航渲染断言：KnowledgeUploadTabUiTests.cs 同款进程内断言。
+        // 6) 清理：删两个 COS 对象 + 本地临时目录。
         // -------------------------------------------------------------------
     }
 
@@ -258,10 +316,12 @@ public class CosUiE2EFacts : IDisposable
     ///
     /// 实现时把本方法体替换为真实前置守卫（顺序建议）：
     /// <code>
-    /// RequireServer();                  // FileServer /healthz 200（已切 COS 存储）
+    /// RequireServer();                  // 端到端路径需要 FileServer /healthz 200
     /// CosTestConfig.RequireCos();       // appsettings.local.json 的 Cos:* 可用
     /// RequireLogin();                   // AppFixture 以 liujw 登录成功
-    /// // 可选：探测 QQCPA/_test/ 前缀可写（写一个小对象后删掉）
+    /// // 用例 4（真实点击知识库上传）另需前置：
+    /// //   FileServer 须先具备 _test 前缀覆盖机制（2026-11-23 计划待办），否则不得执行真实点击。
+    /// // 可选：探测 QQCPA/_test/ 前缀可写（写一个小对象后删掉）。
     /// </code>
     /// </summary>
     private static void RequireCosFeature()
@@ -279,15 +339,22 @@ public class CosUiE2EFacts : IDisposable
         => Assert.True(_fx.LoginSucceeded, $"前置登录失败：{_fx.LaunchError}");
 
     /// <summary>生成本次运行的唯一前缀（含分隔目录，便于整目录清理）。</summary>
-    private static string NewRunPrefix(string domain)
+    private static string NewRunPrefix()
         => $"CosUiE2E-{DateTime.Now:yyyyMMddHHmmss}-{Guid.NewGuid():N}/";
 
-    /// <summary>创建本地临时文件并登记该目录，Dispose 时递归删除。</summary>
-    private string MakeTempFile(string fileName, byte[] content)
+    /// <summary>创建本地临时目录并登记，Dispose 时递归删除。</summary>
+    private string NewTempDir()
     {
         var dir = Path.Combine(Path.GetTempPath(), "qqcpa-cosui-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         _tempDirs.Add(dir);
+        return dir;
+    }
+
+    /// <summary>创建本地临时文件（目录登记后由 Dispose 递归删除）。</summary>
+    private string MakeTempFile(string fileName, byte[] content)
+    {
+        var dir = NewTempDir();
         var path = Path.Combine(dir, fileName);
         File.WriteAllBytes(path, content);
         return path;
