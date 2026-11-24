@@ -55,7 +55,7 @@ public static class CosTestConfig
 - [ ] **Step 1: 写 spike 测试** `CosSdkSpikeTests.Spike_CanHeadKnownKey`：`RequireCos()` → 构造 COSClient（`CosXmlConfig` region + 固定密钥 `QCloudCredentialProvider`）→ 对桶根 HeadObject（或 GetBucket 列 1 条）→ 断言 HTTP 200。测试类标注 `[Trait("Category", "CosSpike")]`。
 - [ ] **Step 2: 跑测试** `dotnet test QQCPA.UITests --filter "FullyQualifiedName~CosSdkSpike"`。若 NU1201/运行时 FileNotFoundException：在 csproj 给该包引用加 `<IncludeAssets>all</IncludeAssets>` 无效时，改用直接引用 netstandard2.0 lib 路径或 `PlatformTarget` 方案；仍失败则**停止计划、回报用户**（设计文档已定：不改测试工程 TargetFramework）。
 - [ ] **Step 3: 把 COSClient 构造收进 `CosTestConfig.CreateClient()`（返回 COSClient），spike 测试改用它并通过。**
-- [ ] **Step 4: Commit**：`test: COS SDK spike and test config for QQCPA.UITests`。
+- [x] **Step 4: Commit**：`test: COS SDK spike and test config for QQCPA.UITests`。
 
 ### Task 1: COS 测试基座（列表翻页 + 只读断言辅助）
 
@@ -83,7 +83,7 @@ public sealed record CosObjectHead(long Size, DateTime LastModified);
 - [ ] **Step 2: 跑测试确认失败**（类型不存在，编译失败即可）。
 - [ ] **Step 3: 实现**：GetBucketRequest 循环（marker = 上页最后一个 key），COS SDK 异常 404/NoSuchKey → HeadOrNull 返回 null，其余向上抛。
 - [ ] **Step 4: 跑测试通过**（确认 `QQCPA/_test/` 已清理：ListAll("QQCPA/_test/") 为空）。
-- [ ] **Step 5: Commit**：`test: read-only COS assert helpers with pagination`。
+- [x] **Step 5: Commit**：`test: read-only COS assert helpers with pagination`。
 
 ### Task 2: KeyMapper 复用确认（迁移键推算）
 
@@ -113,7 +113,7 @@ public static class MigrationKeyMapping
 - [ ] **Step 2: 确认失败。**
 - [ ] **Step 3: 实现**（薄封装：解析 rel 前缀分派到 ProjectPathResolver 或直拼；resolver 参数从老库查询注入，纯函数不碰 DB）。
 - [ ] **Step 4: 测试通过。**
-- [ ] **Step 5: Commit**：`test: migration key mapping rules with resolver reuse`。
+- [x] **Step 5: Commit**：`test: migration key mapping rules with resolver reuse`。
 
 ### Task 3: L3 迁移对账（源全量核对 + 老库三表核对 + CSV 报告）
 
@@ -147,7 +147,7 @@ public sealed record AuditRow(string Kind, string Source, string DestKey, long? 
 - [ ] **Step 3: 实现 `CosMigrationAudit`**：① `ListAll("Oldsagelight/全企新系统/Upload/")` 全量；② 每对象 `MigrationKeyMapping.ExpectedDestKey`（resolver 委托查老库：`ProjectLookup` + 报告/签报两张关联表）→ null 记 report-only，否则 `HeadOrNull(destKey)` 比对 Size；③ 老库三表全表扫描（`File_Management` 的 Path+Name、`Sys_MessageBoard` 的 FilePath、`Proj_ModifyReportLog` 的 DocPath），逐条推期望键 Head 核对 → verify-hit/verify-miss；Path 与 FullPath 双 NULL 的记 unmappable；④ 写 CSV + 汇总。中文键直接透传（SDK 处理 URL 编码）。
 - [ ] **Step 4: 跑测试通过**，人工查看 `docs/cos-migration-report.csv` 汇总：**这就是用户问题 2 的答案**（Missing/VerifyMiss 明细 = 未迁移清单）。把汇总数字回报用户。
 - [ ] **Step 5: 确认 `.gitignore` 加 `/docs/cos-migration-report.csv`（运行产物不入库）。**
-- [ ] **Step 6: Commit**：`test: L3 COS migration audit with CSV report`。
+- [x] **Step 6: Commit**：`test: L3 COS migration audit with CSV report`。
 
 ### Task 4: L2 UI E2E 骨架 + 可点性探针
 
@@ -176,15 +176,15 @@ public sealed record AuditRow(string Kind, string Source, string DestKey, long? 
 - [x] **Step 2: 跑探针，记录可点性矩阵**（矩阵写进本计划文件末尾的「探针结果」节）。
 - [x] **Step 3: 写七条用例骨架**：可点的走真实点击（点击 → `CosReadOnlyAsserts.HeadOrNull` 断言 `QQCPA/_test/...` 出现/消失 → Dispose 清理 `_test/` 前缀）；不可点的写「导航渲染断言 + 直调同一服务层（先例：ChatFolderUploadE2ETests 的进程内 ChatUploadManager 模式）」。COS 未落地前以守卫 Assert.Fail 占位。
 - [x] **Step 4: 构建通过**（`dotnet build QQCPA.UITests`，功能未落地时用例不跑真路径）。
-- [ ] **Step 5: Commit**：`test: L2 COS UI E2E skeletons with clickability probes`。
+- [x] **Step 5: Commit**：`test: L2 COS UI E2E skeletons with clickability probes`。
 
 ### Task 5: L1 验收清单挂钩
 
 **Files:**
 - Modify: `docs/superpowers/plans/2026-11-23-cos-storage.md`（Task 1~8 各 Step 4 的验证行旁注「L1 验收清单见 docs/superpowers/specs/2026-11-24-cos-test-automation-design.md §测试域 1」）
 
-- [ ] **Step 1: 在 2026-11-23 计划的 Global Constraints 区块加一行**：「L1 测试用例清单（验收标准）以 2026-11-24 测试设计文档的 L1 表为准，Task 1~8 的 TDD 测试须覆盖表中对应行」。不改任务结构。
-- [ ] **Step 2: Commit**：`docs: link L1 acceptance checklist into COS implementation plan`。
+- [x] **Step 1: 在 2026-11-23 计划的 Global Constraints 区块加一行**：「L1 测试用例清单（验收标准）以 2026-11-24 测试设计文档的 L1 表为准，Task 1~8 的 TDD 测试须覆盖表中对应行」。不改任务结构。
+- [x] **Step 2: Commit**：`docs: link L1 acceptance checklist into COS implementation plan`。
 
 ---
 
