@@ -3,7 +3,9 @@
 @attribute [Authorize]
 @using System.Security.Claims
 @using QQCPA.Server.Features.UC003_CustomerEdit
+@using QQCPA.Server.Features.UC004_CustomerDelete
 @inject CustomerEditService Service
+@inject CustomerDeleteService DeleteService
 @inject PermissionService Permissions
 @inject NavigationManager NavigationManager
 @inject AuthenticationStateProvider AuthenticationStateProvider
@@ -116,6 +118,24 @@
         <DxButton Text="保存" Click="SaveAsync" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!saving)" />
         <a href="/customers" class="edit-cancel">取消</a>
     </div>
+
+    @if (!IsNew && Permissions.CanDelete("002001"))
+    {
+        <div class="danger-zone">
+            @if (!confirmingDelete)
+            {
+                <DxButton Text="删除客户" Click="@(() => confirmingDelete = true)"
+                          RenderStyle="ButtonRenderStyle.Secondary" />
+            }
+            else
+            {
+                <span class="danger-text">确认删除该客户及其联系人？</span>
+                <DxButton Text="确认删除" Click="DeleteAsync" RenderStyle="ButtonRenderStyle.Primary" />
+                <DxButton Text="取消" Click="@(() => confirmingDelete = false)"
+                          RenderStyle="ButtonRenderStyle.Light" />
+            }
+        </div>
+    }
 </div>
 
 @code {
@@ -128,6 +148,7 @@
     private string? error;
     private bool saving;
     private bool initialized;
+    private bool confirmingDelete;
     private int currentUserId;
 
     private bool IsNew => CustId == 0;
@@ -214,6 +235,29 @@
         finally
         {
             saving = false;
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        var result = await DeleteService.DeleteAsync(CustId, Permissions, currentUserId);
+        switch (result)
+        {
+            case DeleteCustomerStatus.Ok:
+                NavigationManager.NavigateTo("/customers");
+                break;
+            case DeleteCustomerStatus.Referenced:
+                error = "该客户已被项目或合同引用，不能删除。";
+                confirmingDelete = false;
+                break;
+            case DeleteCustomerStatus.NotFound:
+                error = "客户不存在，可能已被删除。";
+                confirmingDelete = false;
+                break;
+            default:
+                error = "没有删除权限。";
+                confirmingDelete = false;
+                break;
         }
     }
 

@@ -133,3 +133,6 @@ html, body {
 .edit-actions { position: sticky; bottom: 0; display: flex; gap: .75rem; align-items: center; padding: .75rem 0; background: linear-gradient(to top, #fff 70%, rgba(255,255,255,0)); }
 .edit-actions .dxbl-btn { flex: 1; }
 .edit-cancel { color: #6b7280; text-decoration: none; padding: .6rem 1rem; }
+
+.danger-zone { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; border-top: 1px solid #f3f4f6; padding-top: .75rem; }
+.danger-text { color: #b42318; font-size: .9rem; }
