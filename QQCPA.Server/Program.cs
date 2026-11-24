@@ -58,6 +58,7 @@ builder.Services.AddScoped<QQCPA.Server.Features.UC007_ProjectEdit.ProjectEditSe
 builder.Services.AddScoped<QQCPA.Server.Features.UC008_ProjectDelete.ProjectDeleteService>();
 builder.Services.AddScoped<QQCPA.Server.Features.UC009_ReportList.ReportListQuery>();
 builder.Services.AddScoped<QQCPA.Server.Features.UC010_ReportEdit.ReportEditService>();
+builder.Services.AddScoped<QQCPA.Server.Features.UC011_ReportDelete.ReportDeleteService>();
 
 builder.Services.AddScoped(sp =>
 {

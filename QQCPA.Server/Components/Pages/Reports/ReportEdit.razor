@@ -3,7 +3,9 @@
 @attribute [Authorize]
 @using System.Security.Claims
 @using QQCPA.Server.Features.UC010_ReportEdit
+@using QQCPA.Server.Features.UC011_ReportDelete
 @inject ReportEditService Service
+@inject ReportDeleteService DeleteService
 @inject PermissionService Permissions
 @inject NavigationManager NavigationManager
 @inject AuthenticationStateProvider AuthenticationStateProvider
@@ -117,6 +119,22 @@
                 <span class="empty-hint">项目已完成：只能修改领取人、领取方式与防伪编号。</span>
             </div>
         }
+
+        @if (!IsNew && Permissions.CanDelete("003002002"))
+        {
+            <div class="danger-zone">
+                @if (!confirmingDelete)
+                {
+                    <DxButton Text="删除报告" Click="@(() => confirmingDelete = true)" RenderStyle="ButtonRenderStyle.Secondary" />
+                }
+                else
+                {
+                    <span class="danger-text">有签字/修改记录的报告不能删除，确认删除？</span>
+                    <DxButton Text="确认删除" Click="DeleteAsync" RenderStyle="ButtonRenderStyle.Primary" />
+                    <DxButton Text="取消" Click="@(() => confirmingDelete = false)" RenderStyle="ButtonRenderStyle.Light" />
+                }
+            </div>
+        }
     }
 </div>
 
@@ -132,6 +150,7 @@
     private string? projectKeyword;
     private string? error;
     private bool saving;
+    private bool confirmingDelete;
     private bool initialized;
     private int currentUserId;
     private ProjectBrief? selectedProject;
@@ -232,6 +251,33 @@
         finally
         {
             saving = false;
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        var result = await DeleteService.DeleteAsync(ReportId, Permissions, currentUserId);
+        switch (result)
+        {
+            case DeleteReportStatus.Ok:
+                NavigationManager.NavigateTo("/reports");
+                break;
+            case DeleteReportStatus.HasSignRecords:
+                error = "报告已有签字或修改记录，不能删除。";
+                confirmingDelete = false;
+                break;
+            case DeleteReportStatus.StatusDenied:
+                error = "当前项目状态或处理人不允许删除报告。";
+                confirmingDelete = false;
+                break;
+            case DeleteReportStatus.NotFound:
+                error = "报告不存在，可能已被删除。";
+                confirmingDelete = false;
+                break;
+            default:
+                error = "没有删除权限。";
+                confirmingDelete = false;
+                break;
         }
     }
 
