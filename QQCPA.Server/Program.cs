@@ -50,6 +50,7 @@ builder.Services.AddScoped<LoginService>();
 builder.Services.AddScoped<UserBinder>();
 builder.Services.AddScoped<AuditLogService>();
 builder.Services.AddScoped<QQCPA.Server.Features.UC002_CustomerList.CustomerListQuery>();
+builder.Services.AddScoped<QQCPA.Server.Features.UC003_CustomerEdit.CustomerEditService>();
 
 builder.Services.AddScoped(sp =>
 {

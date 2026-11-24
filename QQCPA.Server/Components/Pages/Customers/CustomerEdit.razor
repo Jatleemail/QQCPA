@@ -1,0 +1,228 @@
+@page "/customers/new"
+@page "/customers/{CustId:int}"
+@attribute [Authorize]
+@using System.Security.Claims
+@using QQCPA.Server.Features.UC003_CustomerEdit
+@inject CustomerEditService Service
+@inject PermissionService Permissions
+@inject NavigationManager NavigationManager
+@inject AuthenticationStateProvider AuthenticationStateProvider
+
+<PageTitle>@(IsNew ? "新建客户" : "编辑客户")</PageTitle>
+
+<div class="edit-page">
+    <div class="edit-header">
+        <a href="/customers" class="edit-back">← 返回</a>
+        <h1>@(IsNew ? "新建客户" : "编辑客户")</h1>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(error))
+    {
+        <div class="auth-error">@error</div>
+    }
+
+    <div class="form-section">
+        <h2>基本信息</h2>
+
+        <label class="form-label" for="customer-name">名称 *</label>
+        <DxTextBox @bind-Text="model.Name" InputId="customer-name" NullText="必填" />
+
+        <label class="form-label">服务类型</label>
+        <DxComboBox Data="@CustomerTypes" @bind-Value="model.CustomerType"
+                    TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                    NullText="未选择" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+
+        <label class="form-label">客户类别</label>
+        <DxComboBox Data="@CustomerCategories" @bind-Value="model.CustomerCategory"
+                    TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                    NullText="未选择" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+
+        <label class="form-label">销售渠道</label>
+        <DxComboBox Data="@Channels" @bind-Value="model.Channel"
+                    TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                    NullText="未选择" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+
+        <label class="form-label">业务人员</label>
+        <DxTagBox TData="LookupItem" TValue="int"
+                  Data="@Users"
+                  ValueFieldName="@nameof(LookupItem.Value)"
+                  TextFieldName="@nameof(LookupItem.Text)"
+                  Values="@selectedSales"
+                  ValuesChanged="@OnSalesChanged"
+                  NullText="可多选" />
+
+        <label class="form-label">组织形式</label>
+        <DxComboBox Data="@OrganizationTypes" @bind-Value="model.OrganizationType"
+                    TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                    NullText="未选择" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+
+        <label class="form-label">所属行业</label>
+        <DxComboBox Data="@Industries" @bind-Value="model.Trade"
+                    TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                    NullText="未选择" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+
+        <label class="form-label">地址</label>
+        <DxTextBox @bind-Text="model.Address" />
+
+        <label class="form-label">邮编</label>
+        <DxTextBox @bind-Text="model.Zipcode" />
+
+        <label class="form-label">说明</label>
+        <DxMemo @bind-Text="model.Description" Rows="3" />
+    </div>
+
+    <div class="form-section">
+        <h2>联系人</h2>
+
+        @foreach (var contact in model.Contacts)
+        {
+            <div class="contact-card">
+                <div class="contact-card-header">
+                    <span>@(string.IsNullOrWhiteSpace(contact.Name) ? "新联系人" : contact.Name)</span>
+                    <DxButton Text="移除" Click="@(() => model.Contacts.Remove(contact))"
+                              RenderStyle="ButtonRenderStyle.Light" RenderStyleMode="ButtonRenderStyleMode.Text" />
+                </div>
+
+                <label class="form-label">姓名 *</label>
+                <DxTextBox @bind-Text="contact.Name" />
+
+                <label class="form-label">手机</label>
+                <DxTextBox @bind-Text="contact.Cellphone" />
+
+                <label class="form-label">部门</label>
+                <DxTextBox @bind-Text="contact.Department" />
+
+                <label class="form-label">职务</label>
+                <DxTextBox @bind-Text="contact.Post" />
+
+                <label class="form-label">办公电话</label>
+                <DxTextBox @bind-Text="contact.OfficePhone" />
+
+                <label class="form-label">电子邮件</label>
+                <DxTextBox @bind-Text="contact.Email" />
+
+                <label class="form-label">地址</label>
+                <DxTextBox @bind-Text="contact.Address" />
+
+                <label class="form-label">说明</label>
+                <DxTextBox @bind-Text="contact.Des" />
+            </div>
+        }
+
+        <DxButton Text="添加联系人" Click="AddContact" RenderStyle="ButtonRenderStyle.Secondary" />
+    </div>
+
+    <div class="edit-actions">
+        <DxButton Text="保存" Click="SaveAsync" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!saving)" />
+        <a href="/customers" class="edit-cancel">取消</a>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public int CustId { get; set; }
+
+    private CustomerEditModel model = new();
+    private CustomerLookups? lookups;
+    private IReadOnlyList<int> selectedSales = Array.Empty<int>();
+    private string? error;
+    private bool saving;
+    private bool initialized;
+    private int currentUserId;
+
+    private bool IsNew => CustId == 0;
+
+    private IReadOnlyList<LookupItem> CustomerTypes => lookups?.CustomerTypes ?? Array.Empty<LookupItem>();
+    private IReadOnlyList<LookupItem> CustomerCategories => lookups?.CustomerCategories ?? Array.Empty<LookupItem>();
+    private IReadOnlyList<LookupItem> OrganizationTypes => lookups?.OrganizationTypes ?? Array.Empty<LookupItem>();
+    private IReadOnlyList<LookupItem> Industries => lookups?.Industries ?? Array.Empty<LookupItem>();
+    private IReadOnlyList<LookupItem> Channels => lookups?.Channels ?? Array.Empty<LookupItem>();
+    private IReadOnlyList<LookupItem> Users => lookups?.Users ?? Array.Empty<LookupItem>();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (initialized) return;
+        initialized = true;
+
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        _ = int.TryParse(authState.User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out currentUserId);
+
+        var allowed = IsNew ? Permissions.CanCreate("002001") : Permissions.CanModify("002001");
+        if (!allowed)
+        {
+            NavigationManager.NavigateTo("/no-access", forceLoad: true);
+            return;
+        }
+
+        lookups = await Service.GetLookupsAsync();
+
+        if (!IsNew)
+        {
+            var loaded = await Service.LoadAsync(CustId);
+            if (loaded is null)
+            {
+                NavigationManager.NavigateTo("/customers", forceLoad: true);
+                return;
+            }
+
+            model = loaded;
+            selectedSales = ParseCsv(loaded.Sales);
+        }
+    }
+
+    private void AddContact() => model.Contacts.Add(new ContactEditModel());
+
+    private void OnSalesChanged(IEnumerable<int>? values) =>
+        selectedSales = values?.ToList() ?? new List<int>();
+
+    private async Task SaveAsync()
+    {
+        saving = true;
+        error = null;
+
+        try
+        {
+            model.Sales = string.Join(",", selectedSales);
+            var result = await Service.SaveAsync(model, Permissions, currentUserId);
+
+            switch (result.Status)
+            {
+                case SaveCustomerStatus.Ok:
+                    NavigationManager.NavigateTo($"/customers/{result.CustId}");
+                    return;
+                case SaveCustomerStatus.NameRequired:
+                    error = "客户名称不能为空。";
+                    break;
+                case SaveCustomerStatus.ContactNameRequired:
+                    error = "联系人姓名不能为空。";
+                    break;
+                case SaveCustomerStatus.DuplicateName:
+                    error = "已存在同名客户（含已停用客户），请更换名称。";
+                    break;
+                case SaveCustomerStatus.CustomerNotFound:
+                    error = "客户不存在，可能已被删除。";
+                    break;
+                default:
+                    error = "没有保存权限。";
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            error = $"保存失败：{ex.Message}";
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private static IReadOnlyList<int> ParseCsv(string? csv) =>
+        string.IsNullOrWhiteSpace(csv)
+            ? Array.Empty<int>()
+            : csv.Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(s => int.TryParse(s.Trim(), out var id) ? id : 0)
+                .Where(id => id > 0)
+                .ToList();
+
+}
