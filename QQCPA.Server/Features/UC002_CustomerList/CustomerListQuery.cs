@@ -28,7 +28,6 @@ public sealed record CustomerListRequest(
     string? Sort = "Name",
     bool Descending = false);
 
-public sealed record PagedResult<T>(IReadOnlyList<T> Items, int TotalCount);
 
 /// <summary>
 /// UC-002 客户列表（002001）：服务端分页 + 名称/服务类型/销售渠道筛选。

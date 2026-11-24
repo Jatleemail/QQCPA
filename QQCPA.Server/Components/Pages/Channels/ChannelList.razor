@@ -1,0 +1,134 @@
+@page "/channels"
+@attribute [Authorize]
+@using System.Security.Claims
+@using QQCPA.Server.Features.UC005_Channel
+@inject ChannelService Service
+@inject PermissionService Permissions
+@inject NavigationManager NavigationManager
+@inject AuthenticationStateProvider AuthenticationStateProvider
+
+<PageTitle>销售渠道</PageTitle>
+
+@if (!HasAccess)
+{
+    <div class="auth-error">没有销售渠道模块的查看权限。</div>
+}
+else
+{
+    <div class="list-page">
+        <div class="list-toolbar">
+            <DxTextBox @bind-Text="keyword" NullText="渠道名称" CssClass="toolbar-grow" />
+            <DxTagBox TData="LookupItem" TValue="int"
+                      Data="@OrganizationTypes"
+                      ValueFieldName="@nameof(LookupItem.Value)"
+                      TextFieldName="@nameof(LookupItem.Text)"
+                      Values="@selectedOrgTypes"
+                      ValuesChanged="@(v => selectedOrgTypes = v?.ToList() ?? new List<int>())"
+                      NullText="组织形式" />
+            <DxTagBox TData="LookupItem" TValue="int"
+                      Data="@Sources"
+                      ValueFieldName="@nameof(LookupItem.Value)"
+                      TextFieldName="@nameof(LookupItem.Text)"
+                      Values="@selectedSources"
+                      ValuesChanged="@(v => selectedSources = v?.ToList() ?? new List<int>())"
+                      NullText="来源" />
+            @if (isAdmin)
+            {
+                <DxComboBox Data="@Users" @bind-Value="salesUserId"
+                            TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                            NullText="业务人员" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+            }
+            <DxButton Text="搜索" Click="SearchAsync" RenderStyle="ButtonRenderStyle.Primary" />
+        </div>
+
+        <DxGrid Data="@rows" PagerVisible="false" CssClass="grid" TextWrapEnabled="false">
+            <Columns>
+                <DxGridDataColumn FieldName="@nameof(ChannelListRow.Name)" Caption="名称" AllowSort="false">
+                    <CellDisplayTemplate>
+                        @{
+                            var row = (ChannelListRow)context.DataItem;
+                        }
+                        <a href="@($"/channels/{row.ChannelId}")">@row.Name</a>
+                    </CellDisplayTemplate>
+                </DxGridDataColumn>
+                <DxGridDataColumn FieldName="@nameof(ChannelListRow.SalesName)" Caption="业务人员" AllowSort="false" />
+                <DxGridDataColumn FieldName="@nameof(ChannelListRow.StatusName)" Caption="状态" AllowSort="false" />
+                <DxGridDataColumn FieldName="@nameof(ChannelListRow.OrganizationTypeName)" Caption="组织形式" AllowSort="false" />
+                <DxGridDataColumn FieldName="@nameof(ChannelListRow.SourceName)" Caption="来源" AllowSort="false" />
+                <DxGridDataColumn FieldName="@nameof(ChannelListRow.Des)" Caption="说明" AllowSort="false" />
+            </Columns>
+            <EmptyDataAreaTemplate>
+                <span class="empty-hint">没有匹配的渠道</span>
+            </EmptyDataAreaTemplate>
+        </DxGrid>
+
+        <div class="list-footer">
+            <span class="list-count">共 @totalCount 条</span>
+            <DxPager PageCount="@PageCount" ActivePageIndex="@pageIndex"
+                     ActivePageIndexChanged="@OnPageChanged" VisibleNumericButtonCount="5" />
+        </div>
+    </div>
+}
+
+@code {
+    private const int PageSize = 20;
+
+    private string? keyword;
+    private List<int> selectedOrgTypes = new();
+    private List<int> selectedSources = new();
+    private int? salesUserId;
+    private int pageIndex;
+    private int totalCount;
+    private bool isAdmin;
+    private IReadOnlyList<ChannelListRow> rows = Array.Empty<ChannelListRow>();
+    private ChannelLookups? lookups;
+
+    private bool HasAccess => Permissions.CanLook("002004");
+    private int PageCount => Math.Max(1, (int)Math.Ceiling(totalCount / (double)PageSize));
+    private IReadOnlyList<LookupItem> OrganizationTypes => lookups?.OrganizationTypes ?? Array.Empty<LookupItem>();
+    private IReadOnlyList<LookupItem> Sources => lookups?.Sources ?? Array.Empty<LookupItem>();
+    private IReadOnlyList<LookupItem> Users => lookups?.Users ?? Array.Empty<LookupItem>();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!HasAccess)
+        {
+            NavigationManager.NavigateTo("/no-access", forceLoad: true);
+            return;
+        }
+
+        var state = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        isAdmin = state.User.FindFirst(ClaimTypes.Name)?.Value == "admin";
+
+        lookups = await Service.GetLookupsAsync();
+        await LoadAsync();
+    }
+
+    private async Task SearchAsync()
+    {
+        pageIndex = 0;
+        await LoadAsync();
+    }
+
+    private async Task OnPageChanged(int index)
+    {
+        pageIndex = index;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var result = await Service.GetListAsync(
+            new ChannelListRequest(
+                keyword,
+                selectedOrgTypes,
+                selectedSources,
+                isAdmin ? salesUserId : null,
+                Skip: pageIndex * PageSize,
+                Take: PageSize),
+            Permissions);
+
+        rows = result.Items;
+        totalCount = result.TotalCount;
+    }
+}
