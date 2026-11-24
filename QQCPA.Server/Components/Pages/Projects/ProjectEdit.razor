@@ -3,7 +3,9 @@
 @attribute [Authorize]
 @using System.Security.Claims
 @using QQCPA.Server.Features.UC007_ProjectEdit
+@using QQCPA.Server.Features.UC008_ProjectDelete
 @inject ProjectEditService Service
+@inject ProjectDeleteService DeleteService
 @inject PermissionService Permissions
 @inject NavigationManager NavigationManager
 @inject AuthenticationStateProvider AuthenticationStateProvider
@@ -108,6 +110,22 @@
         <DxButton Text="保存" Click="SaveAsync" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!saving)" />
         <a href="/projects" class="edit-cancel">取消</a>
     </div>
+
+    @if (!IsNew && Permissions.CanDelete("003002"))
+    {
+        <div class="danger-zone">
+            @if (!confirmingDelete)
+            {
+                <DxButton Text="删除项目" Click="@(() => confirmingDelete = true)" RenderStyle="ButtonRenderStyle.Secondary" />
+            }
+            else
+            {
+                <span class="danger-text">仅未启动项目可删除，确认删除？</span>
+                <DxButton Text="确认删除" Click="DeleteAsync" RenderStyle="ButtonRenderStyle.Primary" />
+                <DxButton Text="取消" Click="@(() => confirmingDelete = false)" RenderStyle="ButtonRenderStyle.Light" />
+            }
+        </div>
+    }
 </div>
 
 @code {
@@ -122,6 +140,7 @@
     private IReadOnlyList<LookupItem> subServiceTypes = Array.Empty<LookupItem>();
     private string? error;
     private bool saving;
+    private bool confirmingDelete;
     private bool initialized;
     private int currentUserId;
 
@@ -227,6 +246,33 @@
         finally
         {
             saving = false;
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        var result = await DeleteService.DeleteAsync(ProjectId, Permissions, currentUserId);
+        switch (result)
+        {
+            case DeleteProjectStatus.Ok:
+                NavigationManager.NavigateTo("/projects");
+                break;
+            case DeleteProjectStatus.NotDeletable:
+                error = "仅未启动项目可删除。";
+                confirmingDelete = false;
+                break;
+            case DeleteProjectStatus.Referenced:
+                error = "项目存在关联数据，不能删除。";
+                confirmingDelete = false;
+                break;
+            case DeleteProjectStatus.NotFound:
+                error = "项目不存在，可能已被删除。";
+                confirmingDelete = false;
+                break;
+            default:
+                error = "没有删除权限。";
+                confirmingDelete = false;
+                break;
         }
     }
 
