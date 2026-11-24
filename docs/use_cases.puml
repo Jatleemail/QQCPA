@@ -1,0 +1,55 @@
+@startuml Use Cases Overview
+left to right direction
+
+actor "手机端用户" as user
+actor "钉钉开放平台" as dingtalk
+actor "系统管理员" as admin
+
+rectangle "QQCPA.Server（钉钉 H5）" {
+
+    rectangle "登录" {
+        usecase "UC-001\n钉钉登录与首次绑定" as UC001
+    }
+
+    rectangle "客户管理" {
+        usecase "UC-002\n客户列表查询" as UC002
+        usecase "UC-003\n客户新建/编辑（含联系人）" as UC003
+        usecase "UC-004\n客户删除" as UC004
+    }
+
+    rectangle "销售渠道" {
+        usecase "UC-005\n渠道维护（列表/新建/编辑/删除）" as UC005
+    }
+
+    rectangle "项目管理" {
+        usecase "UC-006\n项目列表查询" as UC006
+        usecase "UC-007\n项目新建/编辑" as UC007
+        usecase "UC-008\n项目删除" as UC008
+        usecase "UC-009\n报告列表查询" as UC009
+        usecase "UC-010\n报告新建/编辑" as UC010
+        usecase "UC-011\n报告删除" as UC011
+    }
+}
+
+user --> UC001
+dingtalk --> UC001
+admin --> UC001
+
+user --> UC002
+user --> UC003
+user --> UC004
+user --> UC005
+user --> UC006
+user --> UC007
+user --> UC008
+user --> UC009
+user --> UC010
+user --> UC011
+
+note bottom of UC001
+  钉钉开放平台提供免登码与用户身份（次序：免登失败走首次绑定，
+  绑定冲突由系统管理员解绑介入）。各用例的模块权限位为前置条件，
+  由 FR-004 的服务端权限控制统一承担，不单独绘制。
+end note
+
+@enduml
