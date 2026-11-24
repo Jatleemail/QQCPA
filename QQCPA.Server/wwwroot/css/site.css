@@ -110,3 +110,12 @@ html, body {
 .auth-error { background: #fef3f2; color: #b42318; border-radius: .5rem; padding: .75rem .9rem; font-size: .9rem; margin-bottom: .75rem; }
 .auth-dev { margin-top: 1rem; font-size: .875rem; color: #6b7280; display: flex; gap: .5rem; flex-wrap: wrap; }
 .auth-dev a { color: #2563eb; }
+
+/* ---------- Lists ---------- */
+.list-page { display: flex; flex-direction: column; gap: .75rem; }
+.list-toolbar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.list-toolbar .toolbar-grow { flex: 1 1 10rem; min-width: 8rem; }
+.list-footer { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
+.list-count { font-size: .875rem; color: #6b7280; }
+.empty-hint { color: #6b7280; font-size: .9rem; }
+.grid a { color: inherit; }
