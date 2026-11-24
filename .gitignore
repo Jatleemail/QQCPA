@@ -377,3 +377,6 @@ dingtalk-sdk-cshap/
 
 # L3 COS 迁移对账运行产物（每次重跑覆盖，不入库）
 /docs/cos-migration-report.csv
+
+# QQCPA.Server 本地机密（DingTalk ClientSecret 等）
+/QQCPA.Server/appsettings.local.json
