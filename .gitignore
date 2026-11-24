@@ -371,3 +371,6 @@ dingtalk-sdk-cshap/
 
 # 本地覆盖配置（含钉钉 ClientSecret，绝不入库）
 /QQCPA.FileServer/appsettings.local.json
+
+# L3 COS 迁移对账运行产物（每次重跑覆盖，不入库）
+/docs/cos-migration-report.csv
