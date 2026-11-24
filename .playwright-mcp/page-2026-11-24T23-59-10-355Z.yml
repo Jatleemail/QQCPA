@@ -1,0 +1,133 @@
+- generic [ref=f4e8]:
+  - generic [ref=f4e9]:
+    - link "打开菜单" [ref=f4e10] [cursor=pointer]:
+      - /url: /channels?toggledSidebar=True
+      - button "打开菜单" [ref=f4e11]
+    - generic [ref=f4e13]:
+      - generic [ref=f4e14]: 刘建伟
+      - link "退出" [ref=f4e15] [cursor=pointer]:
+        - /url: /auth/logout
+  - generic [ref=f4e17]:
+    - generic [ref=f4e18]:
+      - textbox "渠道名称" [ref=f4e20]
+      - application [ref=f4e21]:
+        - generic:
+          - generic [ref=f4e22]: Press backspace or delete to remove the tag
+          - combobox "组织形式" [ref=f4e23]
+      - application [ref=f4e24]:
+        - generic:
+          - generic [ref=f4e25]: Press backspace or delete to remove the tag
+          - combobox "来源" [ref=f4e26]
+      - button "搜索" [ref=f4e27]
+    - generic [ref=f4e31]:
+      - treegrid [ref=f4e32]:
+        - rowgroup [ref=f4e40]:
+          - row [ref=f4e41]:
+            - columnheader "名称" [ref=f4e42] [cursor=pointer]
+            - columnheader "业务人员" [ref=f4e44] [cursor=pointer]
+            - columnheader "状态" [ref=f4e46] [cursor=pointer]
+            - columnheader "组织形式" [ref=f4e48] [cursor=pointer]
+            - columnheader "来源" [ref=f4e50] [cursor=pointer]
+            - columnheader "说明" [ref=f4e52] [cursor=pointer]
+        - rowgroup [ref=f4e54]:
+          - row [ref=f4e55]:
+            - gridcell [ref=f4e56]:
+              - link "田惠清" [ref=f4e57] [cursor=pointer]:
+                - /url: /channels/836
+            - gridcell "单玉伟" [ref=f4e58]
+            - gridcell "活动" [ref=f4e59]
+            - gridcell "个人" [ref=f4e60]
+            - gridcell "开发" [ref=f4e61]
+            - gridcell [ref=f4e62]
+          - row [ref=f4e63]:
+            - gridcell [ref=f4e64]:
+              - link "巴恒君" [ref=f4e65] [cursor=pointer]:
+                - /url: /channels/870
+            - gridcell "单玉伟" [ref=f4e66]
+            - gridcell "活动" [ref=f4e67]
+            - gridcell "个人" [ref=f4e68]
+            - gridcell "开发" [ref=f4e69]
+            - gridcell [ref=f4e70]
+          - row [ref=f4e71]:
+            - gridcell [ref=f4e72]:
+              - link "博雅信通" [ref=f4e73] [cursor=pointer]:
+                - /url: /channels/13
+            - gridcell "单玉伟" [ref=f4e74]
+            - gridcell "活动" [ref=f4e75]
+            - gridcell "机构" [ref=f4e76]
+            - gridcell "开发" [ref=f4e77]
+            - gridcell [ref=f4e78]
+          - row [ref=f4e79]:
+            - gridcell [ref=f4e80]:
+              - link "蔡文诚" [ref=f4e81] [cursor=pointer]:
+                - /url: /channels/17
+            - gridcell "单玉伟" [ref=f4e82]
+            - gridcell "活动" [ref=f4e83]
+            - gridcell "个人" [ref=f4e84]
+            - gridcell "开发" [ref=f4e85]
+            - gridcell [ref=f4e86]
+          - row [ref=f4e87]:
+            - gridcell [ref=f4e88]:
+              - link "陈楠" [ref=f4e89] [cursor=pointer]:
+                - /url: /channels/842
+            - gridcell "刘建伟" [ref=f4e90]
+            - gridcell "活动" [ref=f4e91]
+            - gridcell "个人" [ref=f4e92]
+            - gridcell "开发" [ref=f4e93]
+            - gridcell [ref=f4e94]
+          - row [ref=f4e95]:
+            - gridcell [ref=f4e96]:
+              - link "成建华" [ref=f4e97] [cursor=pointer]:
+                - /url: /channels/46
+            - gridcell "单玉伟" [ref=f4e98]
+            - gridcell "活动" [ref=f4e99]
+            - gridcell "个人" [ref=f4e100]
+            - gridcell "开发" [ref=f4e101]
+            - gridcell [ref=f4e102]
+          - row [ref=f4e103]:
+            - gridcell [ref=f4e104]:
+              - link "程荣" [ref=f4e105] [cursor=pointer]:
+                - /url: /channels/805
+            - gridcell "刘建伟" [ref=f4e106]
+            - gridcell "活动" [ref=f4e107]
+            - gridcell "个人" [ref=f4e108]
+            - gridcell "开发" [ref=f4e109]
+            - gridcell [ref=f4e110]
+          - row [ref=f4e111]:
+            - gridcell [ref=f4e112]:
+              - link "春雪东城" [ref=f4e113] [cursor=pointer]:
+                - /url: /channels/795
+            - gridcell "单玉伟" [ref=f4e114]
+            - gridcell "活动" [ref=f4e115]
+            - gridcell "机构" [ref=f4e116]
+            - gridcell "开发" [ref=f4e117]
+            - gridcell [ref=f4e118]
+          - row [ref=f4e119]:
+            - gridcell [ref=f4e120]:
+              - link "春雪-东四部" [ref=f4e121] [cursor=pointer]:
+                - /url: /channels/55
+            - gridcell "单玉伟" [ref=f4e122]
+            - gridcell "活动" [ref=f4e123]
+            - gridcell "机构" [ref=f4e124]
+            - gridcell "开发" [ref=f4e125]
+            - gridcell [ref=f4e126]
+          - row [ref=f4e127]:
+            - gridcell [ref=f4e128]:
+              - link "春雪-东四部/王建兴" [ref=f4e129] [cursor=pointer]:
+                - /url: /channels/57
+            - gridcell "单玉伟" [ref=f4e130]
+            - gridcell "活动" [ref=f4e131]
+            - gridcell "个人" [ref=f4e132]
+            - gridcell "开发" [ref=f4e133]
+            - gridcell [ref=f4e134]
+      - status [ref=f4e135]: Data grid with 20 rows and 6 columns
+      - status [ref=f4e136]: 0 rows are selected
+    - generic [ref=f4e137]:
+      - generic [ref=f4e138]: 共 119 条
+      - navigation [ref=f4e139]:
+        - button "First page" [disabled] [ref=f4e140]
+        - button "Previous page" [disabled] [ref=f4e143]
+        - textbox "Page 1 of 6" [ref=f4e147]: "1"
+        - generic [ref=f4e148]: of 6
+        - button "Next page" [ref=f4e149]
+        - button "Last page" [ref=f4e152]

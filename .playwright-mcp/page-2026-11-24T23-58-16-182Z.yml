@@ -1,0 +1,29 @@
+- generic [ref=e8]:
+  - generic [ref=e9]:
+    - link "打开菜单" [ref=e10] [cursor=pointer]:
+      - /url: /?toggledSidebar=True
+      - button "打开菜单" [ref=e11]
+    - generic [ref=e13]:
+      - generic [ref=e14]: 刘建伟
+      - link "退出" [ref=e15] [cursor=pointer]:
+        - /url: /auth/logout
+  - generic [ref=e17]:
+    - heading "QQCPA" [level=1] [ref=e18]
+    - paragraph [ref=e19]: 客户与项目管理（钉钉 H5）
+    - generic [ref=e20]:
+      - link "客户信息 查询客户、建档、维护联系人" [ref=e21] [cursor=pointer]:
+        - /url: /customers
+        - generic [ref=e22]: 客户信息
+        - generic [ref=e23]: 查询客户、建档、维护联系人
+      - link "销售渠道 查询与维护销售渠道" [ref=e24] [cursor=pointer]:
+        - /url: /channels
+        - generic [ref=e25]: 销售渠道
+        - generic [ref=e26]: 查询与维护销售渠道
+      - link "项目信息 查询项目、新建与维护项目主档" [ref=e27] [cursor=pointer]:
+        - /url: /projects
+        - generic [ref=e28]: 项目信息
+        - generic [ref=e29]: 查询项目、新建与维护项目主档
+      - link "项目报告 查询报告、新建与维护报告" [ref=e30] [cursor=pointer]:
+        - /url: /reports
+        - generic [ref=e31]: 项目报告
+        - generic [ref=e32]: 查询报告、新建与维护报告
