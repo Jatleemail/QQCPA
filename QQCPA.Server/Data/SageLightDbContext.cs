@@ -1,0 +1,67 @@
+using Microsoft.EntityFrameworkCore;
+using QQCPA.Server.Data.Entities;
+
+namespace QQCPA.Server.Data;
+
+/// <summary>
+/// QQCPA.Server 专属 DbContext：只映射四个模块用到的 21 张既有表。
+/// DB-first —— 共享库归 WPF 所有，本应用不做迁移，列名/长度与 QQCPA/Models 保持一致。
+/// </summary>
+public class SageLightDbContext : DbContext
+{
+    public SageLightDbContext(DbContextOptions<SageLightDbContext> options) : base(options)
+    {
+    }
+
+    public DbSet<CustOrganization> CustOrganizations => Set<CustOrganization>();
+    public DbSet<CustConnectionPerson> CustConnectionPeople => Set<CustConnectionPerson>();
+    public DbSet<CustChannel> CustChannels => Set<CustChannel>();
+    public DbSet<ProjBaseInfo> ProjBaseInfos => Set<ProjBaseInfo>();
+    public DbSet<ProjReportInfo> ProjReportInfos => Set<ProjReportInfo>();
+    public DbSet<ProjSignReport> ProjSignReports => Set<ProjSignReport>();
+    public DbSet<ContractBaseInfo> ContractBaseInfos => Set<ContractBaseInfo>();
+    public DbSet<SysUser> SysUsers => Set<SysUser>();
+    public DbSet<SysUserRole> SysUserRoles => Set<SysUserRole>();
+    public DbSet<SysRole> SysRoles => Set<SysRole>();
+    public DbSet<SysRoleModule> SysRoleModules => Set<SysRoleModule>();
+    public DbSet<SysDictionary> SysDictionaries => Set<SysDictionary>();
+    public DbSet<SysFileDictionary> SysFileDictionaries => Set<SysFileDictionary>();
+    public DbSet<SysProjectDictionary> SysProjectDictionaries => Set<SysProjectDictionary>();
+    public DbSet<SysInstitution> SysInstitutions => Set<SysInstitution>();
+    public DbSet<SysOrganization> SysOrganizations => Set<SysOrganization>();
+    public DbSet<SysReferenceNumber> SysReferenceNumbers => Set<SysReferenceNumber>();
+    public DbSet<SysUserDingTalk> SysUserDingTalks => Set<SysUserDingTalk>();
+    public DbSet<SysUserLog> SysUserLogs => Set<SysUserLog>();
+    public DbSet<FlowDealTransation> FlowDealTransations => Set<FlowDealTransation>();
+    public DbSet<FlowNode> FlowNodes => Set<FlowNode>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+
+        // 复合主键：EF Core 不支持在两个属性上同时用 [Key]，必须 Fluent 配置。
+        modelBuilder.Entity<SysUserRole>().HasKey(x => new { x.UserId, x.RoleId });
+        modelBuilder.Entity<SysRoleModule>().HasKey(x => new { x.RoleId, x.ModuleId });
+
+        // 无导航的弱关联：显式声明外键关系，避免 EF 把 CSV 字符串误当外键。
+        modelBuilder.Entity<ProjReportInfo>()
+            .HasOne(r => r.Project)
+            .WithMany(p => p.ProjReportInfos)
+            .HasForeignKey(r => r.ProjectId);
+
+        modelBuilder.Entity<ProjSignReport>()
+            .HasOne(s => s.Report)
+            .WithMany(r => r.ProjSignReports)
+            .HasForeignKey(s => s.ReportId);
+
+        modelBuilder.Entity<CustConnectionPerson>()
+            .HasOne(c => c.Cust)
+            .WithMany(o => o.CustConnectionPeople)
+            .HasForeignKey(c => c.CustId);
+
+        modelBuilder.Entity<CustOrganization>()
+            .HasOne(o => o.ChannelNavigation)
+            .WithMany()
+            .HasForeignKey(o => o.Channel);
+    }
+}
