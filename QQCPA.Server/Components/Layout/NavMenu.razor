@@ -1,37 +1,51 @@
 ﻿@inject NavigationManager NavigationManager
+@inject PermissionService Permissions
 @implements IDisposable
 
-<div>
-    <DxMenu Orientation="@Orientation.Vertical" CssClass="menu">
-        <Items>
-            <DxMenuItem NavigateUrl="./" Text="Home" CssClass="@MenuItemCssClass("")" IconCssClass="icon icon-home"></DxMenuItem>
-            <DxMenuItem NavigateUrl="./counter" Text="Counter" CssClass="@MenuItemCssClass("counter")" IconCssClass="icon icon-counter"></DxMenuItem>
-            <DxMenuItem NavigateUrl="./weather" Text="Weather" CssClass="@MenuItemCssClass("weather")" IconCssClass="icon icon-weather"></DxMenuItem>
-            <DxMenuItem NavigateUrl="./editablegrid" Text="Editable Grid" CssClass="@MenuItemCssClass("editablegrid")" IconCssClass="icon icon-editable-grid"></DxMenuItem>
-        </Items>
-    </DxMenu>
-</div>
+<nav class="app-nav">
+    <NavLink class="app-nav-item" href="/" Match="NavLinkMatch.All">首页</NavLink>
+
+    @if (Permissions.CanLook("002001"))
+    {
+        <NavLink class="app-nav-item" href="/customers">客户信息</NavLink>
+    }
+
+    @if (Permissions.CanLook("002004"))
+    {
+        <NavLink class="app-nav-item" href="/channels">销售渠道</NavLink>
+    }
+
+    @if (Permissions.CanLook("003002"))
+    {
+        <NavLink class="app-nav-item" href="/projects">项目信息</NavLink>
+    }
+
+    @if (Permissions.CanLook("003007"))
+    {
+        <NavLink class="app-nav-item" href="/reports">项目报告</NavLink>
+    }
+</nav>
 
 @code {
     private string? currentPage;
 
-    protected override void OnInitialized() {
+    protected override void OnInitialized()
+    {
         currentPage = GetCurrentPage();
         NavigationManager.LocationChanged += OnLocationChanged;
     }
 
-    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) {
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
         currentPage = GetCurrentPage();
         InvokeAsync(StateHasChanged);
     }
 
-    private string? MenuItemCssClass(string itemPath) {
-        return string.Equals(currentPage, itemPath, StringComparison.OrdinalIgnoreCase) ? "menu-item-active" : null;
-    }
+    private string GetCurrentPage() =>
+        NavigationManager.ToBaseRelativePath(NavigationManager.Uri).Split('?', '#')[0];
 
-    private string GetCurrentPage() => NavigationManager.ToBaseRelativePath(NavigationManager.Uri).Split('?', '#')[0];
-
-    public void Dispose() {
+    public void Dispose()
+    {
         NavigationManager.LocationChanged -= OnLocationChanged;
     }
 }

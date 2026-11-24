@@ -1,0 +1,82 @@
+@page "/login"
+@attribute [AllowAnonymous]
+@inject IConfiguration Configuration
+@inject IWebHostEnvironment Env
+
+<PageTitle>登录 - QQCPA</PageTitle>
+
+<div class="auth-page">
+    <div class="auth-card">
+        <h1>QQCPA</h1>
+        <p class="auth-hint" id="auth-status">正在通过钉钉登录…</p>
+
+        @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+        {
+            <div class="auth-error">@ErrorMessage</div>
+        }
+
+        <form id="dingtalk-form" method="post" action="/auth/dingtalk">
+            <AntiforgeryToken />
+            <input type="hidden" name="code" id="dingtalk-code" />
+            <input type="hidden" id="dingtalk-client-id" value="@Configuration["DingTalk:ClientId"]" />
+            <input type="hidden" id="dingtalk-corp-id" value="@Configuration["DingTalk:CorpId"]" />
+            <button type="submit" class="auth-button">进入 QQCPA</button>
+        </form>
+
+        @if (IsDevelopment)
+        {
+            <div class="auth-dev">
+                <span>开发登录：</span>
+                <a href="/dev-login?user=liujw">liujw</a>
+            </div>
+        }
+    </div>
+</div>
+
+<script src="https://g.alicdn.com/dingding/dingtalk-jsapi/3.0.25/dingtalk.open.js"></script>
+<script>
+    (function () {
+        var clientId = document.getElementById('dingtalk-client-id').value;
+        var corpId = document.getElementById('dingtalk-corp-id').value;
+        var status = document.getElementById('auth-status');
+        var codeInput = document.getElementById('dingtalk-code');
+        var form = document.getElementById('dingtalk-form');
+
+        function submit(code) {
+            codeInput.value = code;
+            form.submit();
+        }
+
+        function fail(message) {
+            if (status) { status.textContent = message; }
+        }
+
+        if (!window.dd) {
+            fail('未在钉钉容器内打开，请使用下方开发登录。');
+            return;
+        }
+
+        if (typeof dd.requestAuthCode === 'function') {
+            dd.requestAuthCode({
+                clientId: clientId,
+                onSuccess: function (result) { submit(result.code); },
+                onFail: function (error) { fail('钉钉免登失败：' + (error && error.errorMessage ? error.errorMessage : '未知原因')); }
+            });
+        } else if (corpId && typeof dd.getAuthCode === 'function') {
+            dd.getAuthCode({
+                corpId: corpId,
+                onSuccess: function (result) { submit(result.code); },
+                onFail: function (error) { fail('钉钉免登失败：' + (error && error.errorMessage ? error.errorMessage : '未知原因')); }
+            });
+        } else {
+            fail('当前钉钉版本不支持免登，请升级钉钉后重试。');
+        }
+    })();
+</script>
+
+@code {
+    [SupplyParameterFromQuery(Name = "error")]
+    public string? ErrorMessage { get; set; }
+
+    private bool IsDevelopment => Env.IsDevelopment();
+}

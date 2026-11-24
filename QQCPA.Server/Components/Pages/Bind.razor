@@ -1,0 +1,43 @@
+@page "/bind"
+@attribute [AllowAnonymous]
+
+<PageTitle>绑定系统账号 - QQCPA</PageTitle>
+
+<div class="auth-page">
+    <div class="auth-card">
+        <h1>绑定系统账号</h1>
+        <p class="auth-hint">
+            这是你第一次通过钉钉进入 QQCPA。请验证一次系统账号密码完成绑定，此后将直接使用钉钉登录。
+        </p>
+
+        @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+        {
+            <div class="auth-error">@ErrorMessage</div>
+        }
+
+        <form method="post" action="/auth/bind">
+            <AntiforgeryToken />
+            <input type="hidden" name="dingTalkUserid" value="@DingTalkUserid" />
+
+            <label for="bind-login-name">系统账号</label>
+            <input id="bind-login-name" name="loginName" type="text" required autocomplete="username" />
+
+            <label for="bind-password">密码</label>
+            <input id="bind-password" name="password" type="password" required autocomplete="current-password" />
+
+            <button type="submit" class="auth-button">绑定并登录</button>
+        </form>
+
+        <div class="auth-dev">
+            <a href="/login">返回登录</a>
+        </div>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "dingTalkUserid")]
+    public string? DingTalkUserid { get; set; }
+
+    [SupplyParameterFromQuery(Name = "error")]
+    public string? ErrorMessage { get; set; }
+}

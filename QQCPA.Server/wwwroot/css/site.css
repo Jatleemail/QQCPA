@@ -77,3 +77,36 @@ html, body {
     justify-content: center;
     width: 100%;
 }
+
+/* ---------- QQCPA H5 ---------- */
+.app-brand { font-weight: 700; font-size: 1.15rem; color: inherit; text-decoration: none; padding: .5rem .75rem; }
+.app-nav { display: flex; flex-direction: column; gap: .25rem; padding: .5rem; }
+.app-nav-item { display: block; padding: .85rem 1rem; border-radius: .5rem; color: inherit; text-decoration: none; font-size: 1rem; }
+.app-nav-item:hover { background: rgba(0,0,0,.05); }
+.app-nav-item.active { background: rgba(0,0,0,.08); font-weight: 600; }
+.app-user { display: flex; align-items: center; gap: .75rem; margin-left: auto; padding-right: .5rem; }
+.app-user-name { font-size: .95rem; color: #444; }
+.app-logout { font-size: .9rem; color: #b42318; text-decoration: none; }
+.nav-buttons-container { display: flex; align-items: center; min-height: 56px; }
+.page-content-container { padding: 0 1rem 1.5rem; }
+
+.home { padding: .5rem 0; }
+.home-title { font-size: 1.6rem; margin: .5rem 0 .25rem; }
+.home-subtitle { color: #666; margin: 0 0 1.25rem; }
+.module-grid { display: grid; grid-template-columns: 1fr; gap: .75rem; }
+.module-card { display: flex; flex-direction: column; gap: .25rem; padding: 1rem; border: 1px solid #e5e7eb; border-radius: .75rem; text-decoration: none; color: inherit; background: #fff; }
+.module-card:active { background: #f9fafb; }
+.module-card-title { font-size: 1.05rem; font-weight: 600; }
+.module-card-desc { font-size: .875rem; color: #6b7280; }
+
+.auth-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 1.25rem; background: #f5f6f8; }
+.auth-card { width: 100%; max-width: 420px; background: #fff; border-radius: 1rem; padding: 1.5rem; box-shadow: 0 10px 30px rgba(0,0,0,.06); }
+.auth-card h1 { font-size: 1.5rem; margin: 0 0 .5rem; }
+.auth-hint { color: #555; font-size: .95rem; line-height: 1.6; margin: 0 0 1rem; }
+.auth-card label { display: block; font-size: .9rem; margin: .75rem 0 .35rem; color: #333; }
+.auth-card input[type=text], .auth-card input[type=password] { width: 100%; box-sizing: border-box; padding: .8rem .9rem; font-size: 1rem; border: 1px solid #d1d5db; border-radius: .5rem; }
+.auth-button { display: block; width: 100%; margin-top: 1rem; padding: .9rem 1rem; font-size: 1rem; border: 0; border-radius: .5rem; background: #111827; color: #fff; text-align: center; text-decoration: none; cursor: pointer; }
+.auth-button:active { background: #000; }
+.auth-error { background: #fef3f2; color: #b42318; border-radius: .5rem; padding: .75rem .9rem; font-size: .9rem; margin-bottom: .75rem; }
+.auth-dev { margin-top: 1rem; font-size: .875rem; color: #6b7280; display: flex; gap: .5rem; flex-wrap: wrap; }
+.auth-dev a { color: #2563eb; }

@@ -1,0 +1,55 @@
+@page "/"
+@attribute [Authorize]
+@inject PermissionService Permissions
+
+<PageTitle>QQCPA</PageTitle>
+
+<div class="home">
+    <h1 class="home-title">QQCPA</h1>
+    <p class="home-subtitle">客户与项目管理（钉钉 H5）</p>
+
+    <div class="module-grid">
+        @if (Permissions.CanLook("002001"))
+        {
+            <a class="module-card" href="/customers">
+                <span class="module-card-title">客户信息</span>
+                <span class="module-card-desc">查询客户、建档、维护联系人</span>
+            </a>
+        }
+
+        @if (Permissions.CanLook("002004"))
+        {
+            <a class="module-card" href="/channels">
+                <span class="module-card-title">销售渠道</span>
+                <span class="module-card-desc">查询与维护销售渠道</span>
+            </a>
+        }
+
+        @if (Permissions.CanLook("003002"))
+        {
+            <a class="module-card" href="/projects">
+                <span class="module-card-title">项目信息</span>
+                <span class="module-card-desc">查询项目、新建与维护项目主档</span>
+            </a>
+        }
+
+        @if (Permissions.CanLook("003007"))
+        {
+            <a class="module-card" href="/reports">
+                <span class="module-card-title">项目报告</span>
+                <span class="module-card-desc">查询报告、新建与维护报告</span>
+            </a>
+        }
+    </div>
+
+    @if (!HasAnyModule)
+    {
+        <div class="auth-error">你的账号暂无任何模块权限，请联系管理员开通。</div>
+    }
+</div>
+
+@code {
+    private bool HasAnyModule =>
+        Permissions.CanLook("002001") || Permissions.CanLook("002004")
+        || Permissions.CanLook("003002") || Permissions.CanLook("003007");
+}

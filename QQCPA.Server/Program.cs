@@ -1,8 +1,20 @@
-﻿using QQCPA.Server.Components;
+﻿using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.EntityFrameworkCore;
+using QQCPA.Server.Components;
+using QQCPA.Server.Data;
+using QQCPA.Server.Services.Auth;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
+// 本地机密与公网基址（gitignored）；默认配置提供者不会加载它，需显式加入。
+builder.Configuration.AddJsonFile("appsettings.local.json", optional: true, reloadOnChange: true);
+
+var devAuthEnabled = builder.Configuration.GetValue<bool>("DevAuth:Enabled");
+if (devAuthEnabled && !builder.Environment.IsDevelopment())
+    throw new InvalidOperationException("DevAuth 只能在 Development 环境启用（生产环境拒绝启动）。");
+
+// Razor Components（InteractiveServer）
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
@@ -10,24 +22,93 @@ builder.Services.AddDevExpressBlazor(options =>
 {
     options.SizeMode = DevExpress.Blazor.SizeMode.Medium;
 });
-builder.Services.AddMvc();
+
+// 共享库（DB-first，只读映射 + 业务写入；不跑迁移）
+builder.Services.AddDbContext<SageLightDbContext>(options =>
+    options.UseSqlServer(builder.Configuration.GetConnectionString("SageLight")));
+
+// 认证与授权
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(options =>
+    {
+        options.LoginPath = "/login";
+        options.LogoutPath = "/auth/logout";
+        options.AccessDeniedPath = "/no-access";
+        options.ExpireTimeSpan = TimeSpan.FromHours(8);
+        options.SlidingExpiration = true;
+        options.Cookie.Name = "QQCPA.Server.Auth";
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SameSite = SameSiteMode.Lax;
+    });
+builder.Services.AddAuthorization();
+builder.Services.AddCascadingAuthenticationState();
+builder.Services.AddHttpContextAccessor();
+
+// 钉钉与登录服务
+builder.Services.AddSingleton<DingTalkApiClient>();
+builder.Services.AddScoped<LoginService>();
+builder.Services.AddScoped<UserBinder>();
+builder.Services.AddScoped<AuditLogService>();
+
+builder.Services.AddScoped(sp =>
+{
+    // 首次解析发生在建立电路的 HTTP 请求内；回退到 AuthenticationStateProvider
+    // 覆盖后续解析（HttpContext 已不可用）的场景。
+    var httpContext = sp.GetRequiredService<IHttpContextAccessor>().HttpContext;
+    if (httpContext?.User.Identity?.IsAuthenticated == true)
+        return PermissionService.FromClaims(httpContext.User);
+
+    var state = sp.GetRequiredService<Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider>()
+        .GetAuthenticationStateAsync()
+        .GetAwaiter()
+        .GetResult();
+    return PermissionService.FromClaims(state.User);
+});
+
+builder.Services.AddControllersWithViews();
+
+// 隧道在边缘终止 HTTPS 后以 HTTP 转发到 5002：信任边缘的协议/来源头，
+// 否则登录重定向会生成 http:// 地址（钉钉 H5 要求 https）。
+builder.Services.Configure<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor
+        | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
 
 var app = builder.Build();
 
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
-    // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
     app.UseHsts();
 }
 
-app.UseHttpsRedirection();
+app.UseForwardedHeaders();
 
+// 部分隧道不在边缘转发 X-Forwarded-Proto。配置 App:PublicBaseUrl 后，
+// 仅当请求 Host 与该公网域名一致时把 Scheme 纠正为 https，保证登录重定向不降级。
+var publicBaseUrl = builder.Configuration["App:PublicBaseUrl"];
+if (!string.IsNullOrWhiteSpace(publicBaseUrl)
+    && Uri.TryCreate(publicBaseUrl, UriKind.Absolute, out var publicUri))
+{
+    app.Use((context, next) =>
+    {
+        if (string.Equals(context.Request.Host.Host, publicUri.Host, StringComparison.OrdinalIgnoreCase))
+            context.Request.Scheme = publicUri.Scheme;
+
+        return next();
+    });
+}
+
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseAntiforgery();
 
 app.MapStaticAssets();
+app.MapControllers();
 app.MapRazorComponents<App>()
-    .AddInteractiveServerRenderMode()
-    .AllowAnonymous();
+    .AddInteractiveServerRenderMode();
 
 app.Run();

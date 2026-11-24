@@ -1,0 +1,15 @@
+@page "/no-access"
+@attribute [Authorize]
+
+<PageTitle>无权限 - QQCPA</PageTitle>
+
+<div class="auth-page">
+    <div class="auth-card">
+        <h1>暂无权限</h1>
+        <p class="auth-hint">
+            你的账号可以登录，但还没有客户、渠道、项目或报告模块的查看权限。
+            请联系系统管理员为你的角色开通相应权限，开通后重新登录即可。
+        </p>
+        <a class="auth-button" href="/auth/logout">退出登录</a>
+    </div>
+</div>
