@@ -1,0 +1,59 @@
+/* Field-ledger mobile visual: paper base, ink text, teal accent, status pills. */
+:root {
+  --paper: #F6F4EF;
+  --ink: #17233B;
+  --muted: #6B7280;
+  --line: #E3DED3;
+  --accent: #1F6F6B;
+  --danger: #B3261E;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.page-content-container { padding: 0 1rem 2rem; }
+h1, h2 { letter-spacing: .01em; }
+
+.list-rows { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.list-row {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  padding: .9rem .25rem;
+  border-bottom: 1px solid var(--line);
+  text-decoration: none;
+  color: inherit;
+  min-height: 56px;
+}
+.list-row:active { background: rgba(31, 111, 107, .06); }
+.list-row-main { display: flex; flex-direction: column; gap: .18rem; min-width: 0; flex: 1; }
+.list-row-title { font-size: 1rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.list-row-meta { font-size: .8rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.list-row-tail { display: flex; flex-direction: column; align-items: flex-end; gap: .2rem; font-size: .75rem; color: var(--muted); white-space: nowrap; }
+
+.status-pill { font-size: .72rem; padding: .18rem .5rem; border-radius: 999px; background: #E8E4DA; color: #4B5563; line-height: 1.4; }
+.status-active { background: #E3F1EE; color: #1F6F6B; }
+.status-process { background: #E8EEF9; color: #2B5C9B; }
+.status-warn { background: #FBF0DC; color: #8A5A12; }
+.status-done { background: #E8F2E8; color: #2F6B3A; }
+.status-end { background: #EDEAE4; color: #6B7280; }
+
+.filter-toggle {
+  font-size: .85rem;
+  color: var(--accent);
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  padding: .55rem .75rem;
+}
+.filters-extra { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+
+.module-card { background: #FFFEFA; border-color: var(--line); }
+.module-card-title { color: var(--ink); }
+.auth-button { background: var(--accent); }
+.auth-button:active { background: #17534F; }
+.app-logout { color: var(--danger); }

@@ -106,7 +106,7 @@ public sealed class ProjectListQuery
         var rows = new List<ProjectListRow>();
 
         await using var command = connection.CreateCommand();
-        command.CommandText = $"{SelectColumns} {FromWhere} ORDER BY p.ProjectNumber, p.ProjectID " +
+        command.CommandText = $"{SelectColumns} {FromWhere} ORDER BY p.BeginTime DESC, p.ProjectID DESC " +
                               "OFFSET @skip ROWS FETCH NEXT @take ROWS ONLY";
         AddFilterParameters(command, request);
         AddParameter(command, "@skip", skip);

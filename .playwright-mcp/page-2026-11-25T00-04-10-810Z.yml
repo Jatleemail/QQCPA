@@ -1,0 +1,144 @@
+- generic [ref=f13e8]:
+  - generic [ref=f13e9]:
+    - link "打开菜单" [ref=f13e10] [cursor=pointer]:
+      - /url: /channels?toggledSidebar=True
+      - button "打开菜单" [ref=f13e11]
+    - generic [ref=f13e13]:
+      - generic [ref=f13e14]: 刘建伟
+      - link "退出" [ref=f13e15] [cursor=pointer]:
+        - /url: /auth/logout
+  - generic [ref=f13e17]:
+    - generic [ref=f13e18]:
+      - textbox "渠道名称" [ref=f13e20]
+      - button "搜索" [ref=f13e21]
+      - button "筛选" [ref=f13e23]
+    - generic [ref=f13e24]:
+      - link "田惠清 单玉伟 · 个人 · 开发 活动" [ref=f13e25] [cursor=pointer]:
+        - /url: /channels/836
+        - generic [ref=f13e26]:
+          - generic [ref=f13e27]: 田惠清
+          - generic [ref=f13e28]: 单玉伟 · 个人 · 开发
+        - generic [ref=f13e29]: 活动
+      - link "巴恒君 单玉伟 · 个人 · 开发 活动" [ref=f13e31] [cursor=pointer]:
+        - /url: /channels/870
+        - generic [ref=f13e32]:
+          - generic [ref=f13e33]: 巴恒君
+          - generic [ref=f13e34]: 单玉伟 · 个人 · 开发
+        - generic [ref=f13e35]: 活动
+      - link "博雅信通 单玉伟 · 机构 · 开发 活动" [ref=f13e37] [cursor=pointer]:
+        - /url: /channels/13
+        - generic [ref=f13e38]:
+          - generic [ref=f13e39]: 博雅信通
+          - generic [ref=f13e40]: 单玉伟 · 机构 · 开发
+        - generic [ref=f13e41]: 活动
+      - link "蔡文诚 单玉伟 · 个人 · 开发 活动" [ref=f13e43] [cursor=pointer]:
+        - /url: /channels/17
+        - generic [ref=f13e44]:
+          - generic [ref=f13e45]: 蔡文诚
+          - generic [ref=f13e46]: 单玉伟 · 个人 · 开发
+        - generic [ref=f13e47]: 活动
+      - link "陈楠 刘建伟 · 个人 · 开发 活动" [ref=f13e49] [cursor=pointer]:
+        - /url: /channels/842
+        - generic [ref=f13e50]:
+          - generic [ref=f13e51]: 陈楠
+          - generic [ref=f13e52]: 刘建伟 · 个人 · 开发
+        - generic [ref=f13e53]: 活动
+      - link "成建华 单玉伟 · 个人 · 开发 活动" [ref=f13e55] [cursor=pointer]:
+        - /url: /channels/46
+        - generic [ref=f13e56]:
+          - generic [ref=f13e57]: 成建华
+          - generic [ref=f13e58]: 单玉伟 · 个人 · 开发
+        - generic [ref=f13e59]: 活动
+      - link "程荣 刘建伟 · 个人 · 开发 活动" [ref=f13e61] [cursor=pointer]:
+        - /url: /channels/805
+        - generic [ref=f13e62]:
+          - generic [ref=f13e63]: 程荣
+          - generic [ref=f13e64]: 刘建伟 · 个人 · 开发
+        - generic [ref=f13e65]: 活动
+      - link "春雪东城 单玉伟 · 机构 · 开发 活动" [ref=f13e67] [cursor=pointer]:
+        - /url: /channels/795
+        - generic [ref=f13e68]:
+          - generic [ref=f13e69]: 春雪东城
+          - generic [ref=f13e70]: 单玉伟 · 机构 · 开发
+        - generic [ref=f13e71]: 活动
+      - link "春雪-东四部 单玉伟 · 机构 · 开发 活动" [ref=f13e73] [cursor=pointer]:
+        - /url: /channels/55
+        - generic [ref=f13e74]:
+          - generic [ref=f13e75]: 春雪-东四部
+          - generic [ref=f13e76]: 单玉伟 · 机构 · 开发
+        - generic [ref=f13e77]: 活动
+      - link "春雪-东四部/王建兴 单玉伟 · 个人 · 开发 活动" [ref=f13e79] [cursor=pointer]:
+        - /url: /channels/57
+        - generic [ref=f13e80]:
+          - generic [ref=f13e81]: 春雪-东四部/王建兴
+          - generic [ref=f13e82]: 单玉伟 · 个人 · 开发
+        - generic [ref=f13e83]: 活动
+      - link "春雪-东四部-张文军 单玉伟 · 个人 · 开发 活动" [ref=f13e85] [cursor=pointer]:
+        - /url: /channels/58
+        - generic [ref=f13e86]:
+          - generic [ref=f13e87]: 春雪-东四部-张文军
+          - generic [ref=f13e88]: 单玉伟 · 个人 · 开发
+        - generic [ref=f13e89]: 活动
+      - link "春雪-阜成门 单玉伟 · 机构 · 开发 活动" [ref=f13e91] [cursor=pointer]:
+        - /url: /channels/59
+        - generic [ref=f13e92]:
+          - generic [ref=f13e93]: 春雪-阜成门
+          - generic [ref=f13e94]: 单玉伟 · 机构 · 开发
+        - generic [ref=f13e95]: 活动
+      - link "春雪国贸 单玉伟 · 机构 · 开发 活动" [ref=f13e97] [cursor=pointer]:
+        - /url: /channels/792
+        - generic [ref=f13e98]:
+          - generic [ref=f13e99]: 春雪国贸
+          - generic [ref=f13e100]: 单玉伟 · 机构 · 开发
+        - generic [ref=f13e101]: 活动
+      - link "春雪-国贸部苏云 单玉伟 · 个人 · 开发 活动" [ref=f13e103] [cursor=pointer]:
+        - /url: /channels/60
+        - generic [ref=f13e104]:
+          - generic [ref=f13e105]: 春雪-国贸部苏云
+          - generic [ref=f13e106]: 单玉伟 · 个人 · 开发
+        - generic [ref=f13e107]: 活动
+      - link "春雪酒仙桥部 单玉伟 · 机构 · 开发 活动" [ref=f13e109] [cursor=pointer]:
+        - /url: /channels/778
+        - generic [ref=f13e110]:
+          - generic [ref=f13e111]: 春雪酒仙桥部
+          - generic [ref=f13e112]: 单玉伟 · 机构 · 开发
+        - generic [ref=f13e113]: 活动
+      - link "春雪-李曼一 单玉伟 · 个人 · 开发 活动" [ref=f13e115] [cursor=pointer]:
+        - /url: /channels/53
+        - generic [ref=f13e116]:
+          - generic [ref=f13e117]: 春雪-李曼一
+          - generic [ref=f13e118]: 单玉伟 · 个人 · 开发
+        - generic [ref=f13e119]: 活动
+      - link "春雪-李衍新 单玉伟 · 个人 · 开发 活动" [ref=f13e121] [cursor=pointer]:
+        - /url: /channels/54
+        - generic [ref=f13e122]:
+          - generic [ref=f13e123]: 春雪-李衍新
+          - generic [ref=f13e124]: 单玉伟 · 个人 · 开发
+        - generic [ref=f13e125]: 活动
+      - link "春雪-三元桥 单玉伟 · 机构 · 开发 活动" [ref=f13e127] [cursor=pointer]:
+        - /url: /channels/61
+        - generic [ref=f13e128]:
+          - generic [ref=f13e129]: 春雪-三元桥
+          - generic [ref=f13e130]: 单玉伟 · 机构 · 开发
+        - generic [ref=f13e131]: 活动
+      - link "春雪-十里堡-李红梅 单玉伟 · 个人 · 开发 活动" [ref=f13e133] [cursor=pointer]:
+        - /url: /channels/62
+        - generic [ref=f13e134]:
+          - generic [ref=f13e135]: 春雪-十里堡-李红梅
+          - generic [ref=f13e136]: 单玉伟 · 个人 · 开发
+        - generic [ref=f13e137]: 活动
+      - link "春雪-市场部王秀涛 单玉伟 · 个人 · 开发 活动" [ref=f13e139] [cursor=pointer]:
+        - /url: /channels/63
+        - generic [ref=f13e140]:
+          - generic [ref=f13e141]: 春雪-市场部王秀涛
+          - generic [ref=f13e142]: 单玉伟 · 个人 · 开发
+        - generic [ref=f13e143]: 活动
+    - generic [ref=f13e145]:
+      - generic [ref=f13e146]: 共 119 条
+      - navigation [ref=f13e147]:
+        - button "First page" [disabled] [ref=f13e148]
+        - button "Previous page" [disabled] [ref=f13e151]
+        - textbox "Page 1 of 6" [ref=f13e155]: "1"
+        - generic [ref=f13e156]: of 6
+        - button "Next page" [ref=f13e157]
+        - button "Last page" [ref=f13e160]

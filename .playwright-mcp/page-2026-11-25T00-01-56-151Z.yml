@@ -1,0 +1,184 @@
+- generic [ref=f7e8]:
+  - generic [ref=f7e9]:
+    - link "打开菜单" [ref=f7e10] [cursor=pointer]:
+      - /url: /customers?toggledSidebar=True
+      - button "打开菜单" [ref=f7e11]
+    - generic [ref=f7e13]:
+      - generic [ref=f7e14]: 刘建伟
+      - link "退出" [ref=f7e15] [cursor=pointer]:
+        - /url: /auth/logout
+  - generic [ref=f7e17]:
+    - generic [ref=f7e18]:
+      - textbox "客户名称" [ref=f7e20]
+      - button "搜索" [ref=f7e21]
+      - button "筛选" [ref=f7e23]
+    - generic [ref=f7e24]:
+      - link "北京京仪敬业电工有限公司敬业园区西区户外路面工程 客户及服务单位 · 直接客户 · 单玉伟 活动 2015-11-23" [ref=f7e25] [cursor=pointer]:
+        - /url: /customers/15409
+        - generic [ref=f7e26]:
+          - generic [ref=f7e27]: 北京京仪敬业电工有限公司敬业园区西区户外路面工程
+          - generic [ref=f7e28]: 客户及服务单位 · 直接客户 · 单玉伟
+        - generic [ref=f7e29]:
+          - generic [ref=f7e30]: 活动
+          - generic [ref=f7e31]: 2015-11-23
+      - link "北京京仪敬业电工有限公司敬业园区西区户外暖气沟工程 客户及服务单位 · 直接客户 · 单玉伟 活动 2015-11-23" [ref=f7e32] [cursor=pointer]:
+        - /url: /customers/15410
+        - generic [ref=f7e33]:
+          - generic [ref=f7e34]: 北京京仪敬业电工有限公司敬业园区西区户外暖气沟工程
+          - generic [ref=f7e35]: 客户及服务单位 · 直接客户 · 单玉伟
+        - generic [ref=f7e36]:
+          - generic [ref=f7e37]: 活动
+          - generic [ref=f7e38]: 2015-11-23
+      - link "福翔森投资咨询（北京）有限公司 客户及服务单位 · 直接客户 · 刘建伟 活动 2011-02-12" [ref=f7e39] [cursor=pointer]:
+        - /url: /customers/4786
+        - generic [ref=f7e40]:
+          - generic [ref=f7e41]: 福翔森投资咨询（北京）有限公司
+          - generic [ref=f7e42]: 客户及服务单位 · 直接客户 · 刘建伟
+        - generic [ref=f7e43]:
+          - generic [ref=f7e44]: 活动
+          - generic [ref=f7e45]: 2011-02-12
+      - link "高级垒球美国有限公司北京代表处 客户及服务单位 · 直接客户 · 单玉伟 活动 2019-05-05" [ref=f7e46] [cursor=pointer]:
+        - /url: /customers/19900
+        - generic [ref=f7e47]:
+          - generic [ref=f7e48]: 高级垒球美国有限公司北京代表处
+          - generic [ref=f7e49]: 客户及服务单位 · 直接客户 · 单玉伟
+        - generic [ref=f7e50]:
+          - generic [ref=f7e51]: 活动
+          - generic [ref=f7e52]: 2019-05-05
+      - link "广东敬海（北京）律师事务所 客户及服务单位 · 直接客户 · 谭晓月 活动 2013-01-16" [ref=f7e53] [cursor=pointer]:
+        - /url: /customers/5623
+        - generic [ref=f7e54]:
+          - generic [ref=f7e55]: 广东敬海（北京）律师事务所
+          - generic [ref=f7e56]: 客户及服务单位 · 直接客户 · 谭晓月
+        - generic [ref=f7e57]:
+          - generic [ref=f7e58]: 活动
+          - generic [ref=f7e59]: 2013-01-16
+      - link "欧易斯北京商务咨询服务有限公司 客户及服务单位 · 直接客户 · 单玉伟 活动 2014-08-21" [ref=f7e60] [cursor=pointer]:
+        - /url: /customers/10160
+        - generic [ref=f7e61]:
+          - generic [ref=f7e62]: 欧易斯北京商务咨询服务有限公司
+          - generic [ref=f7e63]: 客户及服务单位 · 直接客户 · 单玉伟
+        - generic [ref=f7e64]:
+          - generic [ref=f7e65]: 活动
+          - generic [ref=f7e66]: 2014-08-21
+      - link "神州细胞工程有限公司 客户及服务单位 · 宁国华 · 单玉伟 活动 2015-12-07" [ref=f7e67] [cursor=pointer]:
+        - /url: /customers/15420
+        - generic [ref=f7e68]:
+          - generic [ref=f7e69]: 神州细胞工程有限公司
+          - generic [ref=f7e70]: 客户及服务单位 · 宁国华 · 单玉伟
+        - generic [ref=f7e71]:
+          - generic [ref=f7e72]: 活动
+          - generic [ref=f7e73]: 2015-12-07
+      - link "腾飞 二号（北京）酒店有限公司 客户及服务单位 · 李小伟 · 单玉伟 活动 2014-08-08" [ref=f7e74] [cursor=pointer]:
+        - /url: /customers/10153
+        - generic [ref=f7e75]:
+          - generic [ref=f7e76]: 腾飞 二号（北京）酒店有限公司
+          - generic [ref=f7e77]: 客户及服务单位 · 李小伟 · 单玉伟
+        - generic [ref=f7e78]:
+          - generic [ref=f7e79]: 活动
+          - generic [ref=f7e80]: 2014-08-08
+      - link "腾飞 二号（北京）酒店有限公司A 客户及服务单位 · 直接客户 · 单玉伟 活动 2019-06-14" [ref=f7e81] [cursor=pointer]:
+        - /url: /customers/19923
+        - generic [ref=f7e82]:
+          - generic [ref=f7e83]: 腾飞 二号（北京）酒店有限公司A
+          - generic [ref=f7e84]: 客户及服务单位 · 直接客户 · 单玉伟
+        - generic [ref=f7e85]:
+          - generic [ref=f7e86]: 活动
+          - generic [ref=f7e87]: 2019-06-14
+      - link "西班牙莫左格劳股份公司北京代表处 客户及服务单位 · 华韬-李小伟2019 · 单玉伟 活动 2022-03-04" [ref=f7e88] [cursor=pointer]:
+        - /url: /customers/26095
+        - generic [ref=f7e89]:
+          - generic [ref=f7e90]: 西班牙莫左格劳股份公司北京代表处
+          - generic [ref=f7e91]: 客户及服务单位 · 华韬-李小伟2019 · 单玉伟
+        - generic [ref=f7e92]:
+          - generic [ref=f7e93]: 活动
+          - generic [ref=f7e94]: 2022-03-04
+      - link "新生丽量（天津）文化经纪有限公司 客户及服务单位 · 直接客户 · 单玉伟 活动 2016-08-10" [ref=f7e95] [cursor=pointer]:
+        - /url: /customers/16536
+        - generic [ref=f7e96]:
+          - generic [ref=f7e97]: 新生丽量（天津）文化经纪有限公司
+          - generic [ref=f7e98]: 客户及服务单位 · 直接客户 · 单玉伟
+        - generic [ref=f7e99]:
+          - generic [ref=f7e100]: 活动
+          - generic [ref=f7e101]: 2016-08-10
+      - link "一种新型绿色高效饲料添加剂的产业化示范推广 北京资源亚太动物药品有限公司 客户及服务单位 · 直接客户 · 王然 活动 2016-05-03" [ref=f7e102] [cursor=pointer]:
+        - /url: /customers/16498
+        - generic [ref=f7e103]:
+          - generic [ref=f7e104]: 一种新型绿色高效饲料添加剂的产业化示范推广 北京资源亚太动物药品有限公司
+          - generic [ref=f7e105]: 客户及服务单位 · 直接客户 · 王然
+        - generic [ref=f7e106]:
+          - generic [ref=f7e107]: 活动
+          - generic [ref=f7e108]: 2016-05-03
+      - link "“制造完全生物降解塑料 （PBS）项目 客户及服务单位 · 直接客户 · 单玉伟 活动 2011-05-09" [ref=f7e109] [cursor=pointer]:
+        - /url: /customers/4933
+        - generic [ref=f7e110]:
+          - generic [ref=f7e111]: “制造完全生物降解塑料 （PBS）项目
+          - generic [ref=f7e112]: 客户及服务单位 · 直接客户 · 单玉伟
+        - generic [ref=f7e113]:
+          - generic [ref=f7e114]: 活动
+          - generic [ref=f7e115]: 2011-05-09
+      - link "《北京商报》社关于与《北京商报》社开展宣传合作项目 客户及服务单位 · 直接客户 · 王然 活动 2012-10-09" [ref=f7e116] [cursor=pointer]:
+        - /url: /customers/5539
+        - generic [ref=f7e117]:
+          - generic [ref=f7e118]: 《北京商报》社关于与《北京商报》社开展宣传合作项目
+          - generic [ref=f7e119]: 客户及服务单位 · 直接客户 · 王然
+        - generic [ref=f7e120]:
+          - generic [ref=f7e121]: 活动
+          - generic [ref=f7e122]: 2012-10-09
+      - link "《电信科学》杂志社有限公司 客户及服务单位 · 直接客户 · 刘建伟 活动 2006-11-22" [ref=f7e123] [cursor=pointer]:
+        - /url: /customers/1144
+        - generic [ref=f7e124]:
+          - generic [ref=f7e125]: 《电信科学》杂志社有限公司
+          - generic [ref=f7e126]: 客户及服务单位 · 直接客户 · 刘建伟
+        - generic [ref=f7e127]:
+          - generic [ref=f7e128]: 活动
+          - generic [ref=f7e129]: 2006-11-22
+      - link "《文艺理论与批评》杂志社 客户及服务单位 · 直接客户 · 刘建伟 活动 2006-12-12" [ref=f7e130] [cursor=pointer]:
+        - /url: /customers/2844
+        - generic [ref=f7e131]:
+          - generic [ref=f7e132]: 《文艺理论与批评》杂志社
+          - generic [ref=f7e133]: 客户及服务单位 · 直接客户 · 刘建伟
+        - generic [ref=f7e134]:
+          - generic [ref=f7e135]: 活动
+          - generic [ref=f7e136]: 2006-12-12
+      - link "《新经济导刊》杂志社 客户及服务单位 · 直接客户 · 王然 活动 2006-11-22" [ref=f7e137] [cursor=pointer]:
+        - /url: /customers/1923
+        - generic [ref=f7e138]:
+          - generic [ref=f7e139]: 《新经济导刊》杂志社
+          - generic [ref=f7e140]: 客户及服务单位 · 直接客户 · 王然
+        - generic [ref=f7e141]:
+          - generic [ref=f7e142]: 活动
+          - generic [ref=f7e143]: 2006-11-22
+      - link "《中国高新技术产业导报》社有限责任公司 客户及服务单位 · 直接客户 · 王然 活动 2011-06-08" [ref=f7e144] [cursor=pointer]:
+        - /url: /customers/5028
+        - generic [ref=f7e145]:
+          - generic [ref=f7e146]: 《中国高新技术产业导报》社有限责任公司
+          - generic [ref=f7e147]: 客户及服务单位 · 直接客户 · 王然
+        - generic [ref=f7e148]:
+          - generic [ref=f7e149]: 活动
+          - generic [ref=f7e150]: 2011-06-08
+      - link "《中国高新技术产业导报》社有限责任公司关于中国高新技术产业导报开展宣传合作项目 客户及服务单位 · 直接客户 · 王然 活动 2012-10-09" [ref=f7e151] [cursor=pointer]:
+        - /url: /customers/5522
+        - generic [ref=f7e152]:
+          - generic [ref=f7e153]: 《中国高新技术产业导报》社有限责任公司关于中国高新技术产业导报开展宣传合作项目
+          - generic [ref=f7e154]: 客户及服务单位 · 直接客户 · 王然
+        - generic [ref=f7e155]:
+          - generic [ref=f7e156]: 活动
+          - generic [ref=f7e157]: 2012-10-09
+      - link "《中国价格监督检查》杂志社 客户及服务单位 · 直接客户 · 潘晓邦 活动 2006-11-22" [ref=f7e158] [cursor=pointer]:
+        - /url: /customers/989
+        - generic [ref=f7e159]:
+          - generic [ref=f7e160]: 《中国价格监督检查》杂志社
+          - generic [ref=f7e161]: 客户及服务单位 · 直接客户 · 潘晓邦
+        - generic [ref=f7e162]:
+          - generic [ref=f7e163]: 活动
+          - generic [ref=f7e164]: 2006-11-22
+    - generic [ref=f7e165]:
+      - generic [ref=f7e166]: 共 6807 条
+      - navigation [ref=f7e167]:
+        - button "First page" [disabled] [ref=f7e168]
+        - button "Previous page" [disabled] [ref=f7e171]
+        - textbox "Page 1 of 341" [ref=f7e175]: "1"
+        - generic [ref=f7e176]: of 341
+        - button "Next page" [ref=f7e177]
+        - button "Last page" [ref=f7e180]

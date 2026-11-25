@@ -18,6 +18,13 @@ else
     <div class="list-page">
         <div class="list-toolbar">
             <DxTextBox @bind-Text="keyword" NullText="渠道名称" CssClass="toolbar-grow" />
+            <DxButton Text="搜索" Click="SearchAsync" RenderStyle="ButtonRenderStyle.Primary" />
+            <button type="button" class="filter-toggle" @onclick="() => filtersOpen = !filtersOpen">筛选</button>
+        </div>
+
+        @if (filtersOpen)
+        {
+        <div class="filters-extra">
             <DxTagBox TData="LookupItem" TValue="int"
                       Data="@OrganizationTypes"
                       ValueFieldName="@nameof(LookupItem.Value)"
@@ -38,29 +45,27 @@ else
                             TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
                             NullText="业务人员" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
             }
-            <DxButton Text="搜索" Click="SearchAsync" RenderStyle="ButtonRenderStyle.Primary" />
         </div>
+        }
 
-        <DxGrid Data="@rows" PagerVisible="false" CssClass="grid" TextWrapEnabled="false">
-            <Columns>
-                <DxGridDataColumn FieldName="@nameof(ChannelListRow.Name)" Caption="名称" AllowSort="false">
-                    <CellDisplayTemplate>
-                        @{
-                            var row = (ChannelListRow)context.DataItem;
-                        }
-                        <a href="@($"/channels/{row.ChannelId}")">@row.Name</a>
-                    </CellDisplayTemplate>
-                </DxGridDataColumn>
-                <DxGridDataColumn FieldName="@nameof(ChannelListRow.SalesName)" Caption="业务人员" AllowSort="false" />
-                <DxGridDataColumn FieldName="@nameof(ChannelListRow.StatusName)" Caption="状态" AllowSort="false" />
-                <DxGridDataColumn FieldName="@nameof(ChannelListRow.OrganizationTypeName)" Caption="组织形式" AllowSort="false" />
-                <DxGridDataColumn FieldName="@nameof(ChannelListRow.SourceName)" Caption="来源" AllowSort="false" />
-                <DxGridDataColumn FieldName="@nameof(ChannelListRow.Des)" Caption="说明" AllowSort="false" />
-            </Columns>
-            <EmptyDataAreaTemplate>
+        <div class="list-rows">
+            @if (rows.Count == 0)
+            {
                 <span class="empty-hint">没有匹配的渠道</span>
-            </EmptyDataAreaTemplate>
-        </DxGrid>
+            }
+            @foreach (var row in rows)
+            {
+                <a class="list-row" href="@($"/channels/{row.ChannelId}")">
+                    <div class="list-row-main">
+                        <span class="list-row-title">@row.Name</span>
+                        <span class="list-row-meta">@row.SalesName · @row.OrganizationTypeName · @row.SourceName</span>
+                    </div>
+                    <div class="list-row-tail">
+                        <span class="status-pill @UiStatus.CssClass(row.StatusName)">@row.StatusName</span>
+                    </div>
+                </a>
+            }
+        </div>
 
         <div class="list-footer">
             <span class="list-count">共 @totalCount 条</span>
@@ -79,6 +84,7 @@ else
     private int? salesUserId;
     private int pageIndex;
     private int totalCount;
+    private bool filtersOpen;
     private bool isAdmin;
     private IReadOnlyList<ChannelListRow> rows = Array.Empty<ChannelListRow>();
     private ChannelLookups? lookups;
