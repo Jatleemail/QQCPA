@@ -239,14 +239,20 @@
                 case SaveReportStatus.StatusDenied:
                     error = "当前项目状态或处理人不允许修改报告。";
                     break;
+                case SaveReportStatus.InvalidInput:
+                    error = "报告份数须在 0–999 之间，防伪编号不超过 20 字符，子编号不超过 500 字符。";
+                    break;
+                case SaveReportStatus.NumberConflict:
+                    error = "报告编号生成冲突，请稍后重试。";
+                    break;
                 default:
                     error = "没有保存权限。";
                     break;
             }
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            error = $"保存失败：{ex.Message}";
+            error = "保存失败，请稍后重试或联系管理员。";
         }
         finally
         {

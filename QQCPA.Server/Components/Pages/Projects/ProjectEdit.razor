@@ -239,9 +239,9 @@
                     break;
             }
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            error = $"保存失败：{ex.Message}";
+            error = "保存失败，请稍后重试或联系管理员。";
         }
         finally
         {

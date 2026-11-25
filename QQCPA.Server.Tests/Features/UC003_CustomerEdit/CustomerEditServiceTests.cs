@@ -47,6 +47,16 @@ public class CustomerEditServiceTests
     }
 
     [Fact]
+    public async Task Name_over_100_characters_is_rejected()
+    {
+        await using var db = TestDb.Create();
+        var result = await Service(db).SaveAsync(
+            NewCustomer(new string('名', 101)), Permissions("002001:LC"), 211);
+
+        Assert.Equal(SaveCustomerStatus.NameTooLong, result.Status);
+    }
+
+    [Fact]
     public async Task Blank_contact_name_is_rejected()
     {
         await using var db = TestDb.Create();

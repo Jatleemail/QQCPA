@@ -1,3 +1,4 @@
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using QQCPA.Server.Data;
 using QQCPA.Server.Data.Entities;
@@ -87,8 +88,32 @@ public sealed class UserBinder
             CreateTime = now,
         });
 
-        await _db.SaveChangesAsync().ConfigureAwait(false);
-        return BindOutcome.Success;
+        try
+        {
+            await _db.SaveChangesAsync().ConfigureAwait(false);
+            return BindOutcome.Success;
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 })
+        {
+            // 并发绑定撞唯一索引：重读两侧，给出确定结果而不是 500。
+            _db.ChangeTracker.Clear();
+
+            var userNow = await _db.SysUserDingTalks.AsNoTracking()
+                .FirstOrDefaultAsync(m => m.UserId == user.UserId).ConfigureAwait(false);
+            var dingNow = await _db.SysUserDingTalks.AsNoTracking()
+                .FirstOrDefaultAsync(m => m.DingTalkUserId == dingTalkUserid).ConfigureAwait(false);
+
+            if (userNow is not null
+                && !string.Equals(userNow.DingTalkUserId, dingTalkUserid, StringComparison.Ordinal))
+            {
+                return BindOutcome.UserBoundToOtherDingTalk;
+            }
+
+            if (dingNow is not null && dingNow.UserId != user.UserId)
+                return BindOutcome.DingTalkBoundToOtherUser;
+
+            return BindOutcome.Success;
+        }
     }
 
     private static bool PasswordMatches(SysUser user, string password)

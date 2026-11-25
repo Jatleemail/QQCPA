@@ -39,9 +39,6 @@ public sealed class CustomerDeleteService
 
         if (customer is null) return DeleteCustomerStatus.NotFound;
 
-        var referenced = await IsReferencedAsync(custId);
-        if (referenced) return DeleteCustomerStatus.Referenced;
-
         var ownsTransaction = _db.Database.CurrentTransaction is null;
         await using var transaction = ownsTransaction
             ? await _db.Database.BeginTransactionAsync()
@@ -49,6 +46,13 @@ public sealed class CustomerDeleteService
 
         try
         {
+            var referenced = await IsReferencedAsync(custId);
+            if (referenced)
+            {
+                if (ownsTransaction) await transaction!.RollbackAsync();
+                return DeleteCustomerStatus.Referenced;
+            }
+
             _db.CustConnectionPeople.RemoveRange(customer.CustConnectionPeople);
             _db.CustOrganizations.Remove(customer);
             await _db.SaveChangesAsync();
@@ -88,16 +92,4 @@ public sealed class CustomerDeleteService
         return result == 1;
     }
 
-    public static bool CsvContains(string? csv, int id)
-    {
-        if (string.IsNullOrWhiteSpace(csv)) return false;
-
-        foreach (var part in csv.Split(',', StringSplitOptions.RemoveEmptyEntries))
-        {
-            if (int.TryParse(part.Trim(), out var value) && value == id)
-                return true;
-        }
-
-        return false;
-    }
 }

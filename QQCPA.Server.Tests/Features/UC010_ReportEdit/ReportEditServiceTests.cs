@@ -89,6 +89,69 @@ public class ReportEditServiceTests
     }
 
     [Fact]
+    public async Task Padded_project_name_still_gets_sequential_numbers()
+    {
+        await using var db = TestDb.Create();
+        await using var tx = await db.Database.BeginTransactionAsync();
+
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var serviceTypeId = await db.SysFileDictionaries.AsNoTracking()
+            .Where(d => d.FileType == "ServiceSystem" && d.Level == 2)
+            .Select(d => d.FileDictionaryId).FirstAsync();
+        var referenceId = await db.SysReferenceNumbers.AsNoTracking()
+            .Select(r => r.ReferenceId).FirstAsync();
+        var institutionId = await db.SysInstitutions.AsNoTracking()
+            .Select(i => i.InstitutionId).FirstAsync();
+
+        var project = new QQCPA.Server.Data.Entities.ProjBaseInfo
+        {
+            Name = $"E2E-PAD-{suffix} ",
+            Status = 90,
+            Annual = "2099",
+            ServiceTypeId = serviceTypeId,
+            ReferenceId = referenceId,
+            InstitutionId = institutionId,
+            TransationGuid = Guid.NewGuid().ToString().ToUpperInvariant(),
+            CreateTime = DateTime.Now,
+            BeginTime = DateTime.Now,
+        };
+        db.ProjBaseInfos.Add(project);
+        await db.SaveChangesAsync();
+
+        var first = await Service(db).SaveAsync(
+            new ReportEditModel { ProjectId = project.ProjectId, ReportNum = 1 },
+            Permissions("003002002:LC"), 211);
+        var second = await Service(db).SaveAsync(
+            new ReportEditModel { ProjectId = project.ProjectId, ReportNum = 1 },
+            Permissions("003002002:LC"), 211);
+
+        Assert.Equal(SaveReportStatus.Ok, first.Status);
+        Assert.Equal(SaveReportStatus.Ok, second.Status);
+
+        var numbers = await db.ProjReportInfos.AsNoTracking()
+            .Where(r => r.ProjectId == project.ProjectId)
+            .Select(r => r.ReportNumber)
+            .ToListAsync();
+
+        Assert.Contains(numbers, n => n!.EndsWith("0001"));
+        Assert.Contains(numbers, n => n!.EndsWith("0002"));
+
+        await tx.RollbackAsync();
+    }
+
+    [Fact]
+    public async Task Negative_report_count_is_rejected()
+    {
+        await using var db = TestDb.Create();
+        var model = NewReport(60057);
+        model.ReportNum = -1;
+
+        var result = await Service(db).SaveAsync(model, Permissions("003002002:LC"), 211);
+
+        Assert.Equal(SaveReportStatus.InvalidInput, result.Status);
+    }
+
+    [Fact]
     public async Task Finished_project_denies_report_crud()
     {
         await using var db = TestDb.Create();

@@ -17,6 +17,7 @@ else
         <div class="list-toolbar">
             <DxTextBox @bind-Text="keyword" NullText="报告名称 / 项目名称 / 子编号 / 防伪编号 / 项目编号" CssClass="toolbar-grow" />
             <DxButton Text="搜索" Click="SearchAsync" RenderStyle="ButtonRenderStyle.Primary" />
+            <CreateAction ModuleId="003002002" Href="/reports/new" Text="新建报告" />
         </div>
 
         <div class="list-rows">

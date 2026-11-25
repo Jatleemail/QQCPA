@@ -23,7 +23,7 @@
             <button type="submit" class="auth-button">进入 QQCPA</button>
         </form>
 
-        @if (IsDevelopment)
+        @if (IsDevelopment && DevAuthEnabled)
         {
             <div class="auth-dev">
                 <span>开发登录：</span>
@@ -79,4 +79,5 @@
     public string? ErrorMessage { get; set; }
 
     private bool IsDevelopment => Env.IsDevelopment();
+    private bool DevAuthEnabled => Configuration.GetValue<bool>("DevAuth:Enabled");
 }

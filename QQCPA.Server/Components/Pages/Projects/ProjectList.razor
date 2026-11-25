@@ -18,6 +18,7 @@ else
             <DxTextBox @bind-Text="keyword" NullText="项目编号 / 名称" CssClass="toolbar-grow" />
             <DxButton Text="搜索" Click="SearchAsync" RenderStyle="ButtonRenderStyle.Primary" />
             <button type="button" class="filter-toggle" @onclick="() => filtersOpen = !filtersOpen">筛选</button>
+            <CreateAction ModuleId="003002" Href="/projects/new" Text="新建项目" />
         </div>
 
         @if (filtersOpen)

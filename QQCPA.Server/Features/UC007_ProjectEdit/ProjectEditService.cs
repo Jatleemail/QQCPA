@@ -170,6 +170,8 @@ public sealed class ProjectEditService
             ? BuildProjectName(firstCustomer?.Name, annual, serviceTypeName)
             : model.Name!.Trim();
 
+        if (name.Length > 100) name = name[..100];
+
         var duplicateName = await FindDuplicateAsync(
             model.ProjectId, annual, model.ServiceTypeId.Value, model.SubServiceTypeId, customerIds);
         if (duplicateName is not null)
@@ -243,12 +245,14 @@ public sealed class ProjectEditService
             await _db.SaveChangesAsync();
 
             var contract = await EnsureContractAsync(entity, userId);
-            RefreshReportNames(entity, serviceTypeName);
+            await RefreshReportNamesAsync(entity);
 
             await _db.SaveChangesAsync();
 
             if (ownsTransaction)
                 await transaction!.CommitAsync();
+
+            _db.ChangeTracker.Clear();
 
             await _audit.WriteAsync(userId, "项目信息", isNew ? "新建" : "修改",
                 $"项目 {entity.Name}" + (contract is null ? "" : "（含自动合同）"));
@@ -364,25 +368,36 @@ public sealed class ProjectEditService
         return contract;
     }
 
-    private void RefreshReportNames(ProjBaseInfo project, string serviceTypeName)
+    private async Task RefreshReportNamesAsync(ProjBaseInfo project)
     {
-        var reports = _db.ProjReportInfos.Where(r => r.ProjectId == project.ProjectId).ToList();
+        var reports = await _db.ProjReportInfos
+            .Where(r => r.ProjectId == project.ProjectId)
+            .ToListAsync();
         if (reports.Count == 0) return;
 
-        var subServiceName = serviceTypeName;
-        if (project.SubServiceTypeId is not null)
-        {
-            var name = _db.SysFileDictionaries.AsNoTracking()
-                .Where(d => d.FileDictionaryId == project.SubServiceTypeId)
-                .Select(d => d.Name).FirstOrDefault();
-            if (!string.IsNullOrWhiteSpace(name)) subServiceName = name;
-        }
+        // 每份报告用自己的子服务类，缺失时才回退到项目子服务类（与 WPF ReportNameService 一致）。
+        var subIds = reports
+            .Select(r => r.SunServiceTypeId ?? project.SubServiceTypeId)
+            .Where(id => id.HasValue)
+            .Select(id => id!.Value)
+            .Distinct()
+            .ToList();
 
-        var reportName = $"{project.Name}-{subServiceName}".Trim('-');
-        if (reportName.Length > 200) reportName = reportName[..200];
+        var names = subIds.Count == 0
+            ? new Dictionary<int, string>()
+            : await _db.SysFileDictionaries.AsNoTracking()
+                .Where(d => subIds.Contains(d.FileDictionaryId))
+                .ToDictionaryAsync(d => d.FileDictionaryId, d => d.Name);
 
         foreach (var report in reports)
-            report.ReportName = reportName;
+        {
+            var subId = report.SunServiceTypeId ?? project.SubServiceTypeId;
+            var subName = subId is not null && names.TryGetValue(subId.Value, out var name)
+                ? name
+                : string.Empty;
+
+            report.ReportName = ReportNaming.Build(project.Name, subName);
+        }
     }
 
     private static List<int> NormalizeCsv(string? csv) =>

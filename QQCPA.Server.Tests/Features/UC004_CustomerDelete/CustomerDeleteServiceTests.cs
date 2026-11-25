@@ -83,11 +83,47 @@ public class CustomerDeleteServiceTests
     }
 
     [Fact]
-    public async Task Csv_member_match_is_exact()
+    public async Task Csv_reference_match_is_exact_in_the_query()
     {
-        // "12" 不应命中 "123"：用一个不存在的客户 ID 12 的变体验证匹配逻辑。
-        Assert.True(CustomerDeleteService.CsvContains("1,12,123", 12));
-        Assert.False(CustomerDeleteService.CsvContains("112,123", 12));
-        Assert.False(CustomerDeleteService.CsvContains(null, 12));
+        // 项目的 CustomerIDs 写成「客户 ID + 0」：SQL 必须按成员精确匹配，不能被子串命中。
+        await using var db = TestDb.Create();
+        await using var tx = await db.Database.BeginTransactionAsync();
+
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var customer = new QQCPA.Server.Data.Entities.CustOrganization
+        {
+            Name = $"E2E-CSV-{suffix}",
+            Status = 44,
+            CreateTime = DateTime.Now,
+            CreateUserId = 211,
+        };
+        db.CustOrganizations.Add(customer);
+        await db.SaveChangesAsync();
+
+        var serviceTypeId = db.SysFileDictionaries.AsNoTracking()
+            .Where(d => d.FileType == "ServiceSystem" && d.Level == 2)
+            .Select(d => d.FileDictionaryId).First();
+        var referenceId = db.SysReferenceNumbers.AsNoTracking().Select(r => r.ReferenceId).First();
+        var institutionId = db.SysInstitutions.AsNoTracking().Select(i => i.InstitutionId).First();
+
+        db.ProjBaseInfos.Add(new QQCPA.Server.Data.Entities.ProjBaseInfo
+        {
+            Name = $"E2E-CSV-P-{suffix}",
+            Status = 90,
+            Annual = "2099",
+            ServiceTypeId = serviceTypeId,
+            ReferenceId = referenceId,
+            InstitutionId = institutionId,
+            CustomerIds = $"{customer.CustId}0",
+            TransationGuid = Guid.NewGuid().ToString().ToUpperInvariant(),
+            CreateTime = DateTime.Now,
+        });
+        await db.SaveChangesAsync();
+
+        var result = await Service(db).DeleteAsync(customer.CustId, Permissions("002001:LD"), 211);
+
+        Assert.Equal(DeleteCustomerStatus.Ok, result);
+
+        await tx.RollbackAsync();
     }
 }

@@ -9,20 +9,23 @@
 
 ## 2. 配置
 
-`QQCPA.Server/appsettings.json`（可提交）：
+`QQCPA.Server/appsettings.json`（可提交，只有占位，**不含凭据**）：
+
+```json
+{
+  "ConnectionStrings": {
+    "SageLight": "Server=localhost;Database=sagelightdb;User Id=__USER__;Password=__SET_IN_appsettings.local.json__;TrustServerCertificate=True;Connect Timeout=30;Command Timeout=120"
+  }
+}
+```
+
+`QQCPA.Server/appsettings.local.json`（**gitignored，不入库**，启动时覆盖上面的占位）：
 
 ```json
 {
   "ConnectionStrings": {
     "SageLight": "Server=<db-host>;Database=sagelightdb;User Id=<user>;Password=<pwd>;TrustServerCertificate=True;Connect Timeout=30;Command Timeout=120"
-  }
-}
-```
-
-`QQCPA.Server/appsettings.local.json`（**gitignored，不入库**）：
-
-```json
-{
+  },
   "DingTalk": {
     "ClientId": "dingvinli9yacrtimi9x",
     "ClientSecret": "<当前有效的 ClientSecret>"

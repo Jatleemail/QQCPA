@@ -94,6 +94,17 @@ public class ChannelServiceTests
     }
 
     [Fact]
+    public async Task Name_over_50_characters_is_rejected()
+    {
+        await using var db = TestDb.Create();
+        var result = await Service(db).SaveAsync(
+            new ChannelEditModel { Name = new string('渠', 51) },
+            Permissions("002004:LC"), 211);
+
+        Assert.Equal(SaveChannelStatus.NameTooLong, result.Status);
+    }
+
+    [Fact]
     public async Task Missing_create_permission_is_forbidden()
     {
         await using var db = TestDb.Create();

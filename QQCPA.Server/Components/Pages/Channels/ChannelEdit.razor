@@ -147,6 +147,9 @@
                 case SaveChannelStatus.NameRequired:
                     error = "渠道名称不能为空。";
                     break;
+                case SaveChannelStatus.NameTooLong:
+                    error = "渠道名称不能超过 50 个字符。";
+                    break;
                 case SaveChannelStatus.DuplicateName:
                     error = "已存在同名渠道，请更换名称。";
                     break;
@@ -158,9 +161,9 @@
                     break;
             }
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            error = $"保存失败：{ex.Message}";
+            error = "保存失败，请稍后重试或联系管理员。";
         }
         finally
         {

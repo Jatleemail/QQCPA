@@ -42,24 +42,47 @@ public sealed class ReportDeleteService
             .FirstOrDefaultAsync(p => p.ProjectId == report.ProjectId);
         if (project is null) return DeleteReportStatus.StatusDenied;
 
-        var statusAllows = project.Status is 90 or 92 or 93 or 94;
-        var handlerOrChange = project.Status is 90 or 94
-            || permissions.IsProjectChangeUser
-            || await IsCurrentProjectHandlerAsync(project.TransationGuid, userId);
+        var ownsTransaction = _db.Database.CurrentTransaction is null;
+        await using var transaction = ownsTransaction
+            ? await _db.Database.BeginTransactionAsync()
+            : null;
 
-        if (!statusAllows || !handlerOrChange)
-            return DeleteReportStatus.StatusDenied;
+        try
+        {
+            var statusAllows = project.Status is 90 or 92 or 93 or 94;
+            var handlerOrChange = project.Status is 90 or 94
+                || permissions.IsProjectChangeUser
+                || await IsCurrentProjectHandlerAsync(project.TransationGuid, userId);
 
-        var hasSignRecords = await _db.ProjSignReports.AsNoTracking()
-            .AnyAsync(s => s.ReportId == reportId);
-        if (hasSignRecords) return DeleteReportStatus.HasSignRecords;
+            if (!statusAllows || !handlerOrChange)
+            {
+                if (ownsTransaction) await transaction!.RollbackAsync();
+                return DeleteReportStatus.StatusDenied;
+            }
 
-        var name = report.ReportName;
-        _db.ProjReportInfos.Remove(report);
-        await _db.SaveChangesAsync();
+            var hasSignRecords = await _db.ProjSignReports.AsNoTracking()
+                .AnyAsync(s => s.ReportId == reportId);
+            if (hasSignRecords)
+            {
+                if (ownsTransaction) await transaction!.RollbackAsync();
+                return DeleteReportStatus.HasSignRecords;
+            }
 
-        await _audit.WriteAsync(userId, "项目报告", "删除", $"报告 {name}");
-        return DeleteReportStatus.Ok;
+            var name = report.ReportName;
+            _db.ProjReportInfos.Remove(report);
+            await _db.SaveChangesAsync();
+
+            if (ownsTransaction)
+                await transaction!.CommitAsync();
+
+            await _audit.WriteAsync(userId, "项目报告", "删除", $"报告 {name}");
+            return DeleteReportStatus.Ok;
+        }
+        catch
+        {
+            if (ownsTransaction) await transaction!.RollbackAsync();
+            throw;
+        }
     }
 
     private async Task<bool> IsCurrentProjectHandlerAsync(string? transationGuid, int userId)

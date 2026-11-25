@@ -45,6 +45,8 @@ public enum SaveReportStatus
     ProjectNotFound,
     ReportNotFound,
     StatusDenied,
+    InvalidInput,
+    NumberConflict,
 }
 
 public sealed record SaveReportResult(SaveReportStatus Status, int ReportId = 0);
@@ -169,6 +171,13 @@ public sealed class ReportEditService
         if (model.ProjectId <= 0)
             return new SaveReportResult(SaveReportStatus.ProjectRequired);
 
+        if (model.ReportNum is < 0 or > 999
+            || (model.PreventMark?.Length ?? 0) > 20
+            || (model.SunReportNumber?.Length ?? 0) > 500)
+        {
+            return new SaveReportResult(SaveReportStatus.InvalidInput);
+        }
+
         var project = await _db.ProjBaseInfos.AsNoTracking()
             .FirstOrDefaultAsync(p => p.ProjectId == model.ProjectId);
         if (project is null) return new SaveReportResult(SaveReportStatus.ProjectNotFound);
@@ -209,9 +218,10 @@ public sealed class ReportEditService
             }
             else
             {
-                entity = await _db.ProjReportInfos
+                var existing = await _db.ProjReportInfos
                     .FirstOrDefaultAsync(r => r.ReportId == model.ReportId);
-                if (entity is null) return new SaveReportResult(SaveReportStatus.ReportNotFound);
+                if (existing is null) return new SaveReportResult(SaveReportStatus.ReportNotFound);
+                entity = existing;
             }
 
             ApplyFields(entity, model, receiptOnly);
@@ -222,10 +232,21 @@ public sealed class ReportEditService
             if (string.IsNullOrWhiteSpace(entity.ReportNumber))
                 entity.ReportNumber = await GenerateNextNumberAsync(project.Name, subServiceName);
 
-            await SaveWithNumberRetryAsync(entity, project.Name, subServiceName, isNew);
+            if (string.IsNullOrWhiteSpace(entity.ReportFolderName))
+                entity.ReportFolderName = Truncate(entity.ReportNumber, 300);
+
+            if (!await SaveWithNumberRetryAsync(entity, project.Name, subServiceName, isNew))
+            {
+                if (ownsTransaction)
+                    await transaction!.RollbackAsync();
+
+                return new SaveReportResult(SaveReportStatus.NumberConflict);
+            }
 
             if (ownsTransaction)
                 await transaction!.CommitAsync();
+
+            _db.ChangeTracker.Clear();
 
             await _audit.WriteAsync(userId, "项目报告", isNew ? "新建" : "修改",
                 $"报告 {entity.ReportName}");
@@ -264,19 +285,36 @@ public sealed class ReportEditService
         entity.ReportTime = model.ReportTime;
     }
 
-    private async Task SaveWithNumberRetryAsync(
+    private async Task<bool> SaveWithNumberRetryAsync(
         ProjReportInfo entity, string projectName, string subServiceName, bool isNew)
     {
         try
         {
             await _db.SaveChangesAsync();
+            return true;
         }
         catch (DbUpdateException ex) when (isNew && IsUniqueViolation(ex))
         {
-            // 编号并发冲突：按下一序号重试一次。
+            // 编号并发冲突：按下一序号重试一次；仍冲突则交给调用方返回可读错误。
             entity.ReportNumber = await GenerateNextNumberAsync(projectName, subServiceName);
-            await _db.SaveChangesAsync();
+            entity.ReportFolderName = Truncate(entity.ReportNumber, 300);
+
+            try
+            {
+                await _db.SaveChangesAsync();
+                return true;
+            }
+            catch (DbUpdateException retryEx) when (IsUniqueViolation(retryEx))
+            {
+                return false;
+            }
         }
+    }
+
+    private static string Truncate(string? value, int max)
+    {
+        var text = value ?? string.Empty;
+        return text.Length > max ? text[..max] : text;
     }
 
     private static bool IsUniqueViolation(DbUpdateException ex) =>
@@ -292,22 +330,21 @@ public sealed class ReportEditService
             .Select(d => d.Name).FirstOrDefaultAsync() ?? string.Empty;
     }
 
-    public static string BuildReportName(string? projectName, string? subServiceName)
-    {
-        var name = $"{projectName}-{subServiceName}".Trim('-');
-        if (name.Length == 0) name = "未命名报告";
-        return name.Length > 200 ? name[..200] : name;
-    }
+    public static string BuildReportName(string? projectName, string? subServiceName) =>
+        ReportNaming.Build(projectName, subServiceName);
 
     private async Task<string> GenerateNextNumberAsync(string projectName, string subServiceName)
     {
-        var prefix = $"{projectName}{subServiceName}";
+        // 与 WPF/回填脚本一致：前缀去掉首尾空白；用 RIGHT 取四位尾部，
+        // 避免 LEN() 忽略前缀尾随空格导致序号重复。
+        var prefix = (projectName ?? string.Empty).Trim() + (subServiceName ?? string.Empty).Trim();
 
         var max = await _db.Database.SqlQuery<int>($"""
-            SELECT ISNULL(MAX(TRY_CAST(SUBSTRING(ReportNumber, LEN({prefix}) + 1, 4) AS int)), 0) AS Value
+            SELECT ISNULL(MAX(TRY_CAST(RIGHT(ReportNumber, 4) AS int)), 0) AS Value
             FROM Proj_ReportInfo
             WHERE LEFT(ReportNumber, LEN({prefix})) = {prefix}
               AND LEN(ReportNumber) = LEN({prefix}) + 4
+              AND RIGHT(ReportNumber, 4) NOT LIKE '%[^0-9]%'
             """).SingleAsync();
 
         var sequence = max + 1;

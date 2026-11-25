@@ -217,6 +217,12 @@
                 case SaveCustomerStatus.ContactNameRequired:
                     error = "联系人姓名不能为空。";
                     break;
+                case SaveCustomerStatus.NameTooLong:
+                    error = "客户名称不能超过 100 个字符。";
+                    break;
+                case SaveCustomerStatus.ContactNameTooLong:
+                    error = "联系人姓名不能超过 20 个字符。";
+                    break;
                 case SaveCustomerStatus.DuplicateName:
                     error = "已存在同名客户（含已停用客户），请更换名称。";
                     break;
@@ -228,9 +234,9 @@
                     break;
             }
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            error = $"保存失败：{ex.Message}";
+            error = "保存失败，请稍后重试或联系管理员。";
         }
         finally
         {

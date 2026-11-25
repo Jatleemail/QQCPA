@@ -20,6 +20,7 @@ else
             <DxTextBox @bind-Text="keyword" NullText="渠道名称" CssClass="toolbar-grow" />
             <DxButton Text="搜索" Click="SearchAsync" RenderStyle="ButtonRenderStyle.Primary" />
             <button type="button" class="filter-toggle" @onclick="() => filtersOpen = !filtersOpen">筛选</button>
+            <CreateAction ModuleId="002004" Href="/channels/new" Text="新建渠道" />
         </div>
 
         @if (filtersOpen)

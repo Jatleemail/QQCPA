@@ -57,3 +57,18 @@ h1, h2 { letter-spacing: .01em; }
 .auth-button { background: var(--accent); }
 .auth-button:active { background: #17534F; }
 .app-logout { color: var(--danger); }
+
+.create-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 1rem;
+  border-radius: .5rem;
+  background: var(--accent);
+  color: #fff;
+  text-decoration: none;
+  font-size: .9rem;
+  white-space: nowrap;
+}
+.create-button:active { background: #17534F; }

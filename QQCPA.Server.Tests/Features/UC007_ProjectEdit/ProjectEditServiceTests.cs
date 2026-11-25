@@ -141,6 +141,51 @@ public class ProjectEditServiceTests
     }
 
     [Fact]
+    public async Task Editing_project_keeps_each_reports_own_sub_service_name()
+    {
+        await using var db = TestDb.Create();
+        await using var tx = await db.Database.BeginTransactionAsync();
+
+        var (customerId, serviceTypeId, referenceId, institutionId) = await PickLookupsAsync(db);
+        var created = await Service(db).SaveAsync(
+            NewModel(customerId, serviceTypeId, referenceId, institutionId),
+            Permissions("003002:LC"), 211);
+        Assert.Equal(SaveProjectStatus.Ok, created.Status);
+
+        var child = await db.SysFileDictionaries.AsNoTracking()
+            .FirstOrDefaultAsync(d => d.ParentId == serviceTypeId);
+        Assert.NotNull(child);
+
+        var auth = new QQCPA.Server.Services.Auth.AuditLogService(
+            db, NullLogger<QQCPA.Server.Services.Auth.AuditLogService>.Instance);
+        var reportService = new QQCPA.Server.Features.UC010_ReportEdit.ReportEditService(db, auth);
+
+        var reportResult = await reportService.SaveAsync(new QQCPA.Server.Features.UC010_ReportEdit.ReportEditModel
+        {
+            ProjectId = created.ProjectId,
+            SunServiceTypeId = child!.FileDictionaryId,
+            ReportNum = 1,
+        }, Permissions("003002002:LC"), 211);
+        Assert.Equal(QQCPA.Server.Features.UC010_ReportEdit.SaveReportStatus.Ok, reportResult.Status);
+
+        var before = await db.ProjReportInfos.AsNoTracking()
+            .FirstAsync(r => r.ReportId == reportResult.ReportId);
+
+        var model = await Service(db).LoadAsync(created.ProjectId);
+        Assert.NotNull(model);
+        var saved = await Service(db).SaveAsync(model!, Permissions("003002:LCU"), 211);
+        Assert.Equal(SaveProjectStatus.Ok, saved.Status);
+
+        var after = await db.ProjReportInfos.AsNoTracking()
+            .FirstAsync(r => r.ReportId == reportResult.ReportId);
+
+        Assert.Equal(before.ReportName, after.ReportName);
+        Assert.Contains(child.Name!, after.ReportName);
+
+        await tx.RollbackAsync();
+    }
+
+    [Fact]
     public async Task Edit_locks_master_fields_for_non_change_user_when_started()
     {
         await using var db = TestDb.Create();

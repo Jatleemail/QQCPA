@@ -45,7 +45,9 @@ builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddHttpContextAccessor();
 
 // 钉钉与登录服务
+builder.Services.AddDataProtection();
 builder.Services.AddSingleton<DingTalkApiClient>();
+builder.Services.AddSingleton<BindTokenService>();
 builder.Services.AddScoped<LoginService>();
 builder.Services.AddScoped<UserBinder>();
 builder.Services.AddScoped<AuditLogService>();
@@ -68,11 +70,13 @@ builder.Services.AddScoped(sp =>
     if (httpContext?.User.Identity?.IsAuthenticated == true)
         return PermissionService.FromClaims(httpContext.User);
 
-    var state = sp.GetRequiredService<Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider>()
-        .GetAuthenticationStateAsync()
-        .GetAwaiter()
-        .GetResult();
-    return PermissionService.FromClaims(state.User);
+    // 不阻塞异步认证提供者：仅在状态已就绪时采用，否则安全拒绝（重新登录后恢复）。
+    var task = sp.GetRequiredService<Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider>()
+        .GetAuthenticationStateAsync();
+
+    return task.IsCompletedSuccessfully
+        ? PermissionService.FromClaims(task.Result.User)
+        : PermissionService.FromClaims(new System.Security.Claims.ClaimsPrincipal());
 });
 
 builder.Services.AddControllersWithViews();

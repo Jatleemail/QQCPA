@@ -50,6 +50,8 @@ public enum SaveCustomerStatus
     Ok,
     NameRequired,
     ContactNameRequired,
+    NameTooLong,
+    ContactNameTooLong,
     DuplicateName,
     Forbidden,
     CustomerNotFound,
@@ -154,9 +156,13 @@ public sealed class CustomerEditService
 
         var name = (model.Name ?? string.Empty).Trim();
         if (name.Length == 0) return new SaveCustomerResult(SaveCustomerStatus.NameRequired);
+        if (name.Length > 100) return new SaveCustomerResult(SaveCustomerStatus.NameTooLong);
 
         if (model.Contacts.Any(c => string.IsNullOrWhiteSpace(c.Name)))
             return new SaveCustomerResult(SaveCustomerStatus.ContactNameRequired);
+
+        if (model.Contacts.Any(c => (c.Name ?? string.Empty).Trim().Length > 20))
+            return new SaveCustomerResult(SaveCustomerStatus.ContactNameTooLong);
 
         var duplicate = await _db.CustOrganizations.AsNoTracking()
             .AnyAsync(c => c.Name == name && c.CustId != model.CustId);
@@ -210,6 +216,9 @@ public sealed class CustomerEditService
             if (ownsTransaction)
                 await transaction!.CommitAsync();
 
+            // 电路级 DbContext 长期存活：保存后清空跟踪，避免下次操作读到陈旧实体。
+            _db.ChangeTracker.Clear();
+
             await _audit.WriteAsync(userId, "客户信息", isNew ? "新建" : "修改",
                 $"客户 {name}");
 
@@ -257,7 +266,27 @@ public sealed class CustomerEditService
                 continue;
             }
 
-            var existing = entity.CustConnectionPeople.First(c => c.Id == model.Id);
+            var existing = entity.CustConnectionPeople.FirstOrDefault(c => c.Id == model.Id);
+            if (existing is null)
+            {
+                // 提交了不存在/已删除的联系人 Id：按新增处理，而不是 500。
+                entity.CustConnectionPeople.Add(new CustConnectionPerson
+                {
+                    Name = model.Name.Trim(),
+                    Sex = model.Sex,
+                    Department = model.Department,
+                    Post = model.Post,
+                    Cellphone = model.Cellphone,
+                    OfficePhone = model.OfficePhone,
+                    Email = model.Email,
+                    Address = model.Address,
+                    Des = model.Des,
+                    CreateTime = now,
+                    CreateUserId = userId,
+                });
+                continue;
+            }
+
             existing.Name = model.Name.Trim();
             existing.Sex = model.Sex;
             existing.Department = model.Department;

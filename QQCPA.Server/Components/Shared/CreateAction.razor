@@ -1,0 +1,12 @@
+@inject PermissionService Permissions
+
+@if (Permissions.CanCreate(ModuleId))
+{
+    <a class="create-button" href="@Href">+ @Text</a>
+}
+
+@code {
+    [Parameter, EditorRequired] public string ModuleId { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Href { get; set; } = string.Empty;
+    [Parameter] public string Text { get; set; } = "新建";
+}

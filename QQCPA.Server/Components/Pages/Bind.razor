@@ -17,7 +17,7 @@
 
         <form method="post" action="/auth/bind">
             <AntiforgeryToken />
-            <input type="hidden" name="dingTalkUserid" value="@DingTalkUserid" />
+            <input type="hidden" name="bindToken" value="@Token" />
 
             <label for="bind-login-name">系统账号</label>
             <input id="bind-login-name" name="loginName" type="text" required autocomplete="username" />
@@ -35,8 +35,8 @@
 </div>
 
 @code {
-    [SupplyParameterFromQuery(Name = "dingTalkUserid")]
-    public string? DingTalkUserid { get; set; }
+    [SupplyParameterFromQuery(Name = "token")]
+    public string? Token { get; set; }
 
     [SupplyParameterFromQuery(Name = "error")]
     public string? ErrorMessage { get; set; }

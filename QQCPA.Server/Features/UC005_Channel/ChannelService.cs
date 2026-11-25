@@ -46,6 +46,7 @@ public enum SaveChannelStatus
 {
     Ok,
     NameRequired,
+    NameTooLong,
     DuplicateName,
     Forbidden,
     ChannelNotFound,
@@ -191,6 +192,7 @@ public sealed class ChannelService
 
         var name = (model.Name ?? string.Empty).Trim();
         if (name.Length == 0) return new SaveChannelResult(SaveChannelStatus.NameRequired);
+        if (name.Length > 50) return new SaveChannelResult(SaveChannelStatus.NameTooLong);
 
         var duplicate = await _db.CustChannels.AsNoTracking()
             .AnyAsync(c => c.Name == name && c.ChannelId != model.ChannelId);
@@ -223,6 +225,7 @@ public sealed class ChannelService
         entity.Des = model.Des;
 
         await _db.SaveChangesAsync();
+        _db.ChangeTracker.Clear();
         await _audit.WriteAsync(userId, "销售渠道", isNew ? "新建" : "修改", $"渠道 {name}");
 
         return new SaveChannelResult(SaveChannelStatus.Ok, entity.ChannelId);
@@ -237,13 +240,34 @@ public sealed class ChannelService
         var entity = await _db.CustChannels.FirstOrDefaultAsync(c => c.ChannelId == channelId);
         if (entity is null) return DeleteChannelStatus.NotFound;
 
-        var referenced = await IsReferencedAsync(channelId);
-        if (referenced) return DeleteChannelStatus.Referenced;
+        var ownsTransaction = _db.Database.CurrentTransaction is null;
+        await using var transaction = ownsTransaction
+            ? await _db.Database.BeginTransactionAsync()
+            : null;
 
-        _db.CustChannels.Remove(entity);
-        await _db.SaveChangesAsync();
-        await _audit.WriteAsync(userId, "销售渠道", "删除", $"渠道 {entity.Name}");
-        return DeleteChannelStatus.Ok;
+        try
+        {
+            var referenced = await IsReferencedAsync(channelId);
+            if (referenced)
+            {
+                if (ownsTransaction) await transaction!.RollbackAsync();
+                return DeleteChannelStatus.Referenced;
+            }
+
+            _db.CustChannels.Remove(entity);
+            await _db.SaveChangesAsync();
+
+            if (ownsTransaction)
+                await transaction!.CommitAsync();
+
+            await _audit.WriteAsync(userId, "销售渠道", "删除", $"渠道 {entity.Name}");
+            return DeleteChannelStatus.Ok;
+        }
+        catch
+        {
+            if (ownsTransaction) await transaction!.RollbackAsync();
+            throw;
+        }
     }
 
     private async Task<bool> IsReferencedAsync(int channelId)
