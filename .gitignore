@@ -380,3 +380,6 @@ dingtalk-sdk-cshap/
 
 # QQCPA.Server 本地机密（DingTalk ClientSecret 等）
 /QQCPA.Server/appsettings.local.json
+
+# Playwright MCP 运行快照（临时产物）
+/.playwright-mcp/
