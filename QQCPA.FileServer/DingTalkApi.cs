@@ -12,8 +12,8 @@ public record DingTalkContactUser(string UserId, string Name, string DeptNames);
 /// <summary>机器人发送结果；Error 原样透出钉钉的 errmsg / 失败列表 / processQueryKey。</summary>
 public record DingTalkSendResult(bool Ok, string? Error);
 
-/// <summary>POST /api/dingtalk/robot/send 的请求体。</summary>
-public record DingTalkRobotSendRequest(IReadOnlyList<string>? UserIds, string? Content);
+/// <summary>POST /api/dingtalk/robot/send 的请求体。Title 可空（客户端未传时服务端回退）。</summary>
+public record DingTalkRobotSendRequest(IReadOnlyList<string>? UserIds, string? Content, string? Title);
 
 /// <summary>
 /// 钉钉开放接口代理：access_token 缓存、通讯录拉取（部门递归 + 用户分页）、机器人批量发送。
@@ -323,19 +323,25 @@ public class DingTalkApi
     // ---------------- 机器人 ----------------
 
     /// <summary>
-    /// 机器人批量单聊发送（sampleText）。失败（HTTP 非 2xx / errcode!=0 / 部分失败）一律 Ok=false，
+    /// 机器人批量单聊发送（sampleMarkdown：text 为 markdown 文案，title 为通知栏/卡片标题）。
+    /// 失败（HTTP 非 2xx / errcode!=0 / 部分失败）一律 Ok=false，
     /// Error 里原样带出钉钉的 errmsg 与 processQueryKey、invalidStaffIdList、flowControlledStaffIdList。
+    /// title 为空时回退为 content 前 30 字；两者都空时用「QQCPA 提醒」。
     /// </summary>
-    public async Task<DingTalkSendResult> SendRobotAsync(IReadOnlyList<string> userIds, string content)
+    public async Task<DingTalkSendResult> SendRobotAsync(
+        IReadOnlyList<string> userIds, string content, string? title = null)
     {
         if (userIds is null || userIds.Count == 0)
             return new DingTalkSendResult(false, "userIds 为空");
 
+        var effectiveTitle = EffectiveRobotTitle(title, content);
+
         var robotCode = RequireSetting("RobotCode");
-        // msgParam 是字符串化的 JSON：{"content":"..."}
-        var msgParam = JsonSerializer.Serialize(new { content = content ?? "" }, JsonOpts);
+        // msgParam 是字符串化的 JSON：{"title":"...","text":"..."}
+        var msgParam = JsonSerializer.Serialize(
+            new { title = effectiveTitle, text = content ?? "" }, JsonOpts);
         var body = JsonSerializer.Serialize(
-            new { robotCode, userIds, msgKey = "sampleText", msgParam }, JsonOpts);
+            new { robotCode, userIds, msgKey = "sampleMarkdown", msgParam }, JsonOpts);
 
         var result = await CallWithTokenRetryAsync(token =>
         {
@@ -364,6 +370,15 @@ public class DingTalkApi
             // 2xx 但非 JSON：按成功处理（不做重试风暴）
             return new DingTalkSendResult(true, null);
         }
+    }
+
+    /// <summary>机器人消息标题回退：title 空白 → content 前 30 字 → 兜底「QQCPA 提醒」。</summary>
+    private static string EffectiveRobotTitle(string? title, string? content)
+    {
+        if (!string.IsNullOrWhiteSpace(title)) return title!;
+        var text = (content ?? string.Empty).Trim();
+        if (text.Length == 0) return "QQCPA 提醒";
+        return text.Length > 30 ? text[..30] : text;
     }
 
     /// <summary>2xx 响应里的部分失败信息（无效/被流控 userid）原样透出；全成功返回 null。</summary>

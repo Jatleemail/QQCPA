@@ -100,14 +100,14 @@ app.MapGet("/api/dingtalk/contacts", async (DingTalkApi dingTalk) =>
     }
 });
 
-// 机器人批量提醒：body { "userIds": [], "content": "" } → { "ok", "error" }
+// 机器人批量提醒：body { "userIds": [], "content": "", "title": "" } → { "ok", "error" }
 // 失败也返回 200 + ok=false：让客户端记日志而非触发重试风暴
 app.MapPost("/api/dingtalk/robot/send", async (DingTalkRobotSendRequest req, DingTalkApi dingTalk) =>
 {
     try
     {
         return Results.Ok(await dingTalk.SendRobotAsync(
-            req.UserIds ?? Array.Empty<string>(), req.Content ?? ""));
+            req.UserIds ?? Array.Empty<string>(), req.Content ?? "", req.Title));
     }
     catch (Exception ex)
     {
