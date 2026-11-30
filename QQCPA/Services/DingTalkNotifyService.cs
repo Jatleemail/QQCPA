@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Configuration;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading;
@@ -31,23 +32,32 @@ public class DingTalkNotifyService
     private readonly SageLightDbContext _db;
     private readonly IDingTalkClient _dingtalk;
 
+    /// <summary>QQCPA.Server 公网 H5 地址（App.config 键 ServerPublicUrl）。
+    /// 空/未配置时文案退化为纯文本（项目名不带链接），不影响发送。</summary>
+    private readonly string? _serverPublicUrl;
+
     /// <summary>服务实例被多个面板共享，而 DbContext 不是线程安全的；串行化整条发送流程。
     /// 每次等待后都在 finally 里释放，确保异常/提前返回都不会把信号量吞掉。</summary>
     private readonly SemaphoreSlim _sendGate = new(1, 1);
 
-    public DingTalkNotifyService(SageLightDbContext db, IDingTalkClient dingtalk)
+    public DingTalkNotifyService(SageLightDbContext db, IDingTalkClient dingtalk,
+        string? serverPublicUrl = null)
     {
         _db = db ?? throw new ArgumentNullException(nameof(db));
         _dingtalk = dingtalk ?? throw new ArgumentNullException(nameof(dingtalk));
+        _serverPublicUrl = NormalizeBaseUrl(serverPublicUrl);
     }
 
-    /// <summary>生产入口：无参 DbContext（与项目现有用法一致）+ 默认 HTTP 客户端。</summary>
+    /// <summary>生产入口：无参 DbContext（与项目现有用法一致）+ 默认 HTTP 客户端
+    /// + App.config 的 ServerPublicUrl（QQCPA.Server 公网 H5 地址；隧道重建后需同步改）。</summary>
     public static DingTalkNotifyService Create()
-        => new(new SageLightDbContext(), new DingTalkClientService());
+        => new(new SageLightDbContext(), new DingTalkClientService(),
+            ConfigurationManager.AppSettings["ServerPublicUrl"]);
 
     public Task NotifyTextAsync(int projectId, int senderId, string content)
         => NotifyCoreAsync(projectId, senderId,
-            (projectName, senderName) => BuildTextMessage(projectName, senderName, content));
+            (projectName, projectUrl, senderName) =>
+                BuildTextMessage(projectName, senderName, content, projectUrl));
 
     public Task NotifyUploadAsync(
         int projectId, int senderId, IReadOnlyList<string> fileNames, UploadTaskDomain domain)
@@ -55,27 +65,57 @@ public class DingTalkNotifyService
         // 空批次（全部「已存在」跳过 / 取消 / 零新文件）不发提醒，也不触发任何查库。
         if (fileNames is null || fileNames.Count == 0) return Task.CompletedTask;
         return NotifyCoreAsync(projectId, senderId,
-            (projectName, senderName) =>
-                BuildUploadMessage(projectName, senderName, fileNames, domain));
+            (projectName, projectUrl, senderName) =>
+                BuildUploadMessage(projectName, senderName, fileNames, domain, projectUrl));
     }
 
     public Task NotifyFolderAsync(
         int projectId, int senderId, string folderName, int fileCount, UploadTaskDomain domain)
         => NotifyCoreAsync(projectId, senderId,
-            (projectName, senderName) =>
-                BuildFolderMessage(projectName, senderName, folderName, fileCount, domain));
+            (projectName, projectUrl, senderName) =>
+                BuildFolderMessage(projectName, senderName, folderName, fileCount, domain, projectUrl));
 
     // ------------------------------------------------------------------ 文案（纯）
 
-    public static string BuildTextMessage(string projectName, string senderName, string content)
-        => $"【QQCPA·{projectName}】{senderName}：{content ?? string.Empty}";
+    /// <summary>项目详情页链接：baseUrl 空白返回 null（退化为纯文本），否则去尾斜杠拼 /projects/{id}。</summary>
+    public static string? BuildProjectUrl(int projectId, string? baseUrl)
+    {
+        var normalized = NormalizeBaseUrl(baseUrl);
+        return normalized is null ? null : $"{normalized}/projects/{projectId}";
+    }
+
+    private static string? NormalizeBaseUrl(string? baseUrl)
+    {
+        if (string.IsNullOrWhiteSpace(baseUrl)) return null;
+        var trimmed = baseUrl.Trim().TrimEnd('/');
+        return trimmed.Length == 0 ? null : trimmed;
+    }
+
+    /// <summary>项目名 markdown 链接文本；url 为 null 时原样返回项目名（纯文本退化）。</summary>
+    public static string ProjectNameMarkdown(string projectName, string? projectUrl)
+        => projectUrl is null ? projectName
+           : $"[{EscapeMarkdownLinkText(projectName)}]({projectUrl})";
+
+    /// <summary>对链接文本里的 markdown 特殊字符（\ [ ]）加反斜杠转义，防止项目名破坏链接渲染。</summary>
+    public static string EscapeMarkdownLinkText(string text)
+        => (text ?? string.Empty)
+            .Replace("\\", "\\\\")
+            .Replace("[", "\\[")
+            .Replace("]", "\\]");
+
+    /// <summary>sampleMarkdown 的 title（通知栏预览/卡片标题）。</summary>
+    public static string BuildTitle(string projectName) => $"QQCPA·{projectName}";
+
+    public static string BuildTextMessage(
+        string projectName, string senderName, string content, string? projectUrl = null)
+        => $"【QQCPA·{ProjectNameMarkdown(projectName, projectUrl)}】{senderName}：{content ?? string.Empty}";
 
     /// <summary>
     /// 单文件：`上传了文件 a.pdf（域）`；2~3 个全列；&gt;3 个列前 3 + ` 等 N 个文件`。
     /// </summary>
     public static string BuildUploadMessage(
         string projectName, string senderName, IReadOnlyList<string> fileNames,
-        UploadTaskDomain domain)
+        UploadTaskDomain domain, string? projectUrl = null)
     {
         var names = (fileNames ?? Array.Empty<string>())
             .Select(n => n ?? string.Empty)
@@ -85,13 +125,13 @@ public class DingTalkNotifyService
             ? string.Join("、", names)
             : string.Join("、", names.Take(MaxListedFiles)) + $" 等 {names.Count} 个文件";
 
-        return $"【QQCPA·{projectName}】{senderName} 上传了文件 {listed}（{DomainLabel(domain)}）";
+        return $"【QQCPA·{ProjectNameMarkdown(projectName, projectUrl)}】{senderName} 上传了文件 {listed}（{DomainLabel(domain)}）";
     }
 
     public static string BuildFolderMessage(
         string projectName, string senderName, string folderName, int fileCount,
-        UploadTaskDomain domain)
-        => $"【QQCPA·{projectName}】{senderName} 上传了文件夹 {folderName}" +
+        UploadTaskDomain domain, string? projectUrl = null)
+        => $"【QQCPA·{ProjectNameMarkdown(projectName, projectUrl)}】{senderName} 上传了文件夹 {folderName}" +
            $"（{fileCount} 个文件）（{DomainLabel(domain)}）";
 
     public static string DomainLabel(UploadTaskDomain domain) => domain switch
@@ -116,7 +156,7 @@ public class DingTalkNotifyService
     // ------------------------------------------------------------------ 发送流程
 
     private async Task NotifyCoreAsync(
-        int projectId, int senderId, Func<string, string, string> buildMessage)
+        int projectId, int senderId, Func<string, string?, string, string> buildMessage)
     {
         try
         {
@@ -133,10 +173,12 @@ public class DingTalkNotifyService
 
                 var projectName = await LoadProjectNameAsync(projectId).ConfigureAwait(false);
                 var senderName = await LoadSenderNameAsync(senderId).ConfigureAwait(false);
-                var message = buildMessage(projectName, senderName);
+                var projectUrl = BuildProjectUrl(projectId, _serverPublicUrl);
+                var message = buildMessage(projectName, projectUrl, senderName);
+                var title = BuildTitle(projectName);
 
                 var (ok, error) = await _dingtalk
-                    .SendRobotMessageAsync(dingTalkUserIds, message)
+                    .SendRobotMessageAsync(dingTalkUserIds, message, title)
                     .ConfigureAwait(false);
                 if (!ok)
                 {

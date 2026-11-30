@@ -106,14 +106,14 @@ public class DingTalkClientServiceTests
 
     // ---------------- 机器人 ----------------
 
-    [Fact(DisplayName = "TC-DTC-04 robot/send 请求体按 camelCase 序列化 userIds + content")]
+    [Fact(DisplayName = "TC-DTC-04 robot/send 请求体按 camelCase 序列化 userIds + content + title")]
     public async Task SendRobotMessageAsync_SerializesCamelCaseBody()
     {
         var handler = new FakeHandler();
         handler.Enqueue(Json("{\"ok\":true,\"error\":null}"));
 
         var result = await Create(handler).SendRobotMessageAsync(
-            new[] { "u1", "u2" }, "请处理合同 A-001");
+            new[] { "u1", "u2" }, "请处理合同 A-001", "QQCPA·某项目");
 
         Assert.True(result.Ok);
         Assert.Null(result.Error);
@@ -125,6 +125,7 @@ public class DingTalkClientServiceTests
 
         using var doc = JsonDocument.Parse(req.Body!);
         Assert.Equal("请处理合同 A-001", doc.RootElement.GetProperty("content").GetString());
+        Assert.Equal("QQCPA·某项目", doc.RootElement.GetProperty("title").GetString());
         Assert.Equal(new[] { "u1", "u2" },
             doc.RootElement.GetProperty("userIds").EnumerateArray()
                 .Select(e => e.GetString()).ToArray());
@@ -140,7 +141,7 @@ public class DingTalkClientServiceTests
         handler.Enqueue(Json(
             "{\"ok\":false,\"error\":\"部分失败: invalidStaffIdList=[u9]\"}"));
 
-        var result = await Create(handler).SendRobotMessageAsync(new[] { "u1" }, "提醒");
+        var result = await Create(handler).SendRobotMessageAsync(new[] { "u1" }, "提醒", null);
 
         Assert.False(result.Ok);
         Assert.Contains("invalidStaffIdList=[u9]", result.Error);
@@ -152,7 +153,7 @@ public class DingTalkClientServiceTests
         var handler = new FakeHandler();
         handler.Enqueue(Json("{\"error\":\"proxy exploded\"}", HttpStatusCode.BadGateway));
 
-        var result = await Create(handler).SendRobotMessageAsync(new[] { "u1" }, "提醒");
+        var result = await Create(handler).SendRobotMessageAsync(new[] { "u1" }, "提醒", null);
 
         Assert.False(result.Ok);
         Assert.Contains("HTTP 502", result.Error);

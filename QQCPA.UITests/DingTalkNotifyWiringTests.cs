@@ -134,7 +134,7 @@ public class DingTalkNotifyWiringTests
             => Task.FromResult(new List<DingTalkContact>());
 
         public Task<(bool Ok, string? Error)> SendRobotMessageAsync(
-            IReadOnlyList<string> userIds, string content)
+            IReadOnlyList<string> userIds, string content, string? title)
         {
             Calls.Add((userIds.ToList(), content));
             return Task.FromResult((true, (string?)null));

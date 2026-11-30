@@ -17,8 +17,9 @@ public interface IDingTalkClient
     /// <summary>拉取全量钉钉通讯录（userId/姓名/部门名）。失败时抛异常，异常文本带服务端 error。</summary>
     Task<List<DingTalkContact>> GetContactsAsync();
 
-    /// <summary>批量机器人单聊提醒。任何失败都返回 (false, error)，从不抛异常（调用方不重试）。</summary>
-    Task<(bool Ok, string? Error)> SendRobotMessageAsync(IReadOnlyList<string> userIds, string content);
+    /// <summary>批量机器人单聊提醒（markdown 文案 + title）。任何失败都返回 (false, error)，从不抛异常（调用方不重试）。</summary>
+    Task<(bool Ok, string? Error)> SendRobotMessageAsync(
+        IReadOnlyList<string> userIds, string content, string? title);
 }
 
 /// <summary>通讯录联系人。DeptNames 为逗号分隔的部门名，仅展示用。</summary>
@@ -87,7 +88,7 @@ public class DingTalkClientService : IDingTalkClient
     }
 
     public async Task<(bool Ok, string? Error)> SendRobotMessageAsync(
-        IReadOnlyList<string> userIds, string content)
+        IReadOnlyList<string> userIds, string content, string? title)
     {
         // 通知路径是 fire-and-forget：任何异常都必须转成 (false, error)，绝不冒泡。
         try
@@ -96,6 +97,7 @@ public class DingTalkClientService : IDingTalkClient
             {
                 userIds = userIds ?? Array.Empty<string>(),
                 content = content ?? "",
+                title = title ?? "",
             });
             using var resp = await _http.PostAsync(RobotSendPath,
                     new StringContent(payload, Encoding.UTF8, "application/json"))

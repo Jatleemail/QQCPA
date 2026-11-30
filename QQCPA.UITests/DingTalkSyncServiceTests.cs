@@ -33,7 +33,7 @@ public class DingTalkSyncServiceTests
         public Task<List<DingTalkContact>> GetContactsAsync() => Task.FromResult(Contacts);
 
         public Task<(bool Ok, string? Error)> SendRobotMessageAsync(
-            IReadOnlyList<string> userIds, string content) => Task.FromResult((true, (string?)null));
+            IReadOnlyList<string> userIds, string content, string? title) => Task.FromResult((true, (string?)null));
     }
 
     [Fact(DisplayName = "TC-DTS-01 唯一同名在职用户 → 绑定两行；同数据再同步 Bound=0 Updated=2")]

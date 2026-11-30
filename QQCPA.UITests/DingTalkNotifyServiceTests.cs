@@ -27,11 +27,11 @@ public class DingTalkNotifyServiceTests
 
     // ---------------------------------------------------------------- 文案（纯）
 
-    [Fact(DisplayName = "TC-DTN-01 BuildTextMessage 精确模板")]
+    [Fact(DisplayName = "TC-DTN-01 BuildTextMessage 精确模板（无 URL：纯文本，链接缺省退化）")]
     public void BuildTextMessage_ExactTemplate()
     {
         Assert.Equal("【QQCPA·某项目】张三：今晚发版",
-            DingTalkNotifyService.BuildTextMessage("某项目", "张三", "今晚发版"));
+            DingTalkNotifyService.BuildTextMessage("某项目", "张三", "今晚发版", null));
     }
 
     [Fact(DisplayName = "TC-DTN-02 DomainLabel：Chat=群聊，ProjectFiles=文件管理")]
@@ -46,7 +46,7 @@ public class DingTalkNotifyServiceTests
     {
         Assert.Equal("【QQCPA·某项目】张三 上传了文件 a.pdf（群聊）",
             DingTalkNotifyService.BuildUploadMessage(
-                "某项目", "张三", new[] { "a.pdf" }, UploadTaskDomain.Chat));
+                "某项目", "张三", new[] { "a.pdf" }, UploadTaskDomain.Chat, null));
     }
 
     [Fact(DisplayName = "TC-DTN-04 BuildUploadMessage 恰好 3 个文件全部列出")]
@@ -55,7 +55,7 @@ public class DingTalkNotifyServiceTests
         Assert.Equal("【QQCPA·某项目】张三 上传了文件 a.pdf、b.docx、c.xlsx（文件管理）",
             DingTalkNotifyService.BuildUploadMessage(
                 "某项目", "张三", new[] { "a.pdf", "b.docx", "c.xlsx" },
-                UploadTaskDomain.ProjectFiles));
+                UploadTaskDomain.ProjectFiles, null));
     }
 
     [Fact(DisplayName = "TC-DTN-05 BuildUploadMessage 4 个文件：前 3 个 + 等 4 个文件")]
@@ -64,7 +64,7 @@ public class DingTalkNotifyServiceTests
         Assert.Equal("【QQCPA·某项目】张三 上传了文件 a.pdf、b.docx、c.xlsx 等 4 个文件（群聊）",
             DingTalkNotifyService.BuildUploadMessage(
                 "某项目", "张三", new[] { "a.pdf", "b.docx", "c.xlsx", "d.ppt" },
-                UploadTaskDomain.Chat));
+                UploadTaskDomain.Chat, null));
     }
 
     [Fact(DisplayName = "TC-DTN-06 BuildFolderMessage 精确模板")]
@@ -72,7 +72,7 @@ public class DingTalkNotifyServiceTests
     {
         Assert.Equal("【QQCPA·某项目】张三 上传了文件夹 资料（3 个文件）（文件管理）",
             DingTalkNotifyService.BuildFolderMessage(
-                "某项目", "张三", "资料", 3, UploadTaskDomain.ProjectFiles));
+                "某项目", "张三", "资料", 3, UploadTaskDomain.ProjectFiles, null));
     }
 
     [Fact(DisplayName = "TC-DTN-07 SelectRecipients：排除发送者、离职 0/29，按 UserId 去重")]
@@ -92,6 +92,38 @@ public class DingTalkNotifyServiceTests
 
         Assert.Equal(new[] { 1, 5 }, recipients);
     }
+
+    [Fact(DisplayName = "TC-DTN-12 BuildTextMessage 带 URL：项目名为 markdown 链接")]
+    public void BuildTextMessage_WithUrl_ProjectNameIsMarkdownLink()
+    {
+        Assert.Equal(
+            "【QQCPA·[某项目](https://x.hn.takin.cc/projects/390)】张三：今晚发版",
+            DingTalkNotifyService.BuildTextMessage(
+                "某项目", "张三", "今晚发版", "https://x.hn.takin.cc/projects/390"));
+    }
+
+    [Fact(DisplayName = "TC-DTN-13 项目名含方括号转义，链接不被破坏")]
+    public void ProjectNameMarkdown_EscapesBrackets()
+    {
+        Assert.Equal(
+            "[测试\\[一\\]期](https://x/projects/1)",
+            DingTalkNotifyService.ProjectNameMarkdown("测试[一]期", "https://x/projects/1"));
+    }
+
+    [Fact(DisplayName = "TC-DTN-14 BuildProjectUrl：null/空白/尾斜杠/正常")]
+    public void BuildProjectUrl_TrimsAndFallsBackToNull()
+    {
+        Assert.Null(DingTalkNotifyService.BuildProjectUrl(1, null));
+        Assert.Null(DingTalkNotifyService.BuildProjectUrl(1, "  "));
+        Assert.Equal("https://x/projects/390", DingTalkNotifyService.BuildProjectUrl(
+            390, "https://x/"));
+        Assert.Equal("http://localhost:5002/projects/1", DingTalkNotifyService.BuildProjectUrl(
+            1, "http://localhost:5002"));
+    }
+
+    [Fact(DisplayName = "TC-DTN-15 BuildTitle 精确模板")]
+    public void BuildTitle_ExactTemplate()
+        => Assert.Equal("QQCPA·某项目", DingTalkNotifyService.BuildTitle("某项目"));
 
     // ------------------------------------------------------------ 真库 Notify 流程
 
@@ -168,7 +200,7 @@ public class DingTalkNotifyServiceTests
                 expectedDingTalkIds.OrderBy(id => id, StringComparer.Ordinal).ToList(),
                 call.UserIds.OrderBy(id => id, StringComparer.Ordinal).ToList());
             Assert.Equal(
-                DingTalkNotifyService.BuildTextMessage(projectName, senderName, "今晚发版"),
+                DingTalkNotifyService.BuildTextMessage(projectName, senderName, "今晚发版", null),
                 call.Content);
             Assert.Contains("【QQCPA·", call.Content);
             Assert.Contains(senderName, call.Content);
@@ -235,6 +267,51 @@ public class DingTalkNotifyServiceTests
         }
     }
 
+    [Fact(DisplayName = "TC-DTN-16 NotifyTextAsync 带 URL：发 markdown 文案与 title")]
+    public async Task NotifyTextAsync_WithUrl_SendsMarkdownAndTitle()
+    {
+        BackendSession.LoginAsTestUser();
+        var snapshot = SnapshotMappings();
+
+        try
+        {
+            var pick = PickProjectWithNotifiableMembers();
+            var distinct = DistinctMembers(pick.Members);
+            var senderId = FirstActive(distinct).UserId;
+
+            var recipients = DingTalkNotifyService.SelectRecipients(
+                distinct.Select(m => (m.UserId, m.Status)).ToList(), senderId);
+            var alreadyMapped = LoadMappedUserIds(recipients);
+            foreach (var userId in recipients.Where(id => !alreadyMapped.Contains(id)))
+                InsertMapping(userId);
+
+            var senderName = LoadUserName(senderId);
+            var projectName = LoadProjectName(pick.ProjectId);
+            const string baseUrl = "https://x.hn.takin.cc";
+            var expectedUrl = DingTalkNotifyService.BuildProjectUrl(pick.ProjectId, baseUrl);
+            Assert.NotNull(expectedUrl);
+
+            var client = new RecordingDingTalkClient();
+            using (var db = new SageLightDbContext())
+            {
+                await new DingTalkNotifyService(db, client, baseUrl)
+                    .NotifyTextAsync(pick.ProjectId, senderId, "今晚发版");
+            }
+
+            var call = Assert.Single(client.Calls);
+            _out.WriteLine($"title={call.Title}；文案={call.Content}");
+
+            Assert.Equal(DingTalkNotifyService.BuildTitle(projectName), call.Title);
+            Assert.Equal(
+                DingTalkNotifyService.BuildTextMessage(projectName, senderName, "今晚发版", expectedUrl),
+                call.Content);
+        }
+        finally
+        {
+            RestoreSnapshot(snapshot);
+        }
+    }
+
     /// <summary>挑一个真实项目，给全部非发送者的在职成员补齐临时映射：保证通知一定会走到发送客户端。</summary>
     private (int ProjectId, int SenderId) EnsureNotifiableTarget()
     {
@@ -253,18 +330,18 @@ public class DingTalkNotifyServiceTests
 
     // ---------------------------------------------------------------------- fakes
 
-    /// <summary>记录每次机器人发送；通讯录不涉及，返回空。</summary>
+    /// <summary>记录每次机器人发送（含 title）；通讯录不涉及，返回空。</summary>
     private sealed class RecordingDingTalkClient : IDingTalkClient
     {
-        public List<(List<string> UserIds, string Content)> Calls { get; } = new();
+        public List<(List<string> UserIds, string Content, string? Title)> Calls { get; } = new();
 
         public Task<List<DingTalkContact>> GetContactsAsync()
             => Task.FromResult(new List<DingTalkContact>());
 
         public Task<(bool Ok, string? Error)> SendRobotMessageAsync(
-            IReadOnlyList<string> userIds, string content)
+            IReadOnlyList<string> userIds, string content, string? title)
         {
-            Calls.Add((userIds.ToList(), content));
+            Calls.Add((userIds.ToList(), content, title));
             return Task.FromResult((true, (string?)null));
         }
     }
@@ -278,7 +355,7 @@ public class DingTalkNotifyServiceTests
             => Task.FromResult(new List<DingTalkContact>());
 
         public Task<(bool Ok, string? Error)> SendRobotMessageAsync(
-            IReadOnlyList<string> userIds, string content)
+            IReadOnlyList<string> userIds, string content, string? title)
         {
             SendAttempts++;
             throw new InvalidOperationException("测试：机器人发送失败");
