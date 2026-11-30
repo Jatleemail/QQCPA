@@ -50,10 +50,12 @@ public sealed class AuthController : Controller
     }
 
     [HttpPost("/auth/dingtalk")]
-    public async Task<IActionResult> DingTalk([FromForm] string? code)
+    public async Task<IActionResult> DingTalk([FromForm] string? code, [FromForm] string? returnUrl)
     {
+        var back = LocalRedirectUrl.Sanitize(returnUrl);
+
         if (string.IsNullOrWhiteSpace(code))
-            return Redirect("/login?error=" + Uri.EscapeDataString("缺少钉钉授权码，请重新进入应用"));
+            return Redirect(LoginUrl("缺少钉钉授权码，请重新进入应用", back));
 
         string dingTalkUserid;
         try
@@ -62,58 +64,58 @@ public sealed class AuthController : Controller
         }
         catch (DingTalkApiException ex)
         {
-            return Redirect("/login?error=" + Uri.EscapeDataString(ex.Message));
+            return Redirect(LoginUrl(ex.Message, back));
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException
                                        or JsonException or InvalidOperationException)
         {
             // 钉钉不可达、网关返回非 JSON、或本地缺配置：不能让用户看到 500。
             _logger.LogError(ex, "钉钉免登换取 userid 失败");
-            return Redirect("/login?error=" +
-                            Uri.EscapeDataString("钉钉登录暂时不可用，请稍后重试"));
+            return Redirect(LoginUrl("钉钉登录暂时不可用，请稍后重试", back));
         }
 
         var result = await _loginService.LoginByDingTalkAsync(dingTalkUserid);
         switch (result.Error)
         {
             case LoginError.NotMapped:
-                return Redirect("/bind?token=" +
-                                Uri.EscapeDataString(_bindTokens.Create(dingTalkUserid)));
+                return Redirect(BindUrl(_bindTokens.Create(dingTalkUserid), null, back));
             case LoginError.AccountDisabled:
-                return Redirect("/login?error=" + Uri.EscapeDataString("账号已停用，请联系管理员"));
+                return Redirect(LoginUrl("账号已停用，请联系管理员", back));
             case LoginError.SystemError:
-                return Redirect("/login?error=" + Uri.EscapeDataString("系统错误，请稍后重试"));
+                return Redirect(LoginUrl("系统错误，请稍后重试", back));
         }
 
         await SignInAsync(result.User!);
-        return Redirect("/");
+        return Redirect(back);
     }
 
     [HttpPost("/auth/bind")]
     public async Task<IActionResult> Bind(
         [FromForm] string? bindToken,
         [FromForm] string? loginName,
-        [FromForm] string? password)
+        [FromForm] string? password,
+        [FromForm] string? returnUrl)
     {
+        var back = LocalRedirectUrl.Sanitize(returnUrl);
+
         // 只信任服务端签发的短期令牌里的钉钉身份，不信任客户端表单值。
         var dingTalkUserid = _bindTokens.Validate(bindToken);
         if (dingTalkUserid is null)
-            return Redirect("/login?error=" +
-                            Uri.EscapeDataString("绑定会话已过期，请重新进入应用"));
+            return Redirect(LoginUrl("绑定会话已过期，请重新进入应用", back));
 
         if (string.IsNullOrWhiteSpace(loginName) || string.IsNullOrWhiteSpace(password))
-            return Redirect(BindUrl(bindToken!, "请输入系统账号与密码"));
+            return Redirect(BindUrl(bindToken!, "请输入系统账号与密码", back));
 
         var outcome = await _userBinder.BindAsync(dingTalkUserid, loginName.Trim(), password);
         if (outcome != BindOutcome.Success)
-            return Redirect(BindUrl(bindToken!, Message(outcome)));
+            return Redirect(BindUrl(bindToken!, Message(outcome), back));
 
         var result = await _loginService.LoginByDingTalkAsync(dingTalkUserid);
         if (result.User is null)
-            return Redirect(BindUrl(bindToken!, "绑定成功但登录失败，请重试"));
+            return Redirect(BindUrl(bindToken!, "绑定成功但登录失败，请重试", back));
 
         await SignInAsync(result.User);
-        return Redirect("/");
+        return Redirect(back);
     }
 
     [HttpGet("/auth/logout")]
@@ -163,9 +165,23 @@ public sealed class AuthController : Controller
             $"用户 {user.Name}（{user.LoginName}）登录系统");
     }
 
-    private static string BindUrl(string bindToken, string message) =>
-        "/bind?token=" + Uri.EscapeDataString(bindToken)
-        + "&error=" + Uri.EscapeDataString(message);
+    /// <summary>带 returnUrl 的 /login 错误跳转（returnUrl 已净化，为 "/" 时不附加）。</summary>
+    private static string LoginUrl(string message, string back)
+    {
+        var url = "/login?error=" + Uri.EscapeDataString(message);
+        if (back != "/") url += "&returnUrl=" + Uri.EscapeDataString(back);
+        return url;
+    }
+
+    /// <summary>带错误提示与 returnUrl 的 /bind 跳转（message 为 null 时省略 error 参数）。</summary>
+    private static string BindUrl(string bindToken, string? message, string back)
+    {
+        var url = "/bind?token=" + Uri.EscapeDataString(bindToken);
+        if (!string.IsNullOrEmpty(message))
+            url += "&error=" + Uri.EscapeDataString(message);
+        if (back != "/") url += "&returnUrl=" + Uri.EscapeDataString(back);
+        return url;
+    }
 
     private static string Message(BindOutcome outcome) => outcome switch
     {

@@ -18,6 +18,7 @@
         <form method="post" action="/auth/bind">
             <AntiforgeryToken />
             <input type="hidden" name="bindToken" value="@Token" />
+            <input type="hidden" name="returnUrl" value="@ReturnUrl" />
 
             <label for="bind-login-name">系统账号</label>
             <input id="bind-login-name" name="loginName" type="text" required autocomplete="username" />
@@ -40,4 +41,8 @@
 
     [SupplyParameterFromQuery(Name = "error")]
     public string? ErrorMessage { get; set; }
+
+    /// <summary>登录前被拦下的原地址；绑定登录成功后回跳它。</summary>
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    public string? ReturnUrl { get; set; }
 }

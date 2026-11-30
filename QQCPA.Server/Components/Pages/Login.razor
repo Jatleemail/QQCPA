@@ -18,6 +18,7 @@
         <form id="dingtalk-form" method="post" action="/auth/dingtalk">
             <AntiforgeryToken />
             <input type="hidden" name="code" id="dingtalk-code" />
+            <input type="hidden" name="returnUrl" value="@ReturnUrl" />
             <input type="hidden" id="dingtalk-client-id" value="@Configuration["DingTalk:ClientId"]" />
             <input type="hidden" id="dingtalk-corp-id" value="@Configuration["DingTalk:CorpId"]" />
             <button type="submit" class="auth-button">进入 QQCPA</button>
@@ -77,6 +78,10 @@
 @code {
     [SupplyParameterFromQuery(Name = "error")]
     public string? ErrorMessage { get; set; }
+
+    /// <summary>未登录访问被拦下的原地址（cookie 认证自动带上）；登录后回跳它。</summary>
+    [SupplyParameterFromQuery(Name = "ReturnUrl")]
+    public string? ReturnUrl { get; set; }
 
     private bool IsDevelopment => Env.IsDevelopment();
     private bool DevAuthEnabled => Configuration.GetValue<bool>("DevAuth:Enabled");
