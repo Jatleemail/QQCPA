@@ -1,0 +1,287 @@
+@* 项目群聊（复刻 WPF ProjectChatPanel）：气泡列表 + 文本/文件消息 + 实时增量拉取 + FileServer hub 互通。 *@
+@attribute [Authorize]
+@using System.Security.Claims
+@using QQCPA.Server.Features.UC013_ProjectChat
+@using QQCPA.Server.Services.Auth
+@inject ChatMessageService Chat
+@inject ChatFileProxyService ChatFiles
+@inject ChatEventBus EventBus
+@inject FileServerBridge Bridge
+@inject PermissionService Permissions
+@inject AuthenticationStateProvider Auth
+
+@if (denied)
+{
+    <p class="empty-hint">没有该项目的群聊访问权限（需要项目模块权限且为项目成员）。</p>
+}
+else
+{
+    <div class="chat-panel">
+        @if (uploadStatus is not null)
+        {
+            <div class="chat-status">@uploadStatus</div>
+        }
+        @if (sendError is not null)
+        {
+            <div class="auth-error">@sendError</div>
+        }
+
+        @if (messages.Count == 0)
+        {
+            <p class="empty-hint">还没有消息，发第一条吧。</p>
+        }
+        else
+        {
+            <div class="chat-scroll" id="chat-scroll">
+                @if (hasOlder)
+                {
+                    <div class="chat-load-older">
+                        <button class="link-act" @onclick="LoadOlderAsync">加载更早的消息</button>
+                    </div>
+                }
+                @foreach (var m in messages)
+                {
+                    @if (m.MessageType == 3)
+                    {
+                        <div class="chat-system"><span>@m.SenderName：@m.Content</span></div>
+                    }
+                    else if (m.MessageType == 2)
+                    {
+                        <div class="chat-row @(IsMine(m) ? "mine" : "")">
+                            <div class="bubble bubble-folder">
+                                <span class="bubble-sender">@m.SenderName</span>
+                                <span class="bubble-text">文件夹 @m.FileName@if (m.FileCount is > 0){<text>（@m.FileCount 个文件）</text>}</span>
+                                <span class="bubble-time">@FormatTime(m.SentAt)</span>
+                            </div>
+                        </div>
+                    }
+                    else if (m.MessageType == 1)
+                    {
+                        <div class="chat-row @(IsMine(m) ? "mine" : "")">
+                            <div class="bubble bubble-file">
+                                <span class="bubble-sender">@m.SenderName</span>
+                                <a class="bubble-file-link" href="@ChatFiles.BuildDownloadUrl(ProjectId, m.FilePath)" target="_blank" rel="noopener">
+                                    📄 @m.FileName <span class="bubble-size">@FormatSize(m.FileSize)</span>
+                                </a>
+                                <span class="bubble-time">@FormatTime(m.SentAt)</span>
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="chat-row @(IsMine(m) ? "mine" : "")">
+                            <div class="bubble">
+                                <span class="bubble-sender">@m.SenderName</span>
+                                <span class="bubble-text">@m.Content</span>
+                                <span class="bubble-time">@FormatTime(m.SentAt)</span>
+                            </div>
+                        </div>
+                    }
+                }
+            </div>
+        }
+
+        <div class="chat-composer">
+            <InputFile OnChange="OnFileSelectedAsync" class="chat-file-input" accept="*/*" />
+            <DxTextBox Text="@draft" TextChanged="@(v => draft = v)" NullText="发消息…" />
+            <button class="chat-send" @onclick="SendAsync" disabled="@(draft.Trim().Length == 0)">发送</button>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int ProjectId { get; set; }
+
+    private bool denied;
+    private List<ChatMessageView> messages = new();
+    private string draft = "";
+    private string? sendError;
+    private string? uploadStatus;
+    private bool hasOlder;
+    private int currentUserId;
+    private string currentLoginName = "";
+    private string currentUserName = "";
+    private bool initialized;
+    private readonly SemaphoreSlim gate = new(1, 1);
+
+    private bool IsMine(ChatMessageView m) => m.SenderId == currentUserId;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (initialized) return;
+        initialized = true;
+
+        var state = await Auth.GetAuthenticationStateAsync();
+        _ = int.TryParse(state.User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out currentUserId);
+        currentLoginName = state.User.FindFirst(ClaimTypes.Name)?.Value ?? "";
+
+        var allowed = await Chat.CanAccessAsync(Permissions, currentUserId, currentLoginName, ProjectId);
+        if (!allowed)
+        {
+            denied = true;
+            return;
+        }
+
+        await Chat.EnsureMembersAsync(ProjectId);
+        currentUserName = await Chat.GetUserNameAsync(currentUserId) ?? currentLoginName;
+        messages = await Chat.LoadMessagesAsync(ProjectId);
+        hasOlder = messages.Count >= 50;
+        await Chat.MarkReadAsync(ProjectId, currentUserId);
+
+        EventBus.MessageAdded += OnMessageAdded;
+    }
+
+    /// <summary>hub 事件回调（可能在任意线程）：过滤本项目、增量拉取并标记已读。</summary>
+    private async void OnMessageAdded(int projectId, int messageId)
+    {
+        if (projectId != ProjectId) return;
+        try
+        {
+            await InvokeAsync(async () =>
+            {
+                await gate.WaitAsync();
+                try
+                {
+                    var lastId = messages.Count > 0 ? messages[^1].MessageId : 0;
+                    var newer = await Chat.LoadNewerAsync(ProjectId, lastId);
+                    if (newer.Count > 0)
+                    {
+                        messages.AddRange(newer);
+                        await Chat.MarkReadAsync(ProjectId, currentUserId);
+                        StateHasChanged();
+                    }
+                }
+                finally
+                {
+                    gate.Release();
+                }
+            });
+        }
+        catch
+        {
+            // 电路已断等场景直接忽略
+        }
+    }
+
+    private async Task LoadOlderAsync()
+    {
+        if (messages.Count == 0) return;
+        var older = await Chat.LoadOlderAsync(ProjectId, messages[0].MessageId);
+        if (older.Count == 0)
+        {
+            hasOlder = false;
+            return;
+        }
+        messages.InsertRange(0, older);
+        hasOlder = older.Count == 50;
+    }
+
+    private async Task SendAsync()
+    {
+        sendError = null;
+        var content = draft.Trim();
+        if (content.Length == 0) return;
+
+        var result = await Chat.SendTextAsync(ProjectId, currentUserId, await SenderNameAsync(), content);
+        if (!result.Success || result.Message is null)
+        {
+            sendError = result.Error;
+            return;
+        }
+
+        draft = "";
+        messages.Add(result.Message);
+        StateHasChanged();
+
+        // 广播链：① 本进程其他电路 ② FileServer hub → WPF 客户端 ③ 钉钉机器人（fire-and-forget）
+        EventBus.Publish(ProjectId, result.Message.MessageId);
+        _ = Bridge.TryNotifyNewMessageAsync(ProjectId, result.Message.MessageId);
+        _ = NotifyDingTalkTextAsync(content);
+    }
+
+    private async Task OnFileSelectedAsync(InputFileChangeEventArgs e)
+    {
+        sendError = null;
+        if (e.FileCount == 0) return;
+        if (e.FileCount > 1)
+        {
+            sendError = "一次只能发送一个文件。";
+            return;
+        }
+
+        var file = e.File;
+        var safeName = file.Name.Replace('/', '-').Replace('\\', '-');
+
+        try
+        {
+            uploadStatus = $"上传 {safeName} …";
+            StateHasChanged();
+
+            if (await Chat.FileMessageExistsAsync(ProjectId, safeName))
+            {
+                uploadStatus = null;
+                sendError = "同名文件消息已存在，未重复发送。";
+                StateHasChanged();
+                return;
+            }
+
+            await using var stream = file.OpenReadStream(maxAllowedSize: 200 * 1024 * 1024);
+            var rel = await ChatFiles.UploadFileAsync(ProjectId, safeName, stream, file.Size);
+
+            var result = await Chat.AddFileMessageAsync(ProjectId, currentUserId, await SenderNameAsync(),
+                safeName, rel, file.Size);
+            if (result.Success && result.Message is not null)
+            {
+                messages.Add(result.Message);
+                StateHasChanged();
+
+                EventBus.Publish(ProjectId, result.Message.MessageId);
+                _ = Bridge.TryNotifyNewMessageAsync(ProjectId, result.Message.MessageId);
+                _ = NotifyDingTalkUploadAsync(safeName);
+            }
+            else
+            {
+                sendError = result.Error ?? "文件消息写入失败。";
+            }
+        }
+        catch (Exception ex)
+        {
+            sendError = "上传失败：" + ex.Message;
+        }
+        finally
+        {
+            uploadStatus = null;
+            StateHasChanged();
+        }
+    }
+
+    private async Task<string> SenderNameAsync()
+        => currentUserName.Length > 0 ? currentUserName : currentLoginName;
+
+    private async Task NotifyDingTalkTextAsync(string content)
+    {
+        var notification = await Chat.BuildTextNotificationAsync(ProjectId, currentUserId, await SenderNameAsync(), content);
+        if (notification is not null)
+            await Bridge.SendRobotMessageAsync(notification.UserIds, notification.Content, notification.Title);
+    }
+
+    private async Task NotifyDingTalkUploadAsync(string fileName)
+    {
+        var notification = await Chat.BuildUploadNotificationAsync(ProjectId, currentUserId, await SenderNameAsync(), new[] { fileName });
+        if (notification is not null)
+            await Bridge.SendRobotMessageAsync(notification.UserIds, notification.Content, notification.Title);
+    }
+
+    private static string FormatTime(DateTime? value) => value?.ToString("MM-dd HH:mm") ?? "";
+
+    private static string FormatSize(long? size) => size is null ? ""
+        : size >= 1024 * 1024 ? $"{size / 1024.0 / 1024.0:F1} MB"
+        : size >= 1024 ? $"{size / 1024.0:F0} KB"
+        : $"{size} B";
+
+    public void Dispose()
+    {
+        EventBus.MessageAdded -= OnMessageAdded;
+        gate.Dispose();
+    }
+}

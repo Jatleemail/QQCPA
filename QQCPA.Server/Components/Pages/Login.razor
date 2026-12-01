@@ -34,7 +34,7 @@
     </div>
 </div>
 
-<script src="https://g.alicdn.com/dingding/dingtalk-jsapi/3.0.25/dingtalk.open.js"></script>
+<script src="https://g.alicdn.com/dingding/dingtalk-jsapi/3.1.4/dingtalk.open.js"></script>
 <script>
     (function () {
         var clientId = document.getElementById('dingtalk-client-id').value;
@@ -52,25 +52,49 @@
             if (status) { status.textContent = message; }
         }
 
+        function errText(error) {
+            if (error && error.errorMessage) { return error.errorMessage; }
+            if (error && error.message) { return error.message; }
+            return '未知原因';
+        }
+
+        // 按官方 requestAuthCode 文档（dd.ready 回调内调用）依次尝试三种 API 形态。
+        function requestAuthCode(dd) {
+            var onOk = function (result) { submit(result.code); };
+            var onErr = function (error) { fail('钉钉免登失败：' + errText(error)); };
+
+            if (typeof dd.requestAuthCode === 'function') {
+                var params = { clientId: clientId, onSuccess: onOk, onFail: onErr };
+                if (corpId) { params.corpId = corpId; }
+                dd.requestAuthCode(params);
+                return true;
+            }
+            if (typeof dd.getAuthCodeV2 === 'function') {
+                dd.getAuthCodeV2({ clientId: clientId, onSuccess: onOk, onFail: onErr });
+                return true;
+            }
+            if (corpId && typeof dd.getAuthCode === 'function') {
+                dd.getAuthCode({ corpId: corpId, onSuccess: onOk, onFail: onErr });
+                return true;
+            }
+            return false;
+        }
+
         if (!window.dd) {
             fail('未在钉钉容器内打开，请使用下方开发登录。');
             return;
         }
 
-        if (typeof dd.requestAuthCode === 'function') {
-            dd.requestAuthCode({
-                clientId: clientId,
-                onSuccess: function (result) { submit(result.code); },
-                onFail: function (error) { fail('钉钉免登失败：' + (error && error.errorMessage ? error.errorMessage : '未知原因')); }
-            });
-        } else if (corpId && typeof dd.getAuthCode === 'function') {
-            dd.getAuthCode({
-                corpId: corpId,
-                onSuccess: function (result) { submit(result.code); },
-                onFail: function (error) { fail('钉钉免登失败：' + (error && error.errorMessage ? error.errorMessage : '未知原因')); }
-            });
+        var run = function () {
+            if (!requestAuthCode(window.dd)) {
+                fail('当前钉钉客户端未提供免登 API（CorpId ' + (corpId ? '已' : '未') + '配置）。');
+            }
+        };
+
+        if (typeof window.dd.ready === 'function') {
+            window.dd.ready(run);
         } else {
-            fail('当前钉钉版本不支持免登，请升级钉钉后重试。');
+            run();
         }
     })();
 </script>
