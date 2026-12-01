@@ -102,12 +102,16 @@ public class DingTalkNotifyServiceTests
                 "某项目", "张三", "今晚发版", "https://x.hn.takin.cc/projects/390"));
     }
 
-    [Fact(DisplayName = "TC-DTN-13 项目名含方括号转义，链接不被破坏")]
+    [Fact(DisplayName = "TC-DTN-13 项目名含方括号/反斜杠转义，链接不被破坏")]
     public void ProjectNameMarkdown_EscapesBrackets()
     {
         Assert.Equal(
             "[测试\\[一\\]期](https://x/projects/1)",
             DingTalkNotifyService.ProjectNameMarkdown("测试[一]期", "https://x/projects/1"));
+        // 反斜杠本身也要转义（否则出现 \[ 这种半转义，破坏链接文本）
+        Assert.Equal(
+            "[测试\\\\一\\\\期](https://x/projects/1)",
+            DingTalkNotifyService.ProjectNameMarkdown("测试\\一\\期", "https://x/projects/1"));
     }
 
     [Fact(DisplayName = "TC-DTN-14 BuildProjectUrl：null/空白/尾斜杠/正常")]

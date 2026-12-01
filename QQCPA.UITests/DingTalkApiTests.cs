@@ -155,7 +155,7 @@ public class DingTalkApiTests
         Assert.Equal("test-appkey", QueryValue(h.Requests[0].Uri, "appkey"));
     }
 
-    [Fact(DisplayName = "TC-DTAPI-03 SendRobotAsync 请求路径/robotCode/msgKey/msgParam（content 内双引号转义）")]
+    [Fact(DisplayName = "TC-DTAPI-03 SendRobotAsync 请求路径/robotCode/msgKey=sampleMarkdown/msgParam（text 内双引号转义，title 回退 content）")]
     public async Task SendRobotAsync_PostsExpectedRequest()
     {
         const string content = "请于 14:00 到 \"A\" 会议室开会";
@@ -177,15 +177,56 @@ public class DingTalkApiTests
         using var doc = JsonDocument.Parse(send.Body!);
         var root = doc.RootElement;
         Assert.Equal("robot-code-1", root.GetProperty("robotCode").GetString());
-        Assert.Equal("sampleText", root.GetProperty("msgKey").GetString());
+        Assert.Equal("sampleMarkdown", root.GetProperty("msgKey").GetString());
         Assert.Equal(new[] { "u1", "u2" },
             root.GetProperty("userIds").EnumerateArray().Select(e => e.GetString()).ToArray());
 
-        // msgParam 必须是「字符串化的 JSON」，且内部 content 的双引号被转义
+        // msgParam 必须是「字符串化的 JSON」，且内部 text 的双引号被转义
         var msgParam = root.GetProperty("msgParam").GetString()!;
         Assert.Contains("\\\"A\\\"", msgParam);
         using var msgDoc = JsonDocument.Parse(msgParam);
-        Assert.Equal(content, msgDoc.RootElement.GetProperty("content").GetString());
+        Assert.Equal(content, msgDoc.RootElement.GetProperty("text").GetString());
+        // 未传 title：回退为 content（不足 30 字取全文）
+        Assert.Equal(content, msgDoc.RootElement.GetProperty("title").GetString());
+    }
+
+    [Fact(DisplayName = "TC-DTAPI-10 SendRobotAsync 显式 title 透传")]
+    public async Task SendRobotAsync_ExplicitTitle_PassedThrough()
+    {
+        var h = new FakeHandler();
+        EnqueueToken(h, "tok-1");
+        h.Enqueue(Json("{\"processQueryKey\":\"pqk-2\"}"));
+        var api = new DingTalkApi(Config(), h);
+
+        await api.SendRobotAsync(new[] { "u1" }, "正文", "QQCPA·某项目");
+
+        var msgParam = ParseMsgParam(h);
+        Assert.Equal("QQCPA·某项目", msgParam.GetProperty("title").GetString());
+        Assert.Equal("正文", msgParam.GetProperty("text").GetString());
+    }
+
+    [Fact(DisplayName = "TC-DTAPI-11 SendRobotAsync 无 title 且 content 超 30 字 → title 取前 30 字")]
+    public async Task SendRobotAsync_NoTitleLongContent_TitleTruncatedTo30()
+    {
+        const string content = "一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十一二三四五";
+        Assert.True(content.Length > 30);
+        var h = new FakeHandler();
+        EnqueueToken(h, "tok-1");
+        h.Enqueue(Json("{\"processQueryKey\":\"pqk-3\"}"));
+        var api = new DingTalkApi(Config(), h);
+
+        await api.SendRobotAsync(new[] { "u1" }, content);
+
+        var msgParam = ParseMsgParam(h);
+        Assert.Equal(content[..30], msgParam.GetProperty("title").GetString());
+        Assert.Equal(content, msgParam.GetProperty("text").GetString());
+    }
+
+    private static JsonElement ParseMsgParam(FakeHandler h)
+    {
+        var send = h.Requests.Single(r => r.Uri.AbsolutePath == "/v1.0/robot/oToMessages/batchSend");
+        using var doc = JsonDocument.Parse(send.Body!);
+        return JsonDocument.Parse(doc.RootElement.GetProperty("msgParam").GetString()!).RootElement;
     }
 
     [Fact(DisplayName = "TC-DTAPI-04 SendRobotAsync errcode!=0 → Ok=false 且带 errmsg")]

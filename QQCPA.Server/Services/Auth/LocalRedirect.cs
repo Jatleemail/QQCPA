@@ -1,3 +1,5 @@
+using System.Linq;
+
 namespace QQCPA.Server.Services.Auth;
 
 /// <summary>
@@ -13,6 +15,8 @@ public static class LocalRedirectUrl
     {
         if (string.IsNullOrWhiteSpace(url)) return "/";
         if (url.Length > MaxLength) return "/";
+        // 控制字符（TAB/CR/LF/NUL…）先拒：浏览器会剥离 TAB，/\t/evil 剩 //evil 即 open redirect。
+        if (url.Any(char.IsControl)) return "/";
         if (url[0] != '/') return "/";
         if (url.StartsWith("//") || url.StartsWith("/\\")) return "/";
         if (url.Contains('\\') || url.Contains(':')) return "/";
