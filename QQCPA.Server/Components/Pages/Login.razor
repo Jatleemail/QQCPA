@@ -59,13 +59,15 @@
         }
 
         // 按官方 requestAuthCode 文档（dd.ready 回调内调用）依次尝试三种 API 形态。
+        // corpId 优先取配置；未配置时用容器属性 dd.corpId（当前访问用户的企业 corpId）。
         function requestAuthCode(dd) {
             var onOk = function (result) { submit(result.code); };
             var onErr = function (error) { fail('钉钉免登失败：' + errText(error)); };
+            var effectiveCorpId = corpId || (typeof dd.corpId === 'string' ? dd.corpId : '');
 
             if (typeof dd.requestAuthCode === 'function') {
                 var params = { clientId: clientId, onSuccess: onOk, onFail: onErr };
-                if (corpId) { params.corpId = corpId; }
+                if (effectiveCorpId) { params.corpId = effectiveCorpId; }
                 dd.requestAuthCode(params);
                 return true;
             }
@@ -73,8 +75,8 @@
                 dd.getAuthCodeV2({ clientId: clientId, onSuccess: onOk, onFail: onErr });
                 return true;
             }
-            if (corpId && typeof dd.getAuthCode === 'function') {
-                dd.getAuthCode({ corpId: corpId, onSuccess: onOk, onFail: onErr });
+            if (effectiveCorpId && typeof dd.getAuthCode === 'function') {
+                dd.getAuthCode({ corpId: effectiveCorpId, onSuccess: onOk, onFail: onErr });
                 return true;
             }
             return false;
