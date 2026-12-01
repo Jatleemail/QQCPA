@@ -59,26 +59,46 @@
         }
 
         // 按官方 requestAuthCode 文档（dd.ready 回调内调用）依次尝试三种 API 形态。
-        // corpId 来源优先级：配置 > 工作台入口 URL 参数（钉钉从工作台打开 H5 时自动附加，
-        // 首次进入后存 localStorage 供聊天链接入口复用）> localStorage > 容器属性 dd.corpId（仅小程序可用，常为空）。
-        function resolveCorpId() {
-            var fromQuery = null;
-            try { fromQuery = new URLSearchParams(window.location.search).get('corpId'); } catch (e) {}
-            if (fromQuery) {
-                try { localStorage.setItem('qqcpa_corpId', fromQuery); } catch (e) {}
-                return fromQuery;
-            }
+        // corpId 来源优先级：配置 > 入口 URL 参数（钉钉从工作台打开 H5 时附加在首页 / 上，
+        // 未登录重定向后被折叠进 ReturnUrl，需二次解析）> localStorage（首次取到后记住）。
+        function corpIdFromUrlString(u) {
+            try {
+                return new URLSearchParams(new URL(u, window.location.origin).search).get('corpId');
+            } catch (e) { return null; }
+        }
+
+        function remember(corp) {
+            try { localStorage.setItem('qqcpa_corpId', corp); } catch (e) {}
+            return corp;
+        }
+
+        function resolveCorpId(dd) {
+            var direct = corpIdFromUrlString(window.location.href);
+            if (direct) { return remember(direct); }
+
+            // 首页 ?corpId=xxx 未登录重定向：ReturnUrl=%2F%3FcorpId%3Ddingxxx
+            try {
+                var ret = new URLSearchParams(window.location.search).get('ReturnUrl');
+                if (ret) {
+                    var fromRet = corpIdFromUrlString(decodeURIComponent(ret));
+                    if (fromRet) { return remember(fromRet); }
+                }
+            } catch (e) {}
+
             var stored = null;
             try { stored = localStorage.getItem('qqcpa_corpId'); } catch (e) {}
-            return corpId || stored || '';
+            var container = typeof dd.corpId === 'string' ? dd.corpId : '';
+            return corpId || stored || container || '';
         }
 
         function requestAuthCode(dd) {
             var onOk = function (result) { submit(result.code); };
-            var effectiveCorpId = resolveCorpId();
+            var effectiveCorpId = resolveCorpId(dd);
             var onErr = function (error) {
+                var entry = window.location.href;
+                if (entry.length > 100) { entry = entry.slice(0, 100) + '…'; }
                 fail('钉钉免登失败：' + errText(error)
-                    + '（corpId=' + (effectiveCorpId || '未获取到') + '）');
+                    + '（corpId=' + (effectiveCorpId || '未获取到') + '，入口=' + entry + '）');
             };
 
             if (typeof dd.requestAuthCode === 'function') {
