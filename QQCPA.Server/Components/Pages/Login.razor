@@ -59,11 +59,27 @@
         }
 
         // 按官方 requestAuthCode 文档（dd.ready 回调内调用）依次尝试三种 API 形态。
-        // corpId 优先取配置；未配置时用容器属性 dd.corpId（当前访问用户的企业 corpId）。
+        // corpId 来源优先级：配置 > 工作台入口 URL 参数（钉钉从工作台打开 H5 时自动附加，
+        // 首次进入后存 localStorage 供聊天链接入口复用）> localStorage > 容器属性 dd.corpId（仅小程序可用，常为空）。
+        function resolveCorpId() {
+            var fromQuery = null;
+            try { fromQuery = new URLSearchParams(window.location.search).get('corpId'); } catch (e) {}
+            if (fromQuery) {
+                try { localStorage.setItem('qqcpa_corpId', fromQuery); } catch (e) {}
+                return fromQuery;
+            }
+            var stored = null;
+            try { stored = localStorage.getItem('qqcpa_corpId'); } catch (e) {}
+            return corpId || stored || '';
+        }
+
         function requestAuthCode(dd) {
             var onOk = function (result) { submit(result.code); };
-            var onErr = function (error) { fail('钉钉免登失败：' + errText(error)); };
-            var effectiveCorpId = corpId || (typeof dd.corpId === 'string' ? dd.corpId : '');
+            var effectiveCorpId = resolveCorpId();
+            var onErr = function (error) {
+                fail('钉钉免登失败：' + errText(error)
+                    + '（corpId=' + (effectiveCorpId || '未获取到') + '）');
+            };
 
             if (typeof dd.requestAuthCode === 'function') {
                 var params = { clientId: clientId, onSuccess: onOk, onFail: onErr };
@@ -89,7 +105,8 @@
 
         var run = function () {
             if (!requestAuthCode(window.dd)) {
-                fail('当前钉钉客户端未提供免登 API（CorpId ' + (corpId ? '已' : '未') + '配置）。');
+                fail('当前钉钉客户端未提供免登 API，或未取到企业 corpId。'
+                    + '请先从钉钉「工作台」打开一次 QQCPA 应用（会自动记住企业标识），再点聊天里的链接。');
             }
         };
 
