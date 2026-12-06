@@ -7,6 +7,9 @@ using QQCPA.Server.Services.Auth;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// 服务器上以 Windows 服务宿主（部署 152.136.255.177）；本地交互运行无影响。
+builder.Host.UseWindowsService();
+
 // 本地机密与公网基址（gitignored）；默认配置提供者不会加载它，需显式加入。
 builder.Configuration.AddJsonFile("appsettings.local.json", optional: true, reloadOnChange: true);
 

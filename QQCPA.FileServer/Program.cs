@@ -6,6 +6,9 @@ using QQCPA.FileServer;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// 服务器上以 Windows 服务宿主（部署 152.136.255.177）；本地交互运行无影响。
+builder.Host.UseWindowsService();
+
 // 本地覆盖配置（含钉钉 ClientSecret，不入库）：默认加载器已在 appsettings.json 之后，
 // 此处再叠加更高优先级的 appsettings.local.json（缺失时忽略）
 builder.Configuration.AddJsonFile("appsettings.local.json", optional: true, reloadOnChange: false);
