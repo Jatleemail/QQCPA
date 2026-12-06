@@ -24,6 +24,8 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="9.0.*" />
     <PackageReference Include="System.Configuration.ConfigurationManager" Version="9.0.*" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="9.0.*" />
+    <PackageReference Include="Tencent.QCloud.Cos.Sdk" Version="5.4.51" />
+    <PackageReference Include="TencentCloudSDK.Common" Version="3.0.1540" />
   </ItemGroup>
 
   <ItemGroup>

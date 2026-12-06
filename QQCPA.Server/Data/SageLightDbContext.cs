@@ -34,6 +34,18 @@ public class SageLightDbContext : DbContext
     public DbSet<SysUserLog> SysUserLogs => Set<SysUserLog>();
     public DbSet<FlowDealTransation> FlowDealTransations => Set<FlowDealTransation>();
     public DbSet<FlowNode> FlowNodes => Set<FlowNode>();
+    // UC012/UC013（项目详情财务页签、报告页签、流程进度、群聊）补映射：全部既有表，DB-first 只读映射 + 业务写入。
+    public DbSet<FlowBaseInfo> FlowBaseInfos => Set<FlowBaseInfo>();
+    public DbSet<FlowFormType> FlowFormTypes => Set<FlowFormType>();
+    public DbSet<FlowOpinion> FlowOpinions => Set<FlowOpinion>();
+    public DbSet<ContractReceiveable> ContractReceiveables => Set<ContractReceiveable>();
+    public DbSet<ContractPayable> ContractPayables => Set<ContractPayable>();
+    public DbSet<FinaHasReceived> FinaHasReceiveds => Set<FinaHasReceived>();
+    public DbSet<FinaHasPayable> FinaHasPayables => Set<FinaHasPayable>();
+    public DbSet<FinaInvoice> FinaInvoices => Set<FinaInvoice>();
+    public DbSet<ProjChatMessage> ProjChatMessages => Set<ProjChatMessage>();
+    public DbSet<ProjGroupMember> ProjGroupMembers => Set<ProjGroupMember>();
+    public DbSet<ProjMessageReadStatus> ProjMessageReadStatuses => Set<ProjMessageReadStatus>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

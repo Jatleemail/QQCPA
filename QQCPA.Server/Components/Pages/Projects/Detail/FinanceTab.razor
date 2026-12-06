@@ -1,0 +1,386 @@
+@* 财务页签：应收/应付带页内增改删（权限 002002002/002002003）；已收/已付/已开发票只读。 *@
+@attribute [Authorize]
+@using System.Security.Claims
+@using QQCPA.Server.Features.UC012_ProjectDetail
+@using QQCPA.Server.Services.Auth
+@inject ProjectFinanceService Finance
+@inject PermissionService Permissions
+@inject AuthenticationStateProvider Auth
+
+@if (loading)
+{
+    <p class="empty-hint">加载中…</p>
+}
+else if (Kind == "receiveable")
+{
+    if (receivables.Count == 0) { <p class="empty-hint">暂无应收信息</p> }
+    else
+    {
+        <div class="list-rows">
+        @foreach (var r in receivables)
+        {
+            <div class="ledger-row">
+                <div class="ledger-row-main">
+                    <span class="ledger-row-title">@r.Number · @r.Title</span>
+                    <span class="ledger-row-meta">@MetaText(r.ProjectName, r.TypeName, FormatPeriod(r.BeginTime, r.EndTime))</span>
+                    @if (canModifyRows)
+                    {
+                        <div class="ledger-row-actions">
+                            <button class="link-act" @onclick="() => BeginEditReceivableAsync(r)">修改</button>
+                            <button class="link-act link-act-danger" @onclick="() => DeleteReceivableAsync(r.ReceiveableId)">删除</button>
+                        </div>
+                    }
+                </div>
+                <div class="ledger-amount">@Money(r.Amount)</div>
+            </div>
+        }
+        </div>
+    }
+}
+else if (Kind == "payable")
+{
+    if (payables.Count == 0) { <p class="empty-hint">暂无应付信息</p> }
+    else
+    {
+        <div class="list-rows">
+        @foreach (var p in payables)
+        {
+            <div class="ledger-row">
+                <div class="ledger-row-main">
+                    <span class="ledger-row-title">@p.Number · @p.Title</span>
+                    <span class="ledger-row-meta">@MetaText(p.TypeName, p.WayName)</span>
+                    @if (canModifyRows)
+                    {
+                        <div class="ledger-row-actions">
+                            <button class="link-act" @onclick="() => BeginEditPayableAsync(p)">修改</button>
+                            <button class="link-act link-act-danger" @onclick="() => DeletePayableAsync(p.PayableId)">删除</button>
+                        </div>
+                    }
+                </div>
+                <div class="ledger-amount">@Money(p.Amount)</div>
+            </div>
+        }
+        </div>
+    }
+}
+else if (Kind == "hasReceived")
+{
+    if (hasReceived.Count == 0) { <p class="empty-hint">暂无已收记录</p> }
+    else
+    {
+        <div class="list-rows">
+        @foreach (var h in hasReceived)
+        {
+            <div class="ledger-row">
+                <div class="ledger-row-main">
+                    <span class="ledger-row-title">@h.Number · @h.Title</span>
+                    <span class="ledger-row-meta">@MetaText(FormatDate(h.ReceivedDate), FormatPeriod(h.BeginTime, h.EndTime))</span>
+                </div>
+                <div class="ledger-amount">@Money(h.Amount)</div>
+            </div>
+        }
+        </div>
+    }
+}
+else if (Kind == "hasPayable")
+{
+    if (hasPayables.Count == 0) { <p class="empty-hint">暂无已付记录</p> }
+    else
+    {
+        <div class="list-rows">
+        @foreach (var f in hasPayables)
+        {
+            <div class="ledger-row">
+                <div class="ledger-row-main">
+                    <span class="ledger-row-title">@f.Number · @f.Title</span>
+                    <span class="ledger-row-meta">@MetaText(FormatDate(f.HasPayableDate), f.TypeName)</span>
+                </div>
+                <div class="ledger-amount">@Money(f.Amount)</div>
+            </div>
+        }
+        </div>
+    }
+}
+else if (Kind == "invoice")
+{
+    if (invoices.Count == 0) { <p class="empty-hint">暂无发票</p> }
+    else
+    {
+        <div class="list-rows">
+        @foreach (var i in invoices)
+        {
+            <div class="ledger-row">
+                <div class="ledger-row-main">
+                    <span class="ledger-row-title">@i.Title</span>
+                    <span class="ledger-row-meta">@MetaText(i.CompanyName, i.InvoiceNumber, i.InvoiceCode)</span>
+                </div>
+                <div class="ledger-row-tail">
+                    <span class="status-pill @InvoiceStatusCss(i.StatusText)">@i.StatusText</span>
+                    <div class="ledger-amount">@Money(i.Amount)</div>
+                </div>
+            </div>
+        }
+        </div>
+    }
+}
+
+@if (canCreate && editing is null)
+{
+    <div class="ledger-actions">
+        <button class="create-button" @onclick="BeginCreate">新增</button>
+    </div>
+}
+
+@if (editing is not null)
+{
+    <div class="form-section ledger-form">
+        <h2>@(editing.Id > 0 ? "修改" : "新增")@(Kind == "receiveable" ? "应收" : "应付")信息</h2>
+        @if (formError is not null)
+        {
+            <div class="auth-error">@formError</div>
+        }
+
+        <label class="form-label">@label</label>
+        <DxTextBox Text="@editing.Title" TextChanged="@(v => editing.Title = v)" NullText="款项内容" />
+
+        <label class="form-label">金额</label>
+        <DxTextBox Text="@editing.AmountText" TextChanged="@(v => editing.AmountText = v)" NullText="0.00" />
+
+        @if (Kind == "receiveable")
+        {
+            <label class="form-label">收款类型</label>
+            <DxComboBox Data="@receiveableTypes" @bind-Value="editing.TypeId"
+                        TextFieldName="Text" ValueFieldName="Value"
+                        NullText="选择收款类型" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+            <label class="form-label">开始时间@(requirePeriod ? " *" : "")</label>
+            <DxDateEdit @bind-Date="editing.BeginTime" />
+            <label class="form-label">结束时间@(requirePeriod ? " *" : "")</label>
+            <DxDateEdit @bind-Date="editing.EndTime" />
+        }
+        else
+        {
+            <label class="form-label">付款类型</label>
+            <DxComboBox Data="@payableTypes" @bind-Value="editing.TypeId"
+                        TextFieldName="Text" ValueFieldName="Value"
+                        NullText="选择付款类型" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+            <label class="form-label">付款方式</label>
+            <DxComboBox Data="@receiveableTypes" @bind-Value="editing.WayId"
+                        TextFieldName="Text" ValueFieldName="Value"
+                        NullText="选择付款方式" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+        }
+
+        <label class="form-label">项目</label>
+        <DxComboBox Data="@projectOptions" @bind-Value="editing.ProjectId"
+                    TextFieldName="Text" ValueFieldName="Value"
+                    NullText="选择项目" />
+
+        <label class="form-label">说明</label>
+        <DxTextBox Text="@editing.Description" TextChanged="@(v => editing.Description = v)" NullText="备注说明" />
+
+        <div class="edit-actions">
+            <DxButton Text="保存" Click="SaveAsync" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!saving)" />
+            <button class="edit-cancel" @onclick="() => editing = null">取消</button>
+        </div>
+    </div>
+}
+
+@if (deleteError is not null)
+{
+    <div class="auth-error">@deleteError</div>
+}
+
+@code {
+    [Parameter] public int ProjectId { get; set; }
+    [Parameter] public string Kind { get; set; } = "receiveable";
+
+    private bool loading = true;
+    private bool saving;
+    private string? formError;
+    private string? deleteError;
+    private EditModel? editing;
+    private List<ReceivableRow> receivables = new();
+    private List<PayableRow> payables = new();
+    private List<HasReceivedRow> hasReceived = new();
+    private List<HasPayableRow> hasPayables = new();
+    private List<InvoiceRow> invoices = new();
+    private List<FinanceOption> receiveableTypes = new();
+    private List<FinanceOption> payableTypes = new();
+    private List<FinanceOption> projectOptions = new();
+    private bool requirePeriod;
+    private int currentUserId;
+    private bool initialized;
+
+    private string label => Kind == "receiveable" ? "应收内容 *" : "应付内容 *";
+
+    private sealed class EditModel
+    {
+        public int Id;
+        public string Title = "";
+        public string AmountText = "";
+        public int? TypeId;
+        public int? WayId;
+        public int? ProjectId;
+        public DateTime? BeginTime;
+        public DateTime? EndTime;
+        public string Description = "";
+    }
+
+    /// <summary>只有应收/应付页签可增删改；已收/已付/已开发票是纯只读台账（复刻 WPF HasReceived/HasPayable/Invoice TabControl）。</summary>
+    private bool canCreate => Kind == "receiveable"
+        ? Permissions.CanCreate("002002002")
+        : Kind == "payable" && Permissions.CanCreate("002002003");
+
+    /// <summary>行内「修改/删除」按钮（WPF 页内工具栏口径：修改/删除各自权限位）。</summary>
+    private bool canModifyRows => Kind == "receiveable"
+        ? Permissions.CanModify("002002002") || Permissions.CanDelete("002002002")
+        : Permissions.CanModify("002002003") || Permissions.CanDelete("002002003");
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (initialized) return;
+        initialized = true;
+
+        var state = await Auth.GetAuthenticationStateAsync();
+        _ = int.TryParse(state.User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out currentUserId);
+
+        await LoadAsync();
+        if (Kind is "receiveable" or "payable")
+        {
+            receiveableTypes = await Finance.GetReceiveableTypesAsync();
+            payableTypes = await Finance.GetPayableTypesAsync();
+            projectOptions = await Finance.GetContractProjectsAsync(ProjectId);
+            if (Kind == "receiveable")
+                requirePeriod = await Finance.IsFinancialServiceTypeAsync(ProjectId);
+        }
+        loading = false;
+    }
+
+    private async Task LoadAsync()
+    {
+        switch (Kind)
+        {
+            case "receiveable": receivables = await Finance.ListReceivablesAsync(ProjectId); break;
+            case "payable": payables = await Finance.ListPayablesAsync(ProjectId); break;
+            case "hasReceived": hasReceived = await Finance.ListHasReceivedAsync(ProjectId); break;
+            case "hasPayable": hasPayables = await Finance.ListHasPayablesAsync(ProjectId); break;
+            case "invoice": invoices = await Finance.ListInvoicesAsync(ProjectId); break;
+        }
+    }
+
+    private void BeginCreate()
+    {
+        formError = null;
+        editing = new EditModel { ProjectId = ProjectId };
+    }
+
+    private async Task BeginEditReceivableAsync(ReceivableRow row)
+    {
+        var entity = await Finance.GetReceivableAsync(row.ReceiveableId);
+        formError = null;
+        editing = new EditModel
+        {
+            Id = entity?.ReceiveableId ?? row.ReceiveableId,
+            Title = entity?.Title ?? row.Title,
+            AmountText = entity?.Amount?.ToString("0.##") ?? row.Amount?.ToString("0.##") ?? "",
+            TypeId = entity?.ReceiveableType,
+            ProjectId = entity?.ProjectId ?? ProjectId,
+            BeginTime = entity?.BeginTime,
+            EndTime = entity?.EndTime,
+            Description = entity?.Description ?? "",
+        };
+    }
+
+    private async Task BeginEditPayableAsync(PayableRow row)
+    {
+        var entity = await Finance.GetPayableAsync(row.PayableId);
+        formError = null;
+        editing = new EditModel
+        {
+            Id = entity?.PayableId ?? row.PayableId,
+            Title = entity?.Title ?? row.Title,
+            AmountText = entity?.Amount?.ToString("0.##") ?? row.Amount?.ToString("0.##") ?? "",
+            TypeId = entity?.AccountPayableType,
+            WayId = entity?.AccountPayableWay,
+            ProjectId = entity?.ProjectId ?? ProjectId,
+            Description = entity?.Description ?? "",
+        };
+    }
+
+    private async Task SaveAsync()
+    {
+        if (editing is null || saving) return;
+        saving = true;
+        formError = null;
+
+        try
+        {
+            var amount = decimal.TryParse(editing.AmountText?.Trim(), out var parsed) ? parsed : (decimal?)null;
+
+            if (Kind == "receiveable")
+            {
+                var result = await Finance.SaveReceivableAsync(ProjectId, new ReceivableInput(
+                    editing.Id, editing.ProjectId, editing.Title, amount,
+                    (short?)editing.TypeId, editing.BeginTime, editing.EndTime, editing.Description),
+                    Permissions, currentUserId);
+                formError = result.Status == FinanceSaveStatus.Ok ? null : result.Error;
+            }
+            else
+            {
+                var result = await Finance.SavePayableAsync(ProjectId, new PayableInput(
+                    editing.Id, editing.ProjectId, editing.Title, amount,
+                    (short?)editing.TypeId, (short?)editing.WayId, editing.Description),
+                    Permissions, currentUserId);
+                formError = result.Status == FinanceSaveStatus.Ok ? null : result.Error;
+            }
+
+            if (formError is null)
+            {
+                editing = null;
+                await LoadAsync();
+            }
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private async Task DeleteReceivableAsync(int id)
+    {
+        var result = await Finance.DeleteReceivableAsync(id, Permissions);
+        if (result.Success) await LoadAsync();
+        else deleteError = result.Error;
+    }
+
+    private async Task DeletePayableAsync(int id)
+    {
+        var result = await Finance.DeletePayableAsync(id, Permissions);
+        if (result.Success) await LoadAsync();
+        else deleteError = result.Error;
+    }
+
+    private string MetaText(params string?[] parts)
+    {
+        var kept = parts.Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
+        return kept.Count == 0 ? "" : string.Join(" · ", kept);
+    }
+
+    private static string? FormatDate(DateTime? value) => value?.ToString("yyyy-MM-dd");
+
+    private static string FormatPeriod(DateTime? begin, DateTime? end)
+    {
+        if (begin is null && end is null) return "";
+        var b = begin?.ToString("MM-dd") ?? "?";
+        var e = end?.ToString("MM-dd") ?? "?";
+        return $"{b}~{e}";
+    }
+
+    private static string Money(decimal? amount) => amount?.ToString("#,##0.##") ?? "—";
+
+    private static string InvoiceStatusCss(string statusText) => statusText switch
+    {
+        "完成" => "status-done",
+        "审核" => "status-process",
+        _ => "status-warn",
+    };
+}

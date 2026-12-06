@@ -1,0 +1,146 @@
+@* 报告信息页签：列表 + 添加（创建后跳 /reports/{id} 编辑，复用 UC010）+ 删除（复用 UC011）。
+   权限口径复刻 WPF ProjectWindow 报告页：003002002 的 CanCreate/CanDelete + 状态规则。 *@
+@attribute [Authorize]
+@using System.Security.Claims
+@using QQCPA.Server.Features.UC011_ReportDelete
+@using QQCPA.Server.Features.UC012_ProjectDetail
+@using QQCPA.Server.Services.Auth
+@inject ProjectReportTabService Reports
+@inject ReportDeleteService DeleteService
+@inject PermissionService Permissions
+@inject AuthenticationStateProvider Auth
+@inject NavigationManager NavigationManager
+
+@if (rows is null)
+{
+    <p class="empty-hint">加载中…</p>
+}
+else if (rows.Count == 0)
+{
+    <p class="empty-hint">暂无报告信息</p>
+}
+else
+{
+    <div class="list-rows">
+        @foreach (var row in rows)
+        {
+            <div class="ledger-row">
+                <div class="ledger-row-main">
+                    <a class="ledger-row-title" href="@($"/reports/{row.ReportId}")">@row.ReportNumber@if (row.SunReportNumber.Length > 0){<text> · @row.SunReportNumber</text>}</a>
+                    <span class="ledger-row-meta">
+                        @if (row.ModifyCount > 0)
+                        {
+                            <text>修改 @row.ModifyCount 次 · </text>
+                        }
+                        @if (row.SunServiceTypeName.Length > 0)
+                        {
+                            <text>@row.SunServiceTypeName · </text>
+                        }
+                        @if (row.ReportTypeName.Length > 0)
+                        {
+                            <text>@row.ReportTypeName · </text>
+                        }
+                        @row.ReportNum 份
+                    </span>
+                    @if (canDelete)
+                    {
+                        <div class="ledger-row-actions">
+                            <button class="link-act link-act-danger" @onclick="() => DeleteAsync(row.ReportId)">删除</button>
+                        </div>
+                    }
+                </div>
+                <div class="ledger-row-tail">
+                    <span class="status-pill @FlowStatusCss(row.FlowStatusText)">@row.FlowStatusText</span>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@if (canCreate)
+{
+    <div class="ledger-actions">
+        <button class="create-button" @onclick="CreateAsync">添加报告</button>
+    </div>
+}
+
+@if (actionError is not null)
+{
+    <div class="auth-error">@actionError</div>
+}
+
+@code {
+    [Parameter] public int ProjectId { get; set; }
+    [Parameter] public short ProjectStatus { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private List<ProjectReportRow>? rows;
+    private string? actionError;
+    private int currentUserId;
+    private bool initialized;
+
+    private bool canCreate => Permissions.CanCreate("003002002");
+    private bool canDelete => Permissions.CanDelete("003002002");
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (initialized) return;
+        initialized = true;
+
+        var state = await Auth.GetAuthenticationStateAsync();
+        _ = int.TryParse(state.User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out currentUserId);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+        => rows = await Reports.ListAsync(ProjectId);
+
+    private async Task CreateAsync()
+    {
+        actionError = null;
+        var result = await Reports.CreateAsync(ProjectId, Permissions, currentUserId);
+        if (result.ReportId is int reportId)
+        {
+            await OnChanged.InvokeAsync();
+            NavigationManager.NavigateTo($"/reports/{reportId}");
+        }
+        else
+        {
+            actionError = result.Error;
+        }
+    }
+
+    private async Task DeleteAsync(int reportId)
+    {
+        actionError = null;
+        var status = await DeleteService.DeleteAsync(reportId, Permissions, currentUserId);
+        switch (status)
+        {
+            case DeleteReportStatus.Ok:
+                await LoadAsync();
+                await OnChanged.InvokeAsync();
+                break;
+            case DeleteReportStatus.NotFound:
+                actionError = "报告不存在，可能已被删除。";
+                await LoadAsync();
+                break;
+            case DeleteReportStatus.StatusDenied:
+                actionError = "当前项目状态不允许删除报告（或您不是当前处理人）。";
+                break;
+            case DeleteReportStatus.HasSignRecords:
+                actionError = "报告存在签字记录，不能删除。";
+                break;
+            default:
+                actionError = "没有删除报告的权限。";
+                break;
+        }
+    }
+
+    private static string FlowStatusCss(string statusText) => statusText switch
+    {
+        "已结束" => "status-end",
+        "完结" => "status-done",
+        "未开始" => "status-warn",
+        _ => "status-process",
+    };
+}

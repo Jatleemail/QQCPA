@@ -62,6 +62,20 @@ builder.Services.AddScoped<QQCPA.Server.Features.UC009_ReportList.ReportListQuer
 builder.Services.AddScoped<QQCPA.Server.Features.UC010_ReportEdit.ReportEditService>();
 builder.Services.AddScoped<QQCPA.Server.Features.UC011_ReportDelete.ReportDeleteService>();
 
+// UC012 项目详情（财务页签/报告页签/流程进度/流程引擎）
+builder.Services.AddScoped<QQCPA.Server.Features.UC012_ProjectDetail.ProjectDetailQuery>();
+builder.Services.AddScoped<QQCPA.Server.Features.UC012_ProjectDetail.FlowProgressService>();
+builder.Services.AddScoped<QQCPA.Server.Features.UC012_ProjectDetail.FlowActionService>();
+builder.Services.AddScoped<QQCPA.Server.Features.UC012_ProjectDetail.ProjectFinanceService>();
+builder.Services.AddScoped<QQCPA.Server.Features.UC012_ProjectDetail.ProjectReportTabService>();
+
+// UC013 项目群聊：事件总线单例 + FileServer 桥（SignalR 客户端 + 钉钉代理）+ 消息/文件服务
+builder.Services.AddSingleton<QQCPA.Server.Features.UC013_ProjectChat.ChatEventBus>();
+builder.Services.AddSingleton<QQCPA.Server.Features.UC013_ProjectChat.FileServerBridge>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<QQCPA.Server.Features.UC013_ProjectChat.FileServerBridge>());
+builder.Services.AddScoped<QQCPA.Server.Features.UC013_ProjectChat.ChatMessageService>();
+builder.Services.AddSingleton<QQCPA.Server.Features.UC013_ProjectChat.ChatFileProxyService>();
+
 builder.Services.AddScoped(sp =>
 {
     // 首次解析发生在建立电路的 HTTP 请求内；回退到 AuthenticationStateProvider

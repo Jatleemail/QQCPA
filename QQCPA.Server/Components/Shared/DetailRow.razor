@@ -1,0 +1,12 @@
+@* 只读信息行：label 弱化在左，值在右。空值显示「—」。 *@
+<div class="detail-row">
+    <span class="detail-row-label">@Label</span>
+    <span class="detail-row-value">@RenderValue</span>
+</div>
+
+@code {
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public string? Value { get; set; }
+
+    private string RenderValue => string.IsNullOrWhiteSpace(Value) ? "—" : Value!;
+}

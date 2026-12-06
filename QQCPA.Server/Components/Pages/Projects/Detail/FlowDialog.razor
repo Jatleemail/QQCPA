@@ -1,0 +1,174 @@
+@* 流程对话框（复刻 WPF FlowWindow）：启动模式选流程；流转模式显示当前节点、选下一节点、可退回。 *@
+@attribute [Authorize]
+@using System.Security.Claims
+@using QQCPA.Server.Features.UC012_ProjectDetail
+@using QQCPA.Server.Services.Auth
+@inject FlowActionService FlowActions
+@inject PermissionService Permissions
+@inject AuthenticationStateProvider Auth
+
+@if (mode == "start")
+{
+    <div class="form-section flow-dialog">
+        <h2>启动项目流程</h2>
+        @if (error is not null)
+        {
+            <div class="auth-error">@error</div>
+        }
+        @if (candidates.Count == 0 && !busy)
+        {
+            <p class="empty-hint">未找到可用的流程，请联系管理员配置。</p>
+        }
+        else
+        {
+            <label class="form-label">流程</label>
+            <DxComboBox Data="@candidates" @bind-Value="selectedFlowId"
+                        TextFieldName="FlowName" ValueFieldName="FlowId"
+                        NullText="选择流程" />
+            @if (selectedFlowId is int flowId)
+            {
+                var picked = candidates.FirstOrDefault(c => c.FlowId == flowId);
+                if (picked is not null)
+                {
+                    <p class="flow-start-node">起始节点：@picked.StartNodeName</p>
+                }
+            }
+
+            <label class="form-label">处理意见</label>
+            <DxTextBox Text="@opinion" TextChanged="@(v => opinion = v)" NullText="可选" />
+
+            <div class="edit-actions">
+                <DxButton Text="确认启动" Click="StartAsync" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!busy)" />
+                <button class="edit-cancel" @onclick="() => OnClosed.InvokeAsync()">取消</button>
+            </div>
+        }
+    </div>
+}
+else
+{
+    <div class="form-section flow-dialog">
+        <h2>项目流程流转</h2>
+        @if (error is not null)
+        {
+            <div class="auth-error">@error</div>
+        }
+        @if (current is null && !busy)
+        {
+            <p class="empty-hint">未找到当前流程处理记录，流程可能已结束。</p>
+        }
+        else if (current is not null)
+        {
+            <div class="flow-current">
+                <div class="detail-row"><span class="detail-row-label">当前流程</span><span class="detail-row-value">@current.FlowName</span></div>
+                <div class="detail-row"><span class="detail-row-label">当前节点</span><span class="detail-row-value">@current.NodeName</span></div>
+                <div class="detail-row"><span class="detail-row-label">待处理人</span><span class="detail-row-value">@current.DealUserNames</span></div>
+            </div>
+
+            @if (current.NextNodes.Count == 0)
+            {
+                <p class="empty-hint">流程已完成，无可选下一节点。确认流转将结束流程。</p>
+            }
+            else
+            {
+                <label class="form-label">下一节点</label>
+                <DxComboBox Data="@(current.NextNodes.ToList())" @bind-Value="selectedNodeId"
+                            TextFieldName="NodeName" ValueFieldName="NodeId"
+                            NullText="选择下一节点" />
+                @if (selectedNodeId is int nodeId)
+                {
+                    var picked = current.NextNodes.FirstOrDefault(n => n.NodeId == nodeId);
+                    if (picked is not null)
+                    {
+                        <p class="flow-start-node">处理人：@picked.DealUserNames</p>
+                    }
+                }
+            }
+
+            <label class="form-label">处理意见</label>
+            <DxTextBox Text="@opinion" TextChanged="@(v => opinion = v)" NullText="可选" />
+
+            <div class="edit-actions">
+                <DxButton Text="确认流转" Click="() => GotoAsync(selectedNodeId)" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!busy)" />
+                @if (current.CanBack)
+                {
+                    <button class="link-act link-act-danger" @onclick="() => BackAsync()">退回上一步</button>
+                }
+                <button class="edit-cancel" @onclick="() => OnClosed.InvokeAsync()">取消</button>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public int ProjectId { get; set; }
+    /// <summary>start 或 goto。</summary>
+    [Parameter] public string Mode { get; set; } = "start";
+    [Parameter] public EventCallback OnClosed { get; set; }
+    [Parameter] public EventCallback OnDone { get; set; }
+
+    private string mode => Mode;
+    private List<FlowCandidate> candidates = new();
+    private FlowCurrentInfo? current;
+    private int? selectedFlowId;
+    private int? selectedNodeId;
+    private string opinion = "";
+    private string? error;
+    private bool busy;
+    private bool initialized;
+    private int currentUserId;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (initialized) return;
+        initialized = true;
+
+        var state = await Auth.GetAuthenticationStateAsync();
+        _ = int.TryParse(state.User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out currentUserId);
+
+        if (mode == "start")
+        {
+            candidates = await FlowActions.GetStartCandidatesAsync(ProjectId);
+            selectedFlowId = candidates.FirstOrDefault()?.FlowId;
+        }
+        else
+        {
+            current = await FlowActions.GetCurrentInfoAsync(ProjectId);
+            selectedNodeId = current?.NextNodes.FirstOrDefault()?.NodeId;
+        }
+    }
+
+    private async Task StartAsync()
+    {
+        if (selectedFlowId is not int flowId)
+        {
+            error = "请选择要启动的流程。";
+            return;
+        }
+        busy = true;
+        error = null;
+        var result = await FlowActions.StartAsync(ProjectId, currentUserId, flowId, opinion?.Trim());
+        busy = false;
+        if (result.Success) await OnDone.InvokeAsync();
+        else error = result.Error;
+    }
+
+    private async Task GotoAsync(int? nextNodeId)
+    {
+        busy = true;
+        error = null;
+        var result = await FlowActions.GotoAsync(ProjectId, currentUserId, nextNodeId, opinion?.Trim());
+        busy = false;
+    if (result.Success) await OnDone.InvokeAsync();
+        else error = result.Error;
+    }
+
+    private async Task BackAsync()
+    {
+        busy = true;
+        error = null;
+        var result = await FlowActions.BackAsync(ProjectId, currentUserId, opinion?.Trim());
+        busy = false;
+        if (result.Success) await OnDone.InvokeAsync();
+        else error = result.Error;
+    }
+}

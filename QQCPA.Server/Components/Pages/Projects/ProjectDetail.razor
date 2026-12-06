@@ -1,0 +1,346 @@
+@page "/projects/{ProjectId:int}"
+@attribute [Authorize]
+@using System.Security.Claims
+@using QQCPA.Server.Features.UC006_ProjectList
+@using QQCPA.Server.Features.UC008_ProjectDelete
+@using QQCPA.Server.Features.UC012_ProjectDetail
+@using QQCPA.Server.Services.Auth
+@inject ProjectDetailQuery DetailQuery
+@inject FlowProgressService FlowProgress
+@inject FlowActionService FlowActions
+@inject ProjectDeleteService DeleteService
+@inject PermissionService Permissions
+@inject NavigationManager NavigationManager
+@inject AuthenticationStateProvider AuthenticationStateProvider
+
+<PageTitle>项目详情</PageTitle>
+
+@if (view is null)
+{
+    <div class="page-content-container"><p class="empty-hint">加载中…</p></div>
+}
+else
+{
+    <div class="page-content-container detail-page">
+
+        @* ---- 页头：摘要栏（编号/名称/状态），对应 WPF Row1 ---- *@
+        <header class="detail-head">
+            <a href="/projects" class="edit-back">← 返回</a>
+            <div class="detail-title-row">
+                <h1>@view.Name</h1>
+                <span class="status-pill @UiStatus.CssClass(ProjectListQuery.StatusText(view.Status))">@ProjectListQuery.StatusText(view.Status)</span>
+            </div>
+            <p class="detail-sub">@view.ProjectNumber · @view.Annual · @view.ServiceTypeName</p>
+        </header>
+
+        @* ---- 工具栏（复刻 WPF ProjectWindow Row0：新增/修改/删除/刷新/启动/流转） ---- *@
+        <div class="detail-toolbar" role="toolbar">
+            @if (Permissions.CanCreate("003002001"))
+            {
+                <a class="tool-chip" href="/projects/new">新增</a>
+            }
+            @if (Permissions.CanModify("003002001"))
+            {
+                <a class="tool-chip" href="@($"/projects/{view.ProjectId}/edit")">修改</a>
+            }
+            @if (Permissions.CanDelete("003002001"))
+            {
+                <button class="tool-chip tool-danger" @onclick="() => confirmingDelete = true">删除</button>
+            }
+            <button class="tool-chip" @onclick="ReloadAsync">刷新</button>
+            @if (canStart)
+            {
+                <button class="tool-chip tool-primary" @onclick="() => showingFlowStart = true">启动</button>
+            }
+            @if (canGoto)
+            {
+                <button class="tool-chip tool-primary" @onclick="() => showingFlowGoto = true">流转</button>
+            }
+        </div>
+
+        @if (deleteError is not null)
+        {
+            <div class="auth-error">@deleteError</div>
+        }
+
+        @if (confirmingDelete)
+        {
+            <div class="confirm-strip">
+                <span class="danger-text">仅未启动项目可删除，确认删除？</span>
+                <button class="tool-chip tool-danger" @onclick="DeleteAsync">确认</button>
+                <button class="tool-chip" @onclick="() => confirmingDelete = false">取消</button>
+            </div>
+        }
+
+        @* ---- 流程进度时间线（复刻 WPF Row2 FlowProgress，移动端竖向） ---- *@
+        @if (flowItems.Count > 0)
+        {
+            <section class="flow-section" aria-label="流程进度">
+                <h2>流程进度</h2>
+                <ol class="flow-timeline">
+                    @foreach (var node in flowItems)
+                    {
+                        <li class="flow-step @FlowClass(node)">
+                            <span class="flow-dot" aria-hidden="true"></span>
+                            <div class="flow-step-body">
+                                <div class="flow-step-name">@node.NodeName</div>
+                                <div class="flow-step-meta">
+                                    <span class="flow-state">@node.StatusText</span>
+                                    @if (node.CompleteTimeText.Length > 0)
+                                    {
+                                        <span>@node.CompleteTimeText</span>
+                                    }
+                                    @if (node.ToDoUserText.Length > 0)
+                                    {
+                                        <span>待处理：@ShortenNames(node.ToDoUserText)</span>
+                                    }
+                                    else if (node.DealUserText.Length > 0)
+                                    {
+                                        <span>处理人：@ShortenNames(node.DealUserText)</span>
+                                    }
+                                </div>
+                            </div>
+                        </li>
+                    }
+                </ol>
+            </section>
+        }
+        else if (view.Status is 0 or 90)
+        {
+            <section class="flow-section flow-empty" aria-label="流程进度">
+                <p class="empty-hint">项目尚未启动流程。</p>
+            </section>
+        }
+
+        @* ---- 页签栏 ---- *@
+        <nav class="detail-tabs" role="tablist">
+            <button class="detail-tab @(activeTab == 0 ? "active" : "")" @onclick="() => SwitchTab(0)">基本信息</button>
+            @if (financeTabs.Contains("receiveable"))
+            {
+                <button class="detail-tab @(activeTab == 1 ? "active" : "")" @onclick="() => SwitchTab(1)">应收信息</button>
+            }
+            @if (financeTabs.Contains("payable"))
+            {
+                <button class="detail-tab @(activeTab == 2 ? "active" : "")" @onclick="() => SwitchTab(2)">应付信息</button>
+            }
+            @if (financeTabs.Contains("hasReceived"))
+            {
+                <button class="detail-tab @(activeTab == 3 ? "active" : "")" @onclick="() => SwitchTab(3)">已收信息</button>
+            }
+            @if (financeTabs.Contains("hasPayable"))
+            {
+                <button class="detail-tab @(activeTab == 4 ? "active" : "")" @onclick="() => SwitchTab(4)">已付信息</button>
+            }
+            @if (financeTabs.Contains("invoice"))
+            {
+                <button class="detail-tab @(activeTab == 5 ? "active" : "")" @onclick="() => SwitchTab(5)">已开发票</button>
+            }
+            <button class="detail-tab @(activeTab == 6 ? "active" : "")" @onclick="() => SwitchTab(6)">报告信息</button>
+            @if (chatAllowed)
+            {
+                <button class="detail-tab @(activeTab == 7 ? "active" : "")" @onclick="() => SwitchTab(7)">群聊</button>
+            }
+        </nav>
+
+        @* ---- 页签内容 ---- *@
+        @switch (activeTab)
+        {
+            case 0:
+                <section class="info-list" aria-label="基本信息">
+                    <DetailRow Label="项目名称" Value="@view.Name" />
+                    <DetailRow Label="项目编号" Value="@view.ProjectNumber" />
+                    <DetailRow Label="年度" Value="@view.Annual" />
+                    <DetailRow Label="服务类型" Value="@view.ServiceTypeName" />
+                    <DetailRow Label="子服务类型" Value="@view.SubServiceTypeName" />
+                    <DetailRow Label="文号" Value="@view.ReferenceName" />
+                    <DetailRow Label="机构" Value="@view.InstitutionName" />
+                    <DetailRow Label="部门" Value="@view.DepartmentName" />
+                    <DetailRow Label="业务人员" Value="@view.SalesUserName" />
+                    <DetailRow Label="客户" Value="@view.CustomerNames" />
+                    <DetailRow Label="服务对象" Value="@view.ServiceTargetNames" />
+                    <DetailRow Label="项目经理" Value="@view.PmUserName" />
+                    <DetailRow Label="项目助理" Value="@view.AssistantUserNames" />
+                    <DetailRow Label="工作方式" Value="@view.WorkMethodName" />
+                    <DetailRow Label="合同编号" Value="@view.ContractNumber" />
+                    <DetailRow Label="创建时间" Value="@FormatDate(view.CreateTime)" />
+                    <DetailRow Label="开始时间" Value="@FormatDate(view.BeginTime)" />
+                    <DetailRow Label="完成时间" Value="@FormatDate(view.CompleteTime)" />
+                    <DetailRow Label="结束时间" Value="@FormatDate(view.FinishTime)" />
+                </section>
+                break;
+
+            case 1:
+                <FinanceTab ProjectId="view.ProjectId" Kind="receiveable" />
+                break;
+            case 2:
+                <FinanceTab ProjectId="view.ProjectId" Kind="payable" />
+                break;
+            case 3:
+                <FinanceTab ProjectId="view.ProjectId" Kind="hasReceived" />
+                break;
+            case 4:
+                <FinanceTab ProjectId="view.ProjectId" Kind="hasPayable" />
+                break;
+            case 5:
+                <FinanceTab ProjectId="view.ProjectId" Kind="invoice" />
+                break;
+
+            case 6:
+                <ReportsTab ProjectId="view.ProjectId" ProjectStatus="view.Status"
+                            OnChanged="ReloadReportsAsync" />
+                break;
+
+            case 7:
+                <ChatTab ProjectId="view.ProjectId" />
+                break;
+        }
+
+        @* ---- 流程对话框（启动/流转），复刻 WPF FlowWindow ---- *@
+        @if (showingFlowStart)
+        {
+            <FlowDialog ProjectId="view.ProjectId" Mode="start"
+                        OnClosed="() => showingFlowStart = false"
+                        OnDone="OnFlowAdvancedAsync" />
+        }
+        @if (showingFlowGoto)
+        {
+            <FlowDialog ProjectId="view.ProjectId" Mode="goto"
+                        OnClosed="() => showingFlowGoto = false"
+                        OnDone="OnFlowAdvancedAsync" />
+        }
+    </div>
+}
+
+@code {
+    [Parameter]
+    public int ProjectId { get; set; }
+
+    private ProjectDetailView? view;
+    private List<FlowNodeItem> flowItems = new();
+    private int activeTab;
+    private bool confirmingDelete;
+    private string? deleteError;
+    private bool showingFlowStart;
+    private bool showingFlowGoto;
+    private bool canStart;
+    private bool canGoto;
+    private bool chatAllowed;
+    private int currentUserId;
+    private string currentLoginName = "";
+
+    /// <summary>财务页签可见性（复刻 WPF ApplyFinanceTabPermissions：应收 002002002、应付/已付 004004、已收 002002004、已开发票 002002006）。</summary>
+    private HashSet<string> financeTabs = new();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var state = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        _ = int.TryParse(state.User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out currentUserId);
+        currentLoginName = state.User.FindFirst(ClaimTypes.Name)?.Value ?? "";
+
+        if (!Permissions.CanLook("003002"))
+        {
+            NavigationManager.NavigateTo("/no-access", forceLoad: true);
+            return;
+        }
+
+        financeTabs = new HashSet<string>();
+        if (Permissions.CanLook("002002002")) financeTabs.Add("receiveable");
+        if (Permissions.CanLook("004004")) financeTabs.Add("payable");
+        if (Permissions.CanLook("002002004")) financeTabs.Add("hasReceived");
+        if (Permissions.CanLook("004004")) financeTabs.Add("hasPayable");
+        if (Permissions.CanLook("002002006")) financeTabs.Add("invoice");
+
+        await LoadCoreAsync();
+        await LoadFlowAsync();
+        await ComputeToolbarPermissionsAsync();
+        await ComputeChatAccessAsync();
+    }
+
+    private async Task LoadCoreAsync()
+        => view = await DetailQuery.LoadAsync(ProjectId);
+
+    private async Task LoadFlowAsync()
+        => flowItems = await FlowProgress.LoadItemsAsync(view?.TransationGuid);
+
+    /// <summary>工具栏可见性（复刻 WPF SetCurrentUserControl：未启动+创建人→启动；待处理人或特权→流转）。
+    /// 启动不依赖 TransationGuid（老项目未启动时为空，启动动作里再生成）；流转必须有流程记录。</summary>
+    private async Task ComputeToolbarPermissionsAsync()
+    {
+        canStart = false;
+        canGoto = false;
+        if (view is null || view.ProjectId == 0) return;
+
+        // 老数据未启动状态可能是 0（StatusText 同样把 0 与 90 当未启动）
+        canStart = view.Status is 0 or 90 && view.CreateUserId == currentUserId;
+        canGoto = view.TransationGuid.Length > 0
+            && (await FlowActions.IsCurrentHandlerAsync(ProjectId, currentUserId) || Permissions.IsProjectChangeUser);
+    }
+
+    private async Task ComputeChatAccessAsync()
+    {
+        // 群聊双重校验（成员表）由 ChatTab 内部执行；这里只决定页签是否出现
+        chatAllowed = Permissions.CanLook("003") || Permissions.IsSuperUser || currentLoginName == "admin";
+    }
+
+    private async Task ReloadAsync()
+    {
+        await LoadCoreAsync();
+        await LoadFlowAsync();
+        await ComputeToolbarPermissionsAsync();
+    }
+
+    private async Task OnFlowAdvancedAsync()
+    {
+        showingFlowStart = false;
+        showingFlowGoto = false;
+        await ReloadAsync();
+    }
+
+    private async Task ReloadReportsAsync()
+    {
+        // 报告页签内部已自刷新；此处仅刷新流程进度（报告流程状态会变）
+        await LoadFlowAsync();
+    }
+
+    private async Task DeleteAsync()
+    {
+        var result = await DeleteService.DeleteAsync(ProjectId, Permissions, currentUserId);
+        switch (result)
+        {
+            case DeleteProjectStatus.Ok:
+                NavigationManager.NavigateTo("/projects");
+                break;
+            case DeleteProjectStatus.NotDeletable:
+                deleteError = "仅未启动项目可删除。";
+                confirmingDelete = false;
+                break;
+            case DeleteProjectStatus.Referenced:
+                deleteError = "项目存在关联数据，不能删除。";
+                confirmingDelete = false;
+                break;
+            case DeleteProjectStatus.NotFound:
+                deleteError = "项目不存在，可能已被删除。";
+                confirmingDelete = false;
+                break;
+            default:
+                deleteError = "没有删除权限。";
+                confirmingDelete = false;
+                break;
+        }
+    }
+
+    private void SwitchTab(int tab)
+    {
+        if (activeTab == tab) return;
+        activeTab = tab;
+    }
+
+    private static string FlowClass(FlowNodeItem node) => node.IsCurrent ? "is-current"
+        : node.IsCompleted ? "is-done" : "is-pending";
+
+    /// <summary>待处理人/处理人是逗号分隔的用户 ID 列表（与 WPF 相同未翻译），显示时压缩长度。</summary>
+    private static string ShortenNames(string value)
+        => value.Length <= 24 ? value : value[..24] + "…";
+
+    private static string? FormatDate(DateTime? value) => value?.ToString("yyyy-MM-dd");
+}

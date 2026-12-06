@@ -383,3 +383,6 @@ dingtalk-sdk-cshap/
 
 # Playwright MCP 运行快照（临时产物）
 /.playwright-mcp/
+
+# 数据库表结构临时导出（不入库）
+/dt-tables*.txt

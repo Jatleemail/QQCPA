@@ -11,6 +11,8 @@
          触发 DX1000/DX1001 试用告警（教训与 WPF 项目一致，见 docs/superpowers/specs/2026-11-24-qqcpa-server-design.md §3）。 -->
     <PackageReference Include="DevExpress.Blazor" Version="26.1.4" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.15" />
+    <!-- 群聊互通：FileServerBridge 作为 SignalR 客户端连 QQCPA.FileServer(5000) 的 /chatHub -->
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.15" />
   </ItemGroup>
 
 </Project>
