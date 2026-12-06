@@ -16,12 +16,17 @@ public sealed class ChatFileProxyService
     private readonly FileServerBridge _bridge;
     private readonly HttpClient _http;
     private readonly ILogger<ChatFileProxyService> _logger;
+    // 下载直链的公网基址：H5 页面在用户浏览器里打开，链接必须指向公网可达的 FileServer
+    // （设计 2026-12-06 §6.2）。上传/内部桥调用继续走 _bridge.BaseUrl（服务器本机 localhost）。
+    private readonly string _publicBaseUrl;
 
-    public ChatFileProxyService(FileServerBridge bridge, ILogger<ChatFileProxyService> logger)
+    public ChatFileProxyService(FileServerBridge bridge, IConfiguration configuration,
+        ILogger<ChatFileProxyService> logger)
     {
         _bridge = bridge;
         _logger = logger;
         _http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+        _publicBaseUrl = (configuration["FileServer:PublicBaseUrl"] ?? bridge.BaseUrl).TrimEnd('/');
     }
 
     /// <summary>上传单个文件（返回规范化后的相对路径）。relativePath 传文件名。</summary>
@@ -60,9 +65,9 @@ public sealed class ChatFileProxyService
         return relativePath;
     }
 
-    /// <summary>下载直链（浏览器 <a href> 直取 FileServer；CORS 全开且为简单 GET）。</summary>
+    /// <summary>下载直链（浏览器 <a href> 直取 FileServer；CORS 全开且为简单 GET）。公网基址优先。</summary>
     public string BuildDownloadUrl(int projectId, string relativePath)
-        => $"{_bridge.BaseUrl}/api/chat/files/{projectId}/{Uri.EscapeDataString(relativePath.Replace('\\', '/'))}";
+        => $"{_publicBaseUrl}/api/chat/files/{projectId}/{Uri.EscapeDataString(relativePath.Replace('\\', '/'))}";
 
     // ---- FileServer 分块协议（镜像 WPF ChatFileService 的调用序列） ----
 
