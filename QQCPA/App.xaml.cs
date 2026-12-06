@@ -32,13 +32,26 @@ public partial class App : Application
         ButtonIconHelper.Register();
     }
 
-    protected override void OnStartup(StartupEventArgs e)
+    protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
         ApplicationThemeHelper.ApplicationThemeName = Theme.Office2019ColorfulName;
 
         // 初始化配置（匹配老系统 DataConfigModel / AppConfigModel）
         InitializeConfigs();
+
+        // 启动时强制更新检查（设计 2026-12-06 §5.3）：
+        // CheckSkipped（开发直跑）/ NoUpdate / CheckFailed（断网，fail-open）都进登录；
+        // UpdateRequired 时弹强制更新窗，用户无法跳过。
+        var outcome = await Services.UpdateChecker.CheckAsync();
+        if (outcome.Kind == Services.UpdateCheckKind.UpdateRequired)
+        {
+            var manager = new Velopack.UpdateManager(Services.UpdateChecker.ResolveFeedUrl(
+                System.Configuration.ConfigurationManager.AppSettings["Update:FeedUrl"]));
+            new ForcedUpdateWindow(manager, outcome.Target).ShowDialog();
+            Shutdown();
+            return;
+        }
 
         LoginWindow login = new LoginWindow();
         login.Show();

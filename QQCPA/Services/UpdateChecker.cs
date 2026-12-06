@@ -19,7 +19,8 @@ public enum UpdateCheckKind
     CheckFailed,
 }
 
-public record UpdateCheckOutcome(UpdateCheckKind Kind, VelopackAsset Target = null, string Error = null);
+/// <summary>Target 为 Velopack 的 UpdateInfo（下载 DownloadUpdatesAsync 与重启 ApplyUpdatesAndRestart 都需要它）。</summary>
+public record UpdateCheckOutcome(UpdateCheckKind Kind, UpdateInfo Target = null, string Error = null);
 
 /// <summary>
 /// 启动时强制更新的事实源（设计 2026-12-06 §5.3）：
