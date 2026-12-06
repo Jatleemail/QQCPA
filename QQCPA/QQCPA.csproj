@@ -5,7 +5,22 @@
     <TargetFramework>net9.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <Nullable>disable</Nullable>
+    <!-- 客户端版本：唯一来源。vpk pack 传入的 packVersion 与更新比对都以此为准。 -->
+    <Version>1.0.0</Version>
+    <!-- Velopack 官方 WPF 接线：自定义 Main（App.Main）先跑 VelopackApp.Build().Run() -->
+    <StartupObject>QQCPA.App</StartupObject>
   </PropertyGroup>
+
+  <!-- Velopack 官方 WPF 接线：App.xaml 从 ApplicationDefinition 改为 Page，避免生成默认 Main -->
+  <ItemGroup>
+    <ApplicationDefinition Remove="App.xaml" />
+    <Page Include="App.xaml" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 精确钉 1.2.161：与全局工具 vpk 1.2.161 同版本（浮动会漂到与 CLI 不匹配的版本）。 -->
+    <PackageReference Include="Velopack" Version="1.2.161" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- DevExpress 精确钉到 26.1.4：原先写的是浮动版本 26.1.*，会漂到 26.1.5，而本机安装并注册的

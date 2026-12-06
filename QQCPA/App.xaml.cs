@@ -1,6 +1,7 @@
 using DevExpress.Xpf.Core;
 using QQCPA.Config;
 using QQCPA.Helpers;
+using System;
 using System.Diagnostics;
 using System.Windows;
 
@@ -8,6 +9,20 @@ namespace QQCPA;
 
 public partial class App : Application
 {
+    /// <summary>
+    /// 自定义入口（Velopack 官方 WPF 接线）：必须先跑 VelopackApp.Build().Run()，
+    /// 它处理安装/更新钩子并在更新应用期间接管退出；之后才启动 WPF 应用。
+    /// csproj 已把 App.xaml 改为 Page 并设 StartupObject=QQCPA.App，因此这里就是 Main。
+    /// </summary>
+    [STAThread]
+    private static void Main(string[] args)
+    {
+        Velopack.VelopackApp.Build().Run();
+        App app = new();
+        app.InitializeComponent();
+        app.Run();
+    }
+
     static App()
     {
         CompatibilitySettings.UseLightweightThemes = true;
