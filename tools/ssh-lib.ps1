@@ -61,16 +61,23 @@ function Invoke-RemoteCommand {
         [Parameter(Mandatory)] $Session,
         [Parameter(Mandatory)][string]$Label,
         [Parameter(Mandatory)][string]$Script,
-        [int]$TimeoutSeconds = 120
+        [int]$TimeoutSeconds = 120,
+        [switch]$AllowFailure
     )
     Write-Host "===== $Label =====" -ForegroundColor Cyan
-    $b64 = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($Script))
+    # Remote scripts run with Stop so a failed cmdlet aborts instead of
+    # continuing (the class of bug that once hid a failed Expand-Archive).
+    $wrapped = "`$ErrorActionPreference = 'Stop'`r`n" + $Script
+    $b64 = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($wrapped))
     $r = Invoke-SSHCommand -SessionId $Session.SessionId `
         -Command "powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand $b64" `
         -TimeOut $TimeoutSeconds
     if ($r.Output)  { $r.Output | ForEach-Object { Write-Host $_ } }
     if ($r.Error)   { $r.Error  | ForEach-Object { Write-Warning $_ } }
-    if ($r.ExitStatus -ne 0) { Write-Warning "$Label exited with $($r.ExitStatus)" }
+    if ($r.ExitStatus -ne 0) {
+        if ($AllowFailure) { Write-Warning "$Label exited with $($r.ExitStatus)" }
+        else { throw "$Label failed with exit code $($r.ExitStatus)" }
+    }
     return $r
 }
 
@@ -97,10 +104,17 @@ function Send-Directory {
     if (Test-Path $localZip) { Remove-Item $localZip -Force }
 
     Write-Host "[upload] compressing $LocalDir ..."
-    $items = Get-ChildItem -Path $LocalDir -Recurse -File |
-        Where-Object { $ext = $_.Extension; -not ($ExcludeExtensions | Where-Object { $ext -like $_ }) }
-    if (-not $items) { throw "Nothing to upload from $LocalDir" }
-    Compress-Archive -Path $items.FullName -DestinationPath $localZip -CompressionLevel Optimal
+    if (-not (Get-ChildItem -Path $LocalDir -Recurse -File)) { throw "Nothing to upload from $LocalDir" }
+
+    # Stage with robocopy so excluded files are dropped while every
+    # subdirectory (culture satellite folders etc.) keeps its structure.
+    $staging = Join-Path $env:TEMP "qqcpa-stage-$stamp"
+    if (Test-Path $staging) { Remove-Item $staging -Recurse -Force }
+    $xf = @($ExcludeExtensions | ForEach-Object { "/XF"; $_ })
+    & robocopy $LocalDir $staging /E @xf /NFL /NDL /NJH /NJS /NP | Out-Null
+    if ($LASTEXITCODE -gt 7) { throw "robocopy staging failed with exit code $LASTEXITCODE" }
+    Compress-Archive -Path (Join-Path $staging '*') -DestinationPath $localZip -CompressionLevel Optimal
+    Remove-Item $staging -Recurse -Force -ErrorAction SilentlyContinue
     $sizeMb = [math]::Round((Get-Item $localZip).Length / 1MB, 1)
     Write-Host "[upload] archive $sizeMb MB -> $RemoteDir"
 

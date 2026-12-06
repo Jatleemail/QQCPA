@@ -37,23 +37,30 @@ Copy-Item $localJson (Join-Path $publishDir 'appsettings.local.json') -Force
 $exe = Join-Path $publishDir 'QQCPA.FileServer.exe'
 if (-not (Test-Path $exe)) { throw "publish output missing QQCPA.FileServer.exe" }
 
-# ---- 4. Upload + service install ----
+# ---- 4. Stop service, upload, install, start ----
 $session = New-QQCPASession
 try {
-    Send-Directory $session $publishDir $remoteDir
-
-    Invoke-RemoteCommand $session 'SERVICE INSTALL' @"
+    # The running service locks its DLLs: stop and remove it BEFORE overwriting files.
+    Invoke-RemoteCommand $session 'STOP SERVICE' @"
 `$svc = Get-Service -Name '$serviceName' -ErrorAction SilentlyContinue
 if (`$svc) {
-    Stop-Service -Name '$serviceName' -Force -ErrorAction SilentlyContinue
+    Stop-Service -Name '$serviceName' -Force
     & sc.exe delete '$serviceName' | Out-Null
     Start-Sleep -Seconds 3
 }
+'service stopped/removed'
+"@
+
+    Send-Directory $session $publishDir $remoteDir
+
+    Invoke-RemoteCommand $session 'SERVICE INSTALL' @"
 & sc.exe create '$serviceName' binPath= '$remoteDir\QQCPA.FileServer.exe' start= auto displayname= 'QQCPA FileServer' | Out-Null
 & sc.exe failure '$serviceName' reset= 86400 actions= restart/60000/restart/60000/restart/60000 | Out-Null
 Start-Service -Name '$serviceName'
 Start-Sleep -Seconds 5
-(Get-Service -Name '$serviceName') | Select-Object Name, Status | Format-Table -AutoSize | Out-String
+`$svc = Get-Service -Name '$serviceName'
+if (`$svc.Status -ne 'Running') { throw "service did not start: `$(`$svc.Status)" }
+`$svc | Select-Object Name, Status | Format-Table -AutoSize | Out-String
 "@
 
     Invoke-RemoteCommand $session 'REMOTE HEALTH' @'

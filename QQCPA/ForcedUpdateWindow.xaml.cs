@@ -13,7 +13,7 @@ public partial class ForcedUpdateWindow : Window
 {
     private readonly UpdateManager _manager;
     private readonly UpdateInfo _target;
-    private bool _applying;
+    private readonly Services.ForcedUpdateGuard _guard = new();
     private bool _downloading;
 
     public ForcedUpdateWindow(UpdateManager manager, UpdateInfo target)
@@ -29,10 +29,10 @@ public partial class ForcedUpdateWindow : Window
         Loaded += async (_, __) => await StartDownloadAsync();
     }
 
-    /// <summary>Alt+F4 / 系统关闭一律拦下：更新程序没有跳过路径。</summary>
+    /// <summary>Alt+F4 / 系统关闭一律拦下：更新程序没有跳过路径（更新器接管进程后才放行）。</summary>
     protected override void OnClosing(CancelEventArgs e)
     {
-        if (!_applying)
+        if (!_guard.CanClose)
             e.Cancel = true;
         base.OnClosing(e);
     }
@@ -66,14 +66,16 @@ public partial class ForcedUpdateWindow : Window
                 StatusText.Text = "下载完成，正在安装并重启...";
             });
 
-            // 应用更新并重启：此调用会退出当前进程。
-            _applying = true;
+            // 应用更新并重启：此调用会退出当前进程；窗口只在此时才允许关闭。
+            _guard.BeginApply();
             _manager.ApplyUpdatesAndRestart(_target.TargetFullRelease);
         }
         catch (Exception ex)
         {
+            // 进程未退出（应用阶段失败）：重新锁死窗口，只留重试，不能绕过强制更新。
+            _guard.ApplyFailed();
             StatusText.Foreground = (System.Windows.Media.Brush)FindResource("ErrorBrush");
-            StatusText.Text = "更新下载失败：" + ex.Message;
+            StatusText.Text = "更新失败：" + ex.Message;
             RetryButton.Visibility = Visibility.Visible;
         }
         finally

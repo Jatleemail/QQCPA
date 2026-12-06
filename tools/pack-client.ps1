@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Publish QQCPA WPF client and build a Velopack release (Setup.exe + nupkg + feed json).
 
