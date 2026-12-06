@@ -49,7 +49,8 @@ New-Item -ItemType Directory -Force -Path $dir | Out-Null
 $appcmd = "C:\Windows\System32\inetsrv\appcmd.exe"
 $vdirs = & $appcmd list vdir
 if (-not ($vdirs -match "qqcpa-releases")) {
-    & $appcmd add vdir /site.name:"Default Web Site" /path:/qqcpa-releases /physicalPath:$dir
+    # add vdir takes /app.name (not /site.name - that fails with APP.NAME error)
+    & $appcmd add vdir /app.name:"Default Web Site/" /path:/qqcpa-releases /physicalPath:$dir
     Write-Output "vdir added"
 } else {
     Write-Output "vdir exists"
