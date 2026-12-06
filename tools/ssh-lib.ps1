@@ -105,20 +105,24 @@ function Send-Directory {
     Write-Host "[upload] archive $sizeMb MB -> $RemoteDir"
 
     # SCP path format is /C/... ; make sure the remote directory exists first.
-    $remoteUnix = '/' + $RemoteDir.Replace('\', '/').TrimStart('/')
-    $remoteParent = $remoteUnix.Substring(0, $remoteUnix.LastIndexOf('/'))
+    $remoteWin = $RemoteDir.TrimEnd('\')
+    $remoteWinParent = Split-Path -Parent $remoteWin
+    $remoteUnixParent = '/' + $remoteWinParent.Replace('\', '/').TrimStart('/')
     Invoke-RemoteCommand $Session 'mkdir' "New-Item -ItemType Directory -Force -Path '$RemoteDir' | Out-Null; 'ok'" | Out-Null
 
     $cred = Get-QQCPACredential
     Set-SCPItem -ComputerName $Session.Host -Credential $cred -Path $localZip `
-        -Destination $remoteParent -AcceptKey -ErrorAction Stop | Out-Null
+        -Destination $remoteUnixParent -AcceptKey -ErrorAction Stop | Out-Null
 
-    $remoteZip = Join-Path $RemoteDir $zipName
+    # SCP placed the archive in the parent directory (Destination = parent).
+    $remoteZip = Join-Path $remoteWinParent $zipName
     Invoke-RemoteCommand $Session 'expand' @"
-Expand-Archive -Path '$remoteZip' -DestinationPath '$RemoteDir' -Force
-Remove-Item '$remoteZip' -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force -Path '$RemoteDir' | Out-Null
+& "$env:SystemRoot\System32\tar.exe" -xf '$remoteZip' -C '$RemoteDir'
+if (`$LASTEXITCODE -ne 0) { throw "tar extraction failed with `$LASTEXITCODE" }
+Remove-Item '$remoteWinParent\qqcpa-upload-*.zip' -Force -ErrorAction SilentlyContinue
 (Get-ChildItem '$RemoteDir' -File | Measure-Object).Count
-"@ | Out-Null
+"@ -TimeoutSeconds 300 | Out-Null
 
     Remove-Item $localZip -Force -ErrorAction SilentlyContinue
     Write-Host "[upload] done"
