@@ -327,7 +327,9 @@
                                 </StackPanel>
                             </Button.Content>
                         </Button>
+                        <!-- 论坛（BBS）不在本次迁移范围内，按钮隐藏 -->
                         <Button x:Name="BBSButton" Click="BBSButton_Click"
+                                Visibility="Collapsed"
                                 Margin="5,0,5,0" Padding="15,3,15,3" Height="30">
                             <Button.Content>
                                 <StackPanel Orientation="Horizontal">

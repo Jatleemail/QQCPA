@@ -197,8 +197,13 @@ public partial class ProjectListPage : UserControl
             ServiceComboBox.DisplayMember = "Name";
             ServiceComboBox.ValueMember = "FileDictionaryId";
 
-            var years = Enumerable.Range(DateTime.Now.Year - 5, 15)
-                .Select(y => y.ToString())
+            // 年度下拉展示数据中实际出现的所有年度（此前写死「今年-5 到 +9」，
+            // 更早的项目无法筛选）。倒序，最新年度在前。
+            var years = _db.ProjBaseInfos
+                .Where(p => p.Annual != null && p.Annual != "")
+                .Select(p => p.Annual)
+                .Distinct()
+                .OrderByDescending(y => y)
                 .ToList();
             YearComboBox.ItemsSource = years;
             // YearComboBox has no preselected value -- shows all projects by default

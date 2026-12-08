@@ -85,7 +85,7 @@
                         <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
@@ -121,20 +121,28 @@
                                       x:Name="CmbInstitutionFilter" Height="26" Margin="2,0,2,10"
                                       IsTextEditable="False" SelectedIndexChanged="CmbInstitutionFilter_Changed"/>
 
+                    <!-- 年度筛选 -->
+                    <TextBlock Grid.Row="4" Grid.Column="0" Margin="2,0,2,10" Text="年度"
+                               HorizontalAlignment="Right"/>
+                    <dxe:ComboBoxEdit Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3"
+                                      x:Name="CmbAnnualFilter" Height="26" Margin="2,0,2,10"
+                                      DisplayMember="Name" ValueMember="Value"
+                                      IsTextEditable="False" SelectedIndexChanged="CmbAnnualFilter_Changed"/>
+
                     <!-- 开始日期 -->
-                    <TextBlock Grid.Row="4" Grid.Column="0" Text="开始日期" HorizontalAlignment="Right"/>
-                    <dxe:DateEdit x:Name="DatBeginFrom" Grid.Row="4" Grid.Column="1" Height="26" Margin="0,2,0,2"/>
-                    <TextBlock Grid.Row="4" Grid.Column="2" Text="到" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    <dxe:DateEdit x:Name="DatBeginTo" Grid.Row="4" Grid.Column="3" Height="26" Margin="0,2,0,2"/>
+                    <TextBlock Grid.Row="5" Grid.Column="0" Text="开始日期" HorizontalAlignment="Right"/>
+                    <dxe:DateEdit x:Name="DatBeginFrom" Grid.Row="5" Grid.Column="1" Height="26" Margin="0,2,0,2"/>
+                    <TextBlock Grid.Row="5" Grid.Column="2" Text="到" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <dxe:DateEdit x:Name="DatBeginTo" Grid.Row="5" Grid.Column="3" Height="26" Margin="0,2,0,2"/>
 
                     <!-- 结束日期 -->
-                    <TextBlock Grid.Row="5" Grid.Column="0" Text="结束日期" HorizontalAlignment="Right"/>
-                    <dxe:DateEdit x:Name="DatEndFrom" Grid.Row="5" Grid.Column="1" Height="26" Margin="0,2,0,2"/>
-                    <TextBlock Grid.Row="5" Grid.Column="2" Text="到" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    <dxe:DateEdit x:Name="DatEndTo" Grid.Row="5" Grid.Column="3" Height="26" Margin="0,2,0,2"/>
+                    <TextBlock Grid.Row="6" Grid.Column="0" Text="结束日期" HorizontalAlignment="Right"/>
+                    <dxe:DateEdit x:Name="DatEndFrom" Grid.Row="6" Grid.Column="1" Height="26" Margin="0,2,0,2"/>
+                    <TextBlock Grid.Row="6" Grid.Column="2" Text="到" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <dxe:DateEdit x:Name="DatEndTo" Grid.Row="6" Grid.Column="3" Height="26" Margin="0,2,0,2"/>
 
                     <!-- 搜索按钮 -->
-                    <dx:SimpleButton Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="3" Content="搜索" Width="60"
+                    <dx:SimpleButton Grid.Row="7" Grid.Column="1" Grid.ColumnSpan="3" Content="搜索" Width="60"
                                      Height="26" Margin="0,5,0,0" Click="BtnSearch_Click"/>
                 </Grid>
             </Grid>

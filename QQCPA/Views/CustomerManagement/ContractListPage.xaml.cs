@@ -99,6 +99,7 @@ OUTER APPLY (
         ["ChannelID"] = "c.ChannelID",
         ["Customers"] = "c.Customers",
         ["InstitutionID"] = "c.InstitutionID",
+        ["Annual"] = "c.Annual",
         ["BeginDate"] = "c.BeginDate",
         ["EndDate"] = "c.EndDate"
     };
@@ -188,7 +189,8 @@ OUTER APPLY (
         {
             Keyword = TxtKeyword?.Text?.Trim(),
             ChannelId = CmbChannelFilter?.EditValue as int?,
-            InstitutionId = CmbInstitutionFilter?.EditValue as string
+            InstitutionId = CmbInstitutionFilter?.EditValue as string,
+            Annual = CmbAnnualFilter?.EditValue as string
         };
         // 客户下拉 EditValue 为 int (CustId)
         if (CmbCustomerFilter?.EditValue is int custId)
@@ -250,8 +252,8 @@ OUTER APPLY (
 
     private void InitializeFilters()
     {
-        // 三个下拉初始化时会各设置一次 SelectedIndex=0。若不屏蔽，
-        // 每次都会触发 SelectedIndexChanged → ReloadData()，把整条合同查询重复执行 3 次。
+        // 四个下拉初始化时会各设置一次 SelectedIndex=0。若不屏蔽，
+        // 每次都会触发 SelectedIndexChanged → ReloadData()，把整条合同查询重复执行 4 次。
         _initializingFilters = true;
         try
         {
@@ -279,6 +281,22 @@ OUTER APPLY (
             CmbInstitutionFilter.ItemsSource = institutions;
             CmbInstitutionFilter.DisplayMember = "Name";
             CmbInstitutionFilter.SelectedIndex = 0;
+
+            // 年度：与老系统 spGetTable_Annuals 一致，取合同数据中实际出现的年度，倒序。
+            var annuals = db.ContractBaseInfos
+                .Where(c => c.Annual != null && c.Annual != "")
+                .Select(c => c.Annual)
+                .Distinct()
+                .OrderByDescending(a => a)
+                .ToList();
+            var annualItems = annuals
+                .Select(a => new { Value = a, Name = a })
+                .ToList();
+            annualItems.Insert(0, new { Value = (string)null, Name = "全部" });
+            CmbAnnualFilter.ItemsSource = annualItems;
+            CmbAnnualFilter.DisplayMember = "Name";
+            CmbAnnualFilter.ValueMember = "Value";
+            CmbAnnualFilter.SelectedIndex = 0;
         }
         finally
         {
@@ -308,6 +326,12 @@ OUTER APPLY (
     }
 
     private void CmbInstitutionFilter_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_initializingFilters) return;
+        ReloadData();
+    }
+
+    private void CmbAnnualFilter_Changed(object sender, RoutedEventArgs e)
     {
         if (_initializingFilters) return;
         ReloadData();
