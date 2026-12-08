@@ -19,6 +19,8 @@ public partial class ContractListPage : UserControl
     private SageLightDbContext _queryDbContext;
     private bool _initialized;
     private bool _initializingFilters;
+    /// <summary>年度下拉的全部可选项（用于判断「全选＝不筛选」）。</summary>
+    private List<string> _annualOptions = new();
 
     /// <summary>
     /// 基础 SQL（含 IsEditor 列，@p0/@p1 为当前用户 ID/字符串参数）：LEFT JOIN 翻译字典和关联表，
@@ -190,7 +192,7 @@ OUTER APPLY (
             Keyword = TxtKeyword?.Text?.Trim(),
             ChannelId = CmbChannelFilter?.EditValue as int?,
             InstitutionId = CmbInstitutionFilter?.EditValue as string,
-            Annual = CmbAnnualFilter?.EditValue as string
+            Annuals = GetSelectedAnnuals()
         };
         // 客户下拉 EditValue 为 int (CustId)
         if (CmbCustomerFilter?.EditValue is int custId)
@@ -206,6 +208,19 @@ OUTER APPLY (
             filter.EndDateTo = et;
         }
         return filter;
+    }
+
+    /// <summary>
+    /// 年度多选下拉的已勾选年份。勾选「全部」（即与选项总数相同）等价于不筛选：
+    /// 返回空列表，避免把 20 多个 charindex OR 拼进 SQL。
+    /// </summary>
+    private List<string> GetSelectedAnnuals()
+    {
+        var selected = CmbAnnualFilter?.SelectedItems?.OfType<string>().ToList()
+                       ?? new List<string>();
+        if (selected.Count == 0 || selected.Count >= _annualOptions.Count)
+            return new List<string>();
+        return selected;
     }
 
     /// <summary>当前 WHERE 片段（不含 keyword），供 UpdateRecordCount 复用。</summary>
@@ -283,20 +298,15 @@ OUTER APPLY (
             CmbInstitutionFilter.SelectedIndex = 0;
 
             // 年度：与老系统 spGetTable_Annuals 一致，取合同数据中实际出现的年度，倒序。
-            var annuals = db.ContractBaseInfos
+            // 多选下拉：未勾选＝全部；「全部」项由 CheckedComboBoxStyleSettings 提供。
+            _annualOptions = db.ContractBaseInfos
                 .Where(c => c.Annual != null && c.Annual != "")
                 .Select(c => c.Annual)
                 .Distinct()
                 .OrderByDescending(a => a)
                 .ToList();
-            var annualItems = annuals
-                .Select(a => new { Value = a, Name = a })
-                .ToList();
-            annualItems.Insert(0, new { Value = (string)null, Name = "全部" });
-            CmbAnnualFilter.ItemsSource = annualItems;
-            CmbAnnualFilter.DisplayMember = "Name";
-            CmbAnnualFilter.ValueMember = "Value";
-            CmbAnnualFilter.SelectedIndex = 0;
+            CmbAnnualFilter.ItemsSource = _annualOptions;
+            CmbAnnualFilter.UnselectAllItems();
         }
         finally
         {
@@ -331,7 +341,7 @@ OUTER APPLY (
         ReloadData();
     }
 
-    private void CmbAnnualFilter_Changed(object sender, RoutedEventArgs e)
+    private void CmbAnnualFilter_EditValueChanged(object sender, DevExpress.Xpf.Editors.EditValueChangedEventArgs e)
     {
         if (_initializingFilters) return;
         ReloadData();

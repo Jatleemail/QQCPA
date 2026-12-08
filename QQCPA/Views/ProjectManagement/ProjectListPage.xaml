@@ -117,7 +117,12 @@
 
                     <TextBlock Grid.Row="2" Grid.Column="0" Text="年    度" Style="{StaticResource SearchLabelStyle}"/>
                     <dxe:ComboBoxEdit Grid.Row="2" Grid.Column="1" x:Name="YearComboBox"
-                                      Style="{StaticResource SearchComboStyle}"/>
+                                      Style="{StaticResource SearchComboStyle}">
+                        <dxe:ComboBoxEdit.StyleSettings>
+                            <dxe:CheckedComboBoxStyleSettings ShowSelectAllItem="True"
+                                                              SelectAllItemText="全部"/>
+                        </dxe:ComboBoxEdit.StyleSettings>
+                    </dxe:ComboBoxEdit>
                 </Grid>
 
                 <!-- Advanced options section -->

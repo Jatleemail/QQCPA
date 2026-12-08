@@ -4,35 +4,44 @@ using QQCPA.Views.CustomerManagement;
 namespace QQCPA.ClientTests;
 
 /// <summary>
-/// 合同列表筛选：年度条件拼装与列名限定（Contract_BaseInfo c.Annual）。
+/// 合同列表筛选：年度多选条件拼装与列名限定（Contract_BaseInfo c.Annual）。
 /// </summary>
 public class ContractFilterTests
 {
     [Fact]
-    public void Annual_AddsExactMatchFilter()
+    public void Annuals_AddOrFilterForMultipleYears()
     {
-        var filter = new ContractFilter { Annual = "2024" };
+        var filter = new ContractFilter { Annuals = new List<string> { "2023", "2024" } };
 
-        Assert.Contains("Annual:2024", filter.BuildFilters());
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    public void Annual_Empty_IsIgnored(string annual)
-    {
-        var filter = new ContractFilter { Annual = annual };
-
-        Assert.DoesNotContain(filter.BuildFilters(), f => f.StartsWith("Annual:"));
+        Assert.Contains("Annual|or:2023,2024", filter.BuildFilters());
     }
 
     [Fact]
-    public void Annual_Filter_IsQualifiedToContractAlias()
+    public void Annuals_SingleYear_UsesSameOrBranch()
     {
-        var where = CombinationFilter.BuildWhere(new ContractFilter { Annual = "2024" }.BuildFilters());
+        var filter = new ContractFilter { Annuals = new List<string> { "2024" } };
+
+        Assert.Contains("Annual|or:2024", filter.BuildFilters());
+    }
+
+    [Fact]
+    public void Annuals_Empty_IsIgnored()
+    {
+        var filter = new ContractFilter { Annuals = new List<string>() };
+
+        Assert.DoesNotContain(filter.BuildFilters(), f => f.StartsWith("Annual"));
+    }
+
+    [Fact]
+    public void Annuals_Filter_IsQualifiedToContractAlias()
+    {
+        var where = CombinationFilter.BuildWhere(
+            new ContractFilter { Annuals = new List<string> { "2023", "2024" } }.BuildFilters());
 
         var sql = ContractListPage.BuildListSql(where, string.Empty);
 
         Assert.Contains("cast(c.Annual as nvarchar)", sql);
+        Assert.Contains("2023", sql);
+        Assert.Contains("2024", sql);
     }
 }

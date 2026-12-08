@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace QQCPA.Helpers;
 
@@ -15,7 +16,8 @@ public sealed class ContractFilter
     public int? ChannelId { get; set; }
     public int? CustomerId { get; set; }      // Customers 字段逗号分隔多 ID，用 charindex
     public string InstitutionId { get; set; } // string
-    public string Annual { get; set; }        // 年度，如 "2024"
+    /// <summary>年度多选，如 ["2023","2024"]；空列表表示不筛选。</summary>
+    public List<string> Annuals { get; set; } = new();
     public DateTime? BeginDateFrom { get; set; }
     public DateTime? BeginDateTo { get; set; }
     public DateTime? EndDateFrom { get; set; }
@@ -32,8 +34,10 @@ public sealed class ContractFilter
             filters.Add($"Customers:{CustomerId.Value}");
         if (!string.IsNullOrEmpty(InstitutionId) && InstitutionId != "-1")
             filters.Add($"InstitutionID:{InstitutionId}");
-        if (!string.IsNullOrEmpty(Annual))
-            filters.Add($"Annual:{Annual}");
+        // 年度多选：用 |or 分支拼成 OR 精确匹配（CombinationFilter 的 charindex 形式）
+        var annuals = Annuals?.Where(a => !string.IsNullOrWhiteSpace(a)).ToList();
+        if (annuals is { Count: > 0 })
+            filters.Add("Annual|or:" + string.Join(",", annuals));
         if (BeginDateFrom.HasValue && BeginDateTo.HasValue)
             filters.Add($"BeginDate|DateArea:{BeginDateFrom:yyyy-MM-dd},{BeginDateTo:yyyy-MM-dd}");
         if (EndDateFrom.HasValue && EndDateTo.HasValue)

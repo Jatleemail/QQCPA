@@ -37,6 +37,7 @@ public partial class ProjectListPage : UserControl
     private List<SysProjectDictionary> _workMethods = new();
     private List<SysOrganization> _organizations = new();
     private List<SysProjectDictionary> _projectDicts = new();
+    private List<string> _yearOptions = new();   // 年度多选下拉的全部选项（全选＝不筛选）
 
     // O(1) 查找字典：将 ID→名称 的解析从 O(n*m) 降为 O(1)
     private Dictionary<int, string> _userNameLookup = new();          // UserId → Name
@@ -199,14 +200,15 @@ public partial class ProjectListPage : UserControl
 
             // 年度下拉展示数据中实际出现的所有年度（此前写死「今年-5 到 +9」，
             // 更早的项目无法筛选）。倒序，最新年度在前。
-            var years = _db.ProjBaseInfos
+            _yearOptions = _db.ProjBaseInfos
                 .Where(p => p.Annual != null && p.Annual != "")
                 .Select(p => p.Annual)
                 .Distinct()
                 .OrderByDescending(y => y)
                 .ToList();
-            YearComboBox.ItemsSource = years;
-            // YearComboBox has no preselected value -- shows all projects by default
+            YearComboBox.ItemsSource = _yearOptions;
+            YearComboBox.UnselectAllItems();
+            // 年度多选：未勾选任何年份＝不筛选，显示全部项目
 
             var statusList = new List<KeyValuePair<short?, string>>
             {
@@ -502,9 +504,10 @@ public partial class ProjectListPage : UserControl
         if (subServiceTypeId.HasValue)
             query = query.Where(p => p.SubServiceTypeId == subServiceTypeId.Value);
 
-        var annual = YearComboBox.EditValue as string;
-        if (!string.IsNullOrEmpty(annual))
-            query = query.Where(p => p.Annual == annual);
+        // 年度多选：勾选若干年份时走 IN；未勾选或勾选全部等价于不筛选
+        var annuals = YearComboBox.SelectedItems?.OfType<string>().ToList() ?? new List<string>();
+        if (annuals.Count > 0 && annuals.Count < _yearOptions.Count)
+            query = query.Where(p => p.Annual != null && annuals.Contains(p.Annual));
 
         var statusVal = StatusComboBox.EditValue as short?;
         if (statusVal.HasValue)
@@ -757,7 +760,7 @@ public partial class ProjectListPage : UserControl
         InstitutionComboBox.EditValue = null;
         ServiceComboBox.EditValue = null;
         SubServiceComboBox.EditValue = null;
-        YearComboBox.EditValue = null;
+        YearComboBox.UnselectAllItems();
         StatusComboBox.EditValue = null;
         ProjectNumberTextBox.EditValue = null;
         ProjectNameTextBox.EditValue = null;

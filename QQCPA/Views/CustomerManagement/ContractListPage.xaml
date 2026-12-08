@@ -121,13 +121,18 @@
                                       x:Name="CmbInstitutionFilter" Height="26" Margin="2,0,2,10"
                                       IsTextEditable="False" SelectedIndexChanged="CmbInstitutionFilter_Changed"/>
 
-                    <!-- 年度筛选 -->
+                    <!-- 年度筛选（多选：下拉 checkbox，可勾选多个年份） -->
                     <TextBlock Grid.Row="4" Grid.Column="0" Margin="2,0,2,10" Text="年度"
                                HorizontalAlignment="Right"/>
                     <dxe:ComboBoxEdit Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3"
                                       x:Name="CmbAnnualFilter" Height="26" Margin="2,0,2,10"
-                                      DisplayMember="Name" ValueMember="Value"
-                                      IsTextEditable="False" SelectedIndexChanged="CmbAnnualFilter_Changed"/>
+                                      IsTextEditable="False"
+                                      EditValueChanged="CmbAnnualFilter_EditValueChanged">
+                        <dxe:ComboBoxEdit.StyleSettings>
+                            <dxe:CheckedComboBoxStyleSettings ShowSelectAllItem="True"
+                                                              SelectAllItemText="全部"/>
+                        </dxe:ComboBoxEdit.StyleSettings>
+                    </dxe:ComboBoxEdit>
 
                     <!-- 开始日期 -->
                     <TextBlock Grid.Row="5" Grid.Column="0" Text="开始日期" HorizontalAlignment="Right"/>
