@@ -28,6 +28,18 @@ builder.Services.Configure<FtpServerOptions>(opt =>
     opt.Port = ftpPort;
 });
 
+// 公网部署必须固定 PASV 端口范围并公布公网地址，否则服务器会给客户端返回内网地址
+// (10.x) 和随机高位端口，被防火墙挡住后表现为「能登录、列不了目录」。
+var pasvMin = builder.Configuration.GetValue<int?>("FtpServer:PasvMinPort") ?? 50000;
+var pasvMax = builder.Configuration.GetValue<int?>("FtpServer:PasvMaxPort") ?? 50100;
+var pasvPublic = builder.Configuration.GetValue<string>("FtpServer:PublicAddress");
+builder.Services.Configure<SimplePasvOptions>(opt =>
+{
+    opt.PasvMinPort = pasvMin;
+    opt.PasvMaxPort = pasvMax;
+    if (!string.IsNullOrWhiteSpace(pasvPublic)) opt.PublicAddress = System.Net.IPAddress.Parse(pasvPublic);
+});
+
 // ---- HTTP + SignalR ----
 builder.WebHost.UseUrls("http://0.0.0.0:5000");
 builder.Services.AddSignalR();
