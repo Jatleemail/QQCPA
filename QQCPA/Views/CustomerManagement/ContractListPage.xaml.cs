@@ -279,7 +279,7 @@ OUTER APPLY (
             channels.Insert(0, new CustChannel { ChannelId = 0, Name = "全部" });
             CmbChannelFilter.ItemsSource = channels;
             CmbChannelFilter.DisplayMember = "Name";
-            CmbChannelFilter.SelectedIndex = 0;
+            CmbChannelFilter.SelectedItem = channels[0];
 
             // 客户
             var customers = db.CustOrganizations.OrderBy(c => c.Name)
@@ -287,7 +287,7 @@ OUTER APPLY (
             customers.Insert(0, new { CustId = 0, Name = "全部" });
             CmbCustomerFilter.ItemsSource = customers;
             CmbCustomerFilter.DisplayMember = "Name";
-            CmbCustomerFilter.SelectedIndex = 0;
+            CmbCustomerFilter.SelectedItem = customers[0];
 
             // 机构 (InstitutionId 是 byte 类型)
             var institutions = db.SysInstitutions.OrderBy(i => i.Name)
@@ -295,6 +295,9 @@ OUTER APPLY (
             institutions.Insert(0, new { Id = "-1", Name = "全部" });
             CmbInstitutionFilter.ItemsSource = institutions;
             CmbInstitutionFilter.DisplayMember = "Name";
+            // ValueMember 必须设：否则 EditValue 是整个匿名对象，BuildFilterFromUi 里
+            // `EditValue as string` 恒为 null，「搜索」按钮永远不带机构条件。
+            CmbInstitutionFilter.ValueMember = "Id";
             CmbInstitutionFilter.SelectedIndex = 0;
 
             // 年度：与老系统 spGetTable_Annuals 一致，取合同数据中实际出现的年度，倒序。
@@ -323,13 +326,8 @@ OUTER APPLY (
         ReloadData();
     }
 
-    private void CmbChannelFilter_Changed(object sender, RoutedEventArgs e)
-    {
-        if (_initializingFilters) return;
-        ReloadData();
-    }
-
-    private void CmbCustomerFilter_Changed(object sender, RoutedEventArgs e)
+    /// <summary>可搜索下拉（销售渠道/客户）选中后触发；输入过滤阶段不改 EditValue，不会误触发。</summary>
+    private void LookupFilter_EditValueChanged(object sender, DevExpress.Xpf.Editors.EditValueChangedEventArgs e)
     {
         if (_initializingFilters) return;
         ReloadData();
