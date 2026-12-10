@@ -147,7 +147,7 @@ public class KnowledgeFileService
     {
         var url = BuildDownloadUrl(relativePath);
         if (!overwrite)
-            return await DownloadResumeAsync(url, savePath, progress, ct);
+            return await DownloadResumeAsync(url, relativePath, savePath, progress, ct);
 
         var fullSavePath = Path.GetFullPath(savePath);
         var saveDir = Path.GetDirectoryName(fullSavePath) ?? ".";
@@ -157,7 +157,7 @@ public class KnowledgeFileService
         try
         {
             // 临时文件必然不存在 → 走全量下载（不带 Range）。
-            await DownloadResumeAsync(url, tempPath, progress, ct);
+            await DownloadResumeAsync(url, relativePath, tempPath, progress, ct);
             File.Move(tempPath, fullSavePath, overwrite: true);
             return new FileInfo(fullSavePath).Length;
         }
@@ -176,7 +176,7 @@ public class KnowledgeFileService
     }
 
     /// <summary>当前实现语义：目标已存在则带 Range 续传。</summary>
-    private async Task<long> DownloadResumeAsync(string url, string savePath,
+    private async Task<long> DownloadResumeAsync(string url, string relativePath, string savePath,
         IProgress<long>? progress, CancellationToken ct)
     {
         var dir = Path.GetDirectoryName(savePath);
@@ -189,7 +189,17 @@ public class KnowledgeFileService
 
         if (resp.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
             return existing;
-        resp.EnsureSuccessStatusCode();
+        try
+        {
+            resp.EnsureSuccessStatusCode();
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+        {
+            // 404 说明服务器上没有该对象（DB 记录失配/文件已被删除）。直接把
+            // "Response status code does not indicate success: 404" 抛给用户毫无意义。
+            throw new FileNotFoundException(
+                $"文件在服务器上已不存在（可能已被删除）：{relativePath}", relativePath, ex);
+        }
         var append = existing > 0 && resp.StatusCode == HttpStatusCode.PartialContent;
         var written = append ? existing : 0;
 

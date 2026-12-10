@@ -148,4 +148,38 @@ public class KnowledgeFileServiceTests
         }
         finally { File.Delete(save); }
     }
+
+    [Fact(DisplayName = "TC-KFS-06 服务端 404 → FileNotFoundException（明确「文件在服务器上已不存在」），overwrite 不留半成品")]
+    public async Task DownloadToFileAsync_NotFound_ThrowsClearFileNotFound()
+    {
+        var handler = new FakeHandler();
+        handler.Respond = _ => new HttpResponseMessage(HttpStatusCode.NotFound)
+        {
+            Content = new StringContent("not found")
+        };
+        var svc = new KnowledgeFileService("http://x", handler);
+        var saveDir = Path.Combine(Path.GetTempPath(), "kfs-404-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(saveDir);
+        var save = Path.Combine(saveDir, "a b.txt");
+        try
+        {
+            var ex = await Assert.ThrowsAsync<FileNotFoundException>(
+                () => svc.DownloadToFileAsync("Knowledge/Share/文件夹/a b.txt", save));
+            Assert.Contains("文件在服务器上已不存在", ex.Message);
+            Assert.Contains("a b.txt", ex.Message);
+            Assert.NotNull(ex.InnerException);        // 原始 404 仍保留在 InnerException 供排查
+            Assert.False(File.Exists(save));
+
+            // overwrite 分支走临时文件，失败后同样不得留下目标或 .part 半成品
+            var ex2 = await Assert.ThrowsAsync<FileNotFoundException>(
+                () => svc.DownloadToFileAsync("Knowledge/Share/文件夹/a b.txt", save, overwrite: true));
+            Assert.Contains("文件在服务器上已不存在", ex2.Message);
+            Assert.False(File.Exists(save));
+            Assert.Empty(Directory.GetFiles(saveDir));
+        }
+        finally
+        {
+            try { Directory.Delete(saveDir, true); } catch { }
+        }
+    }
 }

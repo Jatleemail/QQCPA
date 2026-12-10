@@ -329,6 +329,53 @@ public class FileServiceHttpTests
         Assert.Contains(relDir, handler.Deleted);
     }
 
+    [Fact(DisplayName = "TC-FSHTTP-06 服务器 404：下载给出「文件已不存在」明确提示，不落地任何文件")]
+    public async Task Download_MissingOnServer_ThrowsClearFileNotFound()
+    {
+        TestConfigBootstrap.Ensure();
+        var handler = new FakeKnowledgeServer();
+        using var db = new SageLightDbContext();
+        var fs = NewFileService(handler, db);
+        var dir = NewDir();
+        var name = $"2018上海-网络借贷信息中介平台合规整改及备案指引逐项解读（1-32全）.docx";
+        var record = new FileManagement
+        {
+            Name = name,
+            Path = dir,
+            FullPath = $"{dir}/{name}",
+            FileSize = 3045285,
+            FileType = "docx",
+            Keyword = "",
+            CreateTime = DateTime.Now,
+            CreateUserId = 0
+        };
+        db.FileManagements.Add(record);
+        await db.SaveChangesAsync();
+
+        var saveDir = Path.Combine(Path.GetTempPath(), "fshttp-missing-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(saveDir);
+        var savePath = Path.Combine(saveDir, name);
+        try
+        {
+            // FakeKnowledgeServer 未预置该对象 → GET /api/knowledge/files/... 返回 404。
+            // 用户看到的必须是「文件在服务器上已不存在」，而不是原始 HttpRequestException。
+            var ex = await Assert.ThrowsAsync<FileNotFoundException>(
+                () => fs.DownloadFileAsync(record.FileId, savePath));
+
+            Assert.Contains("文件在服务器上已不存在", ex.Message);
+            Assert.Contains(name, ex.Message);
+
+            // 失败时不得在目标目录留下半成品或覆盖用户原文件
+            Assert.False(File.Exists(savePath));
+            Assert.Empty(Directory.GetFiles(saveDir, "*.part", SearchOption.AllDirectories));
+        }
+        finally
+        {
+            KnowledgeFileRecords.DeleteFileRecord(db, dir, name);
+            try { Directory.Delete(saveDir, true); } catch { }
+        }
+    }
+
     [Fact(DisplayName = "TC-FSHTTP-05 下载到已存在文件必须整体覆盖（不被 Range 续传旧文件短路/污染）")]
     public async Task Download_ToExistingPath_Overwrites()
     {
