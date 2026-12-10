@@ -18,6 +18,27 @@ public class ProFinanceSummaryRow
 
     public string ProjectNumber { get; set; }
 
+    /// <summary>年度（搜索面板筛选）</summary>
+    public string Annual { get; set; }
+
+    /// <summary>机构编号（搜索面板筛选）</summary>
+    public byte InstitutionId { get; set; }
+
+    /// <summary>服务类型编号（搜索面板筛选）</summary>
+    public int ServiceTypeId { get; set; }
+
+    /// <summary>项目状态（搜索面板筛选）</summary>
+    public short Status { get; set; }
+
+    /// <summary>业务人员编号（搜索面板筛选）</summary>
+    public int? SalesUserId { get; set; }
+
+    /// <summary>项目经理编号（搜索面板筛选）</summary>
+    public int? PmuserId { get; set; }
+
+    /// <summary>销售渠道编号（搜索面板筛选）</summary>
+    public int? ChannelId { get; set; }
+
     /// <summary>应收金额（Contract_Receiveable 合计）</summary>
     [Column(TypeName = "money")]
     public decimal AccountReceiveable { get; set; }

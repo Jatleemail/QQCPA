@@ -1,3 +1,4 @@
+using DevExpress.Xpf.Editors;
 using DevExpress.Xpf.Grid;
 using Microsoft.EntityFrameworkCore;
 using QQCPA.Controls;
@@ -21,6 +22,7 @@ public partial class ProFinanceDataSummaryPage : UserControl
     private bool _initialized;
     private List<ProFinanceSummaryDisplayRow> _allRows = new();
     private string _keyword = string.Empty;
+    private List<string> _annualOptions = new();
 
     /// <summary>表头全选框的三态显示（false=空 / true=全勾 / null=部分勾）。
     /// 表头 CheckBox 在 HeaderTemplate 里，拿不到控件字段，三态经此 DP 单向推送。</summary>
@@ -85,6 +87,13 @@ SELECT
     p.ProjectID,
     ISNULL(p.Name, '') AS Name,
     ISNULL(p.ProjectNumber, '') AS ProjectNumber,
+    ISNULL(p.Annual, '') AS Annual,
+    p.InstitutionID AS InstitutionId,
+    p.ServiceTypeID AS ServiceTypeId,
+    p.Status AS Status,
+    p.SalesUserID AS SalesUserId,
+    p.PMUserID AS PmuserId,
+    p.ChannelID AS ChannelId,
     ISNULL(rec.Amount, 0) AS AccountReceiveable,
     ISNULL(hr.Amount, 0) AS HasAmount,
     ISNULL(pay.Amount, 0) AS Payable,
@@ -116,6 +125,13 @@ LEFT JOIN (SELECT ProjectID, SUM(Amount) AS Amount FROM Fina_HasPayable GROUP BY
             ProjectId = s.ProjectId,
             Name = s.Name,
             ProjectNumber = s.ProjectNumber,
+            Annual = s.Annual,
+            InstitutionId = s.InstitutionId,
+            ServiceTypeId = s.ServiceTypeId,
+            Status = s.Status,
+            SalesUserId = s.SalesUserId,
+            PmuserId = s.PmuserId,
+            ChannelId = s.ChannelId,
             AccountReceiveable = s.AccountReceiveable,
             HasAmount = s.HasAmount,
             Payable = s.Payable,
@@ -161,16 +177,18 @@ LEFT JOIN (SELECT ProjectID, SUM(Amount) AS Amount FROM Fina_HasPayable GROUP BY
         CmbServiceType.DisplayMember = "Name";
         CmbServiceType.SelectedIndex = 0;
 
-        // 年度
+        // 年度：多选下拉，下拉内以 checkbox 勾选多个年份。
+        // 「全部」项由 CheckedComboBoxStyleSettings 提供，不放进 ItemsSource；
+        // 未勾选或勾选全部 = 不按年度筛选。
         var annuals = db.ProjBaseInfos
             .Where(p => p.Annual != null)
             .Select(p => p.Annual)
             .Distinct()
             .OrderByDescending(a => a)
             .ToList();
-        annuals.Insert(0, "全部");
+        _annualOptions = annuals;
         CmbAnnual.ItemsSource = annuals;
-        CmbAnnual.SelectedIndex = 0;
+        CmbAnnual.UnselectAllItems();
 
         // 状态：项目状态字典（与老系统 DictionaryModel.ProjectStatus、
         // 本仓 WorkflowConfigService.LoadProjectStatuses 同口径）。此前误查 Sys_Dictionary
@@ -189,19 +207,19 @@ LEFT JOIN (SELECT ProjectID, SUM(Amount) AS Amount FROM Fina_HasPayable GROUP BY
         users.Insert(0, new { UserId = 0, Name = "全部" });
         CmbSales.ItemsSource = users;
         CmbSales.DisplayMember = "Name";
-        CmbSales.SelectedIndex = 0;
+        CmbSales.SelectedItem = users[0];
 
         // PM
         CmbPm.ItemsSource = users;
         CmbPm.DisplayMember = "Name";
-        CmbPm.SelectedIndex = 0;
+        CmbPm.SelectedItem = users[0];
 
         // 渠道
         var channels = db.CustChannels.OrderBy(c => c.Name).ToList();
         channels.Insert(0, new CustChannel { ChannelId = 0, Name = "全部" });
         CmbChannel.ItemsSource = channels;
         CmbChannel.DisplayMember = "Name";
-        CmbChannel.SelectedIndex = 0;
+        CmbChannel.SelectedItem = channels[0];
 
         // 收款
         CmbHasCollection.ItemsSource = new[] { "全部", "有收款", "无收款" };
@@ -214,6 +232,12 @@ LEFT JOIN (SELECT ProjectID, SUM(Amount) AS Amount FROM Fina_HasPayable GROUP BY
 
     private void Filter_Changed(object sender, RoutedEventArgs e) => ApplyMemoryFilter();
 
+    /// <summary>可搜索下拉（业务人员/PM/渠道）选中后触发；输入过滤阶段不改 EditValue，不会误触发。</summary>
+    private void LookupFilter_Changed(object sender, EditValueChangedEventArgs e) => ApplyMemoryFilter();
+
+    /// <summary>年度多选：每次勾选/取消都会触发，重新应用筛选。</summary>
+    private void CmbAnnual_EditValueChanged(object sender, EditValueChangedEventArgs e) => ApplyMemoryFilter();
+
     private void BtnSearch_Click(object sender, RoutedEventArgs e) => LoadData();
 
     private void BtnKeywordSearch_Click(object sender, RoutedEventArgs e)
@@ -223,23 +247,12 @@ LEFT JOIN (SELECT ProjectID, SUM(Amount) AS Amount FROM Fina_HasPayable GROUP BY
     public void ApplyKeywordFilter(string keyword)
     {
         _keyword = (keyword ?? string.Empty).Trim();
-        if (_keyword.Length == 0)
-        {
-            gridControl.ItemsSource = _allRows;
-        }
-        else
-        {
-            gridControl.ItemsSource = _allRows
-                .Where(r => Contains(r.ProjectNumber, _keyword) || Contains(r.Name, _keyword))
-                .ToList();
-        }
 
         // 输入框与内部关键字保持一致：搜索面板「搜索」触发 LoadData() 时用到的是框内文本。
         if (!string.Equals(TxtKeyword.Text, _keyword, StringComparison.Ordinal))
             TxtKeyword.Text = _keyword;
 
-        UpdateSummaryFooter();
-        UpdateSelectAllState();
+        ApplyMemoryFilter();
     }
 
     private static bool Contains(string value, string keyword)
@@ -261,7 +274,71 @@ LEFT JOIN (SELECT ProjectID, SUM(Amount) AS Amount FROM Fina_HasPayable GROUP BY
     public void SelectAllPerformanceForTest()
         => SelectAllPerformance_Click(this, new RoutedEventArgs());
 
-    private void ApplyMemoryFilter() => ApplyKeywordFilter(_keyword);
+    /// <summary>
+    /// 组合当前关键字与搜索面板各条件，过滤内存中的全量行。
+    /// 各下拉的「全部」（年度未勾选/勾选全部）不参与过滤。
+    /// </summary>
+    private void ApplyMemoryFilter()
+    {
+        IEnumerable<ProFinanceSummaryDisplayRow> filtered = _allRows;
+
+        if (_keyword.Length > 0)
+            filtered = filtered.Where(r =>
+                Contains(r.ProjectNumber, _keyword) || Contains(r.Name, _keyword));
+
+        // 机构：首项「全部」的 Id 是 "-1"
+        if (CmbInstitution.SelectedItem is { } institution
+            && institution.GetType().GetProperty("Id")?.GetValue(institution) is string institutionId
+            && institutionId != "-1")
+            filtered = filtered.Where(r => r.InstitutionId.ToString() == institutionId);
+
+        // 服务类型
+        if (CmbServiceType.SelectedItem is SysFileDictionary serviceType
+            && serviceType.FileDictionaryId > 0)
+            filtered = filtered.Where(r => r.ServiceTypeId == serviceType.FileDictionaryId);
+
+        // 年度（多选）：未勾选或勾选全部 = 不筛选
+        var annuals = CmbAnnual.SelectedItems?.OfType<string>().ToList() ?? new List<string>();
+        if (annuals.Count > 0 && annuals.Count < _annualOptions.Count)
+            filtered = filtered.Where(r => annuals.Contains(r.Annual));
+
+        // 状态
+        if (CmbStatus.SelectedItem is SysProjectDictionary status
+            && status.ProjectDictionaryId > 0)
+            filtered = filtered.Where(r => r.Status == status.ProjectDictionaryId);
+
+        // 业务人员
+        if (CmbSales.SelectedItem is { } sales
+            && sales.GetType().GetProperty("UserId")?.GetValue(sales) is int salesUserId
+            && salesUserId > 0)
+            filtered = filtered.Where(r => r.SalesUserId == salesUserId);
+
+        // PM
+        if (CmbPm.SelectedItem is { } pm
+            && pm.GetType().GetProperty("UserId")?.GetValue(pm) is int pmUserId
+            && pmUserId > 0)
+            filtered = filtered.Where(r => r.PmuserId == pmUserId);
+
+        // 渠道
+        if (CmbChannel.SelectedItem is CustChannel channel && channel.ChannelId > 0)
+            filtered = filtered.Where(r => r.ChannelId == channel.ChannelId);
+
+        // 收款
+        if (CmbHasCollection.SelectedIndex == 1)
+            filtered = filtered.Where(r => r.HasAmount > 0);
+        else if (CmbHasCollection.SelectedIndex == 2)
+            filtered = filtered.Where(r => r.HasAmount == 0);
+
+        // 绩效
+        if (CmbPerformance.SelectedIndex == 1)
+            filtered = filtered.Where(r => r.IsPerformance);
+        else if (CmbPerformance.SelectedIndex == 2)
+            filtered = filtered.Where(r => !r.IsPerformance);
+
+        gridControl.ItemsSource = filtered.ToList();
+        UpdateSummaryFooter();
+        UpdateSelectAllState();
+    }
 
     #endregion
 
@@ -532,6 +609,13 @@ public class ProFinanceSummaryDisplayRow : System.ComponentModel.INotifyProperty
     public int ProjectId { get; set; }
     public string Name { get; set; }
     public string ProjectNumber { get; set; }
+    public string Annual { get; set; }
+    public byte InstitutionId { get; set; }
+    public int ServiceTypeId { get; set; }
+    public short Status { get; set; }
+    public int? SalesUserId { get; set; }
+    public int? PmuserId { get; set; }
+    public int? ChannelId { get; set; }
     public decimal AccountReceiveable { get; set; }
     public decimal HasAmount { get; set; }
     public decimal NotHasAmount => AccountReceiveable - HasAmount;
