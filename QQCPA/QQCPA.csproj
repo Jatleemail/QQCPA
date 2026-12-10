@@ -6,7 +6,7 @@
     <UseWPF>true</UseWPF>
     <Nullable>disable</Nullable>
     <!-- 客户端版本：唯一来源。vpk pack 传入的 packVersion 与更新比对都以此为准。 -->
-    <Version>1.0.3</Version>
+    <Version>1.0.5</Version>
     <!-- Velopack 官方 WPF 接线：自定义 Main（App.Main）先跑 VelopackApp.Build().Run() -->
     <StartupObject>QQCPA.App</StartupObject>
   </PropertyGroup>
