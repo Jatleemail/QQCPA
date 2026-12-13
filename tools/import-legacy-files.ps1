@@ -19,7 +19,8 @@ param(
     [string]$Report = 'file-migration-report.csv',
     [switch]$Move,
     [switch]$DryRun,
-    [switch]$IncludeRoot
+    [switch]$IncludeRoot,
+    [switch]$NoIncludeRoot
 )
 $ErrorActionPreference = 'Stop'
 
@@ -41,7 +42,9 @@ $migratorArgs = @(
 )
 if ($Move) { $migratorArgs += '--move' }
 if ($DryRun) { $migratorArgs += '--dry-run' }
-if ($IncludeRoot) { $migratorArgs += '--include-root' }
+# 导入器默认 includeRoot=true；-NoIncludeRoot 显式关闭，-IncludeRoot 保留为兼容写法。
+if ($NoIncludeRoot) { $migratorArgs += '--no-include-root' }
+elseif ($IncludeRoot) { $migratorArgs += '--include-root' }
 
 & $MigratorExe @migratorArgs
 exit $LASTEXITCODE
