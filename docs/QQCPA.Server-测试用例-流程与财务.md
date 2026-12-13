@@ -134,7 +134,7 @@
 | TC-REV-05 | 通过（服务层单测） | `Complete_is_idempotent` |
 | TC-REV-06 | 通过 | 已完成冲销删除被拒：「已完成的冲销不能删除。」 |
 | TC-CLEAN-01 | 通过 | 六张财务表 `ZZTEST-%` 计数为 0；测试流程行 0；测试审计日志已删 |
-| TC-CLEAN-02 | 通过 | `dotnet build` 0 警告 0 错误；`dotnet test` 201/201 通过 |
+| TC-CLEAN-02 | 通过 | `dotnet build` 0 警告 0 错误；`dotnet test` 216/216 通过（含评审修复后的回归用例） |
 
 ### 测试中发现并修复的交互问题
 
