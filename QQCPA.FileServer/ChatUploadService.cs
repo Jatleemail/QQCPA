@@ -457,22 +457,29 @@ public class ChatUploadService
     public string GetFileFullPath(int projectId, string relativePath) =>
         ResolveWithinProject(projectId, SanitizeRelativePath(relativePath));
 
-    // ---- 下载（COS 为主存储，spec 2026-11-22）----
+    // ---- 下载（Cos 主存储 / Local 本地盘，spec 2026-11-22 + 2026-12-14）----
 
-    /// <summary>项目域文件大小（COS 对象头）；不存在返回 null。
+    /// <summary>项目域文件大小；COS 模式查对象头，Local 模式查磁盘。不存在返回 null。
     /// 端点先取长度才能判定 Range 起点越界（416，Content-Range: bytes */len）。</summary>
     public Task<long?> GetFileSizeAsync(int projectId, string relativePath)
     {
         var rel = SanitizeRelativePath(relativePath);
+        if (_cos is null)
+            return GetFileSizeLocal(ResolveWithinProject(projectId, rel));
         return GetFileSizeCoreAsync($"{_cosBaseKey}/{projectId}/{rel}");
     }
 
-    /// <summary>知识库域文件大小（COS 对象头）；不存在返回 null。跨域首段在访问 COS 前拒绝。</summary>
+    /// <summary>知识库域文件大小；不存在返回 null。跨域首段在访问存储前拒绝。</summary>
     public Task<long?> GetFileSizeAsync(string relativePath)
     {
         var rel = SanitizeKnowledgeRelativePath(relativePath);
+        if (_cos is null)
+            return GetFileSizeLocal(ResolveWithinRoot(rel));
         return GetFileSizeCoreAsync($"{_cosBaseKey}/{rel}");
     }
+
+    private static Task<long?> GetFileSizeLocal(string fullPath)
+        => Task.FromResult<long?>(File.Exists(fullPath) ? new FileInfo(fullPath).Length : null);
 
     private async Task<long?> GetFileSizeCoreAsync(string key)
     {
@@ -481,17 +488,21 @@ public class ChatUploadService
         return head?.Size;
     }
 
-    /// <summary>项目域打开全量读取流（COS Head 取长度 → GetObject）。不存在返回 null。</summary>
+    /// <summary>项目域打开全量读取流。不存在返回 null。</summary>
     public Task<CosOpenReadResult?> OpenReadAsync(int projectId, string relativePath)
     {
         var rel = SanitizeRelativePath(relativePath);
+        if (_cos is null)
+            return Task.FromResult(OpenReadLocal(ResolveWithinProject(projectId, rel), 0, -1));
         return OpenReadCoreAsync($"{_cosBaseKey}/{projectId}/{rel}", first: 0, last: -1);
     }
 
-    /// <summary>知识库域打开全量读取流。不存在返回 null。跨域首段在访问 COS 前拒绝。</summary>
+    /// <summary>知识库域打开全量读取流。不存在返回 null。跨域首段在访问存储前拒绝。</summary>
     public Task<CosOpenReadResult?> OpenReadAsync(string relativePath)
     {
         var rel = SanitizeKnowledgeRelativePath(relativePath);
+        if (_cos is null)
+            return Task.FromResult(OpenReadLocal(ResolveWithinRoot(rel), 0, -1));
         return OpenReadCoreAsync($"{_cosBaseKey}/{rel}", first: 0, last: -1);
     }
 
@@ -499,14 +510,32 @@ public class ChatUploadService
     public Task<CosOpenReadResult?> OpenReadAsync(int projectId, string relativePath, long first, long last)
     {
         var rel = SanitizeRelativePath(relativePath);
+        if (_cos is null)
+            return Task.FromResult(OpenReadLocal(ResolveWithinProject(projectId, rel), first, last));
         return OpenReadCoreAsync($"{_cosBaseKey}/{projectId}/{rel}", first, last);
     }
 
-    /// <summary>知识库域打开读取流（Range 语义同上）。不存在返回 null。跨域首段在访问 COS 前拒绝。</summary>
+    /// <summary>知识库域打开读取流（Range 语义同上）。不存在返回 null。跨域首段在访问存储前拒绝。</summary>
     public Task<CosOpenReadResult?> OpenReadAsync(string relativePath, long first, long last)
     {
         var rel = SanitizeKnowledgeRelativePath(relativePath);
+        if (_cos is null)
+            return Task.FromResult(OpenReadLocal(ResolveWithinRoot(rel), first, last));
         return OpenReadCoreAsync($"{_cosBaseKey}/{rel}", first, last);
+    }
+
+    /// <summary>本地盘读取：返回定位到 first 的 FileStream 与对象总长度；端点负责只拷贝请求的字节数。
+    /// 空文件的全量读取返回 0 字节流；Range 起点越界返回 null（端点层已先判 416）。</summary>
+    private static CosOpenReadResult? OpenReadLocal(string fullPath, long first, long last)
+    {
+        if (!File.Exists(fullPath)) return null;
+        var length = new FileInfo(fullPath).Length;
+        if (last >= 0 && first >= length) return null;
+
+        var stream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read,
+            81920, FileOptions.Asynchronous);
+        stream.Seek(first, SeekOrigin.Begin);
+        return new CosOpenReadResult(stream, length);
     }
 
     /// <summary>共同实现：HeadObject 取真实长度 → Get/GetRange。长度一并返回，端点据此写 Content-Length/Content-Range。
