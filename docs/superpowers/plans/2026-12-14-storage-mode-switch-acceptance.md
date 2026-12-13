@@ -27,4 +27,5 @@
 - `unmappable=2` 正好是 `File_Management` 中 Path/FullPath 均为空的 2 条历史记录，与设计一致。
 - 控制台重定向时中文标签（“根:”）可能按代码页显示为乱码；CSV 报告为 UTF-8 BOM，内容正常。
 - 验收后已删除临时发布目录、临时数据根与导入报告；结果 JSON 保留到任务记录完成。
-- 未在本轮启动 Cos 模式 FileServer 跑完整旧 COS 测试套件；新增的 COS sink 真实桶用例与既有 COS 测试基建保持一致，生产切 Cos 前仍建议按设计 §6 跑一轮现有回归。
+- 评审修复后复验：71 个新增/相关单测通过；COS 模式 FileServer + 真实 COS 的 `CosDownloadRangeTests` 6/6 通过；直接 COS 套件 23/23；backup 脚本临时根复验通过。
+- 评审修复：大小写/重复目标冲突检测（collision）、Local mkdir 失败 rethrow、sync 后 DB 对账、`--verify hash` 明确拒绝、备份覆盖 Knowledge 根。
