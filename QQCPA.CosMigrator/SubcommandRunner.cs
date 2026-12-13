@@ -183,6 +183,8 @@ internal static class SubcommandRunner
             {
                 var id = r.GetInt32(0);
                 var path = r.IsDBNull(1) ? null : r.GetString(1);
+                // 空 FilePath 是正常数据（本库 3812/3877 行为空），不算 unmappable。
+                if (string.IsNullOrWhiteSpace(path)) continue;
                 Add(DbRecordTypes.MessageBoard, $"Sys_MessageBoard:{id}", path);
             }
         }
@@ -196,6 +198,7 @@ internal static class SubcommandRunner
             {
                 var id = r.GetInt32(0);
                 var path = r.IsDBNull(1) ? null : r.GetString(1);
+                if (string.IsNullOrWhiteSpace(path)) continue;
                 Add(DbRecordTypes.ModifyReportLog, $"Proj_ModifyReportLog:{id}", path);
             }
         }
