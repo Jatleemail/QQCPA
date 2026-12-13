@@ -69,6 +69,7 @@ builder.Services.AddScoped<QQCPA.Server.Features.UC011_ReportDelete.ReportDelete
 // UC012 项目详情（财务页签/报告页签/流程进度/流程引擎）
 builder.Services.AddScoped<QQCPA.Server.Features.UC012_ProjectDetail.ProjectDetailQuery>();
 builder.Services.AddScoped<QQCPA.Server.Features.UC012_ProjectDetail.FlowProgressService>();
+builder.Services.AddScoped<QQCPA.Server.Features.Shared.FlowEngine>();
 builder.Services.AddScoped<QQCPA.Server.Features.UC012_ProjectDetail.FlowActionService>();
 builder.Services.AddScoped<QQCPA.Server.Features.UC012_ProjectDetail.ProjectFinanceService>();
 builder.Services.AddScoped<QQCPA.Server.Features.UC012_ProjectDetail.ProjectReportTabService>();
