@@ -39,7 +39,7 @@
             {
                 <FlowTimeline Items="flowItems" />
             }
-            <div class="edit-actions">
+            <div class="ledger-actions">
                 @if (canStart)
                 {
                     <button type="button" class="tool-chip" @onclick="() => showingStart = true">启动流程</button>
@@ -52,11 +52,17 @@
         </section>
     }
 
+    @if (IsReadOnly)
+    {
+        <div class="empty-hint">发票已完成/作废/已冲销或为红字发票，以下内容只读。</div>
+    }
+
+    <fieldset disabled="@IsReadOnly" class="plain-fieldset">
     <div class="form-section">
         <h2>发票信息</h2>
         <label class="form-label">项目（带出合同）</label>
         <DxComboBox Data="@ProjectOptions" @bind-Value="projectId" @bind-Value:after="OnProjectChanged"
-                    TextFieldName="Name" ValueFieldName="ProjectId"
+                    TextFieldName="DisplayName" ValueFieldName="ProjectId" AllowUserInput="true"
                     NullText="选择项目" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
         <label class="form-label">合同</label>
         <DxTextBox Text="@ContractName" ReadOnly="true" />
@@ -109,9 +115,10 @@
         <label class="form-label">账户号</label>
         <DxTextBox @bind-Text="model.OpenBank" NullText="账户号" />
     </div>
+    </fieldset>
 
-    <div class="edit-actions">
-        <DxButton Text="保存" Click="SaveAsync" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!saving)" />
+    <div class="ledger-actions">
+        <DxButton Text="保存" Click="SaveAsync" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!saving && !IsReadOnly)" />
         <a href="/finance/invoices" class="edit-cancel">取消</a>
     </div>
 
@@ -155,6 +162,10 @@
     [Parameter] public int Id { get; set; }
 
     private bool IsNew => Id == 0;
+    private bool IsReadOnly => !IsNew
+        && (model.Status is not (InvoiceStatusService.Apply or InvoiceStatusService.Examination)
+            || (model.Amount < 0
+                && (model.Description ?? "").StartsWith("REVERSAL:", StringComparison.Ordinal)));
     private InvoiceEditModel model = new() { Status = InvoiceStatusService.Apply };
     private string? amountText = "0.00";
     private int? projectId;

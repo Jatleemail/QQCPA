@@ -37,7 +37,11 @@ public sealed record PayableProjectOption(
     string ProjectNumber,
     int ContractId,
     string ContractName,
-    int ServiceTypeId);
+    int ServiceTypeId)
+{
+    public string DisplayName
+        => string.IsNullOrWhiteSpace(ProjectNumber) ? Name : $"{Name}（{ProjectNumber}）";
+}
 
 public sealed record PayableProjectInfo(decimal Payable, decimal Paid, decimal Remaining);
 

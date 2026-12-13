@@ -34,7 +34,11 @@ public sealed class InvoiceEditModel
 }
 
 public sealed record InvoiceProjectOption(
-    int ProjectId, string Name, string ProjectNumber, int ContractId, string ContractName);
+    int ProjectId, string Name, string ProjectNumber, int ContractId, string ContractName)
+{
+    public string DisplayName
+        => string.IsNullOrWhiteSpace(ProjectNumber) ? Name : $"{Name}（{ProjectNumber}）";
+}
 
 /// <summary>
 /// UC-017 发票编辑：新建写 249 + 流程 GUID；编辑仅 249/250 可改；

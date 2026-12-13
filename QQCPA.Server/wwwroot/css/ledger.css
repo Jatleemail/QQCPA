@@ -253,3 +253,6 @@ a.ledger-row-title { text-decoration: none; color: inherit; }
     letter-spacing: .08em;
     color: var(--muted);
 }
+
+/* 只读表单容器：fieldset 只用于禁用控件，不要默认边框 */
+.plain-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }

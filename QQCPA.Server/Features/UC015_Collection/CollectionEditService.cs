@@ -35,7 +35,11 @@ public sealed record SplitProjectOption(
     string ProjectNumber,
     int ContractId,
     string ContractName,
-    int ServiceTypeId);
+    int ServiceTypeId)
+{
+    public string DisplayName
+        => string.IsNullOrWhiteSpace(ProjectNumber) ? Name : $"{Name}（{ProjectNumber}）";
+}
 
 public sealed record SplitProjectInfo(decimal Receivable, decimal Received, decimal Remaining);
 

@@ -40,7 +40,7 @@
             {
                 <FlowTimeline Items="flowItems" />
             }
-            <div class="edit-actions">
+            <div class="ledger-actions">
                 @if (canStart)
                 {
                     <button type="button" class="tool-chip" @onclick="() => showingStart = true">启动流程</button>
@@ -53,11 +53,17 @@
         </section>
     }
 
+    @if (IsReadOnly)
+    {
+        <div class="empty-hint">冲销已完成，以下内容只读。</div>
+    }
+
+    <fieldset disabled="@IsReadOnly" class="plain-fieldset">
     <div class="form-section">
         <h2>冲销信息</h2>
         <label class="form-label">项目 *</label>
         <DxComboBox Data="@ProjectOptions" @bind-Value="projectId" @bind-Value:after="OnProjectChanged"
-                    TextFieldName="Name" ValueFieldName="ProjectId"
+                    TextFieldName="DisplayName" ValueFieldName="ProjectId" AllowUserInput="true"
                     NullText="选择项目" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
         <label class="form-label">发票 *</label>
         <DxComboBox Data="@Invoices" @bind-Value="model.OriginalInvoiceId" @bind-Value:after="OnInvoiceChanged"
@@ -76,9 +82,10 @@
         <label class="form-label">状态</label>
         <DxTextBox Text="@InvoiceStatusService.Name(model.Status)" ReadOnly="true" />
     </div>
+    </fieldset>
 
-    <div class="edit-actions">
-        <DxButton Text="保存" Click="SaveAsync" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!saving)" />
+    <div class="ledger-actions">
+        <DxButton Text="保存" Click="SaveAsync" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!saving && !IsReadOnly)" />
         <a href="/finance/invoice-reversals" class="edit-cancel">取消</a>
     </div>
 
@@ -122,6 +129,8 @@
     [Parameter] public int Id { get; set; }
 
     private bool IsNew => Id == 0;
+    private bool IsReadOnly => !IsNew
+        && model.Status is not (InvoiceStatusService.Apply or InvoiceStatusService.Examination);
     private InvoiceReversalEditModel model = new() { Status = InvoiceStatusService.Apply };
     private string? amountText = "0.00";
     private int? projectId;

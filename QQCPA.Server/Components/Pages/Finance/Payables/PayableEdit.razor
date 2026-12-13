@@ -69,7 +69,7 @@
                 </div>
             </div>
         }
-        <div class="edit-actions">
+        <div class="ledger-actions">
             <button type="button" class="tool-chip" @onclick="BeginAddDetail">+ 添加明细</button>
         </div>
 
@@ -79,7 +79,7 @@
                 <h2>@(editingDetailIndex >= 0 ? "修改明细" : "新增明细")</h2>
                 <label class="form-label">项目 *</label>
                 <DxComboBox Data="@ProjectOptions" @bind-Value="detailProjectId" @bind-Value:after="LoadProjectInfoAsync"
-                            TextFieldName="Name" ValueFieldName="ProjectId"
+                            TextFieldName="DisplayName" ValueFieldName="ProjectId" AllowUserInput="true"
                             NullText="选择项目" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
                 @if (detailProjectInfo is not null)
                 {
@@ -97,7 +97,7 @@
                             NullText="选择付款类型" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
                 <label class="form-label">说明</label>
                 <DxTextBox @bind-Text="detailDescription" NullText="备注" />
-                <div class="edit-actions">
+                <div class="ledger-actions">
                     <DxButton Text="确定" Click="CommitDetail" RenderStyle="ButtonRenderStyle.Primary" />
                     <button type="button" class="edit-cancel" @onclick="CancelDetail">取消</button>
                 </div>
@@ -105,7 +105,7 @@
         }
     </div>
 
-    <div class="edit-actions">
+    <div class="ledger-actions">
         <DxButton Text="保存" Click="SaveAsync" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!saving)" />
         <a href="/finance/payables" class="edit-cancel">取消</a>
     </div>
