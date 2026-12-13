@@ -1,0 +1,91 @@
+using Microsoft.EntityFrameworkCore;
+using QQCPA.Server.Data;
+using QQCPA.Server.Data.Entities;
+using QQCPA.Server.Features.UC017_Invoice;
+using QQCPA.Server.Features.UC018_InvoiceReversal;
+using Xunit;
+
+namespace QQCPA.Server.Tests.Features.UC018_InvoiceReversal;
+
+public class InvoiceReversalFlowServiceTests
+{
+    private const int ReversalFlowId = 3266;
+    private const int UserId = 211;
+
+    private static async Task<(int ReversalId, string Guid, int InvoiceId)> CreateAsync(SageLightDbContext db)
+    {
+        var invoice = new FinaInvoice
+        {
+            Title = "ZZTEST-ORIG-FLOW",
+            Amount = 100m,
+            CustomerId = 0,
+            ContractId = 51717,
+            Status = InvoiceStatusService.Completed,
+            CreateTime = DateTime.Now,
+            CreateUserId = UserId,
+        };
+        db.FinaInvoices.Add(invoice);
+        await db.SaveChangesAsync();
+
+        var guid = Guid.NewGuid().ToString().ToUpperInvariant();
+        var reversal = new FinaInvoiceReversal
+        {
+            Title = "ZZTEST 冲销流程",
+            OriginalInvoiceId = invoice.InvoiceId,
+            ContractId = 51717,
+            Amount = 100m,
+            Reason = "测试",
+            Status = InvoiceStatusService.Apply,
+            TransationGuid = guid,
+            CreateTime = DateTime.Now,
+            CreateUserId = UserId,
+        };
+        db.FinaInvoiceReversals.Add(reversal);
+        await db.SaveChangesAsync();
+
+        return (reversal.ReversalId, guid, invoice.InvoiceId);
+    }
+
+    [Fact]
+    public async Task Flow_end_forces_251_and_completes_reversal()
+    {
+        await using var db = TestDb.Create();
+        await using var tx = await db.Database.BeginTransactionAsync();
+
+        var (reversalId, _, invoiceId) = await CreateAsync(db);
+        var service = new InvoiceReversalFlowService(db);
+
+        var candidates = await service.GetStartCandidatesAsync(reversalId);
+        Assert.Contains(candidates, c => c.FlowId == ReversalFlowId);
+
+        Assert.True((await service.StartAsync(reversalId, UserId, ReversalFlowId, null)).Success);
+        var current = await service.GetCurrentInfoAsync(reversalId);
+        Assert.Equal("发起冲销申请", current!.NodeName);
+
+        var auditNode = Assert.Single(current.NextNodes);
+        Assert.True((await service.GotoAsync(reversalId, UserId, auditNode.NodeId, null)).Success);
+
+        var reversalAfterAudit = await db.FinaInvoiceReversals.AsNoTracking()
+            .FirstAsync(r => r.ReversalId == reversalId);
+        Assert.Equal(InvoiceStatusService.Apply, reversalAfterAudit.Status);
+
+        var financeNode = Assert.Single((await service.GetCurrentInfoAsync(reversalId))!.NextNodes);
+        Assert.True((await service.GotoAsync(reversalId, UserId, financeNode.NodeId, null)).Success);
+
+        Assert.True((await service.GotoAsync(reversalId, UserId, null, "完成")).Success);
+
+        var reversal = await db.FinaInvoiceReversals.AsNoTracking()
+            .FirstAsync(r => r.ReversalId == reversalId);
+        Assert.Equal(InvoiceStatusService.Completed, reversal.Status);
+
+        var original = await db.FinaInvoices.AsNoTracking()
+            .FirstAsync(i => i.InvoiceId == invoiceId);
+        Assert.Equal(InvoiceStatusService.Reversed, original.Status);
+
+        var red = await db.FinaInvoices.AsNoTracking()
+            .FirstAsync(i => i.Description == $"REVERSAL:{reversalId}");
+        Assert.Equal(-100m, red.Amount);
+
+        await tx.RollbackAsync();
+    }
+}
