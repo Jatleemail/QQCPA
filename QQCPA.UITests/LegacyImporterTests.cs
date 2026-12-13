@@ -118,6 +118,22 @@ public class LegacyImporterTests : IDisposable
     }
 
     [Fact]
+    public async Task DuplicateTarget_ReportsCollision()
+    {
+        WriteSource("Project/Project/Base/1/a.txt", "one");
+        WriteSource("Project/Project/Base/0001/a.txt", "two");
+
+        var (summary, report) = await RunAsync();
+
+        Assert.Equal(1, summary.Copied);
+        Assert.Equal(1, summary.Failed);
+        Assert.Contains("collision", report);
+        var target = Path.Combine(_roots.ProjectFilesRoot, "1", "历史文件", "基本信息", "a.txt");
+        Assert.True(File.Exists(target));
+        Assert.Contains(File.ReadAllText(target), new[] { "one", "two" });
+    }
+
+    [Fact]
     public async Task SameSizeTarget_IsSkipped()
     {
         WriteSource("Project/Project/Base/1/a.txt", "same");

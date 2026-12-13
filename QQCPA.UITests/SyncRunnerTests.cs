@@ -126,6 +126,22 @@ public class SyncRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task CosToLocal_CaseCollision_ReportsAndDoesNotOverwrite()
+    {
+        await _fake.PutObjectAsync("QQCPA/Knowledge/A/x.txt",
+            new MemoryStream(Encoding.UTF8.GetBytes("upper")));
+        await _fake.PutObjectAsync("QQCPA/Knowledge/a/x.txt",
+            new MemoryStream(Encoding.UTF8.GetBytes("lower")));
+
+        var (summary, report) = await RunCosToLocalAsync();
+
+        Assert.Equal(1, summary.Failed);
+        Assert.Contains("collision", report);
+        var target = Path.Combine(_roots.KnowledgeRoot, "Knowledge", "A", "x.txt");
+        Assert.Equal("upper", File.ReadAllText(target));
+    }
+
+    [Fact]
     public async Task CosToLocal_ExcludesTemp()
     {
         await _fake.PutObjectAsync("QQCPA/_temp/x.part",

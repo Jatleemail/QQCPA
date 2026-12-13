@@ -82,6 +82,14 @@ public sealed class SyncRunner
                 Interlocked.Increment(ref counters.Total);
                 try
                 {
+                    if (!_cosSink.TryClaim(key, out var existingKey))
+                    {
+                        Interlocked.Increment(ref counters.Failed);
+                        Write(report, file.FullPath, key, size, "collision",
+                            $"目标键已被 {existingKey ?? "其它源文件"} 认领");
+                        return;
+                    }
+
                     if (await _cosSink.ExistsEqualAsync(key, size, token))
                     {
                         Interlocked.Increment(ref counters.Skipped);
@@ -155,6 +163,14 @@ public sealed class SyncRunner
                     await _localSink.CreateDirectoryAsync(item.Key.TrimEnd('/'), ct);
                     Interlocked.Increment(ref counters.Copied);
                     Write(report, item.Key, item.Key, 0, "copied", null);
+                    continue;
+                }
+
+                if (!_localSink.TryClaim(item.Key, out var existingKey))
+                {
+                    Interlocked.Increment(ref counters.Failed);
+                    Write(report, item.Key, item.Key, item.Size, "collision",
+                        $"目标路径已被 {existingKey ?? "其它对象"} 认领（大小写不敏感）");
                     continue;
                 }
 

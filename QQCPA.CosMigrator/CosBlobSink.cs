@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IO;
 using QQCPA.FileServer;
 
@@ -12,6 +13,7 @@ public sealed class CosBlobSink : IBlobSink
     private readonly ICosStorage _cos;
     private readonly string _destPrefix;
     private readonly long _maxObjectBytes;
+    private readonly ConcurrentDictionary<string, string> _claimed = new(StringComparer.Ordinal);
 
     public CosBlobSink(ICosStorage cos, string destPrefix = "QQCPA",
         long maxObjectBytes = 5L * 1024 * 1024 * 1024)
@@ -27,6 +29,18 @@ public sealed class CosBlobSink : IBlobSink
         => key.StartsWith("QQCPA/", StringComparison.Ordinal)
             ? _destPrefix + key["QQCPA".Length..]
             : $"{_destPrefix}/{key}";
+
+    public bool TryClaim(string key, out string? existingKey)
+    {
+        var full = Key(key);
+        if (_claimed.TryAdd(full, key))
+        {
+            existingKey = null;
+            return true;
+        }
+        existingKey = _claimed.TryGetValue(full, out var first) ? first : null;
+        return false;
+    }
 
     public async Task<bool> ExistsEqualAsync(string key, long size, CancellationToken ct)
     {

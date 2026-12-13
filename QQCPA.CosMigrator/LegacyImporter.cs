@@ -130,6 +130,15 @@ public sealed class LegacyImporter
             return;
         }
 
+        // 同一目标键（本地大小写不敏感、或不同源映射到同一路径）不能静默覆盖。
+        if (!_sink.TryClaim(target.DestKey, out var existingKey))
+        {
+            Interlocked.Increment(ref counters.Failed);
+            WriteRow(sourceKey, target.DestKey, size, "collision", dbRef,
+                $"目标键已被 {existingKey ?? "其它源文件"} 认领");
+            return;
+        }
+
         if (request.DryRun)
         {
             Interlocked.Increment(ref counters.Copied);

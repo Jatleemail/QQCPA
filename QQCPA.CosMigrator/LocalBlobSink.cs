@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IO;
 using QQCPA.FileServer;
 
@@ -7,8 +8,22 @@ namespace QQCPA.CosMigrator;
 public sealed class LocalBlobSink : IBlobSink
 {
     private readonly StorageRoots _roots;
+    private readonly ConcurrentDictionary<string, string> _claimed =
+        new(StringComparer.OrdinalIgnoreCase);
 
     public LocalBlobSink(StorageRoots roots) => _roots = roots;
+
+    public bool TryClaim(string key, out string? existingKey)
+    {
+        var path = StoragePaths.ToLocalPath(key, _roots);
+        if (_claimed.TryAdd(path, key))
+        {
+            existingKey = null;
+            return true;
+        }
+        existingKey = _claimed.TryGetValue(path, out var first) ? first : null;
+        return false;
+    }
 
     public Task<bool> ExistsEqualAsync(string key, long size, CancellationToken ct)
     {

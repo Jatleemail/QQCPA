@@ -73,6 +73,16 @@ public class CosBlobSinkTests : IDisposable
     }
 
     [Fact]
+    public void TryClaim_IsCaseSensitive()
+    {
+        var sink = new CosBlobSink(new FakeCosStorage());
+        Assert.True(sink.TryClaim("QQCPA/Knowledge/A/x.txt", out _));
+        Assert.True(sink.TryClaim("QQCPA/Knowledge/a/x.txt", out _));
+        Assert.False(sink.TryClaim("QQCPA/Knowledge/A/x.txt", out var existing));
+        Assert.Equal("QQCPA/Knowledge/A/x.txt", existing);
+    }
+
+    [Fact]
     public async Task Move_IsNotSupported()
     {
         var sink = new CosBlobSink(new FakeCosStorage());

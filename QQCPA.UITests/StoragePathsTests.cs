@@ -77,6 +77,15 @@ public class StoragePathsTests : IDisposable
     }
 
     [Fact]
+    public void LocalBlobSink_TryClaim_IsCaseInsensitive()
+    {
+        var sink = new LocalBlobSink(Roots);
+        Assert.True(sink.TryClaim("QQCPA/Knowledge/A/x.txt", out _));
+        Assert.False(sink.TryClaim("QQCPA/Knowledge/a/x.txt", out var existing));
+        Assert.Equal("QQCPA/Knowledge/A/x.txt", existing);
+    }
+
+    [Fact]
     public async Task LocalBlobSink_CreateDirectory_Works()
     {
         var sink = new LocalBlobSink(Roots);
