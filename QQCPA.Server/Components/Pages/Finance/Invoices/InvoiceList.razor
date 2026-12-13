@@ -1,0 +1,163 @@
+@page "/finance/invoices"
+@attribute [Authorize]
+@using QQCPA.Server.Features.UC017_Invoice
+@inject InvoiceListQuery Query
+@inject PermissionService Permissions
+@inject NavigationManager Navigation
+
+<PageTitle>发票管理</PageTitle>
+
+@if (!HasAccess)
+{
+    <div class="auth-error">没有发票管理模块的查看权限。</div>
+}
+else
+{
+    <div class="list-page">
+        <div class="list-toolbar">
+            <DxTextBox @bind-Text="keyword" NullText="发票项目 / 发票号 / 代码" CssClass="toolbar-grow" />
+            <DxButton Text="查询" Click="SearchAsync" RenderStyle="ButtonRenderStyle.Primary" />
+            <button type="button" class="filter-toggle" @onclick="() => filtersOpen = !filtersOpen">筛选</button>
+            @if (CanCreate)
+            {
+                <a class="create-button" href="/finance/invoices/new">+ 新增发票</a>
+            }
+        </div>
+
+        @if (filtersOpen)
+        {
+            <div class="filters-extra">
+                <DxComboBox Data="@Contracts" @bind-Value="contractId"
+                            TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                            NullText="合同" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+                <DxComboBox Data="@Institutions" @bind-Value="institutionId"
+                            TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                            NullText="收款机构" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+                <DxComboBox Data="@Customers" @bind-Value="customerId"
+                            TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                            NullText="付款单位" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+                <DxComboBox Data="@Statuses" @bind-Value="status"
+                            TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                            NullText="状态" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+                <DxComboBox Data="@Users" @bind-Value="invoicingUserId"
+                            TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                            NullText="申请人员" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+                <DxDateEdit @bind-Date="dateFrom" NullText="开票日期起" />
+                <DxDateEdit @bind-Date="dateTo" NullText="开票日期止" />
+            </div>
+        }
+
+        <div class="list-rows">
+            @if (loading)
+            {
+                <span class="empty-hint">加载中…</span>
+            }
+            else if (rows.Count == 0)
+            {
+                <span class="empty-hint">没有匹配的发票</span>
+            }
+            @foreach (var row in rows)
+            {
+                <a class="ledger-row" href="@($"/finance/invoices/{row.InvoiceId}/edit")">
+                    <div class="ledger-row-main">
+                        <span class="ledger-row-title">@row.Title</span>
+                        <span class="ledger-row-meta">@row.CustomerName · @row.ContractName · @row.InvoicingUserName</span>
+                        <span class="ledger-row-meta">@row.InvoiceNumber · @FormatDate(row.InvoiceDate)</span>
+                    </div>
+                    <div class="ledger-row-tail">
+                        <span class="status-pill">@row.StatusName</span>
+                        <span class="ledger-amount">@Money(row.Amount)</span>
+                    </div>
+                </a>
+            }
+        </div>
+
+        <div class="list-footer">
+            <span class="list-count">共 @totalCount 条</span>
+            <DxPager PageCount="@PageCount" ActivePageIndex="@pageIndex"
+                     ActivePageIndexChanged="@OnPageChanged" VisibleNumericButtonCount="5" />
+        </div>
+    </div>
+}
+
+@code {
+    private const int PageSize = 20;
+
+    private string? keyword;
+    private int? contractId;
+    private byte? institutionId;
+    private int? customerId;
+    private short? status;
+    private int? invoicingUserId;
+    private DateTime? dateFrom;
+    private DateTime? dateTo;
+    private int pageIndex;
+    private int totalCount;
+    private bool filtersOpen;
+    private bool loading = true;
+    private bool initialized;
+    private string? error;
+    private IReadOnlyList<InvoiceListRow> rows = Array.Empty<InvoiceListRow>();
+    private InvoiceLookups? lookups;
+
+    private bool HasAccess => Permissions.CanLook("004003");
+    private bool CanCreate => Permissions.CanCreate("004003001") || Permissions.CanCreate("004003");
+    private int PageCount => Math.Max(1, (int)Math.Ceiling(totalCount / (double)PageSize));
+    private IReadOnlyList<LookupItem> Contracts => lookups?.Contracts ?? Array.Empty<LookupItem>();
+    private IReadOnlyList<LookupItem> Institutions => lookups?.Institutions ?? Array.Empty<LookupItem>();
+    private IReadOnlyList<LookupItem> Customers => lookups?.Customers ?? Array.Empty<LookupItem>();
+    private IReadOnlyList<LookupItem> Statuses => lookups?.Statuses ?? Array.Empty<LookupItem>();
+    private IReadOnlyList<LookupItem> Users => lookups?.Users ?? Array.Empty<LookupItem>();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (initialized) return;
+        initialized = true;
+
+        if (!HasAccess)
+        {
+            Navigation.NavigateTo("/no-access", forceLoad: true);
+            return;
+        }
+
+        lookups = await Query.GetLookupsAsync();
+        await LoadAsync();
+    }
+
+    private async Task SearchAsync()
+    {
+        pageIndex = 0;
+        await LoadAsync();
+    }
+
+    private async Task OnPageChanged(int index)
+    {
+        pageIndex = index;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            var result = await Query.ExecuteAsync(new InvoiceListRequest(
+                keyword, contractId, institutionId, customerId, status, invoicingUserId,
+                dateFrom, dateTo, pageIndex * PageSize, PageSize), Permissions);
+            rows = result.Items;
+            totalCount = result.TotalCount;
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private static string Money(decimal? value) => (value ?? 0).ToString("N2");
+    private static string FormatDate(DateTime? value) => value?.ToString("yyyy-MM-dd") ?? "";
+}

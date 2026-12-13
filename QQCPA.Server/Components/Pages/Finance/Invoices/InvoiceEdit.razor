@@ -1,0 +1,299 @@
+@page "/finance/invoices/new"
+@page "/finance/invoices/{Id:int}/edit"
+@attribute [Authorize]
+@using QQCPA.Server.Features.UC012_ProjectDetail
+@using QQCPA.Server.Features.UC017_Invoice
+@inject InvoiceEditService Service
+@inject InvoiceFlowService FlowService
+@inject FlowProgressService FlowProgress
+@inject PermissionService Permissions
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthenticationStateProvider
+
+<PageTitle>@(IsNew ? "新增发票" : "编辑发票")</PageTitle>
+
+<div class="edit-page">
+    <div class="edit-header">
+        <a href="/finance/invoices" class="edit-back">← 返回</a>
+        <h1>@(IsNew ? "新增发票" : "编辑发票")</h1>
+    </div>
+
+    @if (error is not null)
+    {
+        <div class="auth-error">@error</div>
+    }
+
+    @if (!IsNew)
+    {
+        <section class="flow-section" aria-label="发票流程">
+            <h2>发票流程</h2>
+            @if (flowLoading)
+            {
+                <p class="empty-hint">加载中…</p>
+            }
+            else if (flowItems.Count == 0)
+            {
+                <p class="empty-hint">发票尚未启动流程。</p>
+            }
+            else
+            {
+                <FlowTimeline Items="flowItems" />
+            }
+            <div class="edit-actions">
+                @if (canStart)
+                {
+                    <button type="button" class="tool-chip" @onclick="() => showingStart = true">启动流程</button>
+                }
+                @if (canGoto)
+                {
+                    <button type="button" class="tool-chip" @onclick="() => showingGoto = true">流转/退回</button>
+                }
+            </div>
+        </section>
+    }
+
+    <div class="form-section">
+        <h2>发票信息</h2>
+        <label class="form-label">项目（带出合同）</label>
+        <DxComboBox Data="@ProjectOptions" @bind-Value="projectId" @bind-Value:after="OnProjectChanged"
+                    TextFieldName="Name" ValueFieldName="ProjectId"
+                    NullText="选择项目" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+        <label class="form-label">合同</label>
+        <DxTextBox Text="@ContractName" ReadOnly="true" />
+        <label class="form-label">发票项目 *</label>
+        <DxTextBox @bind-Text="model.Title" NullText="发票项目" />
+        <label class="form-label">金额</label>
+        <DxTextBox @bind-Text="amountText" NullText="0.00" />
+        <label class="form-label">收款机构</label>
+        <DxComboBox Data="@Institutions" @bind-Value="model.InstitutionId"
+                    TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                    NullText="选择机构" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+        <label class="form-label">付款单位</label>
+        <DxComboBox Data="@Customers" @bind-Value="model.CustomerId"
+                    TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                    NullText="选择客户" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+        <label class="form-label">开票人员</label>
+        <DxComboBox Data="@Users" @bind-Value="model.InvoicingUserId"
+                    TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                    NullText="选择开票人员" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+        <label class="form-label">状态</label>
+        <DxTextBox Text="@InvoiceStatusService.Name(model.Status)" ReadOnly="true" />
+        <label class="form-label">类型</label>
+        <DxComboBox Data="@Types" @bind-Value="model.Type"
+                    TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                    NullText="选择类型" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+        <label class="form-label">发票号</label>
+        <DxTextBox @bind-Text="model.InvoiceNumber" NullText="发票号" />
+        <label class="form-label">发票代码</label>
+        <DxTextBox @bind-Text="model.InvoiceCode" NullText="发票代码" />
+        <label class="form-label">开票日期</label>
+        <DxDateEdit @bind-Date="model.InvoiceDate" />
+        <label class="form-label">说明</label>
+        <DxTextBox @bind-Text="model.Description" NullText="备注" />
+    </div>
+
+    <div class="form-section">
+        <h2>专用发票信息</h2>
+        <label class="form-label">单位名称</label>
+        <DxTextBox @bind-Text="model.CompanyName" NullText="单位名称" />
+        <label class="form-label">税号</label>
+        <DxTextBox @bind-Text="model.PayTaxesNumber" NullText="税号" />
+        <label class="form-label">地址</label>
+        <DxTextBox @bind-Text="model.Address" NullText="地址" />
+        <label class="form-label">电话</label>
+        <DxTextBox @bind-Text="model.PhoneNumber" NullText="电话" />
+        <label class="form-label">开户行</label>
+        <DxTextBox @bind-Text="model.BankNumber" NullText="开户行" />
+        <label class="form-label">银行账号</label>
+        <DxTextBox @bind-Text="model.AccountNumber" NullText="银行账号" />
+        <label class="form-label">账户号</label>
+        <DxTextBox @bind-Text="model.OpenBank" NullText="账户号" />
+    </div>
+
+    <div class="edit-actions">
+        <DxButton Text="保存" Click="SaveAsync" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!saving)" />
+        <a href="/finance/invoices" class="edit-cancel">取消</a>
+    </div>
+
+    @if (!IsNew && (Permissions.CanDelete("004003001") || Permissions.CanDelete("004003")))
+    {
+        <div class="danger-zone">
+            @if (!confirmingDelete)
+            {
+                <DxButton Text="删除发票" Click="@(() => confirmingDelete = true)" RenderStyle="ButtonRenderStyle.Secondary" />
+            }
+            else
+            {
+                <span class="danger-text">已被冲销的发票不能删除，确认删除？</span>
+                <DxButton Text="确认删除" Click="DeleteAsync" RenderStyle="ButtonRenderStyle.Primary" />
+                <DxButton Text="取消" Click="@(() => confirmingDelete = false)" RenderStyle="ButtonRenderStyle.Light" />
+            }
+        </div>
+    }
+
+    @if (showingStart)
+    {
+        <div class="flow-modal" role="dialog" aria-modal="true" aria-label="启动发票流程" @onclick="CloseFlow">
+            <div class="flow-modal-panel" @onclick:stopPropagation="true">
+                <FlowDialog EntityId="Id" EntityName="发票" Mode="start" Operations="FlowService"
+                            OnClosed="CloseFlow" OnDone="OnFlowDoneAsync" />
+            </div>
+        </div>
+    }
+    @if (showingGoto)
+    {
+        <div class="flow-modal" role="dialog" aria-modal="true" aria-label="发票流程流转" @onclick="CloseFlow">
+            <div class="flow-modal-panel" @onclick:stopPropagation="true">
+                <FlowDialog EntityId="Id" EntityName="发票" Mode="goto" Operations="FlowService"
+                            OnClosed="CloseFlow" OnDone="OnFlowDoneAsync" />
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private bool IsNew => Id == 0;
+    private InvoiceEditModel model = new() { Status = InvoiceStatusService.Apply };
+    private string? amountText = "0.00";
+    private int? projectId;
+    private List<InvoiceProjectOption> projectOptions = new();
+    private List<LookupItem> institutions = new();
+    private List<LookupItem> customers = new();
+    private List<LookupItem> users = new();
+    private List<LookupItem> types = new();
+    private List<FlowNodeItem> flowItems = new();
+    private FlowCurrentInfo? flowCurrent;
+    private bool flowLoading = true;
+    private bool canStart;
+    private bool canGoto;
+    private bool showingStart;
+    private bool showingGoto;
+    private bool saving;
+    private bool confirmingDelete;
+    private bool initialized;
+    private int currentUserId;
+    private string? error;
+
+    private IReadOnlyList<InvoiceProjectOption> ProjectOptions => projectOptions;
+    private IReadOnlyList<LookupItem> Institutions => institutions;
+    private IReadOnlyList<LookupItem> Customers => customers;
+    private IReadOnlyList<LookupItem> Users => users;
+    private IReadOnlyList<LookupItem> Types => types;
+    private string ContractName
+        => model.ContractId is int contractId
+            ? projectOptions.FirstOrDefault(p => p.ContractId == contractId)?.ContractName ?? ""
+            : "";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (initialized) return;
+        initialized = true;
+
+        var allowed = IsNew
+            ? Permissions.CanCreate("004003001") || Permissions.CanCreate("004003")
+            : Permissions.CanModify("004003001") || Permissions.CanModify("004003");
+        if (!allowed)
+        {
+            Navigation.NavigateTo("/no-access", forceLoad: true);
+            return;
+        }
+
+        var state = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        _ = int.TryParse(state.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,
+            out currentUserId);
+
+        projectOptions = await Service.GetProjectsAsync();
+        institutions = await Service.GetInstitutionsAsync();
+        customers = await Service.GetCustomersAsync();
+        users = await Service.GetInvoicingUsersAsync();
+        types = await Service.GetTypesAsync();
+
+        if (!IsNew)
+        {
+            var loaded = await Service.LoadAsync(Id);
+            if (loaded is null)
+            {
+                Navigation.NavigateTo("/finance/invoices", forceLoad: true);
+                return;
+            }
+
+            model = loaded;
+            amountText = (loaded.Amount ?? 0).ToString("F2");
+            projectId = projectOptions.FirstOrDefault(p => p.ContractId == loaded.ContractId)?.ProjectId;
+            await LoadFlowAsync();
+        }
+
+        flowLoading = false;
+    }
+
+    private void OnProjectChanged()
+    {
+        model.ContractId = projectId is int id
+            ? projectOptions.FirstOrDefault(p => p.ProjectId == id)?.ContractId
+            : null;
+    }
+
+    private async Task LoadFlowAsync()
+    {
+        flowItems = await FlowProgress.LoadItemsAsync(model.TransationGuid);
+        flowCurrent = await FlowService.GetCurrentInfoAsync(Id);
+        canStart = model.Status == InvoiceStatusService.Apply && flowItems.Count == 0;
+        canGoto = flowCurrent is not null
+                  && (await FlowService.IsCurrentHandlerAsync(Id, currentUserId) || Permissions.IsSuperUser);
+    }
+
+    private async Task SaveAsync()
+    {
+        saving = true;
+        error = null;
+
+        if (!decimal.TryParse(amountText, out var amount))
+        {
+            error = "金额格式不正确。";
+            saving = false;
+            return;
+        }
+
+        model.ProjectId = projectId;
+        model.Amount = amount;
+        var result = await Service.SaveAsync(model, Permissions, currentUserId);
+        saving = false;
+
+        if (result.Status != FinanceSaveStatus.Ok)
+        {
+            error = result.Error;
+            return;
+        }
+
+        if (IsNew) Navigation.NavigateTo($"/finance/invoices/{result.Id}/edit", forceLoad: true);
+        else
+        {
+            var loaded = await Service.LoadAsync(Id);
+            if (loaded is not null) model = loaded;
+            await LoadFlowAsync();
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        var result = await Service.DeleteAsync(Id, Permissions, currentUserId);
+        if (result.Success) Navigation.NavigateTo("/finance/invoices");
+        else error = result.Error;
+    }
+
+    private void CloseFlow()
+    {
+        showingStart = false;
+        showingGoto = false;
+    }
+
+    private async Task OnFlowDoneAsync()
+    {
+        CloseFlow();
+        var loaded = await Service.LoadAsync(Id);
+        if (loaded is not null) model = loaded;
+        await LoadFlowAsync();
+    }
+}
