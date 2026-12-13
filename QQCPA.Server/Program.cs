@@ -85,6 +85,7 @@ builder.Services.AddScoped<QQCPA.Server.Features.UC016_Payable.PayableEditServic
 // UC017 发票管理（列表/编辑/流程）
 builder.Services.AddScoped<QQCPA.Server.Features.UC017_Invoice.InvoiceListQuery>();
 builder.Services.AddScoped<QQCPA.Server.Features.UC017_Invoice.InvoiceEditService>();
+builder.Services.AddScoped<QQCPA.Server.Features.UC017_Invoice.InvoiceFlowService>();
 
 // UC014 项目财务总表（财务总表 > 项目财务总表）
 builder.Services.AddScoped<QQCPA.Server.Features.UC014_ProjectFinanceSummary.ProjectFinanceSummaryQuery>();
