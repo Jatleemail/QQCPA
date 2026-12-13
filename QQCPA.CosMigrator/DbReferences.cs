@@ -60,4 +60,30 @@ public static class DbPathRules
         var fallback = Normalize(fullPath);
         return fallback.Length == 0 ? null : fallback;
     }
+
+    /// <summary>
+    /// DB 路径在新系统运行期的逻辑键（相对 `QQCPA/`，不含前缀）。
+    /// 新系统自建记录（/MyFiles、/Customer 等）按运行期根原样；老消息/系统分支仍在 Legacy。
+    /// 返回 null 表示没有独立的运行期键（调用方只查导入映射键，如 Project/Project）。
+    /// </summary>
+    public static string? RuntimeLogicalKey(string? relativePath)
+    {
+        var rel = Normalize(relativePath);
+        if (rel.Length == 0) return null;
+
+        if (StartsWith(rel, "Knowledge/") || StartsWith(rel, "MyFiles/") ||
+            StartsWith(rel, "Customer/") || StartsWith(rel, "Finance/") ||
+            StartsWith(rel, "Personnel/"))
+            return rel;
+
+        if (StartsWith(rel, "BBS/") || StartsWith(rel, "Personal/") ||
+            StartsWith(rel, "PersonalManagement/") || StartsWith(rel, "System/") ||
+            StartsWith(rel, "ImportExcel/"))
+            return "Legacy/" + rel;
+
+        return null;
+    }
+
+    private static bool StartsWith(string value, string prefix)
+        => value.StartsWith(prefix, StringComparison.Ordinal);
 }
