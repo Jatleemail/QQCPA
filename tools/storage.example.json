@@ -1,0 +1,18 @@
+{
+  "Storage": {
+    "Mode": "Local",
+    "LegacyRoot": "D:\\QQCPA_LegacyFiles"
+  },
+  "FtpServer": {
+    "RootPath": "D:\\QQCPA_Files"
+  },
+  "ProjectFiles": {
+    "RootPath": "D:\\QQCPA_ProjectFiles"
+  },
+  "Chat": {
+    "RootPath": "D:\\QQCPA_ChatFiles"
+  },
+  "Knowledge": {
+    "RootPath": "D:\\QQCPA_Files"
+  }
+}

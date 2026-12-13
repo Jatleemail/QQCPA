@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Publish QQCPA.FileServer and deploy it to 152.136.255.177 as Windows service QQCPAFileServer.
 
@@ -9,7 +9,16 @@
 
     Re-run after a code change = overwrite files and restart the service.
     Requires $env:QQCPA_SSH_PW (or interactive prompt).
+
+.PARAMETER StorageMode
+    Optional. Cos or Local. When supplied, only Storage.Mode in the remote
+    storage.json is updated (existing root overrides are preserved). When
+    omitted, the on-server switch is left untouched.
 #>
+param(
+    [ValidateSet('Cos', 'Local')]
+    [string]$StorageMode
+)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/ssh-lib.ps1"
 
@@ -52,6 +61,20 @@ if (`$svc) {
 "@
 
     Send-Directory $session $publishDir $remoteDir
+
+    # 只在显式传 -StorageMode 时改开关；保留现场 storage.json 里的根覆盖。
+    if ($StorageMode) {
+        Invoke-RemoteCommand $session 'WRITE STORAGE MODE' @"
+`$path = 'C:\QQCPA\FileServer\storage.json'
+`$obj = if (Test-Path `$path) { Get-Content `$path -Raw | ConvertFrom-Json } else { [pscustomobject]@{} }
+if (-not `$obj.PSObject.Properties['Storage']) {
+    `$obj | Add-Member -NotePropertyName Storage -NotePropertyValue ([pscustomobject]@{})
+}
+`$obj.Storage | Add-Member -NotePropertyName Mode -NotePropertyValue '$StorageMode' -Force
+`$utf8 = New-Object System.Text.UTF8Encoding(`$false)
+[IO.File]::WriteAllText(`$path, (`$obj | ConvertTo-Json -Depth 8), `$utf8)
+"@
+    }
 
     Invoke-RemoteCommand $session 'SERVICE INSTALL' @"
 & sc.exe create '$serviceName' binPath= '$remoteDir\QQCPA.FileServer.exe' start= auto displayname= 'QQCPA FileServer' | Out-Null
