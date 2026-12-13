@@ -74,6 +74,9 @@ builder.Services.AddScoped<QQCPA.Server.Features.UC012_ProjectDetail.FlowActionS
 builder.Services.AddScoped<QQCPA.Server.Features.UC012_ProjectDetail.ProjectFinanceService>();
 builder.Services.AddScoped<QQCPA.Server.Features.UC012_ProjectDetail.ProjectReportTabService>();
 
+// UC015 收款管理（实收主单 + 已收明细）
+builder.Services.AddScoped<QQCPA.Server.Features.UC015_Collection.CollectionListQuery>();
+
 // UC014 项目财务总表（财务总表 > 项目财务总表）
 builder.Services.AddScoped<QQCPA.Server.Features.UC014_ProjectFinanceSummary.ProjectFinanceSummaryQuery>();
 builder.Services.AddScoped<QQCPA.Server.Features.UC014_ProjectFinanceSummary.ProjectFinanceSummaryService>();
