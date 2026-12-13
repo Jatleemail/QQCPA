@@ -23,6 +23,10 @@
 
   <!-- 引用主程序工程，便于后端服务直测（FileService / SageLightDbContext / Session） -->
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\QQCPA\QQCPA.csproj" />
     <ProjectReference Include="..\QQCPA.MigrationTool\QQCPA.MigrationTool.csproj" />
     <!-- FileServer 后端服务直测（DingTalkApi：假 HttpMessageHandler + 内存配置，不触网） -->

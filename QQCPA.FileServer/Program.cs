@@ -13,6 +13,11 @@ builder.Host.UseWindowsService();
 // 此处再叠加更高优先级的 appsettings.local.json（缺失时忽略）
 builder.Configuration.AddJsonFile("appsettings.local.json", optional: true, reloadOnChange: false);
 
+// 部署期存储开关与根覆盖（运维文件，非 publish 内容）：最高优先级。
+builder.Configuration.AddJsonFile("storage.json", optional: true, reloadOnChange: false);
+var storage = StorageSettings.Load(builder.Configuration);
+Console.WriteLine($"存储模式={storage.Mode}");
+
 // ---- FTP 服务（配置与原 Generic Host 版本一致） ----
 var ftpUser = builder.Configuration.GetValue<string>("FtpServer:Username") ?? "qqcpa";
 var ftpPass = builder.Configuration.GetValue<string>("FtpServer:Password") ?? "qqcpa123";
@@ -48,7 +53,7 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .SetIsOriginAllowed(_ => true)
     .AllowCredentials()));
 
-var chatRoot = builder.Configuration.GetValue<string>("Chat:RootPath") ?? "C:\\QQCPA_ChatFiles";
+var chatRoot = storage.ChatRoot;
 Directory.CreateDirectory(chatRoot);
 
 // ---- COS（spec 2026-11-22）：主存储，密钥只在 appsettings.local.json ----
@@ -64,13 +69,13 @@ var chatSvc = new ChatUploadService(chatRoot, cosStorage, "QQCPA/Chat");
 builder.Services.AddSingleton(chatSvc);
 
 // 项目文件管理：与聊天同机制、不同物理根（spec 2026-09-16 §5.1/§6）
-var projectFilesRoot = builder.Configuration.GetValue<string>("ProjectFiles:RootPath") ?? "C:\\QQCPA_ProjectFiles";
+var projectFilesRoot = storage.ProjectFilesRoot;
 Directory.CreateDirectory(projectFilesRoot);
 var projectSvc = new ChatUploadService(projectFilesRoot, cosStorage, "QQCPA/ProjectFiles");
 
 // 知识库 HTTP 通道（spec 2026-10-04 §5）：物理根与 FTP 同树，默认即 FTP 根；
 // COS 基键为 QQCPA（rel 本身以 Knowledge/… 开头）
-var knowledgeRoot = builder.Configuration.GetValue<string>("Knowledge:RootPath") ?? ftpRoot;
+var knowledgeRoot = storage.KnowledgeRoot;
 var knowledgeSvc = new ChatUploadService(knowledgeRoot, cosStorage, "QQCPA");
 
 // 钉钉代理（token 缓存单例；凭证来自 DingTalk:* 配置，secret 只在 appsettings.local.json）
@@ -80,7 +85,7 @@ var app = builder.Build();
 app.UseCors();
 
 // 健康检查（探活）
-app.MapGet("/healthz", () => Results.Ok(new { status = "ok" }));
+app.MapGet("/healthz", () => Results.Ok(new { status = "ok", storage = storage.Mode.ToString() }));
 
 // ---- 分块上传/下载端点：聊天与项目文件两组同实现、各自根（spec §6） ----
 MapFileTransferEndpoints(app, "api/chat", chatSvc);
