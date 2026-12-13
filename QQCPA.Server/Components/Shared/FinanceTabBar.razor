@@ -1,0 +1,18 @@
+@* 财务列表页的页签栏（实收/已收、实付/已付）。 *@
+<nav class="detail-tabs" role="tablist">
+    @foreach (var tab in Tabs)
+    {
+        <button type="button"
+                class="detail-tab @(ActiveKey == tab.Key ? "active" : "")"
+                data-tab="@tab.Key"
+                @onclick="() => ActiveKeyChanged.InvokeAsync(tab.Key)">@tab.Text</button>
+    }
+</nav>
+
+@code {
+    [Parameter] public IReadOnlyList<(string Key, string Text)> Tabs { get; set; } =
+        Array.Empty<(string, string)>();
+
+    [Parameter] public string ActiveKey { get; set; } = "";
+    [Parameter] public EventCallback<string> ActiveKeyChanged { get; set; }
+}

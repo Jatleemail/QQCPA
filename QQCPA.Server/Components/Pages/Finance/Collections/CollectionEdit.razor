@@ -1,0 +1,321 @@
+@page "/finance/collections/new"
+@page "/finance/collections/{Id:int}/edit"
+@attribute [Authorize]
+@using QQCPA.Server.Features.UC012_ProjectDetail
+@using QQCPA.Server.Features.UC015_Collection
+@inject CollectionEditService Service
+@inject CollectionListQuery ListQuery
+@inject PermissionService Permissions
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthenticationStateProvider
+
+<PageTitle>@(IsNew ? "新增实收" : "编辑实收")</PageTitle>
+
+<div class="edit-page">
+    <div class="edit-header">
+        <a href="/finance/collections" class="edit-back">← 返回</a>
+        <h1>@(IsNew ? "新增实收" : "编辑实收")</h1>
+    </div>
+
+    @if (error is not null)
+    {
+        <div class="auth-error">@error</div>
+    }
+
+    <div class="form-section">
+        <h2>实收信息</h2>
+        <label class="form-label">实收内容 *</label>
+        <DxTextBox @bind-Text="title" NullText="实收内容" />
+        <label class="form-label">金额</label>
+        <DxTextBox @bind-Text="amountText" NullText="0.00" />
+        <label class="form-label">收款日期</label>
+        <DxDateEdit @bind-Date="realCollectionTime" />
+        <label class="form-label">收款机构</label>
+        <DxComboBox Data="@Institutions" @bind-Value="institutionId"
+                    TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                    NullText="选择机构" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+        <label class="form-label">收款账户</label>
+        <DxComboBox Data="@Accounts" @bind-Value="accountId"
+                    TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                    NullText="选择账户" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+        <label class="form-label">流水号</label>
+        <DxTextBox @bind-Text="serialNumber" NullText="流水号" />
+        <label class="form-label">说明</label>
+        <DxTextBox @bind-Text="description" NullText="备注" />
+    </div>
+
+    <div class="form-section">
+        <h2>拆分明细（合计必须等于实收金额）</h2>
+        @if (details.Count == 0)
+        {
+            <p class="empty-hint">尚未拆分，请添加明细。</p>
+        }
+        @foreach (var (detail, index) in details.Select((d, i) => (d, i)).ToList())
+        {
+            <div class="ledger-row">
+                <div class="ledger-row-main">
+                    <span class="ledger-row-title">@ProjectName(detail.ProjectId) · @Money(detail.Amount)</span>
+                    <span class="ledger-row-meta">@FormatDate(detail.BeginTime) ~ @FormatDate(detail.EndTime) @detail.Description</span>
+                    <div class="ledger-row-actions">
+                        <button type="button" class="link-act" @onclick="() => BeginEditDetail(index)">修改</button>
+                        <button type="button" class="link-act link-act-danger" @onclick="() => RemoveDetail(index)">删除</button>
+                    </div>
+                </div>
+            </div>
+        }
+        <div class="edit-actions">
+            <button type="button" class="tool-chip" @onclick="BeginAddDetail">+ 添加明细</button>
+        </div>
+
+        @if (editingDetail)
+        {
+            <div class="form-section ledger-form">
+                <h2>@(editingDetailIndex >= 0 ? "修改明细" : "新增明细")</h2>
+                <label class="form-label">项目 *</label>
+                <DxComboBox Data="@ProjectOptions" @bind-Value="detailProjectId" @bind-Value:after="LoadProjectInfoAsync"
+                            TextFieldName="Name" ValueFieldName="ProjectId"
+                            NullText="选择项目" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+                @if (detailProjectInfo is not null)
+                {
+                    <p class="list-row-meta">
+                        应收 @Money(detailProjectInfo.Receivable) · 已收 @Money(detailProjectInfo.Received) · 还需接收 @Money(detailProjectInfo.Remaining)
+                    </p>
+                }
+                <label class="form-label">金额 *</label>
+                <DxTextBox @bind-Text="detailAmountText" NullText="0.00" />
+                <label class="form-label">开始时间@(RequiresPeriod ? " *" : "")</label>
+                <DxDateEdit @bind-Date="detailBegin" />
+                <label class="form-label">结束时间@(RequiresPeriod ? " *" : "")</label>
+                <DxDateEdit @bind-Date="detailEnd" />
+                <label class="form-label">说明</label>
+                <DxTextBox @bind-Text="detailDescription" NullText="备注" />
+                <div class="edit-actions">
+                    <DxButton Text="确定" Click="CommitDetail" RenderStyle="ButtonRenderStyle.Primary" />
+                    <button type="button" class="edit-cancel" @onclick="CancelDetail">取消</button>
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="edit-actions">
+        <DxButton Text="保存" Click="SaveAsync" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!saving)" />
+        <a href="/finance/collections" class="edit-cancel">取消</a>
+    </div>
+
+    @if (!IsNew && (Permissions.CanDelete("004002001") || Permissions.CanDelete("004002")))
+    {
+        <div class="danger-zone">
+            @if (!confirmingDelete)
+            {
+                <DxButton Text="删除实收" Click="@(() => confirmingDelete = true)" RenderStyle="ButtonRenderStyle.Secondary" />
+            }
+            else
+            {
+                <span class="danger-text">删除主单会同时删除其拆分明细，确认？</span>
+                <DxButton Text="确认删除" Click="DeleteAsync" RenderStyle="ButtonRenderStyle.Primary" />
+                <DxButton Text="取消" Click="@(() => confirmingDelete = false)" RenderStyle="ButtonRenderStyle.Light" />
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private const int FinancialServiceTypeId = 68;
+
+    private bool IsNew => Id == 0;
+    private string? title;
+    private string? amountText = "0.00";
+    private DateTime? realCollectionTime = DateTime.Today;
+    private byte? institutionId;
+    private int? accountId;
+    private string? serialNumber;
+    private string? description;
+    private List<CollectionSplitModel> details = new();
+    private CollectionLookups? lookups;
+    private List<SplitProjectOption> projectOptions = new();
+    private bool saving;
+    private string? error;
+    private bool confirmingDelete;
+    private bool initialized;
+    private int currentUserId;
+
+    private bool editingDetail;
+    private int editingDetailIndex = -1;
+    private int? detailProjectId;
+    private string? detailAmountText = "0.00";
+    private DateTime? detailBegin;
+    private DateTime? detailEnd;
+    private string? detailDescription;
+    private SplitProjectInfo? detailProjectInfo;
+
+    private IReadOnlyList<LookupItem> Institutions => lookups?.Institutions ?? Array.Empty<LookupItem>();
+    private IReadOnlyList<LookupItem> Accounts => lookups?.Accounts ?? Array.Empty<LookupItem>();
+    private IReadOnlyList<SplitProjectOption> ProjectOptions => projectOptions;
+    private SplitProjectOption? SelectedDetailProject
+        => detailProjectId is int id ? projectOptions.FirstOrDefault(p => p.ProjectId == id) : null;
+    private bool RequiresPeriod => SelectedDetailProject?.ServiceTypeId == FinancialServiceTypeId;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (initialized) return;
+        initialized = true;
+
+        var allowed = IsNew
+            ? Permissions.CanCreate("004002001") || Permissions.CanCreate("004002")
+            : Permissions.CanModify("004002001") || Permissions.CanModify("004002");
+        if (!allowed)
+        {
+            Navigation.NavigateTo("/no-access", forceLoad: true);
+            return;
+        }
+
+        var state = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        _ = int.TryParse(state.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,
+            out currentUserId);
+
+        lookups = await ListQuery.GetLookupsAsync();
+        projectOptions = await Service.GetProjectOptionsAsync();
+
+        if (!IsNew)
+        {
+            var model = await Service.LoadAsync(Id);
+            if (model is null)
+            {
+                Navigation.NavigateTo("/finance/collections", forceLoad: true);
+                return;
+            }
+
+            title = model.Title;
+            amountText = (model.Amount ?? 0).ToString("F2");
+            realCollectionTime = model.RealCollectionTime;
+            institutionId = model.InstitutionId;
+            accountId = model.AccountId;
+            serialNumber = model.SerialNumber;
+            description = model.Description;
+            details = model.Details;
+        }
+    }
+
+    private void BeginAddDetail()
+    {
+        editingDetail = true;
+        editingDetailIndex = -1;
+        detailProjectId = null;
+        detailAmountText = "0.00";
+        detailBegin = null;
+        detailEnd = null;
+        detailDescription = null;
+        detailProjectInfo = null;
+    }
+
+    private void BeginEditDetail(int index)
+    {
+        var detail = details[index];
+        editingDetail = true;
+        editingDetailIndex = index;
+        detailProjectId = detail.ProjectId;
+        detailAmountText = (detail.Amount ?? 0).ToString("F2");
+        detailBegin = detail.BeginTime;
+        detailEnd = detail.EndTime;
+        detailDescription = detail.Description;
+        _ = LoadProjectInfoAsync();
+    }
+
+    private async Task LoadProjectInfoAsync()
+    {
+        if (detailProjectId is not int projectId)
+        {
+            detailProjectInfo = null;
+            return;
+        }
+        detailProjectInfo = await Service.GetProjectInfoAsync(projectId, IsNew ? 0 : Id);
+    }
+
+    private void CommitDetail()
+    {
+        if (detailProjectId is not int projectId)
+        {
+            error = "请选择项目。";
+            return;
+        }
+        if (!decimal.TryParse(detailAmountText, out var amount) || amount <= 0)
+        {
+            error = "明细金额必须大于 0。";
+            return;
+        }
+
+        var option = SelectedDetailProject;
+        var detail = new CollectionSplitModel(
+            editingDetailIndex >= 0 ? details[editingDetailIndex].HasReceivedId : 0,
+            projectId, option?.ContractId, amount, detailBegin, detailEnd, detailDescription);
+
+        if (editingDetailIndex >= 0) details[editingDetailIndex] = detail;
+        else details.Add(detail);
+
+        editingDetail = false;
+        error = null;
+    }
+
+    private void CancelDetail()
+    {
+        editingDetail = false;
+        error = null;
+    }
+
+    private void RemoveDetail(int index)
+    {
+        details.RemoveAt(index);
+        editingDetail = false;
+    }
+
+    private async Task SaveAsync()
+    {
+        saving = true;
+        error = null;
+
+        if (!decimal.TryParse(amountText, out var amount))
+        {
+            error = "金额格式不正确。";
+            saving = false;
+            return;
+        }
+
+        var model = new CollectionEditModel
+        {
+            RealCollectionId = Id,
+            Title = title,
+            Amount = amount,
+            RealCollectionTime = realCollectionTime,
+            InstitutionId = institutionId,
+            AccountId = accountId,
+            SerialNumber = serialNumber,
+            Description = description,
+            Details = details,
+        };
+
+        var result = await Service.SaveAsync(model, Permissions, currentUserId);
+        saving = false;
+
+        if (result.Status == FinanceSaveStatus.Ok)
+            Navigation.NavigateTo("/finance/collections");
+        else
+            error = result.Error;
+    }
+
+    private async Task DeleteAsync()
+    {
+        var result = await Service.DeleteAsync(Id, Permissions, currentUserId);
+        if (result.Success) Navigation.NavigateTo("/finance/collections");
+        else error = result.Error;
+    }
+
+    private string ProjectName(int? projectId)
+        => projectId is int id
+            ? projectOptions.FirstOrDefault(p => p.ProjectId == id)?.Name ?? $"#{id}"
+            : "";
+
+    private static string Money(decimal? value) => (value ?? 0).ToString("N2");
+    private static string FormatDate(DateTime? value) => value?.ToString("yyyy-MM-dd") ?? "";
+}
