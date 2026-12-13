@@ -1,16 +1,16 @@
-@* 流程对话框（复刻 WPF FlowWindow）：启动模式选流程；流转模式显示当前节点、选下一节点、可退回。 *@
+@* 流程对话框（复刻 WPF FlowWindow）：启动模式选流程；流转模式显示当前节点、选下一节点、可退回。
+   项目与报告共用：Operations 由父页面传入对应的流程服务（FlowActionService / ReportFlowService）。 *@
 @attribute [Authorize]
 @using System.Security.Claims
 @using QQCPA.Server.Features.UC012_ProjectDetail
 @using QQCPA.Server.Services.Auth
-@inject FlowActionService FlowActions
 @inject PermissionService Permissions
 @inject AuthenticationStateProvider Auth
 
 @if (mode == "start")
 {
     <div class="form-section flow-dialog">
-        <h2>启动项目流程</h2>
+        <h2>启动@(EntityName)流程</h2>
         @if (error is not null)
         {
             <div class="auth-error">@error</div>
@@ -47,7 +47,7 @@
 else
 {
     <div class="form-section flow-dialog">
-        <h2>项目流程流转</h2>
+        <h2>@(EntityName)流程流转</h2>
         @if (error is not null)
         {
             <div class="auth-error">@error</div>
@@ -100,9 +100,14 @@ else
 }
 
 @code {
-    [Parameter] public int ProjectId { get; set; }
+    /// <summary>业务记录主键（项目 ID / 报告 ID）。</summary>
+    [Parameter] public int EntityId { get; set; }
     /// <summary>start 或 goto。</summary>
     [Parameter] public string Mode { get; set; } = "start";
+    /// <summary>对话框标题中的业务名（项目/报告）。</summary>
+    [Parameter] public string EntityName { get; set; } = "项目";
+    /// <summary>流程操作服务，由父页面按业务模块传入。</summary>
+    [Parameter] public IFlowDialogOperations Operations { get; set; } = default!;
     [Parameter] public EventCallback OnClosed { get; set; }
     [Parameter] public EventCallback OnDone { get; set; }
 
@@ -127,12 +132,12 @@ else
 
         if (mode == "start")
         {
-            candidates = await FlowActions.GetStartCandidatesAsync(ProjectId);
+            candidates = await Operations.GetStartCandidatesAsync(EntityId);
             selectedFlowId = candidates.FirstOrDefault()?.FlowId;
         }
         else
         {
-            current = await FlowActions.GetCurrentInfoAsync(ProjectId);
+            current = await Operations.GetCurrentInfoAsync(EntityId);
             selectedNodeId = current?.NextNodes.FirstOrDefault()?.NodeId;
         }
     }
@@ -146,7 +151,7 @@ else
         }
         busy = true;
         error = null;
-        var result = await FlowActions.StartAsync(ProjectId, currentUserId, flowId, opinion?.Trim());
+        var result = await Operations.StartAsync(EntityId, currentUserId, flowId, opinion?.Trim());
         busy = false;
         if (result.Success) await OnDone.InvokeAsync();
         else error = result.Error;
@@ -156,9 +161,9 @@ else
     {
         busy = true;
         error = null;
-        var result = await FlowActions.GotoAsync(ProjectId, currentUserId, nextNodeId, opinion?.Trim());
+        var result = await Operations.GotoAsync(EntityId, currentUserId, nextNodeId, opinion?.Trim());
         busy = false;
-    if (result.Success) await OnDone.InvokeAsync();
+        if (result.Success) await OnDone.InvokeAsync();
         else error = result.Error;
     }
 
@@ -166,7 +171,7 @@ else
     {
         busy = true;
         error = null;
-        var result = await FlowActions.BackAsync(ProjectId, currentUserId, opinion?.Trim());
+        var result = await Operations.BackAsync(EntityId, currentUserId, opinion?.Trim());
         busy = false;
         if (result.Success) await OnDone.InvokeAsync();
         else error = result.Error;

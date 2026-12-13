@@ -30,7 +30,7 @@ public sealed record FlowActionResult(bool Success, string? Error)
 /// StartProject/SetFlowProject 校验 + ProjectNumberService 编号生成 + spSetRecordStatus 状态同步）。
 /// 与 WPF 保持同库同表操作，Web 与桌面端可交替推进同一条流程。
 /// </summary>
-public sealed class FlowActionService
+public sealed class FlowActionService : IFlowDialogOperations
 {
     /// <summary>项目流程表单类型模块号（ResolveProjectModuleCode()+"001"）。发票冲销等模块不在本服务范围。</summary>
     public const string ProjectFlowModuleId = "003002001";

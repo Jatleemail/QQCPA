@@ -7,6 +7,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Windows 服务宿主（部署机以 sc 服务运行）；10.0.15 与其余 Microsoft.Extensions 包同版本。 -->
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.15" />
     <!-- DevExpress 精确钉 26.1.4：浮动 26.1.* 会漂到未注册的 26.1.5+，
          触发 DX1000/DX1001 试用告警（教训与 WPF 项目一致，见 docs/superpowers/specs/2026-11-24-qqcpa-server-design.md §3）。 -->
     <PackageReference Include="DevExpress.Blazor" Version="26.1.4" />

@@ -1,0 +1,41 @@
+@* 流程进度时间线（复刻 WPF FlowProgressView 的横向节点条，移动端改为竖向）。
+   项目详情与报告详情共用。 *@
+@using QQCPA.Server.Features.UC012_ProjectDetail
+
+<ol class="flow-timeline">
+    @foreach (var node in Items)
+    {
+        <li class="flow-step @FlowClass(node)">
+            <span class="flow-dot" aria-hidden="true"></span>
+            <div class="flow-step-body">
+                <div class="flow-step-name">@node.NodeName</div>
+                <div class="flow-step-meta">
+                    <span class="flow-state">@node.StatusText</span>
+                    @if (node.CompleteTimeText.Length > 0)
+                    {
+                        <span>@node.CompleteTimeText</span>
+                    }
+                    @if (node.ToDoUserText.Length > 0)
+                    {
+                        <span>待处理：@ShortenNames(node.ToDoUserText)</span>
+                    }
+                    else if (node.DealUserText.Length > 0)
+                    {
+                        <span>处理人：@ShortenNames(node.DealUserText)</span>
+                    }
+                </div>
+            </div>
+        </li>
+    }
+</ol>
+
+@code {
+    [Parameter] public IReadOnlyList<FlowNodeItem> Items { get; set; } = Array.Empty<FlowNodeItem>();
+
+    private static string FlowClass(FlowNodeItem node) => node.IsCurrent ? "is-current"
+        : node.IsCompleted ? "is-done" : "is-pending";
+
+    /// <summary>待处理人/处理人是逗号分隔的用户 ID 列表（与 WPF 相同未翻译），显示时压缩长度。</summary>
+    private static string ShortenNames(string value)
+        => value.Length <= 24 ? value : value[..24] + "…";
+}

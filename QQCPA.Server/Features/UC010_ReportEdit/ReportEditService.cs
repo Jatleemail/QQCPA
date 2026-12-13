@@ -35,7 +35,13 @@ public sealed record ReportLookups(
     IReadOnlyList<LookupItem> TakenTypes,
     IReadOnlyList<LookupItem> ServiceCompanies);
 
-public sealed record ProjectBrief(int ProjectId, string Name, short Status, int? SubServiceTypeId, int ServiceTypeId);
+public sealed record ProjectBrief(
+    int ProjectId,
+    string Name,
+    short Status,
+    int? SubServiceTypeId,
+    int ServiceTypeId,
+    string? TransationGuid = null);
 
 public enum SaveReportStatus
 {
@@ -114,7 +120,8 @@ public sealed class ReportEditService
         return await query
             .OrderByDescending(p => p.ProjectId)
             .Take(Math.Clamp(take, 1, 50))
-            .Select(p => new ProjectBrief(p.ProjectId, p.Name!, p.Status, p.SubServiceTypeId, p.ServiceTypeId))
+            .Select(p => new ProjectBrief(p.ProjectId, p.Name!, p.Status, p.SubServiceTypeId,
+                p.ServiceTypeId, p.TransationGuid))
             .ToListAsync();
     }
 
@@ -124,7 +131,8 @@ public sealed class ReportEditService
             .FirstOrDefaultAsync(x => x.ProjectId == projectId);
         return p is null
             ? null
-            : new ProjectBrief(p.ProjectId, p.Name!, p.Status, p.SubServiceTypeId, p.ServiceTypeId);
+            : new ProjectBrief(p.ProjectId, p.Name!, p.Status, p.SubServiceTypeId,
+                p.ServiceTypeId, p.TransationGuid);
     }
 
     public async Task<ReportEditModel?> LoadAsync(int reportId)

@@ -7,6 +7,9 @@ using QQCPA.Server.Services.Auth;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// 服务器上以 Windows 服务宿主（部署 152.136.255.177）；本地交互运行无影响。
+builder.Host.UseWindowsService();
+
 // 本地机密与公网基址（gitignored）；默认配置提供者不会加载它，需显式加入。
 builder.Configuration.AddJsonFile("appsettings.local.json", optional: true, reloadOnChange: true);
 
@@ -60,6 +63,7 @@ builder.Services.AddScoped<QQCPA.Server.Features.UC007_ProjectEdit.ProjectEditSe
 builder.Services.AddScoped<QQCPA.Server.Features.UC008_ProjectDelete.ProjectDeleteService>();
 builder.Services.AddScoped<QQCPA.Server.Features.UC009_ReportList.ReportListQuery>();
 builder.Services.AddScoped<QQCPA.Server.Features.UC010_ReportEdit.ReportEditService>();
+builder.Services.AddScoped<QQCPA.Server.Features.UC010_ReportEdit.ReportFlowService>();
 builder.Services.AddScoped<QQCPA.Server.Features.UC011_ReportDelete.ReportDeleteService>();
 
 // UC012 项目详情（财务页签/报告页签/流程进度/流程引擎）

@@ -169,7 +169,40 @@ a.ledger-row-title { text-decoration: none; color: inherit; }
 .ledger-actions { display: flex; gap: .5rem; margin-top: .5rem; }
 .ledger-form { margin-top: .75rem; }
 
-/* 流程对话框（启动/流转） */
+/* 报告详情里的流程区（进度 + 历史 + 启动/流转） */
+.flow-panel-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem; }
+.flow-panel-head h2 { margin: 0; }
+.flow-panel-state { color: var(--muted); font-size: .82rem; }
+.flow-history { margin-top: .5rem; border-top: 1px dashed #EFEBE1; padding-top: .5rem; }
+.flow-history h3 { font-size: .85rem; margin: .2rem 0 .4rem; color: var(--muted); }
+.flow-history-row { padding: .45rem 0; border-bottom: 1px dashed #EFEBE1; }
+.flow-history-row:last-child { border-bottom: 0; }
+.flow-history-main { display: flex; flex-wrap: wrap; gap: .6rem; align-items: baseline; }
+.flow-history-node { font-weight: 600; font-size: .88rem; }
+.flow-history-meta { color: var(--muted); font-size: .76rem; }
+.flow-history-opinion { margin-top: .2rem; font-size: .82rem; white-space: pre-wrap; }
+
+/* 流程对话框（启动/流转）：移动端必须覆盖在视口上。
+   若作为普通块追加在页面末尾，长页面里会落在可视区外，表现为“点击按钮无反应”。 */
+.flow-modal {
+  position: fixed; inset: 0; z-index: 1000;
+  display: flex; align-items: flex-end; justify-content: center;
+  padding: .75rem;
+  background: rgba(24, 28, 33, .48);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.flow-modal-panel { width: min(560px, 100%); }
+.flow-modal .flow-dialog {
+  width: 100%;
+  max-height: calc(100vh - 1.5rem);
+  max-height: calc(100dvh - 1.5rem);
+  overflow-y: auto;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, .28);
+}
+@media (min-width: 640px) {
+  .flow-modal { align-items: center; }
+}
 .flow-dialog { position: relative; }
 .flow-start-node { font-size: .8rem; color: var(--muted); margin: .4rem 0 0; }
 .flow-current { display: flex; flex-direction: column; margin: .4rem 0 .6rem; }

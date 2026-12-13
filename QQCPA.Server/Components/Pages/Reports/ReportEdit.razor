@@ -5,6 +5,7 @@
 @using QQCPA.Server.Features.UC010_ReportEdit
 @using QQCPA.Server.Features.UC011_ReportDelete
 @inject ReportEditService Service
+@inject ReportFlowService FlowService
 @inject ReportDeleteService DeleteService
 @inject PermissionService Permissions
 @inject NavigationManager NavigationManager
@@ -120,6 +121,94 @@
             </div>
         }
 
+        @if (!IsNew && flow is not null)
+        {
+            <div class="form-section flow-panel">
+                <div class="flow-panel-head">
+                    <h2>报告流程</h2>
+                    <span class="flow-panel-state">@FlowStateText</span>
+                </div>
+
+                @if (error is not null)
+                {
+                    <div class="auth-error">@error</div>
+                }
+
+                @if (canStartFlow || canGotoFlow)
+                {
+                    <div class="detail-toolbar">
+                        @if (canStartFlow)
+                        {
+                            <button class="tool-chip tool-primary" @onclick="RequestStartFlow">启动流程</button>
+                        }
+                        @if (canGotoFlow)
+                        {
+                            <button class="tool-chip tool-primary" @onclick="RequestGotoFlow">流转</button>
+                        }
+                    </div>
+                }
+
+                @if (flow.Progress.Count > 0)
+                {
+                    <FlowTimeline Items="flow.Progress" />
+                }
+
+                @if (flow.History.Count > 0)
+                {
+                    <div class="flow-history">
+                        <h3>流转历史</h3>
+                        @foreach (var item in flow.History)
+                        {
+                            <div class="flow-history-row">
+                                <div class="flow-history-main">
+                                    <span class="flow-history-node">@item.NodeName</span>
+                                    <span class="flow-history-meta">@item.DealUser @item.CompleteTimeText</span>
+                                </div>
+                                @if (item.Opinion.Length > 0)
+                                {
+                                    <div class="flow-history-opinion">@item.Opinion</div>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        }
+
+        @if (startNeedsConfirm)
+        {
+            <div class="confirm-strip">
+                <span class="danger-text">该报告已有状态但无流程记录，启动流程会把状态重置为“进行”。是否继续？</span>
+                <button class="tool-chip tool-primary" @onclick="StartFlowAsync">继续启动</button>
+                <button class="tool-chip" @onclick="() => startNeedsConfirm = false">取消</button>
+            </div>
+        }
+
+        @if (showingFlowStart)
+        {
+            <div class="flow-modal" role="dialog" aria-modal="true" aria-label="启动报告流程"
+                 @onclick="CloseFlowDialogs">
+                <div class="flow-modal-panel" @onclick:stopPropagation="true">
+                    <FlowDialog EntityId="ReportId" EntityName="报告" Mode="start"
+                                Operations="FlowService"
+                                OnClosed="CloseFlowDialogs"
+                                OnDone="OnFlowDoneAsync" />
+                </div>
+            </div>
+        }
+        @if (showingFlowGoto)
+        {
+            <div class="flow-modal" role="dialog" aria-modal="true" aria-label="报告流程流转"
+                 @onclick="CloseFlowDialogs">
+                <div class="flow-modal-panel" @onclick:stopPropagation="true">
+                    <FlowDialog EntityId="ReportId" EntityName="报告" Mode="goto"
+                                Operations="FlowService"
+                                OnClosed="CloseFlowDialogs"
+                                OnDone="OnFlowDoneAsync" />
+                </div>
+            </div>
+        }
+
         @if (!IsNew && Permissions.CanDelete("003002002"))
         {
             <div class="danger-zone">
@@ -154,6 +243,11 @@
     private bool initialized;
     private int currentUserId;
     private ProjectBrief? selectedProject;
+    private ReportFlowState? flow;
+    private bool showingFlowStart;
+    private bool showingFlowGoto;
+    private bool startNeedsConfirm;
+    private bool projectHandler;
 
     private bool IsNew => ReportId == 0;
     private bool ReceiptOnly => selectedProject is { Status: 94 } && !Permissions.IsProjectChangeUser;
@@ -195,8 +289,129 @@
             if (selectedProject is not null)
             {
                 subServiceTypes = await Service.GetSubServiceTypesAsync(selectedProject.ServiceTypeId);
+                projectHandler = await FlowService.IsProjectCurrentHandlerAsync(
+                    selectedProject.ProjectId, currentUserId);
             }
+
+            await ReloadFlowAsync();
         }
+    }
+
+    // ---- 报告流程（移植 WPF ProjectReportWindow 的进度/历史/启动/流转） ----
+
+    /// <summary>流程状态说明：历史数据 / 未启动 / 当前节点与待处理人 / 已结束。</summary>
+    private string FlowStateText => flow is null ? "" :
+        !flow.HasGuid ? "历史数据，无流程信息" :
+        !flow.HasRecords ? "流程未启动" :
+        flow.HasCurrent ? $"当前节点：{flow.CurrentNodeName}    待处理人：{flow.CurrentToDoUser}" :
+        "流程已结束";
+
+    /// <summary>报告字段/流程启动的可编辑门禁（移植 WPF CanModify）：
+    /// 角色权限位 + 项目状态 90/92/93/94 + （未开始/完成，或项目修改角色，或项目当前处理人）。</summary>
+    private bool FlowEditable =>
+        Permissions.CanModify("003002002")
+        && selectedProject is not null
+        && selectedProject.Status is 90 or 92 or 93 or 94
+        && (selectedProject.Status is 90 or 94 || Permissions.IsProjectChangeUser || projectHandler);
+
+    private bool canStartFlow => FlowEditable && flow is { HasRecords: false };
+    private bool canGotoFlow => flow is { HasCurrent: true }
+        && ReportFlowService.IsCurrentHandler(flow, currentUserId);
+
+    private async Task ReloadFlowAsync()
+    {
+        try
+        {
+            flow = await FlowService.LoadAsync(ReportId);
+        }
+        catch (Exception)
+        {
+            error = "加载报告流程失败，请稍后重试。";
+        }
+    }
+
+    private async Task RequestStartFlow()
+    {
+        error = null;
+        // WPF：已有状态但无流程记录时，启动会把状态重置为“进行”，先确认。
+        if (model.Status != 90)
+        {
+            startNeedsConfirm = true;
+            return;
+        }
+        await StartFlowAsync();
+    }
+
+    private async Task StartFlowAsync()
+    {
+        startNeedsConfirm = false;
+        if (!await TrySaveForFlowAsync()) return;
+        showingFlowStart = true;
+    }
+
+    private async Task RequestGotoFlow()
+    {
+        error = null;
+        if (flow is null || !ReportFlowService.IsCurrentHandler(flow, currentUserId)) return;
+        // WPF：流转前先保存表单（仅在字段仍可编辑时）。
+        if (FlowEditable && !await TrySaveForFlowAsync()) return;
+        showingFlowGoto = true;
+    }
+
+    /// <summary>启动/流转前保存表单（等价 WPF TrySaveReport）；失败时不进入流程对话框。</summary>
+    private async Task<bool> TrySaveForFlowAsync()
+    {
+        if (!FlowEditable) return false;
+
+        model.AccountantLeader = string.Join(",", selectedSigners);
+        var result = await Service.SaveAsync(model, Permissions, currentUserId);
+        if (result.Status != SaveReportStatus.Ok)
+        {
+            error = result.Status switch
+            {
+                SaveReportStatus.ProjectRequired => "请选择所属项目。",
+                SaveReportStatus.ProjectNotFound => "项目不存在。",
+                SaveReportStatus.ReportNotFound => "报告不存在。",
+                SaveReportStatus.StatusDenied => "当前项目状态或处理人不允许修改报告。",
+                SaveReportStatus.InvalidInput => "报告份数须在 0–999 之间，防伪编号不超过 20 字符，子编号不超过 500 字符。",
+                SaveReportStatus.NumberConflict => "报告编号生成冲突，请稍后重试。",
+                SaveReportStatus.Forbidden => "没有保存权限。",
+                _ => "保存失败，请稍后重试。",
+            };
+            return false;
+        }
+
+        var reloaded = await Service.LoadAsync(ReportId);
+        if (reloaded is not null)
+        {
+            model = reloaded;
+            selectedSigners = ParseCsv(reloaded.AccountantLeader);
+        }
+        return true;
+    }
+
+    private async Task OnFlowDoneAsync()
+    {
+        CloseFlowDialogs();
+        // 流程节点可能改变报告状态；重新加载报告与流程进度。
+        var reloaded = await Service.LoadAsync(ReportId);
+        if (reloaded is not null)
+        {
+            model = reloaded;
+            selectedSigners = ParseCsv(reloaded.AccountantLeader);
+        }
+        if (selectedProject is not null)
+        {
+            projectHandler = await FlowService.IsProjectCurrentHandlerAsync(
+                selectedProject.ProjectId, currentUserId);
+        }
+        await ReloadFlowAsync();
+    }
+
+    private void CloseFlowDialogs()
+    {
+        showingFlowStart = false;
+        showingFlowGoto = false;
     }
 
     private async Task SearchProjectsAsync() =>
