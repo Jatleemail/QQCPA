@@ -1,0 +1,209 @@
+@page "/finance/payables"
+@attribute [Authorize]
+@using QQCPA.Server.Features.UC016_Payable
+@inject PayableListQuery Query
+@inject PermissionService Permissions
+@inject NavigationManager Navigation
+
+<PageTitle>付款管理</PageTitle>
+
+@if (!HasAccess)
+{
+    <div class="auth-error">没有付款管理模块的查看权限。</div>
+}
+else
+{
+    <div class="list-page">
+        <div class="list-toolbar">
+            <DxTextBox @bind-Text="keyword" NullText="实付内容" CssClass="toolbar-grow" />
+            <DxButton Text="查询" Click="SearchAsync" RenderStyle="ButtonRenderStyle.Primary" />
+            <button type="button" class="filter-toggle" @onclick="() => filtersOpen = !filtersOpen">筛选</button>
+            @if (CanCreate)
+            {
+                <a class="create-button" href="/finance/payables/new">+ 新增实付</a>
+            }
+        </div>
+
+        <FinanceTabBar Tabs="@Tabs" ActiveKey="@activeTab" ActiveKeyChanged="@SwitchTabAsync" />
+
+        @if (filtersOpen)
+        {
+            <div class="filters-extra">
+                <DxTextBox @bind-Text="serialNumber" NullText="流水号" />
+                @if (activeTab == "details")
+                {
+                    <DxTextBox @bind-Text="projectKeyword" NullText="项目名称 / 编号" />
+                }
+                <DxComboBox Data="@Institutions" @bind-Value="institutionId"
+                            TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                            NullText="机构" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+                <DxComboBox Data="@Accounts" @bind-Value="accountId"
+                            TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                            NullText="账户" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+                <DxDateEdit @bind-Date="dateFrom" NullText="付款日期起" />
+                <DxDateEdit @bind-Date="dateTo" NullText="付款日期止" />
+            </div>
+        }
+
+        <div class="list-rows">
+            @if (loading)
+            {
+                <span class="empty-hint">加载中…</span>
+            }
+            else if (activeTab == "master")
+            {
+                if (masters.Count == 0)
+                {
+                    <span class="empty-hint">没有匹配的实付记录</span>
+                }
+                @foreach (var row in masters)
+                {
+                    <a class="ledger-row" href="@($"/finance/payables/{row.RealPayableId}/edit")">
+                        <div class="ledger-row-main">
+                            <span class="ledger-row-title">@row.Title</span>
+                            <span class="ledger-row-meta">@FormatDate(row.PayableTime) · @row.WayName · @row.InstitutionName</span>
+                            <span class="ledger-row-meta">@row.AccountInfo · 收款对象 @row.PayableTarget</span>
+                        </div>
+                        <div class="ledger-amount">@Money(row.Amount)</div>
+                    </a>
+                }
+            }
+            else
+            {
+                if (details.Count == 0)
+                {
+                    <span class="empty-hint">没有匹配的已付记录</span>
+                }
+                @foreach (var row in details)
+                {
+                    <a class="ledger-row" href="@($"/finance/payables/{row.RealPayableId}/edit")">
+                        <div class="ledger-row-main">
+                            <span class="ledger-row-title">@row.Number · @row.Title</span>
+                            <span class="ledger-row-meta">@row.ProjectName · @row.ContractName · @row.PayTypeName</span>
+                            <span class="ledger-row-meta">@FormatDate(row.PayableTime) · 实付 @row.RealPayableTitle</span>
+                        </div>
+                        <div class="ledger-amount">@Money(row.Amount)</div>
+                    </a>
+                }
+            }
+        </div>
+
+        <div class="list-footer">
+            <span class="list-count">共 @totalCount 条</span>
+            @if (activeTab == "master")
+            {
+                <span class="list-count">实付合计 @Money(sumAmount)</span>
+            }
+            <DxPager PageCount="@PageCount" ActivePageIndex="@pageIndex"
+                     ActivePageIndexChanged="@OnPageChanged" VisibleNumericButtonCount="5" />
+        </div>
+    </div>
+}
+
+@code {
+    private const int PageSize = 20;
+
+    private static readonly IReadOnlyList<(string Key, string Text)> Tabs = new List<(string, string)>
+    {
+        ("master", "实付列表"),
+        ("details", "已付列表"),
+    };
+
+    private string activeTab = "master";
+    private string? keyword;
+    private string? serialNumber;
+    private string? projectKeyword;
+    private byte? institutionId;
+    private int? accountId;
+    private DateTime? dateFrom;
+    private DateTime? dateTo;
+    private int pageIndex;
+    private int totalCount;
+    private decimal sumAmount;
+    private bool filtersOpen;
+    private bool loading = true;
+    private bool initialized;
+    private string? error;
+    private IReadOnlyList<PayableMasterRow> masters = Array.Empty<PayableMasterRow>();
+    private IReadOnlyList<PayableDetailRow> details = Array.Empty<PayableDetailRow>();
+    private PayableLookups? lookups;
+
+    private bool HasAccess => Permissions.CanLook("004004");
+    private bool CanCreate => Permissions.CanCreate("004004002") || Permissions.CanCreate("004004");
+    private int PageCount => Math.Max(1, (int)Math.Ceiling(totalCount / (double)PageSize));
+    private IReadOnlyList<LookupItem> Institutions => lookups?.Institutions ?? Array.Empty<LookupItem>();
+    private IReadOnlyList<LookupItem> Accounts => lookups?.Accounts ?? Array.Empty<LookupItem>();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (initialized) return;
+        initialized = true;
+
+        if (!HasAccess)
+        {
+            Navigation.NavigateTo("/no-access", forceLoad: true);
+            return;
+        }
+
+        lookups = await Query.GetLookupsAsync();
+        await LoadAsync();
+    }
+
+    private async Task SwitchTabAsync(string key)
+    {
+        if (activeTab == key) return;
+        activeTab = key;
+        pageIndex = 0;
+        await LoadAsync();
+    }
+
+    private async Task SearchAsync()
+    {
+        pageIndex = 0;
+        await LoadAsync();
+    }
+
+    private async Task OnPageChanged(int index)
+    {
+        pageIndex = index;
+        await LoadAsync();
+    }
+
+    private PayableListRequest BuildRequest()
+        => new(keyword, serialNumber, institutionId, accountId, dateFrom, dateTo,
+            projectKeyword, pageIndex * PageSize, PageSize);
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            var request = BuildRequest();
+            if (activeTab == "master")
+            {
+                var result = await Query.ExecuteMasterAsync(request, Permissions);
+                masters = result.Items;
+                totalCount = result.TotalCount;
+                sumAmount = await Query.SumMasterAsync(request, Permissions);
+            }
+            else
+            {
+                var result = await Query.ExecuteDetailsAsync(request, Permissions);
+                details = result.Items;
+                totalCount = result.TotalCount;
+            }
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private static string Money(decimal? value) => (value ?? 0).ToString("N2");
+    private static string FormatDate(DateTime? value) => value?.ToString("yyyy-MM-dd") ?? "";
+}
