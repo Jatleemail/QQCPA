@@ -178,6 +178,37 @@ public class CollectionEditServiceTests
     }
 
     [Fact]
+    public async Task Edit_rejects_foreign_detail_id()
+    {
+        await using var db = TestDb.Create();
+        await using var tx = await db.Database.BeginTransactionAsync();
+
+        var service = Service(db);
+        var masterA = await service.SaveAsync(
+            Model(100m, (ProjectA, ContractA, 100m)), Permissions("004002001:LCUD"), 211);
+        var masterB = await service.SaveAsync(
+            Model(100m, (ProjectB, ContractB, 100m)), Permissions("004002001:LCUD"), 211);
+
+        var foreignId = await db.FinaHasReceiveds.AsNoTracking()
+            .Where(h => h.RealCollectionId == masterB.Id)
+            .Select(h => h.HasReceivedId)
+            .FirstAsync();
+
+        var loaded = await service.LoadAsync(masterA.Id);
+        loaded!.Details = new List<CollectionSplitModel>
+        {
+            new(foreignId, ProjectB, ContractB, 100m, null, null, "伪造"),
+        };
+
+        var result = await service.SaveAsync(loaded, Permissions("004002001:LCUD"), 211);
+
+        Assert.Equal(FinanceSaveStatus.ValidationError, result.Status);
+        Assert.Contains("不属于当前实收单", result.Error);
+
+        await tx.RollbackAsync();
+    }
+
+    [Fact]
     public async Task Permission_is_required_for_create_and_delete()
     {
         await using var db = TestDb.Create();

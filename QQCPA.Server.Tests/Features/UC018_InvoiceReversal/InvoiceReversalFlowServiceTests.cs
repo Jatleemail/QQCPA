@@ -98,15 +98,86 @@ public class InvoiceReversalFlowServiceTests
     }
 
     [Fact]
+    public async Task Flow_end_rolls_back_when_reversal_completion_fails()
+    {
+        await using var db = TestDb.Create();
+
+        var invoice = new FinaInvoice
+        {
+            Title = $"ZZTEST-ROLLBACK-{Guid.NewGuid():N}",
+            Amount = 100m,
+            CustomerId = 0,
+            ContractId = 51717,
+            Status = InvoiceStatusService.Completed,
+            CreateTime = DateTime.Now,
+            CreateUserId = UserId,
+        };
+        db.FinaInvoices.Add(invoice);
+        await db.SaveChangesAsync();
+
+        var guid = Guid.NewGuid().ToString().ToUpperInvariant();
+        var reversal = new FinaInvoiceReversal
+        {
+            Title = $"ZZTEST-ROLLBACK-REV-{Guid.NewGuid():N}",
+            OriginalInvoiceId = 999999, // 故意制造“原发票不存在”
+            Amount = 100m,
+            Reason = "测试",
+            Status = InvoiceStatusService.Apply,
+            TransationGuid = guid,
+            CreateTime = DateTime.Now,
+            CreateUserId = UserId,
+        };
+        db.FinaInvoiceReversals.Add(reversal);
+        await db.SaveChangesAsync();
+
+        try
+        {
+            var service = Service(db);
+            Assert.True((await service.StartAsync(reversal.ReversalId, UserId, ReversalFlowId, null)).Success);
+            Assert.True((await service.GotoAsync(reversal.ReversalId, UserId,
+                (await service.GetCurrentInfoAsync(reversal.ReversalId))!.NextNodes.Single().NodeId, null)).Success);
+            Assert.True((await service.GotoAsync(reversal.ReversalId, UserId,
+                (await service.GetCurrentInfoAsync(reversal.ReversalId))!.NextNodes.Single().NodeId, null)).Success);
+
+            var ended = await service.GotoAsync(reversal.ReversalId, UserId, null, null);
+
+            Assert.False(ended.Success);
+            Assert.Contains("原发票不存在", ended.Error);
+
+            var after = await db.FinaInvoiceReversals.AsNoTracking()
+                .FirstAsync(r => r.ReversalId == reversal.ReversalId);
+            Assert.Equal(InvoiceStatusService.Apply, after.Status);
+            Assert.True(await db.FlowDealTransations.AsNoTracking()
+                .AnyAsync(t => t.TransationGuid == guid && t.IsCurrentDeal));
+        }
+        finally
+        {
+            var transIds = await db.FlowDealTransations.AsNoTracking()
+                .Where(t => t.TransationGuid == guid)
+                .Select(t => t.TransationId)
+                .ToListAsync();
+            await db.FlowOpinions.Where(o => transIds.Contains(o.TransationId ?? 0))
+                .ExecuteDeleteAsync();
+            await db.FlowDealTransations.Where(t => t.TransationGuid == guid)
+                .ExecuteDeleteAsync();
+            await db.FinaInvoiceReversals.Where(r => r.ReversalId == reversal.ReversalId)
+                .ExecuteDeleteAsync();
+            await db.FinaInvoices.Where(i => i.InvoiceId == invoice.InvoiceId)
+                .ExecuteDeleteAsync();
+        }
+    }
+
+    [Fact]
     public async Task Goto_rejects_user_who_is_not_current_handler()
     {
         await using var db = TestDb.Create();
         await using var tx = await db.Database.BeginTransactionAsync();
 
         var (reversalId, _, _) = await CreateAsync(db);
-        var service = new InvoiceReversalFlowService(db);
-        Assert.True((await service.StartAsync(reversalId, UserId, ReversalFlowId, null)).Success);
+        Assert.True((await Service(db).StartAsync(reversalId, UserId, ReversalFlowId, null)).Success);
 
+        // 非超级用户、且不是当前处理人（999）→ 拒绝
+        var service = new InvoiceReversalFlowService(db);
         var current = await service.GetCurrentInfoAsync(reversalId);
         var next = Assert.Single(current!.NextNodes);
 

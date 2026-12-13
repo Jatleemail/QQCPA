@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using QQCPA.Server.Features.UC014_ProjectFinanceSummary;
 using QQCPA.Server.Services.Auth;
+using QQCPA.Server.Services.Finance;
 
 namespace QQCPA.Server.Controllers;
 
@@ -52,16 +53,24 @@ public sealed class FinanceExportController : Controller
             Skip: 0,
             Take: 100);
 
-        var rows = await _summaryQuery.ExportAsync(request, _permissions);
+        IReadOnlyList<ProjectFinanceSummaryRow> rows;
+        try
+        {
+            rows = await _summaryQuery.ExportAsync(request, _permissions);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
 
         var csv = new StringBuilder();
         csv.AppendLine("项目编号,项目名称,年度,应收金额,已收金额,未收金额,收款结算,应付金额,已付金额,未付金额,付款结算,绩效");
         foreach (var row in rows)
         {
             csv.AppendLine(string.Join(",",
-                Escape(row.ProjectNumber),
-                Escape(row.Name),
-                Escape(row.Annual),
+                FinanceCsv.Escape(row.ProjectNumber),
+                FinanceCsv.Escape(row.Name),
+                FinanceCsv.Escape(row.Annual),
                 row.AccountReceiveable.ToString("F2"),
                 row.HasAmount.ToString("F2"),
                 row.NotHasAmount.ToString("F2"),
@@ -78,13 +87,5 @@ public sealed class FinanceExportController : Controller
             .ToArray();
         return File(bytes, "text/csv; charset=utf-8",
             $"项目财务汇总_{DateTime.Now:yyyyMMdd}.csv");
-    }
-
-    private static string Escape(string? value)
-    {
-        var text = value ?? string.Empty;
-        return text.Contains('"') || text.Contains(',') || text.Contains('\n')
-            ? "\"" + text.Replace("\"", "\"\"") + "\""
-            : text;
     }
 }

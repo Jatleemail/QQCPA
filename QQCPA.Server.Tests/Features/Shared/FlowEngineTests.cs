@@ -164,6 +164,46 @@ public class FlowEngineTests
     }
 
     [Fact]
+    public async Task Start_rejects_non_creator()
+    {
+        await using var db = TestDb.Create();
+        await using var tx = await db.Database.BeginTransactionAsync();
+
+        var (projectId, flowId, _) = await CreateProjectWithFlowAsync(db);
+        var service = new FlowActionService(db);
+
+        var denied = await service.StartAsync(projectId, 212, flowId, null);
+
+        Assert.False(denied.Success);
+        Assert.Contains("没有启动流程的权限", denied.Error);
+
+        await tx.RollbackAsync();
+    }
+
+    [Fact]
+    public async Task Goto_rejects_next_node_outside_current_options()
+    {
+        await using var db = TestDb.Create();
+        await using var tx = await db.Database.BeginTransactionAsync();
+
+        var (projectId, flowId, _) = await CreateProjectWithFlowAsync(db);
+        var service = new FlowActionService(db);
+        Assert.True((await service.StartAsync(projectId, UserId, flowId, null)).Success);
+
+        var startNodeId = await db.FlowNodes.AsNoTracking()
+            .Where(n => n.NodeName == "ZZTEST 开始")
+            .Select(n => n.NodeId)
+            .FirstAsync();
+
+        var denied = await service.GotoAsync(projectId, UserId, startNodeId, null);
+
+        Assert.False(denied.Success);
+        Assert.Contains("可选范围", denied.Error);
+
+        await tx.RollbackAsync();
+    }
+
+    [Fact]
     public async Task Start_candidates_narrow_by_module_and_service_type()
     {
         await using var db = TestDb.Create();

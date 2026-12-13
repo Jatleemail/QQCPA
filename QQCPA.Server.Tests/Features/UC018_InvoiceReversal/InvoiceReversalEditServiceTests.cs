@@ -197,6 +197,45 @@ public class InvoiceReversalEditServiceTests
     }
 
     [Fact]
+    public async Task Validate_rejects_red_invoice()
+    {
+        await using var db = TestDb.Create();
+        await using var tx = await db.Database.BeginTransactionAsync();
+
+        var invoice = await CreateInvoiceAsync(db);
+        await db.FinaInvoices.Where(i => i.InvoiceId == invoice.InvoiceId)
+            .ExecuteUpdateAsync(s => s.SetProperty(i => i.Amount, -100m));
+        db.ChangeTracker.Clear();
+
+        var error = await Service(db).ValidateAsync(invoice.InvoiceId, null);
+
+        Assert.NotNull(error);
+        Assert.Contains("红字发票", error);
+
+        await tx.RollbackAsync();
+    }
+
+    [Fact]
+    public async Task Save_rejects_invoice_from_other_project_contract()
+    {
+        await using var db = TestDb.Create();
+        await using var tx = await db.Database.BeginTransactionAsync();
+
+        var invoice = await CreateInvoiceAsync(db);
+        var model = Model(invoice.InvoiceId);
+
+        // 项目 53006 的合同是 51714，而测试发票属于 51717。
+        model.ProjectId = 53006;
+
+        var result = await Service(db).SaveAsync(model, Permissions("004005:LCUD"), 211);
+
+        Assert.Equal(FinanceSaveStatus.ValidationError, result.Status);
+        Assert.Contains("不属于该项目", result.Error);
+
+        await tx.RollbackAsync();
+    }
+
+    [Fact]
     public async Task Complete_sets_original_276_and_creates_red_invoice()
     {
         await using var db = TestDb.Create();

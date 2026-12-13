@@ -82,6 +82,14 @@ public sealed class InvoiceFlowService : IFlowDialogOperations, IFlowEntityAdapt
         if (invoice is not null) invoice.Status = status;
     }
 
+    public async Task<bool> CanStartAsync(int entityId, int userId)
+    {
+        var invoice = await _db.FinaInvoices.AsNoTracking()
+            .FirstOrDefaultAsync(i => i.InvoiceId == entityId);
+        return invoice is not null
+               && (invoice.CreateUserId == userId || _permissions.IsSuperUser);
+    }
+
     public async Task<bool> CanActAsync(int entityId, int userId)
         => await IsCurrentHandlerAsync(entityId, userId) || _permissions.IsSuperUser;
 
@@ -90,5 +98,6 @@ public sealed class InvoiceFlowService : IFlowDialogOperations, IFlowEntityAdapt
     public Task<string?> AfterEnterNodeAsync(int entityId, FlowNode? node, string guid)
         => Task.FromResult<string?>(null);
 
-    public Task OnFlowEndedAsync(int entityId, string guid, int userId) => Task.CompletedTask;
+    public Task<string?> OnFlowEndedAsync(int entityId, string guid, int userId)
+        => Task.FromResult<string?>(null);
 }

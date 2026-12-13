@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using QQCPA.Server.Data;
 using QQCPA.Server.Data.Entities;
 using QQCPA.Server.Features.UC012_ProjectDetail;
@@ -51,11 +52,14 @@ public sealed class CollectionEditService
 {
     private readonly SageLightDbContext _db;
     private readonly AuditLogService _audit;
+    private readonly ILogger<CollectionEditService>? _logger;
 
-    public CollectionEditService(SageLightDbContext db, AuditLogService audit)
+    public CollectionEditService(
+        SageLightDbContext db, AuditLogService audit, ILogger<CollectionEditService>? logger = null)
     {
         _db = db;
         _audit = audit;
+        _logger = logger;
     }
 
     public async Task<CollectionEditModel?> LoadAsync(int id)
@@ -120,15 +124,37 @@ public sealed class CollectionEditService
         if (periodError is not null)
             return new FinanceSaveResult(FinanceSaveStatus.ValidationError, periodError, 0);
 
-        var receivableError = await CollectionSplitRules.ValidateProjectReceivableAsync(
-            _db, entries, model.RealCollectionId);
-        if (receivableError is not null)
-            return new FinanceSaveResult(FinanceSaveStatus.ValidationError, receivableError, 0);
-
         var ownsTransaction = _db.Database.CurrentTransaction is null;
-        await using var tx = ownsTransaction ? await _db.Database.BeginTransactionAsync() : null;
+        await using var tx = ownsTransaction
+            ? await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable)
+            : null;
         try
         {
+            // 剩余额度必须在事务内以可串行化隔离级别复核，避免并发保存同时通过校验。
+            var receivableError = await CollectionSplitRules.ValidateProjectReceivableAsync(
+                _db, entries, model.RealCollectionId);
+            if (receivableError is not null)
+            {
+                if (ownsTransaction) await tx!.RollbackAsync();
+                return new FinanceSaveResult(FinanceSaveStatus.ValidationError, receivableError, 0);
+            }
+
+            if (model.Details.Any(d => d.HasReceivedId > 0))
+            {
+                var existingIds = model.RealCollectionId > 0
+                    ? await _db.FinaHasReceiveds.AsNoTracking()
+                        .Where(h => h.RealCollectionId == model.RealCollectionId)
+                        .Select(h => h.HasReceivedId)
+                        .ToListAsync()
+                    : new List<int>();
+                if (model.Details.Any(d => d.HasReceivedId > 0 && !existingIds.Contains(d.HasReceivedId)))
+                {
+                    if (ownsTransaction) await tx!.RollbackAsync();
+                    return new FinanceSaveResult(FinanceSaveStatus.ValidationError,
+                        "明细不存在或不属于当前实收单。", 0);
+                }
+            }
+
             FinaRealCollection master;
             if (isNew)
             {
@@ -225,7 +251,9 @@ public sealed class CollectionEditService
         catch (Exception ex)
         {
             if (ownsTransaction) await tx!.RollbackAsync();
-            return new FinanceSaveResult(FinanceSaveStatus.ValidationError, ex.Message, 0);
+            _logger?.LogError(ex, "保存实收失败：RealCollectionId={Id}", model.RealCollectionId);
+            return new FinanceSaveResult(FinanceSaveStatus.ValidationError,
+                "保存失败，请稍后重试。", 0);
         }
     }
 

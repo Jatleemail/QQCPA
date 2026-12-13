@@ -110,6 +110,17 @@ public sealed class InvoiceReversalEditService
         if (project is null)
             return new FinanceSaveResult(FinanceSaveStatus.ValidationError, "项目不存在。", 0);
 
+        var original = await _db.FinaInvoices.AsNoTracking()
+            .FirstOrDefaultAsync(i => i.InvoiceId == model.OriginalInvoiceId);
+        if (original is null)
+            return new FinanceSaveResult(FinanceSaveStatus.ValidationError, "发票不存在。", 0);
+        if ((original.Amount ?? 0) <= 0)
+            return new FinanceSaveResult(FinanceSaveStatus.ValidationError,
+                "红字发票不能再次冲销。", 0);
+        if (original.ContractId != project.ContractId)
+            return new FinanceSaveResult(FinanceSaveStatus.ValidationError,
+                "所选发票不属于该项目。", 0);
+
         var validation = await ValidateAsync(model.OriginalInvoiceId, isNew ? null : model.ReversalId);
         if (validation is not null)
             return new FinanceSaveResult(FinanceSaveStatus.ValidationError, validation, 0);
@@ -192,6 +203,7 @@ public sealed class InvoiceReversalEditService
         var invoice = await _db.FinaInvoices.AsNoTracking()
             .FirstOrDefaultAsync(i => i.InvoiceId == invoiceId);
         if (invoice is null) return "发票不存在";
+        if ((invoice.Amount ?? 0) <= 0) return "红字发票不能再次冲销";
         if (invoice.Status != InvoiceStatusService.Completed)
             return "只有已开具完成的发票可以冲销";
 

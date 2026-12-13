@@ -90,6 +90,9 @@ public sealed class InvoiceReversalFlowService : IFlowDialogOperations, IFlowEnt
         if (reversal is not null) reversal.Status = status;
     }
 
+    public Task<bool> CanStartAsync(int entityId, int userId)
+        => Task.FromResult(_permissions.CanModify("004005") || _permissions.IsSuperUser);
+
     public async Task<bool> CanActAsync(int entityId, int userId)
         => await IsCurrentHandlerAsync(entityId, userId) || _permissions.IsSuperUser;
 
@@ -98,15 +101,21 @@ public sealed class InvoiceReversalFlowService : IFlowDialogOperations, IFlowEnt
     public Task<string?> AfterEnterNodeAsync(int entityId, FlowNode? node, string guid)
         => Task.FromResult<string?>(null);
 
-    public async Task OnFlowEndedAsync(int entityId, string guid, int userId)
+    public async Task<string?> OnFlowEndedAsync(int entityId, string guid, int userId)
     {
         var reversal = await _db.FinaInvoiceReversals
             .FirstOrDefaultAsync(r => r.TransationGuid == guid);
-        if (reversal is null) return;
+        if (reversal is null) return "冲销记录不存在。";
+
+        // 先确认原发票存在，避免把冲销单置 251 后才发现无法完成。
+        var original = await _db.FinaInvoices.AsNoTracking()
+            .FirstOrDefaultAsync(i => i.InvoiceId == reversal.OriginalInvoiceId);
+        if (original is null) return "冲销完成失败：原发票不存在。";
 
         reversal.Status = InvoiceStatusService.Completed;
         await _db.SaveChangesAsync();
 
-        await _completion.CompleteAsync(guid, userId);
+        var completed = await _completion.CompleteAsync(guid, userId);
+        return completed ? null : "冲销完成失败：红字发票未生成。";
     }
 }

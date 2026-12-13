@@ -105,6 +105,13 @@ public sealed class FlowActionService : IFlowDialogOperations, IFlowEntityAdapte
         await _db.SaveChangesAsync();
     }
 
+    public async Task<bool> CanStartAsync(int entityId, int userId)
+    {
+        var project = await FindProjectAsync(entityId);
+        return project is not null
+               && (project.CreateUserId == userId || _permissions.IsProjectChangeUser);
+    }
+
     public async Task<bool> CanActAsync(int entityId, int userId)
         => await IsCurrentHandlerAsync(entityId, userId) || _permissions.IsProjectChangeUser;
 
@@ -117,7 +124,8 @@ public sealed class FlowActionService : IFlowDialogOperations, IFlowEntityAdapte
     public Task<string?> AfterEnterNodeAsync(int entityId, FlowNode? node, string guid)
         => GenerateNumbersIfNeededAsync(node, guid);
 
-    public Task OnFlowEndedAsync(int entityId, string guid, int userId) => Task.CompletedTask;
+    public Task<string?> OnFlowEndedAsync(int entityId, string guid, int userId)
+        => Task.FromResult<string?>(null);
 
     /// <summary>
     /// 同步业务记录状态（复刻老系统 spSetRecordStatus）。本项目流程只写 003002001 → Proj_BaseInfo.Status；

@@ -17,6 +17,9 @@ public interface IFlowEntityAdapter
 
     Task SyncStatusAsync(int? flowId, int? nodeId, string guid);
 
+    /// <summary>当前用户是否有权启动该流程。</summary>
+    Task<bool> CanStartAsync(int entityId, int userId);
+
     /// <summary>当前用户是否有权推进/退回该流程（当前处理人，或该实体的特权用户）。</summary>
     Task<bool> CanActAsync(int entityId, int userId);
 
@@ -26,6 +29,6 @@ public interface IFlowEntityAdapter
     /// <summary>进入节点后的动作（项目编号生成等）；返回 null 表示成功。</summary>
     Task<string?> AfterEnterNodeAsync(int entityId, FlowNode? node, string guid);
 
-    /// <summary>流程结束（无下一节点）后的动作（冲销完成等）。</summary>
-    Task OnFlowEndedAsync(int entityId, string guid, int userId);
+    /// <summary>流程结束（无下一节点）后的动作（冲销完成等）；返回 null 表示成功。</summary>
+    Task<string?> OnFlowEndedAsync(int entityId, string guid, int userId);
 }

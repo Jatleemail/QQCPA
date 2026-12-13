@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using QQCPA.Server.Data;
 using QQCPA.Server.Data.Entities;
 using QQCPA.Server.Features.UC012_ProjectDetail;
@@ -50,11 +51,14 @@ public sealed class PayableEditService
 {
     private readonly SageLightDbContext _db;
     private readonly AuditLogService _audit;
+    private readonly ILogger<PayableEditService>? _logger;
 
-    public PayableEditService(SageLightDbContext db, AuditLogService audit)
+    public PayableEditService(
+        SageLightDbContext db, AuditLogService audit, ILogger<PayableEditService>? logger = null)
     {
         _db = db;
         _audit = audit;
+        _logger = logger;
     }
 
     public async Task<PayableEditModel?> LoadAsync(int id)
@@ -110,11 +114,6 @@ public sealed class PayableEditService
         if (entryError is not null)
             return new FinanceSaveResult(FinanceSaveStatus.ValidationError, entryError, 0);
 
-        var payableError = await PayableSplitRules.ValidateProjectPayableAsync(
-            _db, entries, model.RealPayableId);
-        if (payableError is not null)
-            return new FinanceSaveResult(FinanceSaveStatus.ValidationError, payableError, 0);
-
         var projectIds = entries.Where(e => e.ProjectId != null)
             .Select(e => e.ProjectId!.Value).Distinct().ToList();
         var projects = await _db.ProjBaseInfos.AsNoTracking()
@@ -122,9 +121,35 @@ public sealed class PayableEditService
             .ToDictionaryAsync(p => p.ProjectId, p => new { p.Name, p.ContractId });
 
         var ownsTransaction = _db.Database.CurrentTransaction is null;
-        await using var tx = ownsTransaction ? await _db.Database.BeginTransactionAsync() : null;
+        await using var tx = ownsTransaction
+            ? await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable)
+            : null;
         try
         {
+            var payableError = await PayableSplitRules.ValidateProjectPayableAsync(
+                _db, entries, model.RealPayableId);
+            if (payableError is not null)
+            {
+                if (ownsTransaction) await tx!.RollbackAsync();
+                return new FinanceSaveResult(FinanceSaveStatus.ValidationError, payableError, 0);
+            }
+
+            if (model.Details.Any(d => d.HasPayableId > 0))
+            {
+                var existingIds = model.RealPayableId > 0
+                    ? await _db.FinaHasPayables.AsNoTracking()
+                        .Where(h => h.RealPayableId == model.RealPayableId)
+                        .Select(h => h.HasPayableId)
+                        .ToListAsync()
+                    : new List<int>();
+                if (model.Details.Any(d => d.HasPayableId > 0 && !existingIds.Contains(d.HasPayableId)))
+                {
+                    if (ownsTransaction) await tx!.RollbackAsync();
+                    return new FinanceSaveResult(FinanceSaveStatus.ValidationError,
+                        "明细不存在或不属于当前实付单。", 0);
+                }
+            }
+
             FinaRealPayable master;
             if (isNew)
             {
@@ -224,7 +249,9 @@ public sealed class PayableEditService
         catch (Exception ex)
         {
             if (ownsTransaction) await tx!.RollbackAsync();
-            return new FinanceSaveResult(FinanceSaveStatus.ValidationError, ex.Message, 0);
+            _logger?.LogError(ex, "保存实付失败：RealPayableId={Id}", model.RealPayableId);
+            return new FinanceSaveResult(FinanceSaveStatus.ValidationError,
+                "保存失败，请稍后重试。", 0);
         }
     }
 

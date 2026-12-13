@@ -120,52 +120,77 @@ public sealed class FlowEngine
         var entity = await adapter.LoadEntityAsync(entityId);
         if (entity is null) return FlowActionResult.Fail("业务记录不存在。");
 
-        var guid = entity.TransactionGuid;
-        if (string.IsNullOrWhiteSpace(guid))
-        {
-            guid = Guid.NewGuid().ToString().ToUpperInvariant();
-            await adapter.SaveTransactionGuidAsync(entityId, guid);
-        }
-
         var startNode = await _db.FlowNodes.AsNoTracking()
             .FirstOrDefaultAsync(n => n.FlowId == flowId && n.IsStartNode);
         if (startNode is null)
             return FlowActionResult.Fail("所选流程没有配置起始节点，请联系管理员。");
 
-        var startNodeTracked = await _db.FlowNodes.FindAsync(startNode.NodeId);
+        if (!await IsFlowOfModuleAsync(flowId, adapter.ModuleId))
+            return FlowActionResult.Fail("所选流程不属于当前模块。");
+        if (!await adapter.CanStartAsync(entityId, userId))
+            return FlowActionResult.Fail("没有启动流程的权限。");
 
-        var transation = new FlowDealTransation
+        var guid = entity.TransactionGuid;
+        var ownsTransaction = _db.Database.CurrentTransaction is null;
+        await using var tx = ownsTransaction ? await _db.Database.BeginTransactionAsync() : null;
+        try
         {
-            TransationGuid = guid,
-            FlowId = flowId,
-            NodeId = startNode.NodeId,
-            IsCurrentDeal = true,
-            DealFlag = 0,
-            DealUser = "",
-            ToDoUser = string.Join(",", await GetNodeDealUserIdsAsync(startNodeTracked)),
-            CreateTime = DateTime.Now,
-            CreateUserId = userId,
-        };
-        _db.FlowDealTransations.Add(transation);
-        await _db.SaveChangesAsync();
-
-        if (!string.IsNullOrWhiteSpace(opinion))
-        {
-            _db.FlowOpinions.Add(new FlowOpinion
+            if (string.IsNullOrWhiteSpace(guid))
             {
-                TransationId = transation.TransationId,
-                Opinion = opinion,
+                guid = Guid.NewGuid().ToString().ToUpperInvariant();
+                await adapter.SaveTransactionGuidAsync(entityId, guid);
+            }
+
+            if (await _db.FlowDealTransations.AnyAsync(t => t.TransationGuid == guid && t.IsCurrentDeal))
+                return FlowActionResult.Fail("流程已启动，不能重复启动。");
+
+            var startNodeTracked = await _db.FlowNodes.FindAsync(startNode.NodeId);
+
+            var transation = new FlowDealTransation
+            {
+                TransationGuid = guid,
+                FlowId = flowId,
+                NodeId = startNode.NodeId,
+                IsCurrentDeal = true,
+                DealFlag = 0,
+                DealUser = "",
+                ToDoUser = string.Join(",", await GetNodeDealUserIdsAsync(startNodeTracked)),
                 CreateTime = DateTime.Now,
-                UserId = userId,
-            });
+                CreateUserId = userId,
+            };
+            _db.FlowDealTransations.Add(transation);
             await _db.SaveChangesAsync();
+
+            if (!string.IsNullOrWhiteSpace(opinion))
+            {
+                _db.FlowOpinions.Add(new FlowOpinion
+                {
+                    TransationId = transation.TransationId,
+                    Opinion = opinion,
+                    CreateTime = DateTime.Now,
+                    UserId = userId,
+                });
+                await _db.SaveChangesAsync();
+            }
+
+            await adapter.SyncStatusAsync(flowId, startNode.NodeId, guid);
+            await _db.SaveChangesAsync();
+
+            var actionError = await adapter.AfterEnterNodeAsync(entityId, startNodeTracked, guid);
+            if (actionError is not null)
+            {
+                if (ownsTransaction) await tx!.RollbackAsync();
+                return FlowActionResult.Fail(actionError);
+            }
+
+            if (ownsTransaction) await tx!.CommitAsync();
+            return FlowActionResult.Ok();
         }
-
-        await adapter.SyncStatusAsync(flowId, startNode.NodeId, guid);
-        await _db.SaveChangesAsync();
-
-        var actionError = await adapter.AfterEnterNodeAsync(entityId, startNodeTracked, guid);
-        return actionError is null ? FlowActionResult.Ok() : FlowActionResult.Fail(actionError);
+        catch (Exception)
+        {
+            if (ownsTransaction) await tx!.RollbackAsync();
+            return FlowActionResult.Fail("启动流程失败，请稍后重试。");
+        }
     }
 
     public async Task<FlowActionResult> GotoAsync(
@@ -175,70 +200,107 @@ public sealed class FlowEngine
         if (entity?.TransactionGuid is not string guid || guid.Length == 0)
             return FlowActionResult.Fail("业务记录不存在或尚未启动流程。");
 
+        var current = await _db.FlowDealTransations
+            .FirstOrDefaultAsync(t => t.TransationGuid == guid && t.IsCurrentDeal);
+        if (current is null) return FlowActionResult.Fail("未找到当前流程处理记录，流程可能已结束。");
+
         if (!await adapter.CanActAsync(entityId, userId))
             return FlowActionResult.Fail("没有权限处理当前流程节点。");
 
         var validationError = await adapter.BeforeGotoAsync(entityId, guid);
         if (validationError is not null) return FlowActionResult.Fail(validationError);
 
-        var current = await _db.FlowDealTransations
-            .FirstOrDefaultAsync(t => t.TransationGuid == guid && t.IsCurrentDeal);
-        if (current is null) return FlowActionResult.Fail("未找到当前流程处理记录，流程可能已结束。");
-
-        var currentUserId = userId.ToString();
-        if (!(current.DealUser ?? "").Contains(currentUserId))
-            current.DealUser = string.IsNullOrEmpty(current.DealUser)
-                ? currentUserId
-                : current.DealUser + "," + currentUserId;
-        current.DealFlag++;
-        current.CompleteTime = DateTime.Now;
-
-        if (!string.IsNullOrWhiteSpace(opinion))
+        var currentNode = await _db.FlowNodes.AsNoTracking()
+            .FirstOrDefaultAsync(n => n.NodeId == current.NodeId);
+        if (nextNodeId is int id && id > 0)
         {
-            _db.FlowOpinions.Add(new FlowOpinion
+            var allowed = (currentNode?.NextNode ?? "")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(s => int.TryParse(s.Trim(), out var nodeId) ? nodeId : 0)
+                .Where(nodeId => nodeId > 0)
+                .ToList();
+            if (!allowed.Contains(id))
+                return FlowActionResult.Fail("下一节点不在当前节点的可选范围内。");
+        }
+
+        var ownsTransaction = _db.Database.CurrentTransaction is null;
+        await using var tx = ownsTransaction ? await _db.Database.BeginTransactionAsync() : null;
+        try
+        {
+            var currentUserId = userId.ToString();
+            if (!TokenContains(current.DealUser, currentUserId))
+                current.DealUser = string.IsNullOrEmpty(current.DealUser)
+                    ? currentUserId
+                    : current.DealUser + "," + currentUserId;
+            current.DealFlag++;
+            current.CompleteTime = DateTime.Now;
+
+            if (!string.IsNullOrWhiteSpace(opinion))
             {
-                TransationId = current.TransationId,
-                Opinion = opinion,
-                CreateTime = DateTime.Now,
-                UserId = userId,
-            });
-        }
+                _db.FlowOpinions.Add(new FlowOpinion
+                {
+                    TransationId = current.TransationId,
+                    Opinion = opinion,
+                    CreateTime = DateTime.Now,
+                    UserId = userId,
+                });
+            }
 
-        FlowNode? enteredNode = null;
-        var flowEnded = nextNodeId is not int id || id <= 0;
-        if (!flowEnded)
-        {
-            current.IsCurrentDeal = false;
-            enteredNode = await _db.FlowNodes.FindAsync(nextNodeId!.Value);
-            _db.FlowDealTransations.Add(new FlowDealTransation
+            FlowNode? enteredNode = null;
+            var flowEnded = nextNodeId is not int nextId || nextId <= 0;
+            if (!flowEnded)
             {
-                TransationGuid = guid,
-                FlowId = current.FlowId,
-                NodeId = nextNodeId.Value,
-                PreviousTransationId = current.TransationId,
-                IsCurrentDeal = true,
-                DealFlag = 0,
-                DealUser = "",
-                ToDoUser = string.Join(",", await GetNodeDealUserIdsAsync(enteredNode)),
-                CreateTime = DateTime.Now,
-                CreateUserId = userId,
-            });
+                current.IsCurrentDeal = false;
+                enteredNode = await _db.FlowNodes.FindAsync(nextNodeId!.Value);
+                _db.FlowDealTransations.Add(new FlowDealTransation
+                {
+                    TransationGuid = guid,
+                    FlowId = current.FlowId,
+                    NodeId = nextNodeId.Value,
+                    PreviousTransationId = current.TransationId,
+                    IsCurrentDeal = true,
+                    DealFlag = 0,
+                    DealUser = "",
+                    ToDoUser = string.Join(",", await GetNodeDealUserIdsAsync(enteredNode)),
+                    CreateTime = DateTime.Now,
+                    CreateUserId = userId,
+                });
+            }
+            else
+            {
+                current.IsCurrentDeal = false;
+            }
+
+            await _db.SaveChangesAsync();
+
+            await adapter.SyncStatusAsync(current.FlowId, nextNodeId ?? current.NodeId, guid);
+            await _db.SaveChangesAsync();
+
+            if (flowEnded)
+            {
+                var endedError = await adapter.OnFlowEndedAsync(entityId, guid, userId);
+                if (endedError is not null)
+                {
+                    if (ownsTransaction) await tx!.RollbackAsync();
+                    return FlowActionResult.Fail(endedError);
+                }
+            }
+
+            var actionError = await adapter.AfterEnterNodeAsync(entityId, enteredNode, guid);
+            if (actionError is not null)
+            {
+                if (ownsTransaction) await tx!.RollbackAsync();
+                return FlowActionResult.Fail(actionError);
+            }
+
+            if (ownsTransaction) await tx!.CommitAsync();
+            return FlowActionResult.Ok();
         }
-        else
+        catch (Exception)
         {
-            current.IsCurrentDeal = false;
+            if (ownsTransaction) await tx!.RollbackAsync();
+            return FlowActionResult.Fail("流转失败，请稍后重试。");
         }
-
-        await _db.SaveChangesAsync();
-
-        await adapter.SyncStatusAsync(current.FlowId, nextNodeId ?? current.NodeId, guid);
-        await _db.SaveChangesAsync();
-
-        if (flowEnded)
-            await adapter.OnFlowEndedAsync(entityId, guid, userId);
-
-        var actionError = await adapter.AfterEnterNodeAsync(entityId, enteredNode, guid);
-        return actionError is null ? FlowActionResult.Ok() : FlowActionResult.Fail(actionError);
     }
 
     public async Task<FlowActionResult> BackAsync(
@@ -248,60 +310,89 @@ public sealed class FlowEngine
         if (entity?.TransactionGuid is not string guid || guid.Length == 0)
             return FlowActionResult.Fail("业务记录不存在或尚未启动流程。");
 
-        if (!await adapter.CanActAsync(entityId, userId))
-            return FlowActionResult.Fail("没有权限处理当前流程节点。");
-
         var current = await _db.FlowDealTransations
             .FirstOrDefaultAsync(t => t.TransationGuid == guid && t.IsCurrentDeal);
         if (current is null) return FlowActionResult.Fail("未找到当前流程处理记录。");
         if (current.PreviousTransationId == null)
             return FlowActionResult.Fail("当前已是流程第一步，无法退回。");
 
+        if (!await adapter.CanActAsync(entityId, userId))
+            return FlowActionResult.Fail("没有权限处理当前流程节点。");
+
         var prevTrans = await _db.FlowDealTransations.FindAsync(current.PreviousTransationId.Value);
         if (prevTrans is null) return FlowActionResult.Fail("未找到上一步处理记录。");
 
-        var backTrans = new FlowDealTransation
+        var ownsTransaction = _db.Database.CurrentTransaction is null;
+        await using var tx = ownsTransaction ? await _db.Database.BeginTransactionAsync() : null;
+        try
         {
-            TransationGuid = guid,
-            FlowId = current.FlowId,
-            NodeId = prevTrans.NodeId,
-            PreviousTransationId = prevTrans.PreviousTransationId,
-            CompleteTime = null,
-            Reader = prevTrans.Reader,
-            ToDoUser = prevTrans.DealUser,
-            IsCurrentDeal = true,
-            DealFlag = prevTrans.DealFlag,
-            DealUser = userId.ToString(),
-            CreateTime = DateTime.Now,
-            CreateUserId = userId,
-        };
-        _db.FlowDealTransations.Add(backTrans);
-        await _db.SaveChangesAsync();
-
-        if (!string.IsNullOrWhiteSpace(opinion))
-        {
-            _db.FlowOpinions.Add(new FlowOpinion
+            var backTrans = new FlowDealTransation
             {
-                TransationId = backTrans.TransationId,
-                Opinion = opinion,
+                TransationGuid = guid,
+                FlowId = current.FlowId,
+                NodeId = prevTrans.NodeId,
+                PreviousTransationId = prevTrans.PreviousTransationId,
+                CompleteTime = null,
+                Reader = prevTrans.Reader,
+                ToDoUser = string.IsNullOrWhiteSpace(prevTrans.DealUser)
+                    ? prevTrans.ToDoUser
+                    : prevTrans.DealUser,
+                IsCurrentDeal = true,
+                DealFlag = prevTrans.DealFlag,
+                DealUser = userId.ToString(),
                 CreateTime = DateTime.Now,
-                UserId = userId,
-            });
+                CreateUserId = userId,
+            };
+            _db.FlowDealTransations.Add(backTrans);
+            await _db.SaveChangesAsync();
+
+            if (!string.IsNullOrWhiteSpace(opinion))
+            {
+                _db.FlowOpinions.Add(new FlowOpinion
+                {
+                    TransationId = backTrans.TransationId,
+                    Opinion = opinion,
+                    CreateTime = DateTime.Now,
+                    UserId = userId,
+                });
+            }
+
+            current.CompleteTime = DateTime.Now;
+            current.Reader = FilterUser(current.Reader, userId);
+            current.ToDoUser = "";
+            current.IsCurrentDeal = false;
+            current.DealFlag = 1;
+            current.DealUser = userId.ToString();
+
+            await _db.SaveChangesAsync();
+
+            await adapter.SyncStatusAsync(current.FlowId, backTrans.NodeId ?? prevTrans.NodeId, guid);
+            await _db.SaveChangesAsync();
+
+            if (ownsTransaction) await tx!.CommitAsync();
+            return FlowActionResult.Ok();
         }
-
-        current.CompleteTime = DateTime.Now;
-        current.Reader = FilterUser(current.Reader, userId);
-        current.ToDoUser = "";
-        current.IsCurrentDeal = false;
-        current.DealFlag = 1;
-        current.DealUser = userId.ToString();
-
-        await _db.SaveChangesAsync();
-
-        await adapter.SyncStatusAsync(current.FlowId, backTrans.NodeId ?? prevTrans.NodeId, guid);
-        await _db.SaveChangesAsync();
-        return FlowActionResult.Ok();
+        catch (Exception)
+        {
+            if (ownsTransaction) await tx!.RollbackAsync();
+            return FlowActionResult.Fail("退回失败，请稍后重试。");
+        }
     }
+
+    private async Task<bool> IsFlowOfModuleAsync(int flowId, string moduleId)
+    {
+        var formTypeId = await _db.FlowBaseInfos.AsNoTracking()
+            .Where(f => f.FlowId == flowId)
+            .Select(f => (int?)f.FormTypeId)
+            .FirstOrDefaultAsync();
+        if (formTypeId is null) return false;
+
+        return await _db.FlowFormTypes.AsNoTracking()
+            .AnyAsync(ft => ft.FormTypeId == formTypeId && ft.ModuleId == moduleId);
+    }
+
+    private static bool TokenContains(string? csv, string value)
+        => ("," + (csv ?? "") + ",").Contains("," + value + ",");
 
     public async Task<bool> IsCurrentHandlerAsync(IFlowEntityAdapter adapter, int entityId, int userId)
     {
