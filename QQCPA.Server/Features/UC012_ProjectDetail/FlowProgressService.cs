@@ -196,7 +196,8 @@ public static class FlowProgressBuilder
         var toDoUserText = isCurrent && !string.IsNullOrWhiteSpace(currentRow!.ToDoUser)
             ? currentRow.ToDoUser
             : "";
-        var dealUserText = isCompleted && !string.IsNullOrWhiteSpace(lastComplete!.DealUser)
+        var dealUserText = isCompleted && lastComplete is not null
+                           && !string.IsNullOrWhiteSpace(lastComplete.DealUser)
             ? lastComplete.DealUser
             : "";
 
