@@ -16,7 +16,9 @@ builder.Configuration.AddJsonFile("appsettings.local.json", optional: true, relo
 // 部署期存储开关与根覆盖（运维文件，非 publish 内容）：最高优先级。
 builder.Configuration.AddJsonFile("storage.json", optional: true, reloadOnChange: false);
 var storage = StorageSettings.Load(builder.Configuration);
-Console.WriteLine($"存储模式={storage.Mode}");
+Console.WriteLine(
+    $"存储模式={storage.Mode}；Chat={storage.ChatRoot}；ProjectFiles={storage.ProjectFilesRoot}；" +
+    $"Knowledge={storage.KnowledgeRoot}；Legacy={storage.LegacyRoot}");
 
 // ---- FTP 服务（配置与原 Generic Host 版本一致） ----
 var ftpUser = builder.Configuration.GetValue<string>("FtpServer:Username") ?? "qqcpa";
@@ -68,6 +70,7 @@ if (storage.Mode == StorageMode.Cos)
     if (string.IsNullOrEmpty(cosSecretId) || string.IsNullOrEmpty(cosSecretKey))
         throw new InvalidOperationException("COS 密钥未配置：请在 QQCPA.FileServer/appsettings.local.json 填写 Cos:SecretId/SecretKey");
     cosStorage = new CosStorageService(cosBucket, cosRegion, cosSecretId, cosSecretKey);
+    Console.WriteLine($"COS bucket={cosBucket} region={cosRegion}");
 }
 
 ChatUploadService Make(string root, string baseKey) => cosStorage is null

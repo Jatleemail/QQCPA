@@ -332,6 +332,8 @@ public class ChatUploadService
         try { Directory.CreateDirectory(full); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            // Local：目录就是主写入，失败必须让 /mkdir 报错。
+            if (_cos is null || _cosBaseKey is null) throw;
             Console.Error.WriteLine($"本地 mkdir 失败(尽力而为, rel={rel}): {ex.Message}");
         }
         return rel;
@@ -594,6 +596,8 @@ public class ChatUploadService
         try { Directory.CreateDirectory(ResolveWithinProject(projectId, rel)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            // Local：目录就是主写入，失败必须让 /mkdir 报错。
+            if (_cos is null || _cosBaseKey is null) throw;
             Console.Error.WriteLine($"本地 mkdir 失败(尽力而为, rel={rel}): {ex.Message}");
         }
         return rel;

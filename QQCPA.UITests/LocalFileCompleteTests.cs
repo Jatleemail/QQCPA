@@ -56,6 +56,24 @@ public class LocalFileCompleteTests : IDisposable
     }
 
     [Fact]
+    public void LocalCreateDirectory_Failure_Throws()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, "1"));
+        File.WriteAllText(Path.Combine(_root, "1", "blocked"), "x");
+
+        Assert.Throws<IOException>(() => _svc.CreateDirectory(1, "blocked"));
+    }
+
+    [Fact]
+    public void LocalKnowledgeCreateDirectory_Failure_Throws()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, "Knowledge"));
+        File.WriteAllText(Path.Combine(_root, "Knowledge", "blocked"), "x");
+
+        Assert.Throws<IOException>(() => _svc.CreateDirectory("Knowledge/blocked"));
+    }
+
+    [Fact]
     public async Task LocalKnowledgeComplete_Moves()
     {
         const string rel = "Knowledge/File/ServiceSystem/1/a.txt";
