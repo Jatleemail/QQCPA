@@ -1,0 +1,31 @@
+@* 项目详情页签栏：群聊紧随基本信息；财务页签按权限条件显示。 *@
+<nav class="detail-tabs" role="tablist">
+    @foreach (var tab in BuildTabs())
+    {
+        <button type="button"
+                class="detail-tab @(ActiveTab == tab.Key ? "active" : "")"
+                data-tab="@tab.Key"
+                @onclick="() => ActiveTabChanged.InvokeAsync(tab.Key)">@tab.Text</button>
+    }
+</nav>
+
+@code {
+    [Parameter] public IReadOnlyCollection<string> FinanceTabs { get; set; } = Array.Empty<string>();
+    [Parameter] public bool ChatAllowed { get; set; }
+    [Parameter] public string ActiveTab { get; set; } = "basic";
+    [Parameter] public EventCallback<string> ActiveTabChanged { get; set; }
+
+    private IEnumerable<TabDef> BuildTabs()
+    {
+        yield return new("basic", "基本信息");
+        if (ChatAllowed) yield return new("chat", "群聊");
+        if (FinanceTabs.Contains("receiveable")) yield return new("receiveable", "应收信息");
+        if (FinanceTabs.Contains("payable")) yield return new("payable", "应付信息");
+        if (FinanceTabs.Contains("hasReceived")) yield return new("hasReceived", "已收信息");
+        if (FinanceTabs.Contains("hasPayable")) yield return new("hasPayable", "已付信息");
+        if (FinanceTabs.Contains("invoice")) yield return new("invoice", "已开发票");
+        yield return new("reports", "报告信息");
+    }
+
+    private sealed record TabDef(string Key, string Text);
+}

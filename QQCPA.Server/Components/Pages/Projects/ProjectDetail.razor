@@ -87,40 +87,16 @@ else
             </section>
         }
 
-        @* ---- 页签栏 ---- *@
-        <nav class="detail-tabs" role="tablist">
-            <button class="detail-tab @(activeTab == 0 ? "active" : "")" @onclick="() => SwitchTab(0)">基本信息</button>
-            @if (financeTabs.Contains("receiveable"))
-            {
-                <button class="detail-tab @(activeTab == 1 ? "active" : "")" @onclick="() => SwitchTab(1)">应收信息</button>
-            }
-            @if (financeTabs.Contains("payable"))
-            {
-                <button class="detail-tab @(activeTab == 2 ? "active" : "")" @onclick="() => SwitchTab(2)">应付信息</button>
-            }
-            @if (financeTabs.Contains("hasReceived"))
-            {
-                <button class="detail-tab @(activeTab == 3 ? "active" : "")" @onclick="() => SwitchTab(3)">已收信息</button>
-            }
-            @if (financeTabs.Contains("hasPayable"))
-            {
-                <button class="detail-tab @(activeTab == 4 ? "active" : "")" @onclick="() => SwitchTab(4)">已付信息</button>
-            }
-            @if (financeTabs.Contains("invoice"))
-            {
-                <button class="detail-tab @(activeTab == 5 ? "active" : "")" @onclick="() => SwitchTab(5)">已开发票</button>
-            }
-            <button class="detail-tab @(activeTab == 6 ? "active" : "")" @onclick="() => SwitchTab(6)">报告信息</button>
-            @if (chatAllowed)
-            {
-                <button class="detail-tab @(activeTab == 7 ? "active" : "")" @onclick="() => SwitchTab(7)">群聊</button>
-            }
-        </nav>
+        @* ---- 页签栏（群聊紧随基本信息） ---- *@
+        <ProjectDetailTabs FinanceTabs="financeTabs"
+                            ChatAllowed="chatAllowed"
+                            ActiveTab="activeTab"
+                            ActiveTabChanged="SetTab" />
 
         @* ---- 页签内容 ---- *@
         @switch (activeTab)
         {
-            case 0:
+            case "basic":
                 <section class="info-list" aria-label="基本信息">
                     <DetailRow Label="项目名称" Value="@view.Name" />
                     <DetailRow Label="项目编号" Value="@view.ProjectNumber" />
@@ -144,28 +120,28 @@ else
                 </section>
                 break;
 
-            case 1:
+            case "receiveable":
                 <FinanceTab ProjectId="view.ProjectId" Kind="receiveable" />
                 break;
-            case 2:
+            case "payable":
                 <FinanceTab ProjectId="view.ProjectId" Kind="payable" />
                 break;
-            case 3:
+            case "hasReceived":
                 <FinanceTab ProjectId="view.ProjectId" Kind="hasReceived" />
                 break;
-            case 4:
+            case "hasPayable":
                 <FinanceTab ProjectId="view.ProjectId" Kind="hasPayable" />
                 break;
-            case 5:
+            case "invoice":
                 <FinanceTab ProjectId="view.ProjectId" Kind="invoice" />
                 break;
 
-            case 6:
+            case "reports":
                 <ReportsTab ProjectId="view.ProjectId" ProjectStatus="view.Status"
                             OnChanged="ReloadReportsAsync" />
                 break;
 
-            case 7:
+            case "chat":
                 <ChatTab ProjectId="view.ProjectId" />
                 break;
         }
@@ -205,7 +181,7 @@ else
 
     private ProjectDetailView? view;
     private List<FlowNodeItem> flowItems = new();
-    private int activeTab;
+    private string activeTab = "basic";
     private bool confirmingDelete;
     private string? deleteError;
     private bool showingFlowStart;
@@ -317,7 +293,7 @@ else
         }
     }
 
-    private void SwitchTab(int tab)
+    private void SetTab(string tab)
     {
         if (activeTab == tab) return;
         activeTab = tab;
