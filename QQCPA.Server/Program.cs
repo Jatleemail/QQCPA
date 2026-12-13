@@ -74,6 +74,10 @@ builder.Services.AddScoped<QQCPA.Server.Features.UC012_ProjectDetail.FlowActionS
 builder.Services.AddScoped<QQCPA.Server.Features.UC012_ProjectDetail.ProjectFinanceService>();
 builder.Services.AddScoped<QQCPA.Server.Features.UC012_ProjectDetail.ProjectReportTabService>();
 
+// UC014 项目财务总表（财务总表 > 项目财务总表）
+builder.Services.AddScoped<QQCPA.Server.Features.UC014_ProjectFinanceSummary.ProjectFinanceSummaryQuery>();
+builder.Services.AddScoped<QQCPA.Server.Features.UC014_ProjectFinanceSummary.ProjectFinanceSummaryService>();
+
 // UC013 项目群聊：事件总线单例 + FileServer 桥（SignalR 客户端 + 钉钉代理）+ 消息/文件服务
 builder.Services.AddSingleton<QQCPA.Server.Features.UC013_ProjectChat.ChatEventBus>();
 builder.Services.AddSingleton<QQCPA.Server.Features.UC013_ProjectChat.FileServerBridge>();
