@@ -24,6 +24,42 @@ internal static class Program
     {
         TrySetUtf8Console();
 
+        // 新子命令：import（老 Upload → 目标后端）/ sync（Local ↔ COS）。
+        // 无子命令的旧 COS→COS 调用继续走下面的原有路径。
+        if (args.Length > 0 && (args[0] is "import" or "sync"))
+        {
+            if (args.Length >= 2 && args[1] is "--help" or "-h" or "/?")
+            {
+                Console.WriteLine(MigratorOptions.Usage);
+                return 0;
+            }
+
+            try
+            {
+                var command = MigratorOptions.Parse(args);
+                if (command is ImportCommand import)
+                {
+                    var commandLookup = new CachedLookup(new ProjectLookup(import.Conn));
+                    return await SubcommandRunner.RunImportAsync(import, commandLookup.ProjectExists,
+                        commandLookup.ReportToProject, commandLookup.SignReportToReport, CancellationToken.None);
+                }
+                if (command is SyncCommand sync)
+                    return await SubcommandRunner.RunSyncAsync(sync, CancellationToken.None);
+
+                throw new ArgumentException("未知子命令");
+            }
+            catch (ArgumentException ex)
+            {
+                Console.Error.WriteLine($"参数错误: {ex.Message}");
+                return 2;
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"运行失败: {ex.GetType().Name}: {ex.Message}");
+                return 2;
+            }
+        }
+
         Options options;
         try
         {
@@ -515,6 +551,7 @@ internal static class Program
 
     private static void PrintUsage()
     {
+        Console.WriteLine(MigratorOptions.Usage);
         Console.WriteLine("""
             QQCPA.CosMigrator 老 COS 文件迁移工具
 
