@@ -31,6 +31,7 @@ public sealed class InvoiceEditModel
     public string? OpenBank { get; set; }
     public short Status { get; set; }
     public string? TransationGuid { get; set; }
+    public int? CreateUserId { get; set; }
 }
 
 public sealed record InvoiceProjectOption(
@@ -84,6 +85,7 @@ public sealed class InvoiceEditService
             OpenBank = invoice.OpenBank,
             Status = invoice.Status,
             TransationGuid = invoice.TransationGuid,
+            CreateUserId = invoice.CreateUserId,
         };
     }
 

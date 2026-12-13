@@ -250,7 +250,8 @@
     {
         flowItems = await FlowProgress.LoadItemsAsync(model.TransationGuid);
         flowCurrent = await FlowService.GetCurrentInfoAsync(Id);
-        canStart = model.Status == InvoiceStatusService.Apply && flowItems.Count == 0;
+        canStart = model.Status == InvoiceStatusService.Apply && flowItems.Count == 0
+                   && (model.CreateUserId == currentUserId || Permissions.IsSuperUser);
         canGoto = flowCurrent is not null
                   && (await FlowService.IsCurrentHandlerAsync(Id, currentUserId) || Permissions.IsSuperUser);
     }
