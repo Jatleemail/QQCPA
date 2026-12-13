@@ -1,5 +1,5 @@
 using System;
-using System.Collections.Generic;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -10,7 +10,7 @@ namespace QQCPA.UITests;
 /// <summary>内存版 ICosStorage：只实现 CosBlobSink 用到的 Put/Head/Get/List/Delete/Copy 语义。</summary>
 public sealed class FakeCosStorage : ICosStorage
 {
-    private readonly Dictionary<string, byte[]> _objects = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, byte[]> _objects = new(StringComparer.Ordinal);
 
     public bool Contains(string key) => _objects.ContainsKey(key);
 
@@ -56,14 +56,14 @@ public sealed class FakeCosStorage : ICosStorage
 
     public Task DeleteObjectAsync(string key)
     {
-        _objects.Remove(key);
+        _objects.TryRemove(key, out _);
         return Task.CompletedTask;
     }
 
     public Task<int> DeletePrefixAsync(string prefix)
     {
         var keys = _objects.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToList();
-        foreach (var key in keys) _objects.Remove(key);
+        foreach (var key in keys) _objects.TryRemove(key, out _);
         return Task.FromResult(keys.Count);
     }
 
