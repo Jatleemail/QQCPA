@@ -1,9 +1,11 @@
 using System.Data;
+using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using QQCPA.Server.Data;
 using QQCPA.Server.Data.Entities;
 using QQCPA.Server.Features.Shared;
+using QQCPA.Server.Services.Auth;
 
 namespace QQCPA.Server.Features.UC012_ProjectDetail;
 
@@ -49,15 +51,18 @@ public sealed class FlowActionService : IFlowDialogOperations, IFlowEntityAdapte
 
     private readonly SageLightDbContext _db;
     private readonly FlowEngine _engine;
+    private readonly PermissionService _permissions;
 
-    public FlowActionService(SageLightDbContext db) : this(db, new FlowEngine(db))
+    public FlowActionService(SageLightDbContext db)
+        : this(db, new FlowEngine(db), PermissionService.FromClaims(new ClaimsPrincipal()))
     {
     }
 
-    public FlowActionService(SageLightDbContext db, FlowEngine engine)
+    public FlowActionService(SageLightDbContext db, FlowEngine engine, PermissionService permissions)
     {
         _db = db;
         _engine = engine;
+        _permissions = permissions;
     }
 
     // ---- IFlowDialogOperations（页面只认这组签名） ----
@@ -99,6 +104,9 @@ public sealed class FlowActionService : IFlowDialogOperations, IFlowEntityAdapte
         project.TransationGuid = guid;
         await _db.SaveChangesAsync();
     }
+
+    public async Task<bool> CanActAsync(int entityId, int userId)
+        => await IsCurrentHandlerAsync(entityId, userId) || _permissions.IsProjectChangeUser;
 
     public async Task<string?> BeforeGotoAsync(int entityId, string guid)
     {

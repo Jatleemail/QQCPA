@@ -1,8 +1,10 @@
+using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using QQCPA.Server.Data;
 using QQCPA.Server.Data.Entities;
 using QQCPA.Server.Features.Shared;
 using QQCPA.Server.Features.UC012_ProjectDetail;
+using QQCPA.Server.Services.Auth;
 
 namespace QQCPA.Server.Features.UC017_Invoice;
 
@@ -16,15 +18,18 @@ public sealed class InvoiceFlowService : IFlowDialogOperations, IFlowEntityAdapt
 
     private readonly SageLightDbContext _db;
     private readonly FlowEngine _engine;
+    private readonly PermissionService _permissions;
 
-    public InvoiceFlowService(SageLightDbContext db) : this(db, new FlowEngine(db))
+    public InvoiceFlowService(SageLightDbContext db)
+        : this(db, new FlowEngine(db), PermissionService.FromClaims(new ClaimsPrincipal()))
     {
     }
 
-    public InvoiceFlowService(SageLightDbContext db, FlowEngine engine)
+    public InvoiceFlowService(SageLightDbContext db, FlowEngine engine, PermissionService permissions)
     {
         _db = db;
         _engine = engine;
+        _permissions = permissions;
     }
 
     public Task<List<FlowCandidate>> GetStartCandidatesAsync(int invoiceId)
@@ -76,6 +81,9 @@ public sealed class InvoiceFlowService : IFlowDialogOperations, IFlowEntityAdapt
         var invoice = await _db.FinaInvoices.FirstOrDefaultAsync(i => i.TransationGuid == guid);
         if (invoice is not null) invoice.Status = status;
     }
+
+    public async Task<bool> CanActAsync(int entityId, int userId)
+        => await IsCurrentHandlerAsync(entityId, userId) || _permissions.IsSuperUser;
 
     public Task<string?> BeforeGotoAsync(int entityId, string guid) => Task.FromResult<string?>(null);
 

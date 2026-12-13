@@ -1,8 +1,11 @@
+using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using QQCPA.Server.Data;
 using QQCPA.Server.Data.Entities;
+using QQCPA.Server.Features.Shared;
 using QQCPA.Server.Features.UC017_Invoice;
 using QQCPA.Server.Features.UC018_InvoiceReversal;
+using QQCPA.Server.Services.Auth;
 using Xunit;
 
 namespace QQCPA.Server.Tests.Features.UC018_InvoiceReversal;
@@ -11,6 +14,11 @@ public class InvoiceReversalFlowServiceTests
 {
     private const int ReversalFlowId = 3266;
     private const int UserId = 211;
+
+    private static InvoiceReversalFlowService Service(SageLightDbContext db)
+        => new(db, new FlowEngine(db), new InvoiceReversalCompletionService(db),
+            PermissionService.FromClaims(new ClaimsPrincipal(
+                new ClaimsIdentity(new[] { new Claim("role", "5") }, "Test"))));
 
     private static async Task<(int ReversalId, string Guid, int InvoiceId)> CreateAsync(SageLightDbContext db)
     {
@@ -53,7 +61,7 @@ public class InvoiceReversalFlowServiceTests
         await using var tx = await db.Database.BeginTransactionAsync();
 
         var (reversalId, _, invoiceId) = await CreateAsync(db);
-        var service = new InvoiceReversalFlowService(db);
+        var service = Service(db);
 
         var candidates = await service.GetStartCandidatesAsync(reversalId);
         Assert.Contains(candidates, c => c.FlowId == ReversalFlowId);
@@ -85,6 +93,27 @@ public class InvoiceReversalFlowServiceTests
         var red = await db.FinaInvoices.AsNoTracking()
             .FirstAsync(i => i.Description == $"REVERSAL:{reversalId}");
         Assert.Equal(-100m, red.Amount);
+
+        await tx.RollbackAsync();
+    }
+
+    [Fact]
+    public async Task Goto_rejects_user_who_is_not_current_handler()
+    {
+        await using var db = TestDb.Create();
+        await using var tx = await db.Database.BeginTransactionAsync();
+
+        var (reversalId, _, _) = await CreateAsync(db);
+        var service = new InvoiceReversalFlowService(db);
+        Assert.True((await service.StartAsync(reversalId, UserId, ReversalFlowId, null)).Success);
+
+        var current = await service.GetCurrentInfoAsync(reversalId);
+        var next = Assert.Single(current!.NextNodes);
+
+        var denied = await service.GotoAsync(reversalId, 999, next.NodeId, null);
+
+        Assert.False(denied.Success);
+        Assert.Contains("没有权限", denied.Error);
 
         await tx.RollbackAsync();
     }

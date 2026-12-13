@@ -75,7 +75,7 @@
                     TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
                     NullText="选择机构" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
         <label class="form-label">付款单位</label>
-        <DxComboBox Data="@Customers" @bind-Value="model.CustomerId"
+        <DxComboBox Data="@Customers" AllowUserInput="true" @bind-Value="model.CustomerId"
                     TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
                     NullText="选择客户" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
         <label class="form-label">开票人员</label>

@@ -54,6 +54,7 @@ public class FlowEngineTests
             IsStartNode = true,
             Status = 90,
             IsCreateNumber = false,
+            Users = UserId.ToString(),
             Sort = 1,
             CreateTime = DateTime.Now,
         };
@@ -67,6 +68,7 @@ public class FlowEngineTests
             IsStartNode = false,
             Status = 92,
             IsCreateNumber = false,
+            Users = UserId.ToString(),
             Sort = 2,
             CreateTime = DateTime.Now,
         };
@@ -114,7 +116,7 @@ public class FlowEngineTests
         await using var db = TestDb.Create();
         await using var tx = await db.Database.BeginTransactionAsync();
 
-        var (projectId, flowId, _) = await CreateProjectWithFlowAsync(db);
+        var (projectId, flowId, guid) = await CreateProjectWithFlowAsync(db);
         var service = new FlowActionService(db);
         Assert.True((await service.StartAsync(projectId, UserId, flowId, null)).Success);
 
@@ -136,6 +138,27 @@ public class FlowEngineTests
         Assert.Equal("ZZTEST 开始", afterBack!.NodeName);
         project = await db.ProjBaseInfos.AsNoTracking().FirstAsync(p => p.ProjectId == projectId);
         Assert.Equal((short)90, project.Status);
+
+        await tx.RollbackAsync();
+    }
+
+    [Fact]
+    public async Task Goto_rejects_user_who_is_not_current_handler()
+    {
+        await using var db = TestDb.Create();
+        await using var tx = await db.Database.BeginTransactionAsync();
+
+        var (projectId, flowId, _) = await CreateProjectWithFlowAsync(db);
+        var service = new FlowActionService(db);
+        Assert.True((await service.StartAsync(projectId, UserId, flowId, null)).Success);
+
+        var current = await service.GetCurrentInfoAsync(projectId);
+        var next = Assert.Single(current!.NextNodes);
+
+        var denied = await service.GotoAsync(projectId, 212, next.NodeId, null);
+
+        Assert.False(denied.Success);
+        Assert.Contains("没有权限", denied.Error);
 
         await tx.RollbackAsync();
     }

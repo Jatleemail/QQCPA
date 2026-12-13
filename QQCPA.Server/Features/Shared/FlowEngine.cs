@@ -175,6 +175,9 @@ public sealed class FlowEngine
         if (entity?.TransactionGuid is not string guid || guid.Length == 0)
             return FlowActionResult.Fail("业务记录不存在或尚未启动流程。");
 
+        if (!await adapter.CanActAsync(entityId, userId))
+            return FlowActionResult.Fail("没有权限处理当前流程节点。");
+
         var validationError = await adapter.BeforeGotoAsync(entityId, guid);
         if (validationError is not null) return FlowActionResult.Fail(validationError);
 
@@ -244,6 +247,9 @@ public sealed class FlowEngine
         var entity = await adapter.LoadEntityAsync(entityId);
         if (entity?.TransactionGuid is not string guid || guid.Length == 0)
             return FlowActionResult.Fail("业务记录不存在或尚未启动流程。");
+
+        if (!await adapter.CanActAsync(entityId, userId))
+            return FlowActionResult.Fail("没有权限处理当前流程节点。");
 
         var current = await _db.FlowDealTransations
             .FirstOrDefaultAsync(t => t.TransationGuid == guid && t.IsCurrentDeal);

@@ -27,13 +27,13 @@ else
         @if (filtersOpen)
         {
             <div class="filters-extra">
-                <DxComboBox Data="@Contracts" @bind-Value="contractId"
+                <DxComboBox Data="@Contracts" AllowUserInput="true" @bind-Value="contractId"
                             TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
                             NullText="合同" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
                 <DxComboBox Data="@Institutions" @bind-Value="institutionId"
                             TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
                             NullText="收款机构" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
-                <DxComboBox Data="@Customers" @bind-Value="customerId"
+                <DxComboBox Data="@Customers" AllowUserInput="true" @bind-Value="customerId"
                             TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
                             NullText="付款单位" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
                 <DxComboBox Data="@Statuses" @bind-Value="status"

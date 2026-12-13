@@ -17,6 +17,9 @@ public interface IFlowEntityAdapter
 
     Task SyncStatusAsync(int? flowId, int? nodeId, string guid);
 
+    /// <summary>当前用户是否有权推进/退回该流程（当前处理人，或该实体的特权用户）。</summary>
+    Task<bool> CanActAsync(int entityId, int userId);
+
     /// <summary>流转前校验；返回 null 表示通过。</summary>
     Task<string?> BeforeGotoAsync(int entityId, string guid);
 

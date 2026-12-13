@@ -1,7 +1,10 @@
+using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using QQCPA.Server.Data;
 using QQCPA.Server.Data.Entities;
+using QQCPA.Server.Features.Shared;
 using QQCPA.Server.Features.UC017_Invoice;
+using QQCPA.Server.Services.Auth;
 using Xunit;
 
 namespace QQCPA.Server.Tests.Features.UC017_Invoice;
@@ -10,6 +13,11 @@ public class InvoiceFlowServiceTests
 {
     private const int InvoiceFlowId = 14;
     private const int UserId = 211;
+
+    /// <summary>流程各节点处理人不同；主流程测试用超级用户（liujw 的角色 5）。</summary>
+    private static InvoiceFlowService Service(SageLightDbContext db)
+        => new(db, new FlowEngine(db), PermissionService.FromClaims(
+            new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim("role", "5") }, "Test"))));
 
     private static async Task<int> CreateInvoiceAsync(SageLightDbContext db)
     {
@@ -34,7 +42,7 @@ public class InvoiceFlowServiceTests
         await using var tx = await db.Database.BeginTransactionAsync();
 
         var invoiceId = await CreateInvoiceAsync(db);
-        var service = new InvoiceFlowService(db);
+        var service = Service(db);
 
         var candidates = await service.GetStartCandidatesAsync(invoiceId);
         Assert.Contains(candidates, c => c.FlowId == InvoiceFlowId);
@@ -58,7 +66,7 @@ public class InvoiceFlowServiceTests
         await using var tx = await db.Database.BeginTransactionAsync();
 
         var invoiceId = await CreateInvoiceAsync(db);
-        var service = new InvoiceFlowService(db);
+        var service = Service(db);
         Assert.True((await service.StartAsync(invoiceId, UserId, InvoiceFlowId, null)).Success);
 
         var current = await service.GetCurrentInfoAsync(invoiceId);
@@ -82,7 +90,7 @@ public class InvoiceFlowServiceTests
         await using var tx = await db.Database.BeginTransactionAsync();
 
         var invoiceId = await CreateInvoiceAsync(db);
-        var service = new InvoiceFlowService(db);
+        var service = Service(db);
         Assert.True((await service.StartAsync(invoiceId, UserId, InvoiceFlowId, null)).Success);
 
         var current = await service.GetCurrentInfoAsync(invoiceId);
@@ -100,13 +108,34 @@ public class InvoiceFlowServiceTests
     }
 
     [Fact]
-    public async Task IsCurrentHandler_returns_true_for_todo_user()
+    public async Task Goto_rejects_user_who_is_not_current_handler()
     {
         await using var db = TestDb.Create();
         await using var tx = await db.Database.BeginTransactionAsync();
 
         var invoiceId = await CreateInvoiceAsync(db);
         var service = new InvoiceFlowService(db);
+        Assert.True((await service.StartAsync(invoiceId, UserId, InvoiceFlowId, null)).Success);
+
+        var current = await service.GetCurrentInfoAsync(invoiceId);
+        var next = Assert.Single(current!.NextNodes);
+
+        var denied = await service.GotoAsync(invoiceId, 999, next.NodeId, null);
+
+        Assert.False(denied.Success);
+        Assert.Contains("没有权限", denied.Error);
+
+        await tx.RollbackAsync();
+    }
+
+    [Fact]
+    public async Task IsCurrentHandler_returns_true_for_todo_user()
+    {
+        await using var db = TestDb.Create();
+        await using var tx = await db.Database.BeginTransactionAsync();
+
+        var invoiceId = await CreateInvoiceAsync(db);
+        var service = Service(db);
         Assert.True((await service.StartAsync(invoiceId, UserId, InvoiceFlowId, null)).Success);
 
         var current = await db.FlowDealTransations.AsNoTracking()

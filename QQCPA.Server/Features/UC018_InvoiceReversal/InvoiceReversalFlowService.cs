@@ -1,9 +1,11 @@
+using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using QQCPA.Server.Data;
 using QQCPA.Server.Data.Entities;
 using QQCPA.Server.Features.Shared;
 using QQCPA.Server.Features.UC012_ProjectDetail;
 using QQCPA.Server.Features.UC017_Invoice;
+using QQCPA.Server.Services.Auth;
 
 namespace QQCPA.Server.Features.UC018_InvoiceReversal;
 
@@ -18,18 +20,22 @@ public sealed class InvoiceReversalFlowService : IFlowDialogOperations, IFlowEnt
     private readonly SageLightDbContext _db;
     private readonly FlowEngine _engine;
     private readonly InvoiceReversalCompletionService _completion;
+    private readonly PermissionService _permissions;
 
     public InvoiceReversalFlowService(SageLightDbContext db)
-        : this(db, new FlowEngine(db), new InvoiceReversalCompletionService(db))
+        : this(db, new FlowEngine(db), new InvoiceReversalCompletionService(db),
+            PermissionService.FromClaims(new ClaimsPrincipal()))
     {
     }
 
     public InvoiceReversalFlowService(
-        SageLightDbContext db, FlowEngine engine, InvoiceReversalCompletionService completion)
+        SageLightDbContext db, FlowEngine engine, InvoiceReversalCompletionService completion,
+        PermissionService permissions)
     {
         _db = db;
         _engine = engine;
         _completion = completion;
+        _permissions = permissions;
     }
 
     public Task<List<FlowCandidate>> GetStartCandidatesAsync(int reversalId)
@@ -83,6 +89,9 @@ public sealed class InvoiceReversalFlowService : IFlowDialogOperations, IFlowEnt
             .FirstOrDefaultAsync(r => r.TransationGuid == guid);
         if (reversal is not null) reversal.Status = status;
     }
+
+    public async Task<bool> CanActAsync(int entityId, int userId)
+        => await IsCurrentHandlerAsync(entityId, userId) || _permissions.IsSuperUser;
 
     public Task<string?> BeforeGotoAsync(int entityId, string guid) => Task.FromResult<string?>(null);
 

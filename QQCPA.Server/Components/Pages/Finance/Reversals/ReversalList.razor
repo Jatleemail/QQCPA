@@ -27,7 +27,7 @@ else
         @if (filtersOpen)
         {
             <div class="filters-extra">
-                <DxComboBox Data="@Contracts" @bind-Value="contractId"
+                <DxComboBox Data="@Contracts" AllowUserInput="true" @bind-Value="contractId"
                             TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
                             NullText="合同" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
                 <DxComboBox Data="@Statuses" @bind-Value="status"
