@@ -89,6 +89,8 @@ builder.Services.AddScoped<QQCPA.Server.Features.UC017_Invoice.InvoiceFlowServic
 
 // UC018 发票冲销（列表/编辑/流程/完成动作）
 builder.Services.AddScoped<QQCPA.Server.Features.UC018_InvoiceReversal.InvoiceReversalListQuery>();
+builder.Services.AddScoped<QQCPA.Server.Features.UC018_InvoiceReversal.InvoiceReversalEditService>();
+builder.Services.AddScoped<QQCPA.Server.Features.UC018_InvoiceReversal.InvoiceReversalCompletionService>();
 
 // UC014 项目财务总表（财务总表 > 项目财务总表）
 builder.Services.AddScoped<QQCPA.Server.Features.UC014_ProjectFinanceSummary.ProjectFinanceSummaryQuery>();
