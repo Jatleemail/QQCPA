@@ -16,7 +16,7 @@ public partial class FinaHasReceived
 
     /// <summary>已收编号（创建时自动生成，格式 SK001，生成后不变）</summary>
     [Column("HasReceivedNumber")]
-    [StringLength(20)]
+    [StringLength(40)]
     public string HasReceivedNumber { get; set; }
 
     /// <summary>开始时间（项目服务类型为「财务服务」时必填）</summary>
@@ -32,7 +32,7 @@ public partial class FinaHasReceived
     public int? RealCollectionId { get; set; }
 
     /// <summary>已收款项</summary>
-    [StringLength(100)]
+    [StringLength(200)]
     public string Title { get; set; }
 
     [Column("ContractID")]
@@ -51,7 +51,7 @@ public partial class FinaHasReceived
     [Column(TypeName = "smalldatetime")]
     public DateTime? PaymentsReceivedDate { get; set; }
 
-    [StringLength(200)]
+    [StringLength(400)]
     public string Description { get; set; }
 
     [Column(TypeName = "smalldatetime")]

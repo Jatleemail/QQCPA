@@ -15,7 +15,7 @@ public partial class FinaInvoice
     public int InvoiceId { get; set; }
 
     /// <summary>发票项目</summary>
-    [StringLength(50)]
+    [StringLength(100)]
     public string Title { get; set; }
 
     [Column(TypeName = "money")]
@@ -32,11 +32,11 @@ public partial class FinaInvoice
     public byte? InstitutionId { get; set; }
 
     /// <summary>发票代码</summary>
-    [StringLength(50)]
+    [StringLength(100)]
     public string InvoiceCode { get; set; }
 
     /// <summary>发票号码</summary>
-    [StringLength(50)]
+    [StringLength(100)]
     public string InvoiceNumber { get; set; }
 
     /// <summary>开票人</summary>
@@ -49,7 +49,7 @@ public partial class FinaInvoice
     /// <summary>开票状态（提交，审核，完成）</summary>
     public short Status { get; set; }
 
-    [StringLength(200)]
+    [StringLength(400)]
     public string Description { get; set; }
 
     /// <summary>流程（编号）</summary>
@@ -64,6 +64,36 @@ public partial class FinaInvoice
     [Column("CreateUserID")]
     public int? CreateUserId { get; set; }
 
-    [StringLength(500)]
+    [StringLength(1000)]
     public string CompanyName { get; set; }
+
+    /// <summary>税号</summary>
+    [StringLength(1000)]
+    public string PayTaxesNumber { get; set; }
+
+    /// <summary>地址</summary>
+    [StringLength(1000)]
+    public string Address { get; set; }
+
+    /// <summary>电话</summary>
+    [StringLength(200)]
+    public string PhoneNumber { get; set; }
+
+    /// <summary>开户行</summary>
+    [StringLength(100)]
+    [Unicode(false)]
+    public string BankNumber { get; set; }
+
+    /// <summary>银行账号</summary>
+    [StringLength(100)]
+    [Unicode(false)]
+    public string AccountNumber { get; set; }
+
+    /// <summary>账户号/开户行名称</summary>
+    [StringLength(100)]
+    [Unicode(false)]
+    public string OpenBank { get; set; }
+
+    [Column(TypeName = "smalldatetime")]
+    public DateTime? InvoiceDate { get; set; }
 }

@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 using QQCPA.Server.Data;
 using QQCPA.Server.Data.Entities;
 using QQCPA.Server.Services.Auth;
+using QQCPA.Server.Services.Finance;
 
 namespace QQCPA.Server.Features.UC012_ProjectDetail;
 
@@ -91,9 +92,6 @@ public sealed record FinanceSaveResult(FinanceSaveStatus Status, string? Error, 
 
 /// <summary>删除结果：Error 为空 = 成功。</summary>
 public sealed record FinanceDeleteResult(bool Success, string? Error);
-
-/// <summary>财务记录类型，决定编号前缀（YS/SK/YF/FK）。移植 WPF FinanceRecordKind。</summary>
-public enum FinanceRecordKind { Receiveable, HasReceived, Payable, HasPayable }
 
 /// <summary>
 /// 项目详情页五个财务页签（移植 WPF Controls\Finance\*TabControl + ContractFinanceService）。
@@ -306,7 +304,7 @@ public sealed class ProjectFinanceService
                 Description = input.Description,
                 CreateTime = DateTime.Now,
                 CreateUserId = userId,
-                ReceiveableNumber = await NextFinanceNumberAsync(FinanceRecordKind.Receiveable)
+                ReceiveableNumber = await FinanceNumberService.NextNumberAsync(_db, FinanceRecordKind.Receiveable)
             };
             _db.ContractReceiveables.Add(item);
             await _db.SaveChangesAsync();
@@ -372,7 +370,7 @@ public sealed class ProjectFinanceService
                 Description = input.Description,
                 CreateTime = DateTime.Now,
                 CreateUserId = userId,
-                PayableNumber = await NextFinanceNumberAsync(FinanceRecordKind.Payable)
+                PayableNumber = await FinanceNumberService.NextNumberAsync(_db, FinanceRecordKind.Payable)
             };
             _db.ContractPayables.Add(item);
             await _db.SaveChangesAsync();
@@ -462,55 +460,9 @@ public sealed class ProjectFinanceService
         249 => "提交", 250 => "审核", 251 => "完成", _ => status.ToString()
     };
 
-    // ---- 编号发号（移植 FinanceNumberService：类型前缀 + Fin_NumberSequence 原子取号） ----
+    // ---- 编号发号（实现已抽到 Services/Finance/FinanceNumberService） ----
 
-    private static string FinancePrefix(FinanceRecordKind kind) => kind switch
-    {
-        FinanceRecordKind.Receiveable => "YS",
-        FinanceRecordKind.HasReceived => "SK",
-        FinanceRecordKind.Payable => "YF",
-        FinanceRecordKind.HasPayable => "FK",
-        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)
-    };
-
-    /// <summary>格式化编号：序号 1 → YS001；超过 999 自然变四位。</summary>
+    /// <summary>兼容旧调用：格式化编号（YS001 等）。</summary>
     public static string BuildFinanceNumber(FinanceRecordKind kind, int sequence)
-        => FinancePrefix(kind) + sequence.ToString("000");
-
-    /// <summary>原子取下一个编号（MERGE + OUTPUT，立即占用序号）。</summary>
-    public async Task<string> NextFinanceNumberAsync(FinanceRecordKind kind)
-    {
-        var seqType = FinancePrefix(kind);
-        var conn = _db.Database.GetDbConnection();
-        var shouldClose = conn.State != ConnectionState.Open;
-        if (shouldClose) await conn.OpenAsync();
-        try
-        {
-            using var cmd = conn.CreateCommand();
-            var current = _db.Database.CurrentTransaction;
-            if (current != null) cmd.Transaction = current.GetDbTransaction();
-
-            cmd.CommandText = """
-                MERGE INTO dbo.Fin_NumberSequence WITH (HOLDLOCK) AS t
-                USING (SELECT @SeqType AS SeqType) AS s ON t.SeqType = s.SeqType
-                WHEN MATCHED THEN UPDATE SET LastValue = t.LastValue + 1
-                WHEN NOT MATCHED THEN INSERT (SeqType, LastValue) VALUES (@SeqType, 1)
-                OUTPUT inserted.LastValue;
-                """;
-            var p = cmd.CreateParameter();
-            p.ParameterName = "@SeqType";
-            p.DbType = DbType.String;
-            p.Value = seqType;
-            cmd.Parameters.Add(p);
-
-            var value = await cmd.ExecuteScalarAsync();
-            if (value is null or DBNull)
-                throw new InvalidOperationException($"财务编号发号失败：{seqType}");
-            return BuildFinanceNumber(kind, Convert.ToInt32(value));
-        }
-        finally
-        {
-            if (shouldClose) await conn.CloseAsync();
-        }
-    }
+        => FinanceNumberService.BuildNumber(kind, sequence);
 }

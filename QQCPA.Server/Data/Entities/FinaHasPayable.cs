@@ -16,7 +16,7 @@ public partial class FinaHasPayable
 
     /// <summary>已付编号（创建时自动生成，格式 FK001，生成后不变）</summary>
     [Column("HasPayableNumber")]
-    [StringLength(20)]
+    [StringLength(40)]
     public string HasPayableNumber { get; set; }
 
     /// <summary>实付（编号）</summary>
@@ -24,7 +24,7 @@ public partial class FinaHasPayable
     public int? RealPayableId { get; set; }
 
     /// <summary>已付款项</summary>
-    [StringLength(100)]
+    [StringLength(200)]
     public string Title { get; set; }
 
     [Column("ContractID")]
@@ -55,7 +55,7 @@ public partial class FinaHasPayable
     [Column(TypeName = "smalldatetime")]
     public DateTime? HasPayableDate { get; set; }
 
-    [StringLength(200)]
+    [StringLength(400)]
     public string Description { get; set; }
 
     [Column(TypeName = "smalldatetime")]

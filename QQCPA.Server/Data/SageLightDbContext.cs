@@ -43,6 +43,12 @@ public class SageLightDbContext : DbContext
     public DbSet<FinaHasReceived> FinaHasReceiveds => Set<FinaHasReceived>();
     public DbSet<FinaHasPayable> FinaHasPayables => Set<FinaHasPayable>();
     public DbSet<FinaInvoice> FinaInvoices => Set<FinaInvoice>();
+    // 财务台账（收款/付款/发票冲销）与编号序列表。
+    public DbSet<FinaRealCollection> FinaRealCollections => Set<FinaRealCollection>();
+    public DbSet<FinaRealPayable> FinaRealPayables => Set<FinaRealPayable>();
+    public DbSet<FinaInvoiceReversal> FinaInvoiceReversals => Set<FinaInvoiceReversal>();
+    public DbSet<FinNumberSequence> FinNumberSequences => Set<FinNumberSequence>();
+    public DbSet<BankAccount> BankAccounts => Set<BankAccount>();
     public DbSet<ProjChatMessage> ProjChatMessages => Set<ProjChatMessage>();
     public DbSet<ProjGroupMember> ProjGroupMembers => Set<ProjGroupMember>();
     public DbSet<ProjMessageReadStatus> ProjMessageReadStatuses => Set<ProjMessageReadStatus>();
@@ -59,6 +65,9 @@ public class SageLightDbContext : DbContext
         modelBuilder.Entity<ProjBaseInfo>().ToTable(t => t.UseSqlOutputClause(false));
         modelBuilder.Entity<ContractBaseInfo>().ToTable(t => t.UseSqlOutputClause(false));
         modelBuilder.Entity<ProjReportInfo>().ToTable(t => t.UseSqlOutputClause(false));
+        // 实收/实付主表带 AFTER INSERT 触发器（按 RelationID 回填明细外键），同样必须关掉 OUTPUT。
+        modelBuilder.Entity<FinaRealCollection>().ToTable(t => t.UseSqlOutputClause(false));
+        modelBuilder.Entity<FinaRealPayable>().ToTable(t => t.UseSqlOutputClause(false));
 
         // 无导航的弱关联：显式声明外键关系，避免 EF 把 CSV 字符串误当外键。
         modelBuilder.Entity<ProjReportInfo>()
