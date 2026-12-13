@@ -11,6 +11,7 @@ public sealed class ProjectEditModel
     public int ProjectId { get; set; }
     public string? Name { get; set; }
     public string? ProjectNumber { get; set; }
+    public string? TransationGuid { get; set; }
     public short Status { get; set; }
     public int? ReferenceId { get; set; }
     public int? InstitutionId { get; set; }
@@ -125,6 +126,7 @@ public sealed class ProjectEditService
             ProjectId = p.ProjectId,
             Name = p.Name,
             ProjectNumber = p.ProjectNumber,
+            TransationGuid = p.TransationGuid,
             Status = p.Status,
             ReferenceId = p.ReferenceId,
             InstitutionId = p.InstitutionId,

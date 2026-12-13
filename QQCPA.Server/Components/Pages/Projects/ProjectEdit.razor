@@ -4,7 +4,9 @@
 @using System.Security.Claims
 @using QQCPA.Server.Features.UC007_ProjectEdit
 @using QQCPA.Server.Features.UC008_ProjectDelete
+@using QQCPA.Server.Features.UC012_ProjectDetail
 @inject ProjectEditService Service
+@inject FlowProgressService FlowProgress
 @inject ProjectDeleteService DeleteService
 @inject PermissionService Permissions
 @inject NavigationManager NavigationManager
@@ -34,6 +36,26 @@
             <label class="form-label">状态</label>
             <DxTextBox Text="@StatusText" ReadOnly="true" />
         </div>
+    }
+
+    @if (!IsNew)
+    {
+        <section class="flow-section" aria-label="流程进度">
+            <h2>流程进度</h2>
+            @if (flowItems.Count > 0)
+            {
+                <FlowTimeline Items="flowItems" />
+            }
+            else if (model.Status is 0 or 90)
+            {
+                <p class="empty-hint">项目尚未启动流程。</p>
+            }
+            else
+            {
+                <p class="empty-hint">暂无流程进度。</p>
+            }
+            <a href="@($"/projects/{ProjectId}")" class="edit-back">去详情页流转 →</a>
+        </section>
     }
 
     <div class="form-section">
@@ -138,6 +160,7 @@
     private List<int> selectedAssistants = new();
     private List<int> selectedServiceTargets = new();
     private IReadOnlyList<LookupItem> subServiceTypes = Array.Empty<LookupItem>();
+    private List<FlowNodeItem> flowItems = new();
     private string? error;
     private bool saving;
     private bool confirmingDelete;
@@ -190,6 +213,8 @@
             selectedAssistants = ParseCsv(loaded.AssistantUserIds);
             selectedServiceTargets = ParseCsv(loaded.ServiceTargetIds);
             subServiceTypes = await Service.GetSubServiceTypesAsync(loaded.ServiceTypeId);
+            if (!string.IsNullOrWhiteSpace(loaded.TransationGuid))
+                flowItems = await FlowProgress.LoadItemsAsync(loaded.TransationGuid);
         }
     }
 

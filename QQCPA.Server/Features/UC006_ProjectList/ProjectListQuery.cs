@@ -18,7 +18,9 @@ public sealed record ProjectListRow(
     DateTime? BeginTime,
     string PmUserName,
     string AssistantUserName,
-    int ReportChangeCount)
+    int ReportChangeCount,
+    string CurrentFlowNode,
+    string TransationGuid)
 {
     public string ProjectNumberText => string.IsNullOrWhiteSpace(ProjectNumber) ? "待编号" : ProjectNumber;
 }
@@ -49,7 +51,7 @@ public sealed record ProjectLookups(
 /// </summary>
 public sealed class ProjectListQuery
 {
-    private const string FromWhere = """
+    private const string FromJoins = """
         FROM Proj_BaseInfo p
         LEFT JOIN Sys_User us ON us.UserID = p.SalesUserID
         LEFT JOIN Sys_User pm ON pm.UserID = p.PMUserID
@@ -60,6 +62,9 @@ public sealed class ProjectListQuery
             FROM Sys_User u
             WHERE u.UserID IN (SELECT TRY_CAST(s.value AS int) FROM STRING_SPLIT(ISNULL(p.AssistantUserIDs, ''), ',') s)
         ) ast
+        """;
+
+    private const string WhereClause = """
         WHERE 1 = 1
           AND (@kw IS NULL OR p.ProjectNumber LIKE '%' + @kw + '%' OR p.Name LIKE '%' + @kw + '%')
           AND (@institution IS NULL OR p.InstitutionID = @institution)
@@ -73,6 +78,18 @@ public sealed class ProjectListQuery
           AND (@to IS NULL OR p.BeginTime <= @to)
         """;
 
+    private const string FromWhere = FromJoins + "\n" + WhereClause;
+
+    private const string FlowApply = """
+        OUTER APPLY (
+            SELECT TOP (1) fn.NodeName
+            FROM Flow_DealTransation ft
+            JOIN Flow_Node fn ON fn.NodeID = ft.NodeID
+            WHERE ft.TransationGUID = p.TransationGUID AND ft.IsCurrentDeal = 1
+            ORDER BY ft.TransationID DESC
+        ) flow
+        """;
+
     private const string SelectColumns = """
         SELECT p.ProjectID, p.Status, p.ProjectNumber, ISNULL(p.Name, '') AS Name,
                ISNULL(us.Name, '') AS SalesUserName,
@@ -83,7 +100,9 @@ public sealed class ProjectListQuery
                ISNULL(ast.Names, '') AS AssistantUserName,
                (SELECT COUNT(*) FROM Proj_SignReport sr
                 JOIN Proj_ReportInfo r ON r.ReportID = sr.ReportID
-                WHERE r.ProjectID = p.ProjectID) AS ReportChangeCount
+                WHERE r.ProjectID = p.ProjectID) AS ReportChangeCount,
+               ISNULL(flow.NodeName, '') AS CurrentFlowNode,
+               ISNULL(p.TransationGUID, '') AS TransationGuid
         """;
 
     private readonly SageLightDbContext _db;
@@ -106,7 +125,7 @@ public sealed class ProjectListQuery
         var rows = new List<ProjectListRow>();
 
         await using var command = connection.CreateCommand();
-        command.CommandText = $"{SelectColumns} {FromWhere} ORDER BY p.BeginTime DESC, p.ProjectID DESC " +
+        command.CommandText = $"{SelectColumns} {FromJoins} {FlowApply} {WhereClause} ORDER BY p.BeginTime DESC, p.ProjectID DESC " +
                               "OFFSET @skip ROWS FETCH NEXT @take ROWS ONLY";
         AddFilterParameters(command, request);
         AddParameter(command, "@skip", skip);
@@ -128,7 +147,9 @@ public sealed class ProjectListQuery
                 reader.IsDBNull(7) ? null : reader.GetDateTime(7),
                 NullableString(reader, 8),
                 NullableString(reader, 9),
-                reader.GetInt32(10)));
+                reader.GetInt32(10),
+                NullableString(reader, 11),
+                NullableString(reader, 12)));
         }
 
         return new PagedResult<ProjectListRow>(rows, total);

@@ -1,7 +1,9 @@
 @page "/projects"
 @attribute [Authorize]
 @using QQCPA.Server.Features.UC006_ProjectList
+@using QQCPA.Server.Features.UC012_ProjectDetail
 @inject ProjectListQuery Query
+@inject FlowProgressService FlowProgress
 @inject PermissionService Permissions
 @inject NavigationManager NavigationManager
 
@@ -63,19 +65,21 @@ else
             }
             @foreach (var row in rows)
             {
-                <a class="list-row" href="@($"/projects/{row.ProjectId}")">
-                    <div class="list-row-main">
+                <div class="list-row">
+                    <a class="list-row-main" href="@($"/projects/{row.ProjectId}")"
+                       style="text-decoration:none;color:inherit;">
                         <span class="list-row-title">@row.Name</span>
-                        <span class="list-row-meta">@row.ProjectNumberText · @row.ServiceTypeName · @row.PmUserName</span>
-                    </div>
+                        <span class="list-row-meta">@row.ProjectNumberText · @row.ServiceTypeName · @row.PmUserName@FlowMeta(row)</span>
+                    </a>
                     <div class="list-row-tail">
                         <span class="status-pill @UiStatus.CssClass(row.StatusText)">@row.StatusText</span>
                         @if (row.ReportChangeCount > 0)
                         {
                             <span>修改 @row.ReportChangeCount</span>
                         }
+                        <button type="button" class="tool-chip" @onclick="() => ShowFlowAsync(row)">流程</button>
                     </div>
-                </a>
+                </div>
             }
         </div>
 
@@ -84,6 +88,30 @@ else
             <DxPager PageCount="@PageCount" ActivePageIndex="@pageIndex"
                      ActivePageIndexChanged="@OnPageChanged" VisibleNumericButtonCount="5" />
         </div>
+
+        @if (flowRow is not null)
+        {
+            <div class="flow-modal" role="dialog" aria-modal="true" aria-label="项目流程进度" @onclick="CloseFlow">
+                <div class="flow-modal-panel" @onclick:stopPropagation="true">
+                    <h2>@flowRow.Name · 流程进度</h2>
+                    @if (flowLoading)
+                    {
+                        <p class="empty-hint">加载中…</p>
+                    }
+                    else if (flowItems.Count == 0)
+                    {
+                        <p class="empty-hint">项目尚未启动流程。</p>
+                    }
+                    else
+                    {
+                        <FlowTimeline Items="flowItems" />
+                    }
+                    <div class="edit-actions">
+                        <button type="button" class="edit-cancel" @onclick="CloseFlow">关闭</button>
+                    </div>
+                </div>
+            </div>
+        }
     </div>
 }
 
@@ -104,6 +132,9 @@ else
     private int totalCount;
     private bool filtersOpen;
     private IReadOnlyList<ProjectListRow> rows = Array.Empty<ProjectListRow>();
+    private ProjectListRow? flowRow;
+    private List<FlowNodeItem> flowItems = new();
+    private bool flowLoading;
     private IReadOnlyList<LookupItem> subServiceTypes = Array.Empty<LookupItem>();
     private ProjectLookups? lookups;
 
@@ -115,6 +146,30 @@ else
 
     private bool HasAccess => Permissions.CanLook("003002");
     private int PageCount => Math.Max(1, (int)Math.Ceiling(totalCount / (double)PageSize));
+
+    private static string FlowMeta(ProjectListRow row)
+        => row.CurrentFlowNode.Length > 0
+            ? $" · 当前流程：{row.CurrentFlowNode}"
+            : row.TransationGuid.Length > 0 ? " · 流程已结束" : "";
+
+    private async Task ShowFlowAsync(ProjectListRow row)
+    {
+        flowRow = row;
+        flowItems = new List<FlowNodeItem>();
+        flowLoading = true;
+
+        if (!string.IsNullOrWhiteSpace(row.TransationGuid))
+            flowItems = await FlowProgress.LoadItemsAsync(row.TransationGuid);
+
+        flowLoading = false;
+    }
+
+    private void CloseFlow()
+    {
+        flowRow = null;
+        flowItems = new List<FlowNodeItem>();
+        flowLoading = false;
+    }
     private IReadOnlyList<LookupItem> Institutions => lookups?.Institutions ?? Array.Empty<LookupItem>();
     private IReadOnlyList<LookupItem> ServiceTypes => lookups?.ServiceTypes ?? Array.Empty<LookupItem>();
     private IReadOnlyList<LookupItem> Users => lookups?.Users ?? Array.Empty<LookupItem>();
