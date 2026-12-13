@@ -448,6 +448,8 @@ public class ChatUploadService
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            // Local 模式：File.Move 是主写入，失败必须让 /complete 报错，不能像 COS 灾备副本那样吞掉。
+            if (_cos is null || _cosBaseKey is null) throw;
             Console.Error.WriteLine($"本地副本落盘失败(尽力而为, cosKey={cosKey}): {ex.Message}");
             // COS 已成功，本地 Move 失败时删除整份 .part，避免占满临时目录（客户端重发会重新分片）。
             try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { /* 清理尽力而为 */ }
