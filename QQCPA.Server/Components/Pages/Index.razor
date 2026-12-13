@@ -6,7 +6,7 @@
 
 <div class="home">
     <h1 class="home-title">QQCPA</h1>
-    <p class="home-subtitle">客户与项目管理（钉钉 H5）</p>
+    <p class="home-subtitle">客户、项目与财务管理（钉钉 H5）</p>
 
     <div class="module-grid">
         @if (Permissions.CanLook("002001"))
@@ -40,6 +40,46 @@
                 <span class="module-card-desc">查询报告、新建与维护报告</span>
             </a>
         }
+
+        @if (ShowSummary)
+        {
+            <a class="module-card" href="/finance/summary">
+                <span class="module-card-title">财务总表</span>
+                <span class="module-card-desc">查看项目应收、已收、应付、已付与绩效</span>
+            </a>
+        }
+
+        @if (Permissions.CanLook("004002"))
+        {
+            <a class="module-card" href="/finance/collections">
+                <span class="module-card-title">收款管理</span>
+                <span class="module-card-desc">实收/已收记录与拆分明细</span>
+            </a>
+        }
+
+        @if (Permissions.CanLook("004004"))
+        {
+            <a class="module-card" href="/finance/payables">
+                <span class="module-card-title">付款管理</span>
+                <span class="module-card-desc">实付/已付记录与拆分明细</span>
+            </a>
+        }
+
+        @if (Permissions.CanLook("004003"))
+        {
+            <a class="module-card" href="/finance/invoices">
+                <span class="module-card-title">发票管理</span>
+                <span class="module-card-desc">查询、开具与维护发票</span>
+            </a>
+        }
+
+        @if (Permissions.CanLook("004005"))
+        {
+            <a class="module-card" href="/finance/invoice-reversals">
+                <span class="module-card-title">发票冲销</span>
+                <span class="module-card-desc">发起冲销、查看冲销台账与红字发票</span>
+            </a>
+        }
     </div>
 
     @if (!HasAnyModule)
@@ -49,7 +89,11 @@
 </div>
 
 @code {
+    private bool ShowSummary => Permissions.CanLook("004001001") || Permissions.CanLook("004001");
+
     private bool HasAnyModule =>
         Permissions.CanLook("002001") || Permissions.CanLook("002004")
-        || Permissions.CanLook("003002") || Permissions.CanLook("003007");
+        || Permissions.CanLook("003002") || Permissions.CanLook("003007")
+        || ShowSummary || Permissions.CanLook("004002") || Permissions.CanLook("004004")
+        || Permissions.CanLook("004003") || Permissions.CanLook("004005");
 }

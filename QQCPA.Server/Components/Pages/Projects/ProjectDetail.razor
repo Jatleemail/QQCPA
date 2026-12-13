@@ -86,6 +86,13 @@ else
                 <p class="empty-hint">项目尚未启动流程。</p>
             </section>
         }
+        else
+        {
+            <section class="flow-section flow-empty" aria-label="流程进度">
+                <h2>流程进度</h2>
+                <p class="empty-hint">暂无流程进度（该项目尚未启动流程或流程历史未同步）。</p>
+            </section>
+        }
 
         @* ---- 页签栏（群聊紧随基本信息） ---- *@
         <ProjectDetailTabs FinanceTabs="financeTabs"
