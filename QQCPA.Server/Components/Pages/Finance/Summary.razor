@@ -1,0 +1,281 @@
+@page "/finance/summary"
+@attribute [Authorize]
+@using QQCPA.Server.Features.UC006_ProjectList
+@using QQCPA.Server.Features.UC014_ProjectFinanceSummary
+@inject ProjectFinanceSummaryQuery Query
+@inject ProjectFinanceSummaryService PerformanceService
+@inject PermissionService Permissions
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthenticationStateProvider
+
+<PageTitle>项目财务总表</PageTitle>
+
+@if (!HasAccess)
+{
+    <div class="auth-error">没有项目财务总表的查看权限。</div>
+}
+else
+{
+    <div class="list-page">
+        <div class="list-toolbar">
+            <DxTextBox @bind-Text="keyword" NullText="项目编号 / 名称" CssClass="toolbar-grow" />
+            <DxButton Text="查询" Click="SearchAsync" RenderStyle="ButtonRenderStyle.Primary" />
+            <button type="button" class="filter-toggle" @onclick="() => filtersOpen = !filtersOpen">筛选</button>
+            <a class="tool-chip" href="@ExportUrl()">导出 CSV</a>
+        </div>
+
+        @if (error is not null)
+        {
+            <div class="auth-error">@error</div>
+        }
+
+        @if (filtersOpen)
+        {
+            <div class="filters-extra">
+                <DxComboBox Data="@Institutions" @bind-Value="institutionId"
+                            TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                            NullText="机构" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+                <DxComboBox Data="@ServiceTypes" @bind-Value="serviceTypeId"
+                            TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                            NullText="服务类型" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+                <DxTagBox TData="string" TValue="string" Data="@Annuals"
+                          Values="@selectedAnnuals"
+                          ValuesChanged="@(v => selectedAnnuals = v?.ToList() ?? new List<string>())"
+                          NullText="年度（可多选）" />
+                <DxComboBox Data="@Statuses" @bind-Value="status"
+                            TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                            NullText="状态" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+                <DxComboBox Data="@Users" @bind-Value="salesUserId"
+                            TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                            NullText="业务人员" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+                <DxComboBox Data="@Users" @bind-Value="pmUserId"
+                            TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                            NullText="项目经理" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+                <DxComboBox Data="@Channels" @bind-Value="channelId"
+                            TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                            NullText="销售渠道" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+                <DxDateEdit @bind-Date="beginFrom" NullText="开始日期起" />
+                <DxDateEdit @bind-Date="beginTo" NullText="开始日期止" />
+                <DxComboBox Data="@CollectionOptions" @bind-Value="hasCollection"
+                            TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                            NullText="收款情况" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+                <DxComboBox Data="@PerformanceOptions" @bind-Value="performance"
+                            TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                            NullText="绩效" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+            </div>
+        }
+
+        <div class="list-toolbar">
+            <label class="list-row-meta">
+                <input type="checkbox" checked="@AllPerformanceChecked" disabled="@(!canModify || rows.Count == 0)"
+                       @onchange="ToggleAllPerformanceAsync" />
+                本页全选绩效
+            </label>
+            <span class="list-count">共 @totalCount 条</span>
+        </div>
+
+        <div class="list-rows">
+            @if (loading)
+            {
+                <span class="empty-hint">加载中…</span>
+            }
+            else if (rows.Count == 0)
+            {
+                <span class="empty-hint">没有匹配的项目</span>
+            }
+            @foreach (var row in rows)
+            {
+                <div class="ledger-row">
+                    <div class="ledger-row-main">
+                        <a class="ledger-row-title" href="@($"/projects/{row.ProjectId}")">@row.Name</a>
+                        <span class="ledger-row-meta">@row.ProjectNumber · @row.Annual · @ProjectListQuery.StatusText(row.Status)</span>
+                        <span class="ledger-row-meta">应收 @Money(row.AccountReceiveable) · 已收 @Money(row.HasAmount) · 未收 @Money(row.NotHasAmount)</span>
+                        <span class="ledger-row-meta">应付 @Money(row.Payable) · 已付 @Money(row.HasPayable) · 未付 @Money(row.NotPayable)</span>
+                        <span class="ledger-row-meta">收款结算 @Money(row.RecivedBalanceAmount) · 付款结算 @Money(row.PayableBalanceAmount)</span>
+                    </div>
+                    <div class="ledger-row-tail">
+                        <label>
+                            <input type="checkbox" checked="@row.IsPerformance" disabled="@(!canModify)"
+                                   @onchange="e => TogglePerformanceAsync(row, e)" />
+                            绩效
+                        </label>
+                    </div>
+                </div>
+            }
+        </div>
+
+        <div class="list-footer" style="flex-wrap:wrap;gap:.6rem">
+            <span class="list-count">应收 @Money(totals.AccountReceiveable)</span>
+            <span class="list-count">已收 @Money(totals.HasAmount)</span>
+            <span class="list-count">未收 @Money(totals.AccountReceiveable - totals.HasAmount)</span>
+            <span class="list-count">应付 @Money(totals.Payable)</span>
+            <span class="list-count">已付 @Money(totals.HasPayable)</span>
+            <span class="list-count">未付 @Money(totals.Payable - totals.HasPayable)</span>
+            <DxPager PageCount="@PageCount" ActivePageIndex="@pageIndex"
+                     ActivePageIndexChanged="@OnPageChanged" VisibleNumericButtonCount="5" />
+        </div>
+    </div>
+}
+
+@code {
+    private const int PageSize = 20;
+
+    private static readonly IReadOnlyList<LookupItem> CollectionOptions = new List<LookupItem>
+    {
+        new(1, "有收款"), new(2, "无收款"),
+    };
+
+    private static readonly IReadOnlyList<LookupItem> PerformanceOptions = new List<LookupItem>
+    {
+        new(1, "是"), new(2, "否"),
+    };
+
+    private string? keyword;
+    private byte? institutionId;
+    private int? serviceTypeId;
+    private int? status;
+    private int? salesUserId;
+    private int? pmUserId;
+    private int? channelId;
+    private int? hasCollection;
+    private int? performance;
+    private DateTime? beginFrom;
+    private DateTime? beginTo;
+    private List<string> selectedAnnuals = new();
+    private int pageIndex;
+    private int totalCount;
+    private bool filtersOpen;
+    private bool loading = true;
+    private bool initialized;
+    private int currentUserId;
+    private string? error;
+    private IReadOnlyList<ProjectFinanceSummaryRow> rows = Array.Empty<ProjectFinanceSummaryRow>();
+    private ProjectFinanceSummaryLookups? lookups;
+    private ProjectFinanceSummaryTotals totals = new(0, 0, 0, 0, 0, 0);
+
+    private bool HasAccess => Permissions.CanLook("004001001") || Permissions.CanLook("004001");
+    private bool canModify => Permissions.CanModify("004001001") || Permissions.CanModify("004001");
+    private int PageCount => Math.Max(1, (int)Math.Ceiling(totalCount / (double)PageSize));
+    private bool AllPerformanceChecked => rows.Count > 0 && rows.All(r => r.IsPerformance);
+    private IReadOnlyList<LookupItem> Institutions => lookups?.Institutions ?? Array.Empty<LookupItem>();
+    private IReadOnlyList<LookupItem> ServiceTypes => lookups?.ServiceTypes ?? Array.Empty<LookupItem>();
+    private IReadOnlyList<string> Annuals => lookups?.Annuals ?? Array.Empty<string>();
+    private IReadOnlyList<LookupItem> Statuses => lookups?.Statuses ?? Array.Empty<LookupItem>();
+    private IReadOnlyList<LookupItem> Users => lookups?.Users ?? Array.Empty<LookupItem>();
+    private IReadOnlyList<LookupItem> Channels => lookups?.Channels ?? Array.Empty<LookupItem>();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (initialized) return;
+        initialized = true;
+
+        if (!HasAccess)
+        {
+            Navigation.NavigateTo("/no-access", forceLoad: true);
+            return;
+        }
+
+        var state = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        _ = int.TryParse(state.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,
+            out currentUserId);
+
+        lookups = await Query.GetLookupsAsync();
+        await LoadAsync();
+    }
+
+    private async Task SearchAsync()
+    {
+        pageIndex = 0;
+        await LoadAsync();
+    }
+
+    private async Task OnPageChanged(int index)
+    {
+        pageIndex = index;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            var request = BuildRequest(pageIndex * PageSize);
+            var result = await Query.ExecuteAsync(request, Permissions);
+            rows = result.Items;
+            totalCount = result.TotalCount;
+            totals = await Query.SumAsync(request, Permissions);
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private ProjectFinanceSummaryRequest BuildRequest(int skip)
+        => new(keyword, institutionId, serviceTypeId, selectedAnnuals.ToList(),
+            status, salesUserId, pmUserId, channelId, beginFrom, beginTo,
+            hasCollection, performance, skip, PageSize);
+
+    private async Task TogglePerformanceAsync(ProjectFinanceSummaryRow row, ChangeEventArgs e)
+    {
+        if (!canModify) return;
+
+        var value = e.Value is bool b && b;
+        var result = await PerformanceService.SetPerformanceAsync(row.ProjectId, value, Permissions, currentUserId);
+        if (result.Status != QQCPA.Server.Features.UC012_ProjectDetail.FinanceSaveStatus.Ok)
+        {
+            error = result.Error ?? "保存绩效失败";
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task ToggleAllPerformanceAsync(ChangeEventArgs e)
+    {
+        if (!canModify || rows.Count == 0) return;
+
+        var value = !AllPerformanceChecked;
+        var ids = rows.Select(r => r.ProjectId).ToList();
+        var result = await PerformanceService.SetPerformanceAsync(ids, value, Permissions, currentUserId);
+        if (result.Status != QQCPA.Server.Features.UC012_ProjectDetail.FinanceSaveStatus.Ok)
+        {
+            error = result.Error ?? "保存绩效失败";
+        }
+
+        await LoadAsync();
+    }
+
+    private string ExportUrl()
+    {
+        var parts = new List<string>();
+        void Add(string key, object? value)
+        {
+            if (value is null) return;
+            var text = value.ToString();
+            if (!string.IsNullOrWhiteSpace(text))
+                parts.Add($"{key}={Uri.EscapeDataString(text)}");
+        }
+
+        Add("keyword", keyword);
+        Add("institutionId", institutionId);
+        Add("serviceTypeId", serviceTypeId);
+        Add("annuals", selectedAnnuals.Count > 0 ? string.Join(",", selectedAnnuals) : null);
+        Add("status", status);
+        Add("salesUserId", salesUserId);
+        Add("pmUserId", pmUserId);
+        Add("channelId", channelId);
+        Add("beginFrom", beginFrom?.ToString("yyyy-MM-dd"));
+        Add("beginTo", beginTo?.ToString("yyyy-MM-dd"));
+        Add("hasCollection", hasCollection);
+        Add("performance", performance);
+        return "/finance/export/project-summary" + (parts.Count > 0 ? "?" + string.Join("&", parts) : "");
+    }
+
+    private static string Money(decimal value) => value.ToString("N2");
+}

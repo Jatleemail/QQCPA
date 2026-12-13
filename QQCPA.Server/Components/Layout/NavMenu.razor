@@ -24,10 +24,42 @@
     {
         <NavLink class="app-nav-item" href="/reports">项目报告</NavLink>
     }
+
+    @if (ShowFinance)
+    {
+        <span class="app-nav-group">财务管理</span>
+        @if (ShowSummary)
+        {
+            <NavLink class="app-nav-item" href="/finance/summary">财务总表</NavLink>
+        }
+        @if (ShowCollections)
+        {
+            <NavLink class="app-nav-item" href="/finance/collections">收款管理</NavLink>
+        }
+        @if (ShowPayables)
+        {
+            <NavLink class="app-nav-item" href="/finance/payables">付款管理</NavLink>
+        }
+        @if (ShowInvoices)
+        {
+            <NavLink class="app-nav-item" href="/finance/invoices">发票管理</NavLink>
+        }
+        @if (ShowReversals)
+        {
+            <NavLink class="app-nav-item" href="/finance/invoice-reversals">发票冲销</NavLink>
+        }
+    }
 </nav>
 
 @code {
     private string? currentPage;
+
+    private bool ShowSummary => Permissions.CanLook("004001001") || Permissions.CanLook("004001");
+    private bool ShowCollections => Permissions.CanLook("004002");
+    private bool ShowPayables => Permissions.CanLook("004004");
+    private bool ShowInvoices => Permissions.CanLook("004003");
+    private bool ShowReversals => Permissions.CanLook("004005");
+    private bool ShowFinance => ShowSummary || ShowCollections || ShowPayables || ShowInvoices || ShowReversals;
 
     protected override void OnInitialized()
     {

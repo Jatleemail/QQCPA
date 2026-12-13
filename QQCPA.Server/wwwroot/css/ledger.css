@@ -244,3 +244,12 @@ a.ledger-row-title { text-decoration: none; color: inherit; }
   background: var(--accent); color: #fff; border: 0; font-size: .9rem; white-space: nowrap;
 }
 .chat-send:disabled { background: #A8C6C4; }
+
+/* 侧边导航的分组标题（财务管理） */
+.app-nav-group {
+    display: block;
+    margin: .85rem 1rem .2rem;
+    font-size: .72rem;
+    letter-spacing: .08em;
+    color: var(--muted);
+}

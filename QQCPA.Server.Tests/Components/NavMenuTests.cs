@@ -53,6 +53,45 @@ public class NavMenuTests
     }
 
     [Fact]
+    public void Finance_summary_permission_shows_summary_link()
+    {
+        using var context = ContextWith(Permissions("004001001"));
+
+        var cut = context.Render<NavMenu>();
+
+        Assert.Contains("财务总表", cut.Markup);
+        Assert.DoesNotContain("收款管理", cut.Markup);
+        Assert.DoesNotContain("付款管理", cut.Markup);
+        Assert.DoesNotContain("发票管理", cut.Markup);
+        Assert.DoesNotContain("发票冲销", cut.Markup);
+    }
+
+    [Fact]
+    public void Collection_permission_shows_collection_link()
+    {
+        using var context = ContextWith(Permissions("004002"));
+
+        var cut = context.Render<NavMenu>();
+
+        Assert.Contains("收款管理", cut.Markup);
+        Assert.DoesNotContain("财务总表", cut.Markup);
+    }
+
+    [Fact]
+    public void No_finance_permission_hides_finance_group()
+    {
+        using var context = ContextWith(Permissions());
+
+        var cut = context.Render<NavMenu>();
+
+        Assert.DoesNotContain("财务总表", cut.Markup);
+        Assert.DoesNotContain("收款管理", cut.Markup);
+        Assert.DoesNotContain("付款管理", cut.Markup);
+        Assert.DoesNotContain("发票管理", cut.Markup);
+        Assert.DoesNotContain("发票冲销", cut.Markup);
+    }
+
+    [Fact]
     public void Bind_form_requires_account_and_password()
     {
         using var context = new BunitContext();

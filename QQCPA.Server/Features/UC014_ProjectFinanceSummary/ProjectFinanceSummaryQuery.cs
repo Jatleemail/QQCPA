@@ -158,29 +158,32 @@ public sealed class ProjectFinanceSummaryQuery
 
         await using var reader = await command.ExecuteReaderAsync();
         while (await reader.ReadAsync())
-        {
-            rows.Add(new ProjectFinanceSummaryRow(
-                reader.GetInt32(0),
-                NullableString(reader, 1),
-                NullableString(reader, 2),
-                NullableString(reader, 3),
-                reader.GetByte(4),
-                reader.GetInt32(5),
-                reader.GetInt16(6),
-                reader.IsDBNull(7) ? null : reader.GetInt32(7),
-                reader.IsDBNull(8) ? null : reader.GetInt32(8),
-                reader.IsDBNull(9) ? null : reader.GetInt32(9),
-                reader.IsDBNull(10) ? null : reader.GetDateTime(10),
-                reader.GetDecimal(11),
-                reader.GetDecimal(12),
-                reader.GetDecimal(13),
-                reader.GetDecimal(14),
-                reader.GetDecimal(15),
-                reader.GetDecimal(16),
-                reader.GetBoolean(17)));
-        }
+            rows.Add(ReadRow(reader));
 
         return new PagedResult<ProjectFinanceSummaryRow>(rows, total);
+    }
+
+    /// <summary>导出当前筛选结果的全部行（不分页，最多 50000 行）。</summary>
+    public async Task<IReadOnlyList<ProjectFinanceSummaryRow>> ExportAsync(
+        ProjectFinanceSummaryRequest request, PermissionService permissions)
+    {
+        EnsureLookPermission(permissions);
+
+        await using var connection = new SqlConnection(_db.Database.GetConnectionString());
+        await connection.OpenAsync();
+
+        var rows = new List<ProjectFinanceSummaryRow>();
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"{SelectColumns} {FromJoins} {WhereClause} " +
+                              "ORDER BY p.ProjectID DESC";
+        AddFilterParameters(command, request);
+
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync() && rows.Count < 50000)
+            rows.Add(ReadRow(reader));
+
+        return rows;
     }
 
     public async Task<ProjectFinanceSummaryTotals> SumAsync(
@@ -296,6 +299,27 @@ public sealed class ProjectFinanceSummaryQuery
         parameter.Value = value;
         command.Parameters.Add(parameter);
     }
+
+    private static ProjectFinanceSummaryRow ReadRow(SqlDataReader reader)
+        => new(
+            reader.GetInt32(0),
+            NullableString(reader, 1),
+            NullableString(reader, 2),
+            NullableString(reader, 3),
+            reader.GetByte(4),
+            reader.GetInt32(5),
+            reader.GetInt16(6),
+            reader.IsDBNull(7) ? null : reader.GetInt32(7),
+            reader.IsDBNull(8) ? null : reader.GetInt32(8),
+            reader.IsDBNull(9) ? null : reader.GetInt32(9),
+            reader.IsDBNull(10) ? null : reader.GetDateTime(10),
+            reader.GetDecimal(11),
+            reader.GetDecimal(12),
+            reader.GetDecimal(13),
+            reader.GetDecimal(14),
+            reader.GetDecimal(15),
+            reader.GetDecimal(16),
+            reader.GetBoolean(17));
 
     private static string NullableString(SqlDataReader reader, int ordinal)
         => reader.IsDBNull(ordinal) ? string.Empty : reader.GetString(ordinal);
