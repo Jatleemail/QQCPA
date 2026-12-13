@@ -1,0 +1,154 @@
+@page "/finance/invoice-reversals"
+@attribute [Authorize]
+@using QQCPA.Server.Features.UC018_InvoiceReversal
+@inject InvoiceReversalListQuery Query
+@inject PermissionService Permissions
+@inject NavigationManager Navigation
+
+<PageTitle>发票冲销</PageTitle>
+
+@if (!HasAccess)
+{
+    <div class="auth-error">没有发票冲销模块的查看权限。</div>
+}
+else
+{
+    <div class="list-page">
+        <div class="list-toolbar">
+            <DxTextBox @bind-Text="keyword" NullText="事由 / 原因 / 红字发票号" CssClass="toolbar-grow" />
+            <DxButton Text="查询" Click="SearchAsync" RenderStyle="ButtonRenderStyle.Primary" />
+            <button type="button" class="filter-toggle" @onclick="() => filtersOpen = !filtersOpen">筛选</button>
+            @if (CanCreate)
+            {
+                <a class="create-button" href="/finance/invoice-reversals/new">+ 新增冲销</a>
+            }
+        </div>
+
+        @if (filtersOpen)
+        {
+            <div class="filters-extra">
+                <DxComboBox Data="@Contracts" @bind-Value="contractId"
+                            TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                            NullText="合同" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+                <DxComboBox Data="@Statuses" @bind-Value="status"
+                            TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                            NullText="状态" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+                <DxComboBox Data="@Users" @bind-Value="createUserId"
+                            TextFieldName="@nameof(LookupItem.Text)" ValueFieldName="@nameof(LookupItem.Value)"
+                            NullText="申请人" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+                <DxDateEdit @bind-Date="dateFrom" NullText="申请日期起" />
+                <DxDateEdit @bind-Date="dateTo" NullText="申请日期止" />
+            </div>
+        }
+
+        <div class="list-rows">
+            @if (loading)
+            {
+                <span class="empty-hint">加载中…</span>
+            }
+            else if (rows.Count == 0)
+            {
+                <span class="empty-hint">没有匹配的冲销记录</span>
+            }
+            @foreach (var row in rows)
+            {
+                <a class="ledger-row" href="@($"/finance/invoice-reversals/{row.ReversalId}/edit")">
+                    <div class="ledger-row-main">
+                        <span class="ledger-row-title">@row.Title</span>
+                        <span class="ledger-row-meta">原发票：@row.OriginalInvoiceTitle</span>
+                        <span class="ledger-row-meta">@row.ContractName · @row.CustomerName · @row.CreateUserName · @FormatDate(row.CreateTime)</span>
+                        <span class="ledger-row-meta">红字发票号 @row.RedInvoiceNumber</span>
+                    </div>
+                    <div class="ledger-row-tail">
+                        <span class="status-pill">@row.StatusName</span>
+                        <span class="ledger-amount">@Money(row.Amount)</span>
+                    </div>
+                </a>
+            }
+        </div>
+
+        <div class="list-footer">
+            <span class="list-count">共 @totalCount 条</span>
+            <DxPager PageCount="@PageCount" ActivePageIndex="@pageIndex"
+                     ActivePageIndexChanged="@OnPageChanged" VisibleNumericButtonCount="5" />
+        </div>
+    </div>
+}
+
+@code {
+    private const int PageSize = 20;
+
+    private string? keyword;
+    private int? contractId;
+    private short? status;
+    private int? createUserId;
+    private DateTime? dateFrom;
+    private DateTime? dateTo;
+    private int pageIndex;
+    private int totalCount;
+    private bool filtersOpen;
+    private bool loading = true;
+    private bool initialized;
+    private string? error;
+    private IReadOnlyList<InvoiceReversalListRow> rows = Array.Empty<InvoiceReversalListRow>();
+    private InvoiceReversalLookups? lookups;
+
+    private bool HasAccess => Permissions.CanLook("004005");
+    private bool CanCreate => Permissions.CanCreate("004005");
+    private int PageCount => Math.Max(1, (int)Math.Ceiling(totalCount / (double)PageSize));
+    private IReadOnlyList<LookupItem> Contracts => lookups?.Contracts ?? Array.Empty<LookupItem>();
+    private IReadOnlyList<LookupItem> Statuses => lookups?.Statuses ?? Array.Empty<LookupItem>();
+    private IReadOnlyList<LookupItem> Users => lookups?.Users ?? Array.Empty<LookupItem>();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (initialized) return;
+        initialized = true;
+
+        if (!HasAccess)
+        {
+            Navigation.NavigateTo("/no-access", forceLoad: true);
+            return;
+        }
+
+        lookups = await Query.GetLookupsAsync();
+        await LoadAsync();
+    }
+
+    private async Task SearchAsync()
+    {
+        pageIndex = 0;
+        await LoadAsync();
+    }
+
+    private async Task OnPageChanged(int index)
+    {
+        pageIndex = index;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            var result = await Query.ExecuteAsync(new InvoiceReversalListRequest(
+                keyword, contractId, status, createUserId, dateFrom, dateTo,
+                pageIndex * PageSize, PageSize), Permissions);
+            rows = result.Items;
+            totalCount = result.TotalCount;
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private static string Money(decimal value) => value.ToString("N2");
+    private static string FormatDate(DateTime? value) => value?.ToString("yyyy-MM-dd") ?? "";
+}

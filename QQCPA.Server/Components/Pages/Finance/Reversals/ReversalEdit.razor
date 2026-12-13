@@ -1,0 +1,281 @@
+@page "/finance/invoice-reversals/new"
+@page "/finance/invoice-reversals/{Id:int}/edit"
+@attribute [Authorize]
+@using QQCPA.Server.Features.UC012_ProjectDetail
+@using QQCPA.Server.Features.UC017_Invoice
+@using QQCPA.Server.Features.UC018_InvoiceReversal
+@inject InvoiceReversalEditService Service
+@inject InvoiceReversalFlowService FlowService
+@inject FlowProgressService FlowProgress
+@inject PermissionService Permissions
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthenticationStateProvider
+
+<PageTitle>@(IsNew ? "新增冲销" : "编辑冲销")</PageTitle>
+
+<div class="edit-page">
+    <div class="edit-header">
+        <a href="/finance/invoice-reversals" class="edit-back">← 返回</a>
+        <h1>@(IsNew ? "新增冲销" : "编辑冲销")</h1>
+    </div>
+
+    @if (error is not null)
+    {
+        <div class="auth-error">@error</div>
+    }
+
+    @if (!IsNew)
+    {
+        <section class="flow-section" aria-label="冲销流程">
+            <h2>冲销流程</h2>
+            @if (flowLoading)
+            {
+                <p class="empty-hint">加载中…</p>
+            }
+            else if (flowItems.Count == 0)
+            {
+                <p class="empty-hint">冲销尚未启动流程。</p>
+            }
+            else
+            {
+                <FlowTimeline Items="flowItems" />
+            }
+            <div class="edit-actions">
+                @if (canStart)
+                {
+                    <button type="button" class="tool-chip" @onclick="() => showingStart = true">启动流程</button>
+                }
+                @if (canGoto)
+                {
+                    <button type="button" class="tool-chip" @onclick="() => showingGoto = true">流转/退回</button>
+                }
+            </div>
+        </section>
+    }
+
+    <div class="form-section">
+        <h2>冲销信息</h2>
+        <label class="form-label">项目 *</label>
+        <DxComboBox Data="@ProjectOptions" @bind-Value="projectId" @bind-Value:after="OnProjectChanged"
+                    TextFieldName="Name" ValueFieldName="ProjectId"
+                    NullText="选择项目" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+        <label class="form-label">发票 *</label>
+        <DxComboBox Data="@Invoices" @bind-Value="model.OriginalInvoiceId" @bind-Value:after="OnInvoiceChanged"
+                    TextFieldName="Title" ValueFieldName="InvoiceId"
+                    NullText="选择已开具完成的发票" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+        <label class="form-label">冲销金额 *</label>
+        <DxTextBox @bind-Text="amountText" NullText="0.00" />
+        <label class="form-label">冲销事由 *</label>
+        <DxTextBox @bind-Text="model.Title" NullText="冲销事由" />
+        <label class="form-label">冲销原因 *</label>
+        <DxTextBox @bind-Text="model.Reason" NullText="冲销原因" />
+        <label class="form-label">红字发票号</label>
+        <DxTextBox @bind-Text="model.RedInvoiceNumber" NullText="红字发票号" />
+        <label class="form-label">红字日期</label>
+        <DxDateEdit @bind-Date="model.RedInvoiceDate" />
+        <label class="form-label">状态</label>
+        <DxTextBox Text="@InvoiceStatusService.Name(model.Status)" ReadOnly="true" />
+    </div>
+
+    <div class="edit-actions">
+        <DxButton Text="保存" Click="SaveAsync" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!saving)" />
+        <a href="/finance/invoice-reversals" class="edit-cancel">取消</a>
+    </div>
+
+    @if (!IsNew && Permissions.CanDelete("004005"))
+    {
+        <div class="danger-zone">
+            @if (!confirmingDelete)
+            {
+                <DxButton Text="删除冲销" Click="@(() => confirmingDelete = true)" RenderStyle="ButtonRenderStyle.Secondary" />
+            }
+            else
+            {
+                <span class="danger-text">仅申请/审核中的冲销可删除，确认？</span>
+                <DxButton Text="确认删除" Click="DeleteAsync" RenderStyle="ButtonRenderStyle.Primary" />
+                <DxButton Text="取消" Click="@(() => confirmingDelete = false)" RenderStyle="ButtonRenderStyle.Light" />
+            }
+        </div>
+    }
+
+    @if (showingStart)
+    {
+        <div class="flow-modal" role="dialog" aria-modal="true" aria-label="启动冲销流程" @onclick="CloseFlow">
+            <div class="flow-modal-panel" @onclick:stopPropagation="true">
+                <FlowDialog EntityId="Id" EntityName="发票冲销" Mode="start" Operations="FlowService"
+                            OnClosed="CloseFlow" OnDone="OnFlowDoneAsync" />
+            </div>
+        </div>
+    }
+    @if (showingGoto)
+    {
+        <div class="flow-modal" role="dialog" aria-modal="true" aria-label="冲销流程流转" @onclick="CloseFlow">
+            <div class="flow-modal-panel" @onclick:stopPropagation="true">
+                <FlowDialog EntityId="Id" EntityName="发票冲销" Mode="goto" Operations="FlowService"
+                            OnClosed="CloseFlow" OnDone="OnFlowDoneAsync" />
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private bool IsNew => Id == 0;
+    private InvoiceReversalEditModel model = new() { Status = InvoiceStatusService.Apply };
+    private string? amountText = "0.00";
+    private int? projectId;
+    private List<InvoiceProjectOption> projectOptions = new();
+    private List<ReversibleInvoiceOption> invoices = new();
+    private List<FlowNodeItem> flowItems = new();
+    private bool flowLoading = true;
+    private bool canStart;
+    private bool canGoto;
+    private bool showingStart;
+    private bool showingGoto;
+    private bool saving;
+    private bool confirmingDelete;
+    private bool initialized;
+    private int currentUserId;
+    private string? error;
+
+    private IReadOnlyList<InvoiceProjectOption> ProjectOptions => projectOptions;
+    private IReadOnlyList<ReversibleInvoiceOption> Invoices => invoices;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (initialized) return;
+        initialized = true;
+
+        var allowed = IsNew
+            ? Permissions.CanCreate("004005")
+            : Permissions.CanModify("004005");
+        if (!allowed)
+        {
+            Navigation.NavigateTo("/no-access", forceLoad: true);
+            return;
+        }
+
+        var state = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        _ = int.TryParse(state.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,
+            out currentUserId);
+
+        projectOptions = await Service.GetProjectsAsync();
+
+        if (!IsNew)
+        {
+            var loaded = await Service.LoadAsync(Id);
+            if (loaded is null)
+            {
+                Navigation.NavigateTo("/finance/invoice-reversals", forceLoad: true);
+                return;
+            }
+
+            model = loaded;
+            amountText = (loaded.Amount ?? 0).ToString("F2");
+            projectId = loaded.ProjectId;
+            await LoadInvoicesAsync(loaded.OriginalInvoiceId,
+                loaded.OriginalInvoiceTitle, loaded.OriginalInvoiceAmount, loaded.OriginalInvoiceNumber);
+            await LoadFlowAsync();
+        }
+
+        flowLoading = false;
+    }
+
+    private async Task OnProjectChanged()
+    {
+        model.ContractId = projectId is int id
+            ? projectOptions.FirstOrDefault(p => p.ProjectId == id)?.ContractId
+            : null;
+        await LoadInvoicesAsync(null, null, null, null);
+        model.OriginalInvoiceId = 0;
+        amountText = "0.00";
+    }
+
+    private async Task LoadInvoicesAsync(
+        int? includeInvoiceId, string? includeTitle, decimal? includeAmount, string? includeNumber)
+    {
+        if (model.ContractId is not int contractId)
+        {
+            invoices = new List<ReversibleInvoiceOption>();
+            return;
+        }
+
+        invoices = await Service.GetReversibleInvoicesAsync(contractId);
+        if (includeInvoiceId is int invoiceId
+            && invoices.All(i => i.InvoiceId != invoiceId))
+        {
+            invoices.Insert(0, new ReversibleInvoiceOption(
+                invoiceId, includeTitle ?? $"#{invoiceId}", includeAmount ?? 0, includeNumber ?? ""));
+        }
+    }
+
+    private void OnInvoiceChanged()
+    {
+        var invoice = invoices.FirstOrDefault(i => i.InvoiceId == model.OriginalInvoiceId);
+        if (invoice is not null)
+            amountText = Math.Abs(invoice.Amount).ToString("F2");
+    }
+
+    private async Task LoadFlowAsync()
+    {
+        flowItems = await FlowProgress.LoadItemsAsync(model.TransationGuid);
+        var current = await FlowService.GetCurrentInfoAsync(Id);
+        canStart = model.Status == InvoiceStatusService.Apply && flowItems.Count == 0;
+        canGoto = current is not null
+                  && (await FlowService.IsCurrentHandlerAsync(Id, currentUserId) || Permissions.IsSuperUser);
+    }
+
+    private async Task SaveAsync()
+    {
+        saving = true;
+        error = null;
+
+        if (!decimal.TryParse(amountText, out var amount))
+        {
+            error = "冲销金额格式不正确。";
+            saving = false;
+            return;
+        }
+
+        model.ProjectId = projectId;
+        model.Amount = amount;
+        var result = await Service.SaveAsync(model, Permissions, currentUserId);
+        saving = false;
+
+        if (result.Status != FinanceSaveStatus.Ok)
+        {
+            error = result.Error;
+            return;
+        }
+
+        if (IsNew) Navigation.NavigateTo($"/finance/invoice-reversals/{result.Id}/edit", forceLoad: true);
+        else
+        {
+            var loaded = await Service.LoadAsync(Id);
+            if (loaded is not null) model = loaded;
+            await LoadFlowAsync();
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        var result = await Service.DeleteAsync(Id, Permissions, currentUserId);
+        if (result.Success) Navigation.NavigateTo("/finance/invoice-reversals");
+        else error = result.Error;
+    }
+
+    private void CloseFlow()
+    {
+        showingStart = false;
+        showingGoto = false;
+    }
+
+    private async Task OnFlowDoneAsync()
+    {
+        CloseFlow();
+        var loaded = await Service.LoadAsync(Id);
+        if (loaded is not null) model = loaded;
+        await LoadFlowAsync();
+    }
+}

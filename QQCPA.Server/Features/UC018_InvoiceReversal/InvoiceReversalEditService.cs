@@ -21,6 +21,11 @@ public sealed class InvoiceReversalEditModel
     public DateTime? RedInvoiceDate { get; set; }
     public short Status { get; set; }
     public string? TransationGuid { get; set; }
+
+    // 编辑回显：原发票信息（不落库）
+    public string? OriginalInvoiceTitle { get; set; }
+    public decimal? OriginalInvoiceAmount { get; set; }
+    public string? OriginalInvoiceNumber { get; set; }
 }
 
 public sealed record ReversibleInvoiceOption(
@@ -58,8 +63,14 @@ public sealed class InvoiceReversalEditService
                 .FirstOrDefaultAsync()
             : null;
 
+        var original = await _db.FinaInvoices.AsNoTracking()
+            .FirstOrDefaultAsync(i => i.InvoiceId == reversal.OriginalInvoiceId);
+
         return new InvoiceReversalEditModel
         {
+            OriginalInvoiceTitle = original?.Title,
+            OriginalInvoiceAmount = original?.Amount,
+            OriginalInvoiceNumber = original?.InvoiceNumber,
             ReversalId = reversal.ReversalId,
             ProjectId = projectId,
             ContractId = reversal.ContractId,
@@ -192,6 +203,22 @@ public sealed class InvoiceReversalEditService
             return "该发票已有冲销流程在途，不能重复冲销";
 
         return null;
+    }
+
+    public async Task<List<InvoiceProjectOption>> GetProjectsAsync()
+    {
+        var contracts = await _db.ContractBaseInfos.AsNoTracking()
+            .Select(c => new { c.ContractId, c.Name })
+            .ToDictionaryAsync(c => c.ContractId, c => c.Name ?? "");
+
+        var projects = await _db.ProjBaseInfos.AsNoTracking()
+            .Where(p => p.ContractId > 0)
+            .OrderBy(p => p.Name)
+            .ToListAsync();
+
+        return projects.Select(p => new InvoiceProjectOption(
+            p.ProjectId, p.Name ?? "", p.ProjectNumber ?? "", p.ContractId,
+            contracts.GetValueOrDefault(p.ContractId, ""))).ToList();
     }
 
     public async Task<List<ReversibleInvoiceOption>> GetReversibleInvoicesAsync(int contractId)
