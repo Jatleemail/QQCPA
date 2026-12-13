@@ -41,4 +41,8 @@ public sealed record StorageConfig(
 
     public bool HasCosCredentials
         => !string.IsNullOrWhiteSpace(CosSecretId) && !string.IsNullOrWhiteSpace(CosSecretKey);
+
+    // 记录类型默认 ToString 会带上密钥；覆盖为不含密钥的形式。
+    public override string ToString()
+        => $"StorageConfig {{ Mode = {Settings.Mode}, Bucket = {CosBucket}, Region = {CosRegion} }}";
 }

@@ -22,7 +22,9 @@ public sealed record SyncCommand(
     string FileServerDir,
     string From,
     string To,
-    string Report) : MigratorCommand;
+    string Report,
+    string? Conn,
+    string KnownGaps) : MigratorCommand;
 
 public sealed record LegacyCosCopyCommand(
     string Conn,
@@ -99,6 +101,8 @@ public static class MigratorOptions
         if (dest is not ("auto" or "cos" or "local")) throw new ArgumentException($"--dest 必须是 auto/cos/local，实际 {dest}");
         if (source is not ("local" or "cos")) throw new ArgumentException($"--source 必须是 local/cos，实际 {source}");
         if (verify is not ("length" or "hash")) throw new ArgumentException($"--verify 必须是 length/hash，实际 {verify}");
+        if (verify == "hash")
+            throw new ArgumentException("--verify hash 暂未实现；请使用 --verify length（默认）");
 
         return new ImportCommand(fileServerDir, sourceRoot, dest, source, includeRoot, dryRun, move,
             verify, knownGaps, report, concurrency, conn);
@@ -108,7 +112,8 @@ public static class MigratorOptions
     {
         var fileServerDir = Environment.CurrentDirectory;
         var report = "sync-report.csv";
-        string? from = null, to = null;
+        var knownGaps = string.Empty;
+        string? from = null, to = null, conn = null;
 
         for (var i = 1; i < args.Length; i++)
         {
@@ -118,6 +123,8 @@ public static class MigratorOptions
                 case "--from": from = RequireValue(args, ref i, "--from"); break;
                 case "--to": to = RequireValue(args, ref i, "--to"); break;
                 case "--report": report = RequireValue(args, ref i, "--report"); break;
+                case "--conn": conn = RequireValue(args, ref i, "--conn"); break;
+                case "--known-gaps": knownGaps = RequireValue(args, ref i, "--known-gaps"); break;
                 case "--help" or "-h" or "/?": throw new ArgumentException(Usage);
                 default: throw new ArgumentException($"未知参数 {args[i]}");
             }
@@ -131,7 +138,7 @@ public static class MigratorOptions
         if (to is not ("local" or "cos")) throw new ArgumentException($"--to 必须是 local/cos，实际 {to}");
         if (from == to) throw new ArgumentException("--from 与 --to 不能相同");
 
-        return new SyncCommand(fileServerDir, from, to, report);
+        return new SyncCommand(fileServerDir, from, to, report, conn, knownGaps);
     }
 
     private static LegacyCosCopyCommand ParseLegacy(string[] args)
@@ -188,12 +195,13 @@ public static class MigratorOptions
 
         用法:
           QQCPA.CosMigrator import --source-root <老Upload目录> --conn "<新库连接串>"
-              [--fileserver-dir <FileServer目录>] [--dest auto|cos|local] [--source local|cos]
-              [--include-root|--no-include-root] [--move] [--verify length|hash]
+              [--fileserver-dir <FileServer目录>] [--dest auto|cos|local] [--source local]
+              [--include-root|--no-include-root] [--move] [--verify length]
               [--known-gaps <csv>] [--report <csv>] [--dry-run] [--concurrency 1..64]
 
           QQCPA.CosMigrator sync --from local|cos --to local|cos
               [--fileserver-dir <FileServer目录>] [--report <csv>]
+              [--conn "<新库连接串>"] [--known-gaps <csv>]
 
           QQCPA.CosMigrator --conn "<老库连接串>" [--source-prefix <p>] [--dest-prefix <p>]
               [--report <csv>] [--dry-run] [--include-root] [--concurrency 1..64]   # 旧 COS→COS

@@ -25,6 +25,8 @@ internal static class SubcommandRunner
             ? config.Settings.Mode.ToString().ToLowerInvariant()
             : cmd.Dest;
         var roots = config.ToRoots();
+        if (cmd.Move && dest == "cos")
+            Console.WriteLine("警告: COS 目标不支持移动，--move 将退化为复制（源保留）。");
         var (sink, exists) = CreateSink(dest, config, roots);
         var dbRefs = LoadDbRefs(cmd.Conn, projectExists, reportToProject, signReportToReport);
         EnsureParent(cmd.Report);
@@ -69,7 +71,12 @@ internal static class SubcommandRunner
         return summary.Failed > 0 || reconcile.Missing > 0 ? 1 : 0;
     }
 
-    public static async Task<int> RunSyncAsync(SyncCommand cmd, CancellationToken ct)
+    public static async Task<int> RunSyncAsync(
+        SyncCommand cmd,
+        Func<int, bool>? projectExists,
+        Func<int, int?>? reportToProject,
+        Func<int, int?>? signReportToReport,
+        CancellationToken ct)
     {
         var config = StorageConfig.Load(cmd.FileServerDir);
         var roots = config.ToRoots();
@@ -98,7 +105,29 @@ internal static class SubcommandRunner
             $"sync {cmd.From}->{cmd.To}: total={summary.Total} copied={summary.Copied} " +
             $"skipped={summary.Skipped} failed={summary.Failed}");
         Console.WriteLine($"报告: {Path.GetFullPath(cmd.Report)}");
-        return summary.Failed > 0 ? 1 : 0;
+
+        if (cmd.Conn is null || projectExists is null || reportToProject is null || signReportToReport is null)
+        {
+            Console.WriteLine("未提供 --conn，跳过 DB 对账。");
+            return summary.Failed > 0 ? 1 : 0;
+        }
+
+        var dbRefs = LoadDbRefs(cmd.Conn, projectExists, reportToProject, signReportToReport);
+        Func<string, Task<bool>> exists = cmd.To == "cos"
+            ? key => HeadExistsAsync(cos!, key)
+            : key => Task.FromResult(File.Exists(StoragePaths.ToLocalPath(key, roots)));
+        var reconcilePath = cmd.Report + ".reconcile.csv";
+        EnsureParent(reconcilePath);
+        using var reconcileReport = new StreamWriter(reconcilePath, append: false, new UTF8Encoding(true));
+        var reconcile = await new Reconciler(exists)
+            .RunAsync(dbRefs.Rows, LoadKnownGaps(cmd.KnownGaps), reconcileReport, ct);
+        reconcileReport.Flush();
+
+        Console.WriteLine(
+            $"对账: checked={reconcile.Checked} verified={reconcile.Verified} " +
+            $"known-gap={reconcile.KnownGap} missing={reconcile.Missing} unmappable={dbRefs.Unmappable}");
+        Console.WriteLine($"对账报告: {Path.GetFullPath(reconcilePath)}");
+        return summary.Failed > 0 || reconcile.Missing > 0 ? 1 : 0;
     }
 
     private static (IBlobSink Sink, Func<string, Task<bool>> Exists) CreateSink(
@@ -217,11 +246,17 @@ internal static class SubcommandRunner
         {
             if (string.IsNullOrWhiteSpace(line)) continue;
             var fields = SplitCsv(line);
-            if (!headerSeen && fields.Any(f => f.Equals("SourceKey", StringComparison.OrdinalIgnoreCase)))
+            if (!headerSeen)
             {
-                sourceIndex = fields.FindIndex(f => f.Equals("SourceKey", StringComparison.OrdinalIgnoreCase));
-                headerSeen = true;
-                continue;
+                var index = fields.FindIndex(f => f.Equals("SourceKey", StringComparison.OrdinalIgnoreCase));
+                if (index < 0)
+                    index = fields.FindIndex(f => f.Equals("SourcePath", StringComparison.OrdinalIgnoreCase));
+                if (index >= 0)
+                {
+                    sourceIndex = index;
+                    headerSeen = true;
+                    continue;
+                }
             }
             headerSeen = true;
             if (sourceIndex >= fields.Count) continue;

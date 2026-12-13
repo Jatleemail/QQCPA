@@ -44,7 +44,16 @@ internal static class Program
                         commandLookup.ReportToProject, commandLookup.SignReportToReport, CancellationToken.None);
                 }
                 if (command is SyncCommand sync)
-                    return await SubcommandRunner.RunSyncAsync(sync, CancellationToken.None);
+                {
+                    var syncLookup = sync.Conn is null
+                        ? null
+                        : new CachedLookup(new ProjectLookup(sync.Conn));
+                    Func<int, bool>? projectExists = syncLookup is null ? null : syncLookup.ProjectExists;
+                    Func<int, int?>? reportToProject = syncLookup is null ? null : syncLookup.ReportToProject;
+                    Func<int, int?>? signReportToReport = syncLookup is null ? null : syncLookup.SignReportToReport;
+                    return await SubcommandRunner.RunSyncAsync(sync, projectExists,
+                        reportToProject, signReportToReport, CancellationToken.None);
+                }
 
                 throw new ArgumentException("未知子命令");
             }

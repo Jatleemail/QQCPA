@@ -47,13 +47,16 @@ public class MigratorOptionsTests : IDisposable
     {
         var command = Assert.IsType<SyncCommand>(MigratorOptions.Parse(new[]
         {
-            "sync", "--from", "local", "--to", "cos", "--fileserver-dir", @"C:\FS", "--report", "r.csv"
+            "sync", "--from", "local", "--to", "cos", "--fileserver-dir", @"C:\FS",
+            "--report", "r.csv", "--conn", "x", "--known-gaps", "g.csv"
         }));
 
         Assert.Equal(@"C:\FS", command.FileServerDir);
         Assert.Equal("local", command.From);
         Assert.Equal("cos", command.To);
         Assert.Equal("r.csv", command.Report);
+        Assert.Equal("x", command.Conn);
+        Assert.Equal("g.csv", command.KnownGaps);
     }
 
     [Fact]
@@ -78,6 +81,13 @@ public class MigratorOptionsTests : IDisposable
         => Assert.Throws<ArgumentException>(() => MigratorOptions.Parse(new[]
         {
             "import", "--source-root", @"D:\Upload", "--conn", "x", "--dest", "s3"
+        }));
+
+    [Fact]
+    public void HashVerify_ThrowsNotSupported()
+        => Assert.Throws<ArgumentException>(() => MigratorOptions.Parse(new[]
+        {
+            "import", "--source-root", @"D:\Upload", "--conn", "x", "--verify", "hash"
         }));
 
     [Fact]

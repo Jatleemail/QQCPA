@@ -47,6 +47,7 @@ public sealed class Reconciler
             }
 
             checkedCount++;
+            var runtimeMatched = false;
             var exists = await _exists(record.ImportDestKey);
             if (!exists && record.RuntimeKey is not null)
             {
@@ -54,11 +55,13 @@ public sealed class Reconciler
                     ? record.RuntimeKey
                     : "QQCPA/" + record.RuntimeKey;
                 exists = await _exists(runtimeKey);
+                runtimeMatched = exists;
             }
 
             if (exists)
             {
                 verified++;
+                Write(report, record, runtimeMatched ? "verified-runtime" : "verified-import");
             }
             else
             {
