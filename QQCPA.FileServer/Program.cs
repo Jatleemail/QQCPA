@@ -6,6 +6,9 @@ using QQCPA.FileServer;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// 服务器上以 Windows 服务宿主（部署 152.136.255.177）；本地交互运行无影响。
+builder.Host.UseWindowsService();
+
 // 本地覆盖配置（含钉钉 ClientSecret，不入库）：默认加载器已在 appsettings.json 之后，
 // 此处再叠加更高优先级的 appsettings.local.json（缺失时忽略）
 builder.Configuration.AddJsonFile("appsettings.local.json", optional: true, reloadOnChange: false);
@@ -23,6 +26,18 @@ builder.Services.Configure<FtpServerOptions>(opt =>
 {
     opt.ServerAddress = "0.0.0.0";
     opt.Port = ftpPort;
+});
+
+// 公网部署必须固定 PASV 端口范围并公布公网地址，否则服务器会给客户端返回内网地址
+// (10.x) 和随机高位端口，被防火墙挡住后表现为「能登录、列不了目录」。
+var pasvMin = builder.Configuration.GetValue<int?>("FtpServer:PasvMinPort") ?? 50000;
+var pasvMax = builder.Configuration.GetValue<int?>("FtpServer:PasvMaxPort") ?? 50100;
+var pasvPublic = builder.Configuration.GetValue<string>("FtpServer:PublicAddress");
+builder.Services.Configure<SimplePasvOptions>(opt =>
+{
+    opt.PasvMinPort = pasvMin;
+    opt.PasvMaxPort = pasvMax;
+    if (!string.IsNullOrWhiteSpace(pasvPublic)) opt.PublicAddress = System.Net.IPAddress.Parse(pasvPublic);
 });
 
 // ---- HTTP + SignalR ----

@@ -19,6 +19,8 @@ public partial class ContractListPage : UserControl
     private SageLightDbContext _queryDbContext;
     private bool _initialized;
     private bool _initializingFilters;
+    /// <summary>年度下拉的全部可选项（用于判断「全选＝不筛选」）。</summary>
+    private List<string> _annualOptions = new();
 
     /// <summary>
     /// 基础 SQL（含 IsEditor 列，@p0/@p1 为当前用户 ID/字符串参数）：LEFT JOIN 翻译字典和关联表，
@@ -99,6 +101,7 @@ OUTER APPLY (
         ["ChannelID"] = "c.ChannelID",
         ["Customers"] = "c.Customers",
         ["InstitutionID"] = "c.InstitutionID",
+        ["Annual"] = "c.Annual",
         ["BeginDate"] = "c.BeginDate",
         ["EndDate"] = "c.EndDate"
     };
@@ -188,7 +191,8 @@ OUTER APPLY (
         {
             Keyword = TxtKeyword?.Text?.Trim(),
             ChannelId = CmbChannelFilter?.EditValue as int?,
-            InstitutionId = CmbInstitutionFilter?.EditValue as string
+            InstitutionId = CmbInstitutionFilter?.EditValue as string,
+            Annuals = GetSelectedAnnuals()
         };
         // 客户下拉 EditValue 为 int (CustId)
         if (CmbCustomerFilter?.EditValue is int custId)
@@ -204,6 +208,19 @@ OUTER APPLY (
             filter.EndDateTo = et;
         }
         return filter;
+    }
+
+    /// <summary>
+    /// 年度多选下拉的已勾选年份。勾选「全部」（即与选项总数相同）等价于不筛选：
+    /// 返回空列表，避免把 20 多个 charindex OR 拼进 SQL。
+    /// </summary>
+    private List<string> GetSelectedAnnuals()
+    {
+        var selected = CmbAnnualFilter?.SelectedItems?.OfType<string>().ToList()
+                       ?? new List<string>();
+        if (selected.Count == 0 || selected.Count >= _annualOptions.Count)
+            return new List<string>();
+        return selected;
     }
 
     /// <summary>当前 WHERE 片段（不含 keyword），供 UpdateRecordCount 复用。</summary>
@@ -250,8 +267,8 @@ OUTER APPLY (
 
     private void InitializeFilters()
     {
-        // 三个下拉初始化时会各设置一次 SelectedIndex=0。若不屏蔽，
-        // 每次都会触发 SelectedIndexChanged → ReloadData()，把整条合同查询重复执行 3 次。
+        // 四个下拉初始化时会各设置一次 SelectedIndex=0。若不屏蔽，
+        // 每次都会触发 SelectedIndexChanged → ReloadData()，把整条合同查询重复执行 4 次。
         _initializingFilters = true;
         try
         {
@@ -262,7 +279,7 @@ OUTER APPLY (
             channels.Insert(0, new CustChannel { ChannelId = 0, Name = "全部" });
             CmbChannelFilter.ItemsSource = channels;
             CmbChannelFilter.DisplayMember = "Name";
-            CmbChannelFilter.SelectedIndex = 0;
+            CmbChannelFilter.SelectedItem = channels[0];
 
             // 客户
             var customers = db.CustOrganizations.OrderBy(c => c.Name)
@@ -270,7 +287,7 @@ OUTER APPLY (
             customers.Insert(0, new { CustId = 0, Name = "全部" });
             CmbCustomerFilter.ItemsSource = customers;
             CmbCustomerFilter.DisplayMember = "Name";
-            CmbCustomerFilter.SelectedIndex = 0;
+            CmbCustomerFilter.SelectedItem = customers[0];
 
             // 机构 (InstitutionId 是 byte 类型)
             var institutions = db.SysInstitutions.OrderBy(i => i.Name)
@@ -278,7 +295,21 @@ OUTER APPLY (
             institutions.Insert(0, new { Id = "-1", Name = "全部" });
             CmbInstitutionFilter.ItemsSource = institutions;
             CmbInstitutionFilter.DisplayMember = "Name";
+            // ValueMember 必须设：否则 EditValue 是整个匿名对象，BuildFilterFromUi 里
+            // `EditValue as string` 恒为 null，「搜索」按钮永远不带机构条件。
+            CmbInstitutionFilter.ValueMember = "Id";
             CmbInstitutionFilter.SelectedIndex = 0;
+
+            // 年度：与老系统 spGetTable_Annuals 一致，取合同数据中实际出现的年度，倒序。
+            // 多选下拉：未勾选＝全部；「全部」项由 CheckedComboBoxStyleSettings 提供。
+            _annualOptions = db.ContractBaseInfos
+                .Where(c => c.Annual != null && c.Annual != "")
+                .Select(c => c.Annual)
+                .Distinct()
+                .OrderByDescending(a => a)
+                .ToList();
+            CmbAnnualFilter.ItemsSource = _annualOptions;
+            CmbAnnualFilter.UnselectAllItems();
         }
         finally
         {
@@ -295,19 +326,20 @@ OUTER APPLY (
         ReloadData();
     }
 
-    private void CmbChannelFilter_Changed(object sender, RoutedEventArgs e)
-    {
-        if (_initializingFilters) return;
-        ReloadData();
-    }
-
-    private void CmbCustomerFilter_Changed(object sender, RoutedEventArgs e)
+    /// <summary>可搜索下拉（销售渠道/客户）选中后触发；输入过滤阶段不改 EditValue，不会误触发。</summary>
+    private void LookupFilter_EditValueChanged(object sender, DevExpress.Xpf.Editors.EditValueChangedEventArgs e)
     {
         if (_initializingFilters) return;
         ReloadData();
     }
 
     private void CmbInstitutionFilter_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_initializingFilters) return;
+        ReloadData();
+    }
+
+    private void CmbAnnualFilter_EditValueChanged(object sender, DevExpress.Xpf.Editors.EditValueChangedEventArgs e)
     {
         if (_initializingFilters) return;
         ReloadData();

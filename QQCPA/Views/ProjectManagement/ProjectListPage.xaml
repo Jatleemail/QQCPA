@@ -117,7 +117,12 @@
 
                     <TextBlock Grid.Row="2" Grid.Column="0" Text="年    度" Style="{StaticResource SearchLabelStyle}"/>
                     <dxe:ComboBoxEdit Grid.Row="2" Grid.Column="1" x:Name="YearComboBox"
-                                      Style="{StaticResource SearchComboStyle}"/>
+                                      Style="{StaticResource SearchComboStyle}">
+                        <dxe:ComboBoxEdit.StyleSettings>
+                            <dxe:CheckedComboBoxStyleSettings ShowSelectAllItem="True"
+                                                              SelectAllItemText="全部"/>
+                        </dxe:ComboBoxEdit.StyleSettings>
+                    </dxe:ComboBoxEdit>
                 </Grid>
 
                 <!-- Advanced options section -->
@@ -327,7 +332,9 @@
                                 </StackPanel>
                             </Button.Content>
                         </Button>
+                        <!-- 论坛（BBS）不在本次迁移范围内，按钮隐藏 -->
                         <Button x:Name="BBSButton" Click="BBSButton_Click"
+                                Visibility="Collapsed"
                                 Margin="5,0,5,0" Padding="15,3,15,3" Height="30">
                             <Button.Content>
                                 <StackPanel Orientation="Horizontal">

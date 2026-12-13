@@ -185,7 +185,7 @@ LEFT JOIN (SELECT ContractID, SUM(Amount) AS Amount FROM Fina_Invoice GROUP BY C
         customers.Insert(0, new { CustId = 0, Name = "全部" });
         CmbCustomer.ItemsSource = customers;
         CmbCustomer.DisplayMember = "Name";
-        CmbCustomer.SelectedIndex = 0;
+        CmbCustomer.SelectedItem = customers[0];
 
         // 业务人员
         var users = db.SysUsers.OrderBy(u => u.Name)
@@ -193,14 +193,14 @@ LEFT JOIN (SELECT ContractID, SUM(Amount) AS Amount FROM Fina_Invoice GROUP BY C
         users.Insert(0, new { UserId = 0, Name = "全部" });
         CmbSales.ItemsSource = users;
         CmbSales.DisplayMember = "Name";
-        CmbSales.SelectedIndex = 0;
+        CmbSales.SelectedItem = users[0];
 
         // 渠道
         var channels = db.CustChannels.OrderBy(c => c.Name).ToList();
         channels.Insert(0, new CustChannel { ChannelId = 0, Name = "全部" });
         CmbChannel.ItemsSource = channels;
         CmbChannel.DisplayMember = "Name";
-        CmbChannel.SelectedIndex = 0;
+        CmbChannel.SelectedItem = channels[0];
 
         // 是否结算
         CmbSettlement.ItemsSource = new[] { "全部", "是", "否" };
@@ -232,6 +232,10 @@ LEFT JOIN (SELECT ContractID, SUM(Amount) AS Amount FROM Fina_Invoice GROUP BY C
     private void Filter_Changed(object sender, RoutedEventArgs e)
         => ApplyMemoryFilter();
 
+    /// <summary>可搜索下拉（客户/业务人员/渠道）选中后触发；输入过滤阶段不改 EditValue，不会误触发。</summary>
+    private void LookupFilter_Changed(object sender, DevExpress.Xpf.Editors.EditValueChangedEventArgs e)
+        => ApplyMemoryFilter();
+
     private void BtnSearch_Click(object sender, RoutedEventArgs e)
         => LoadData();
 
@@ -247,9 +251,11 @@ LEFT JOIN (SELECT ContractID, SUM(Amount) AS Amount FROM Fina_Invoice GROUP BY C
                 (r.Name?.Contains(keyword) == true) ||
                 (r.ContractNumber?.Contains(keyword) == true));
 
-        // 客户筛选
-        if (CmbCustomer.SelectedItem is { } cust && cust.GetType().GetProperty("CustId")?.GetValue(cust) is int custId && custId > 0)
-            filtered = filtered.Where(r => r.Customers?.Contains(CmbCustomer.Text) == true);
+        // 客户筛选：用选中项的 Name（LookUpEdit 的 Text 在输入过滤阶段是搜索词，不能当客户名）
+        if (CmbCustomer.SelectedItem is { } cust
+            && cust.GetType().GetProperty("CustId")?.GetValue(cust) is int custId && custId > 0
+            && cust.GetType().GetProperty("Name")?.GetValue(cust) is string customerName)
+            filtered = filtered.Where(r => r.Customers?.Contains(customerName) == true);
 
         // 渠道筛选
         if (CmbChannel.SelectedItem is CustChannel ch && ch.ChannelId > 0)
