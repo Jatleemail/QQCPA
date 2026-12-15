@@ -473,10 +473,20 @@ public partial class FlowWindow : DXWindow
             _db.SaveChanges();
 
             // 流转到流程结束（无下一节点）时完成发票冲销：原票置已冲销并生成负数红字发票。
+            // 冲销流程节点 Status 全为 NULL（SyncRecordStatus 不会写回状态），因此结束时须像
+            // 服务端 InvoiceReversalFlowService.OnFlowEndedAsync 一样先把冲销单置为完成 251；
+            // CompleteReversal 以状态 251 作为完成判据。
             // 只放在流转的结束分支；ExecuteStart / ExecuteBack 不触发。
             if ((!nextNodeId.HasValue || nextNodeId.Value <= 0) &&
                 string.Equals(_moduleId, WorkflowConfigService.ReversalFormTypeModuleId, StringComparison.OrdinalIgnoreCase))
             {
+                var reversal = _db.FinaInvoiceReversals
+                    .FirstOrDefault(r => r.TransationGuid == _transationGuid);
+                if (reversal != null && reversal.Status != InvoiceStatusService.Completed)
+                {
+                    reversal.Status = InvoiceStatusService.Completed;
+                    _db.SaveChanges();
+                }
                 InvoiceReversalService.CompleteReversal(_db, _transationGuid);
             }
 
