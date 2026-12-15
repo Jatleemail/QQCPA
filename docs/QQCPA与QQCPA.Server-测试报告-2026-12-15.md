@@ -143,3 +143,24 @@ dotnet test QQCPA.UITests/QQCPA.UITests.csproj --no-build --filter "FullyQualifi
 尚未完成的 Server MCP 项：
 - 收款管理、付款管理完整 UI 新增/修改/删除（流程模块无）
 - 发票管理、发票冲销完整 UI 新增/修改/删除（流程已覆盖）
+
+## 13. QQCPA.Server Playwright MCP 完成财务模块 UI CRUD（2026-12-15 续）
+
+- 收款管理（`/finance/collections/new`）：
+  - 新增：实收内容 `ZZTEST-MCP-COL-实收`、金额 100，添加明细（项目筛选 `ZZTEST-MCP-FIN-PROJ`、金额 100）→ 保存成功，生成实收 49816 及已收明细；
+  - 修改：`/finance/collections/49816/edit` 修改实收内容为 `ZZTEST-MCP-COL-实收改` → 保存成功；
+  - 删除：编辑页「删除实收」→「确认删除」成功，主单与明细清除。
+- 付款管理（`/finance/payables/new`）：
+  - 新增：款项 `ZZTEST-MCP-PAY-实付`、金额 100，明细（项目 `ZZTEST-MCP-FIN-PROJ`、金额 100）→ 保存成功，生成实付 30230 及已付明细；
+  - 修改：`/finance/payables/30230/edit` 改名 `ZZTEST-MCP-PAY-实付改` → 保存成功；
+  - 删除：「删除实付」→「确认删除」成功，主单与明细清除。
+- 发票管理（`/finance/invoices/new`）：
+  - 新增：选择项目 `ZZTEST-MCP-FIN-PROJ`、发票项目 `ZZTEST-MCP-INV-UI`、金额 100 → 保存成功，生成发票 84819；
+  - 修改：`/finance/invoices/84819/edit` 改名 `ZZTEST-MCP-INV-UI改` → 保存成功；
+  - 删除：「删除发票」→「确认删除」成功。
+- 发票冲销（`/finance/invoice-reversals/new`）：
+  - 前置已完成原票 84820（项目 `ZZTEST-MCP-FIN-PROJ`）；
+  - 新增：选择项目与原票，自动带出金额 321，填冲销事由 `ZZTEST-MCP-REV-UI`、原因「UI自动化测试」→ 保存成功，生成冲销 466；
+  - 修改：`/finance/invoice-reversals/466/edit` 修改冲销事由为 `ZZTEST-MCP-REV-UI改` → 保存成功；
+  - 删除：「删除冲销」→「确认删除」成功。
+- 清理复核：`ZZTEST-MCP-%` 在实收/实付/发票/冲销/项目/合同表计数均为 0。
