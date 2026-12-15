@@ -102,3 +102,14 @@ dotnet test QQCPA.UITests/QQCPA.UITests.csproj --no-build --filter "FullyQualifi
 2. `FlowActionService.ExecuteNumberProcAsync`：调用 `spGenerateProjectNumber` / `spGenerateContractNumber` 未传 `@RETURN` 输出参数，且流程流转外层事务内再次 `BeginTransaction`，导致项目流程流转到「项目分配」报「流转失败，请稍后重试」。修复为复用当前事务并补充 `@RETURN` 参数。
 3. `FlowActionService.QueryContractNumberAsync`：在有活动事务的连接上执行原始 SQL 未绑定 `cmd.Transaction`，导致流转异常。已绑定当前事务。
 4. 观察项：Server 新建项目界面未强制选择文号/机构时，项目 `ReferenceID=InstitutionID=0`、自动合同 `InstitutionID='0'`，进入「项目分配」时编号规则无法匹配，流转返回「未配置合同编号规则（Contract_NumberRule），合同编号未生成」。建议新建项目时校验/默认文号、机构；测试中通过补齐字段验证流转成功。
+
+## 10. QQCPA.Server Playwright MCP 续跑（项目 / 报告流程）
+
+- 客户信息复验（修复后）：新建 `ZZTEST-MCP3-客户A` → 保存跳转 `/customers/37059` → 改名保存仍为同一 CustID 37059（不再新增重复客户）→ 删除；DB 残留 0。
+- 项目信息：`/projects/new` 界面创建项目 → 详情页启动「财务报表审计流程」→ 当前节点「项目开始」；修复 Server 编号生成事务/`@RETURN` 并在测试中补齐项目文号/机构、合同机构后，「流转」到「项目分配」成功，项目状态 92、合同编号生成。
+- 项目报告：种子测试项目/报告（ZZTEST-MCP-REPORT-*）→ `/reports/61497`：
+  - 「启动流程」→ 选择「项目报告流程」→ 确认启动，当前节点「报告发起」，状态 92；
+  - 「流转」→「报告审核」，状态 93；
+  - 「退回上一步」→ 回到「报告发起」，状态恢复 92；
+  - 测试数据（报告/项目/流程行/意见）已清理。
+- 本轮新增确认：Server 报告流程的启动、流转、退回页面按钮链路可用；项目流程需项目/合同文号与机构匹配编号规则。
