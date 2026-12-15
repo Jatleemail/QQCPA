@@ -148,6 +148,7 @@
     private string? error;
     private bool saving;
     private bool initialized;
+    private int initializedCustId = -1;
     private bool confirmingDelete;
     private int currentUserId;
 
@@ -162,8 +163,18 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        if (initialized) return;
+        // 同组件从 /customers/new 导航到 /customers/{id} 时 CustId 会变化；
+        // 只按 initialized 拦截会保留新建态的 model（CustId=0），再次保存就多插一条客户。
+        if (initialized && initializedCustId == CustId) return;
         initialized = true;
+        initializedCustId = CustId;
+        error = null;
+        confirmingDelete = false;
+        if (IsNew)
+        {
+            model = new CustomerEditModel();
+            selectedSales = Array.Empty<int>();
+        }
 
         var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
         _ = int.TryParse(authState.User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out currentUserId);

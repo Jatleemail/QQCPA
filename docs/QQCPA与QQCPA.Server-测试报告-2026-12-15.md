@@ -88,3 +88,17 @@ dotnet test QQCPA.UITests/QQCPA.UITests.csproj --no-build --filter "FullyQualifi
 - QQCPA.Server 其余模块的 Playwright MCP 完整 CRUD、流程启动/逐节点流转与错误分支（按计划 §4 逐条执行并留存截图/DB 证据）。
 - QQCPA WPF 的 FlaUI 导航/渲染冒烟（`CustomerManagementNavTests`、`ProjectManagementNavTests`、`FinanceManagementNavTests`）未在本轮重跑；新增界面 CRUD/流程走 STA 窗口级直测。
 - COS 存储回归（`CosDownloadRangeTests` 等）未在本轮重跑。
+
+## 9. QQCPA.Server Playwright MCP 自动化执行（2026-12-15 续）
+
+已执行：
+- 客户信息：新建（`ZZTEST-MCP3-客户A`）→ 保存后进入编辑页 → 改名保存（同一 CustID 更新，未新增重复行）→ 删除；DB 清理计数 0。
+- 销售渠道：新建（`ZZTEST-MCP-渠道烟雾`）→ 编辑改名 → 删除；DB 清理计数 0。
+- 项目信息：通过 `/projects/new` 界面创建项目（客户 TagBox、年度、服务类型）→ 详情页「启动」→ 选择「财务报表审计流程」→ 确认启动 → 进入「项目开始」；「流转」→「项目分配」成功（需项目 ReferenceID/InstitutionID 与合同 InstitutionID 匹配编号规则）。
+- 其余模块 CRUD（项目编辑/删除、项目报告、收款、付款、发票、发票冲销）与流程逐节点（项目/报告/发票/冲销）尚待继续通过 Playwright MCP 执行。
+
+测试过程中发现并修复的 Server 缺陷：
+1. `CustomerEdit.razor`：从 `/customers/new` 保存后导航到 `/customers/{id}` 时组件复用，`initialized` 阻止重新加载，`model.CustId=0` 再次保存会新增重复客户。修复为按 `CustId` 变化重新初始化；Playwright MCP 复验通过。
+2. `FlowActionService.ExecuteNumberProcAsync`：调用 `spGenerateProjectNumber` / `spGenerateContractNumber` 未传 `@RETURN` 输出参数，且流程流转外层事务内再次 `BeginTransaction`，导致项目流程流转到「项目分配」报「流转失败，请稍后重试」。修复为复用当前事务并补充 `@RETURN` 参数。
+3. `FlowActionService.QueryContractNumberAsync`：在有活动事务的连接上执行原始 SQL 未绑定 `cmd.Transaction`，导致流转异常。已绑定当前事务。
+4. 观察项：Server 新建项目界面未强制选择文号/机构时，项目 `ReferenceID=InstitutionID=0`、自动合同 `InstitutionID='0'`，进入「项目分配」时编号规则无法匹配，流转返回「未配置合同编号规则（Contract_NumberRule），合同编号未生成」。建议新建项目时校验/默认文号、机构；测试中通过补齐字段验证流转成功。

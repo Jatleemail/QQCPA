@@ -250,20 +250,39 @@ public sealed class FlowActionService : IFlowDialogOperations, IFlowEntityAdapte
     /// <summary>在 Serializable 事务里执行编号存储过程（移植 ProjectNumberService.ExecuteNumberProc）。</summary>
     private async Task ExecuteNumberProcAsync(string procName, string paramName, object? value)
     {
-        await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-        var conn = _db.Database.GetDbConnection();
-        using var cmd = conn.CreateCommand();
-        cmd.Transaction = _db.Database.CurrentTransaction!.GetDbTransaction();
-        cmd.CommandType = CommandType.StoredProcedure;
-        cmd.CommandText = procName;
+        // 流程流转会在 FlowEngine 的外层事务中进入本方法；已有事务时直接复用，
+        // 不能在同一连接上再 BeginTransaction（否则抛异常、整个流转回滚）。
+        var existing = _db.Database.CurrentTransaction;
+        IDbContextTransaction? owned = existing is null
+            ? await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable)
+            : null;
+        try
+        {
+            var conn = _db.Database.GetDbConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.Transaction = (_db.Database.CurrentTransaction ?? owned)!.GetDbTransaction();
+            cmd.CommandType = CommandType.StoredProcedure;
+            cmd.CommandText = procName;
 
-        var id = cmd.CreateParameter();
-        id.ParameterName = paramName;
-        id.Value = value ?? DBNull.Value;
-        cmd.Parameters.Add(id);
+            var id = cmd.CreateParameter();
+            id.ParameterName = paramName;
+            id.Value = value ?? DBNull.Value;
+            cmd.Parameters.Add(id);
 
-        await cmd.ExecuteNonQueryAsync();
-        await tx.CommitAsync();
+            // 两个编号存储过程都声明了 @RETURN int OUTPUT，缺省会报“未提供参数”异常。
+            var ret = cmd.CreateParameter();
+            ret.ParameterName = "@RETURN";
+            ret.DbType = DbType.Int32;
+            ret.Direction = ParameterDirection.Output;
+            cmd.Parameters.Add(ret);
+
+            await cmd.ExecuteNonQueryAsync();
+            if (owned is not null) await owned.CommitAsync();
+        }
+        finally
+        {
+            if (owned is not null) await owned.DisposeAsync();
+        }
     }
 
     private async Task<string?> QueryContractNumberAsync(int contractId)
@@ -274,6 +293,7 @@ public sealed class FlowActionService : IFlowDialogOperations, IFlowEntityAdapte
         try
         {
             using var cmd = conn.CreateCommand();
+            cmd.Transaction = _db.Database.CurrentTransaction?.GetDbTransaction();
             cmd.CommandText = "SELECT dbo.F_GetContracttNumber(@ContractID)";
             var p = cmd.CreateParameter();
             p.ParameterName = "@ContractID";
