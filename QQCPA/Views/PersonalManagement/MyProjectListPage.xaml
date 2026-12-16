@@ -2,6 +2,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
+    xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
     xmlns:dxb="http://schemas.devexpress.com/winfx/2008/xaml/bars">
     <Grid>
         <Grid.RowDefinitions>
@@ -14,15 +15,63 @@
             <dxb:BarStaticItem Content="显示当前用户相关项目" Alignment="Far"/>
         </dxb:ToolBarControl>
 
-        <dxg:GridControl Grid.Row="1" x:Name="gridControl">
+        <!-- 列构造与 ProjectListPage 同款（设计 2026-12-16 §3）：9 列，不含批量删除勾选列与「报告修改」列 -->
+        <dxg:GridControl Grid.Row="1" x:Name="gridControl"
+                         MouseDoubleClick="Grid_MouseDoubleClick">
             <dxg:GridControl.Columns>
-                <dxg:GridColumn FieldName="ProjectNumber" Header="项目编号" Width="120"/>
-                <dxg:GridColumn FieldName="Name" Header="名称" Width="200"/>
-                <dxg:GridColumn FieldName="Status" Header="状态" Width="80"/>
-                <dxg:GridColumn FieldName="BeginTime" Header="开始时间" Width="100"/>
+                <dxg:GridColumn FieldName="StatusText" Header="状态" Width="110">
+                    <dxg:GridColumn.CellTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding RowData.Row.StatusText}"
+                                       ToolTip="{Binding RowData.Row.StatusText}"
+                                       TextTrimming="CharacterEllipsis"
+                                       VerticalAlignment="Center" Margin="5,0"/>
+                        </DataTemplate>
+                    </dxg:GridColumn.CellTemplate>
+                </dxg:GridColumn>
+
+                <dxg:GridColumn FieldName="ProjectNumber" Header="项目编号" Width="Auto"/>
+
+                <dxg:GridColumn FieldName="Name" Header="项目名称" Width="Auto"
+                                SortFieldName="ProjectNumber">
+                    <dxg:GridColumn.DisplayTemplate>
+                        <ControlTemplate>
+                            <TextBlock Text="{Binding Value}"
+                                       Foreground="#FF0072C6"
+                                       TextDecorations="Underline"
+                                       Background="Transparent"
+                                       Cursor="Hand"
+                                       VerticalAlignment="Center"
+                                       Margin="0"
+                                       MouseLeftButtonUp="NameCell_Click"/>
+                        </ControlTemplate>
+                    </dxg:GridColumn.DisplayTemplate>
+                </dxg:GridColumn>
+
+                <dxg:GridColumn FieldName="SalesUserName" Header="业务人员" Width="90"/>
+                <dxg:GridColumn FieldName="ServiceTypeName" Header="服务类型" Width="100"/>
+                <dxg:GridColumn FieldName="SubServiceTypeName" Header="子服务类型" Width="120"/>
+
+                <dxg:GridColumn FieldName="BeginTime" Header="开始日期" Width="100">
+                    <dxg:GridColumn.EditSettings>
+                        <dxe:DateEditSettings DisplayFormat="d"/>
+                    </dxg:GridColumn.EditSettings>
+                </dxg:GridColumn>
+
+                <dxg:GridColumn FieldName="PmUserName" Header="项目经理" Width="80"/>
+                <dxg:GridColumn FieldName="AssistantUserName" Header="项目助理" Width="100"/>
             </dxg:GridControl.Columns>
             <dxg:GridControl.View>
-                <dxg:TableView x:Name="gridView"/>
+                <dxg:TableView x:Name="gridView"
+                               AutoWidth="False"
+                               ShowGroupPanel="False"
+                               AllowEditing="False"
+                               NavigationStyle="Row"
+                               ShowVerticalLines="True"
+                               ShowHorizontalLines="True"
+                               RowMinHeight="26"
+                               AllowPerPixelScrolling="True">
+                </dxg:TableView>
             </dxg:GridControl.View>
         </dxg:GridControl>
     </Grid>
