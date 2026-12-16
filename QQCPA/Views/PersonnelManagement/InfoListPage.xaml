@@ -10,8 +10,8 @@
         </Grid.RowDefinitions>
 
         <dxb:ToolBarControl Grid.Row="0">
-            <dxb:BarButtonItem Content="新增通知" ItemClick="BtnAdd_ItemClick"/>
-            <dxb:BarButtonItem Content="编辑" ItemClick="BtnEdit_ItemClick"/>
+            <dxb:BarButtonItem x:Name="BtnAdd" Content="新增通知" ItemClick="BtnAdd_ItemClick"/>
+            <dxb:BarButtonItem x:Name="BtnEdit" Content="编辑" ItemClick="BtnEdit_ItemClick"/>
             <dxb:BarButtonItem Content="删除" ItemClick="BtnDelete_ItemClick"/>
             <dxb:BarButtonItem Content="查看详情" ItemClick="BtnViewDetail_ItemClick"/>
             <dxb:BarButtonItem Content="刷新" ItemClick="BtnRefresh_ItemClick"/>
@@ -20,7 +20,7 @@
         <dxg:GridControl Grid.Row="1" x:Name="gridControl">
             <dxg:GridControl.Columns>
                 <dxg:GridColumn FieldName="Title" Header="标题" Width="200"/>
-                <dxg:GridColumn FieldName="PublishTime" Header="发布时间" Width="120"/>
+                <dxg:GridColumn FieldName="CreateTime" Header="发布时间" Width="120"/>
             </dxg:GridControl.Columns>
             <dxg:GridControl.View>
                 <dxg:TableView x:Name="gridView" MouseDoubleClick="TableView_MouseDoubleClick"/>

@@ -2,6 +2,7 @@ using DevExpress.Xpf.Core;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
+using QQCPA.Services;
 using System;
 using System.Windows;
 
@@ -42,6 +43,7 @@ public partial class InfoListEditWindow : DXWindow
                 info.SendEmail = ChkSendEmail.IsChecked;
                 info.SendSms = ChkSendSms.IsChecked;
                 _db.SaveChanges();
+                NotifyDingTalk();
             }
         }
         else
@@ -58,10 +60,17 @@ public partial class InfoListEditWindow : DXWindow
                 CreateTime = DateTime.Now
             });
             _db.SaveChanges();
+            NotifyDingTalk();
         }
         DialogResult = true;
         Close();
     }
+
+    /// <summary>保存成功后经 QQCPA 钉钉机器人推送（设计 2026-12-16 §2，新增/编辑都推）。
+    /// fire-and-forget：不阻塞保存、不影响窗口关闭；失败在服务内部吞掉（只写 Debug）。</summary>
+    private void NotifyDingTalk()
+        => _ = DingTalkNotifyService.Create().NotifyInformationAsync(
+            TxtToUser.Text, Session.CurrentUser?.UserId ?? 0, TxtTitle.Text, TxtContent.Text);
 
     private void BtnCancel_Click(object sender, RoutedEventArgs e) => Close();
 }
