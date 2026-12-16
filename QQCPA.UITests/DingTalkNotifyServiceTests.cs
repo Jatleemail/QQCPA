@@ -41,6 +41,41 @@ public class DingTalkNotifyServiceTests
         Assert.Equal("文件管理", DingTalkNotifyService.DomainLabel(UploadTaskDomain.ProjectFiles));
     }
 
+    // ------------------------------------------------------- 通知推送（纯函数）
+
+    [Fact(DisplayName = "TC-DTN-N5 ParseToUserIds：null/空串/非数字 → 空表")]
+    public void ParseToUserIds_NullOrGarbage_ReturnsEmpty()
+    {
+        Assert.Empty(DingTalkNotifyService.ParseToUserIds(null));
+        Assert.Empty(DingTalkNotifyService.ParseToUserIds(""));
+        Assert.Empty(DingTalkNotifyService.ParseToUserIds("abc"));
+    }
+
+    [Fact(DisplayName = "TC-DTN-N6 ParseToUserIds：逗号分隔解析、Trim、过滤、去重保序")]
+    public void ParseToUserIds_ParsesTrimsFiltersAndDistincts()
+    {
+        Assert.Equal(new List<int> { 211, 290 },
+            DingTalkNotifyService.ParseToUserIds("211,290"));
+        Assert.Equal(new List<int> { 211, 290 },
+            DingTalkNotifyService.ParseToUserIds(" 211 , 290 "));
+        Assert.Equal(new List<int> { 211, 290 },
+            DingTalkNotifyService.ParseToUserIds("211,290,211,x"));
+    }
+
+    [Fact(DisplayName = "TC-DTN-N7 BuildInformationMessage 精确模板")]
+    public void BuildInformationMessage_ExactTemplate()
+    {
+        Assert.Equal("【QQCPA·通知】张三：放假通知\n明天放假",
+            DingTalkNotifyService.BuildInformationMessage("张三", "放假通知", "明天放假"));
+    }
+
+    [Fact(DisplayName = "TC-DTN-N8 BuildInformationTitle 精确模板")]
+    public void BuildInformationTitle_ExactTemplate()
+    {
+        Assert.Equal("QQCPA·放假通知",
+            DingTalkNotifyService.BuildInformationTitle("放假通知"));
+    }
+
     [Fact(DisplayName = "TC-DTN-03 BuildUploadMessage 单文件：无枚举顿号")]
     public void BuildUploadMessage_SingleFile()
     {
@@ -314,6 +349,173 @@ public class DingTalkNotifyServiceTests
         {
             RestoreSnapshot(snapshot);
         }
+    }
+
+    // ---------------------------------------------------- 通知推送（行为，真库）
+
+    [Fact(DisplayName = "TC-DTN-N1 NotifyInformationAsync：ToUser 名单只发有映射者，排除发送者，文案/标题精确")]
+    public async Task NotifyInformationAsync_ToUserList_SendsOnlyMappedRecipient()
+    {
+        BackendSession.LoginAsTestUser();
+        var snapshot = SnapshotMappings();
+
+        try
+        {
+            // 三个在职且无既有映射的真人：sender 排除、a 插临时映射（唯一收件人）、c 无映射。
+            var ids = PickActiveUnmappedUserIds(3);
+            var senderId = ids[0];
+            var a = ids[1];
+            var c = ids[2];
+            InsertMapping(a);
+
+            var expectedDingTalkIds = LoadDingTalkIds(new List<int> { a });
+            Assert.Single(expectedDingTalkIds);
+            var senderName = LoadUserName(senderId);
+
+            var client = new RecordingDingTalkClient();
+            using (var db = new SageLightDbContext())
+            {
+                await new DingTalkNotifyService(db, client)
+                    .NotifyInformationAsync($"{senderId},{a},{c}", senderId, "测试通知", "测试内容");
+            }
+
+            var call = Assert.Single(client.Calls);
+            _out.WriteLine($"收件钉钉ID={string.Join(",", call.UserIds)}；标题={call.Title}；文案={call.Content}");
+
+            Assert.Equal(expectedDingTalkIds, call.UserIds);
+            Assert.Equal(
+                DingTalkNotifyService.BuildInformationMessage(senderName, "测试通知", "测试内容"),
+                call.Content);
+            Assert.Equal(
+                DingTalkNotifyService.BuildInformationTitle("测试通知"), call.Title);
+        }
+        finally
+        {
+            RestoreSnapshot(snapshot);
+        }
+    }
+
+    [Fact(DisplayName = "TC-DTN-N2 NotifyInformationAsync：ToUser 为空 → 广播全体在职（排除发送者）有映射用户")]
+    public async Task NotifyInformationAsync_EmptyToUser_BroadcastsAllActiveMapped()
+    {
+        BackendSession.LoginAsTestUser();
+        var snapshot = SnapshotMappings();
+
+        try
+        {
+            // 给一个在职未映射的真人插临时映射，保证广播名单非空。
+            var ids = PickActiveUnmappedUserIds(1);
+            InsertMapping(ids[0]);
+
+            List<int> activeAll;
+            using (var db0 = new SageLightDbContext())
+            {
+                activeAll = db0.SysUsers.AsNoTracking()
+                    .Where(u => u.Status != 0 && u.Status != 29)
+                    .Select(u => u.UserId)
+                    .ToList();
+            }
+            var senderId = activeAll[0];
+            var expected = LoadDingTalkIds(activeAll.Where(id => id != senderId).ToList());
+            Assert.NotEmpty(expected);
+
+            var client = new RecordingDingTalkClient();
+            using (var db = new SageLightDbContext())
+            {
+                await new DingTalkNotifyService(db, client)
+                    .NotifyInformationAsync("", senderId, "广播通知", "全员内容");
+            }
+
+            var call = Assert.Single(client.Calls);
+            _out.WriteLine($"广播收件数={call.UserIds.Count}");
+
+            Assert.Equal(
+                expected.OrderBy(id => id, StringComparer.Ordinal).ToList(),
+                call.UserIds.OrderBy(id => id, StringComparer.Ordinal).ToList());
+            Assert.Contains("广播通知", call.Title);
+            Assert.Contains("全员内容", call.Content);
+        }
+        finally
+        {
+            RestoreSnapshot(snapshot);
+        }
+    }
+
+    [Fact(DisplayName = "TC-DTN-N3 NotifyInformationAsync：ToUser 非空但全无映射 → 静默不发")]
+    public async Task NotifyInformationAsync_AllUnmapped_DoesNotSend()
+    {
+        BackendSession.LoginAsTestUser();
+        var snapshot = SnapshotMappings();
+
+        try
+        {
+            // 两个在职且无映射的真人：一个当发送者、一个当收件人。
+            var ids = PickActiveUnmappedUserIds(2);
+            var senderId = ids[0];
+            var c = ids[1];
+
+            var client = new RecordingDingTalkClient();
+            using (var db = new SageLightDbContext())
+            {
+                await new DingTalkNotifyService(db, client)
+                    .NotifyInformationAsync(c.ToString(), senderId, "标题", "内容");
+            }
+
+            Assert.Empty(client.Calls);
+        }
+        finally
+        {
+            RestoreSnapshot(snapshot);
+        }
+    }
+
+    [Fact(DisplayName = "TC-DTN-N4 NotifyInformationAsync：机器人发送抛异常 → await 不抛（catch-all 契约）")]
+    public async Task NotifyInformationAsync_ClientThrows_NeverPropagates()
+    {
+        BackendSession.LoginAsTestUser();
+        var snapshot = SnapshotMappings();
+
+        try
+        {
+            var ids = PickActiveUnmappedUserIds(2);
+            var senderId = ids[0];
+            var a = ids[1];
+            InsertMapping(a);
+
+            var client = new ThrowOnSendClient();
+            using (var db = new SageLightDbContext())
+            {
+                // 不抛即通过（契约：任何异常绝不向调用方传播）。
+                await new DingTalkNotifyService(db, client)
+                    .NotifyInformationAsync(a.ToString(), senderId, "标题", "内容");
+            }
+            Assert.Equal(1, client.SendAttempts);
+        }
+        finally
+        {
+            RestoreSnapshot(snapshot);
+        }
+    }
+
+    /// <summary>挑 count 个在职（≠0/29）且无任何钉钉映射的真人 UserId（真库仅 12 个映射用户，未映射者充足）。</summary>
+    private static List<int> PickActiveUnmappedUserIds(int count)
+    {
+        List<int> candidates;
+        using (var db = new SageLightDbContext())
+        {
+            candidates = db.SysUsers.AsNoTracking()
+                .Where(u => u.Status != 0 && u.Status != 29)
+                .OrderBy(u => u.UserId)
+                .Select(u => u.UserId)
+                .Take(500)
+                .ToList();
+        }
+
+        var mapped = LoadMappedUserIds(candidates);
+        var picked = candidates.Where(id => !mapped.Contains(id)).Take(count).ToList();
+        if (picked.Count < count)
+            throw new InvalidOperationException($"前置条件不满足：在职未映射用户不足 {count} 个");
+        return picked;
     }
 
     /// <summary>挑一个真实项目，给全部非发送者的在职成员补齐临时映射：保证通知一定会走到发送客户端。</summary>

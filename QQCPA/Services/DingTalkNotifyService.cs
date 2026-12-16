@@ -75,6 +75,63 @@ public class DingTalkNotifyService
             (projectName, projectUrl, senderName) =>
                 BuildFolderMessage(projectName, senderName, folderName, fileCount, domain, projectUrl));
 
+    /// <summary>
+    /// 通知通告推送（设计 2026-12-16 §2，方案 A）：通知保存后把标题+正文发给钉钉机器人。
+    /// 收件人：ToUser 名单里的在职用户（排除发送者本人）；名单为空/全解析不出 → 全体在职有映射用户
+    /// （仍排除发送者）。名单非空但全无映射 → 静默不发。契约与其它 Notify* 相同：catch-all、不抛出。
+    /// </summary>
+    public async Task NotifyInformationAsync(
+        string? toUser, int senderId, string noticeTitle, string noticeContent)
+    {
+        try
+        {
+            await _sendGate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                var ids = ParseToUserIds(toUser);
+
+                // 名单为空 → 全体在职用户；非空 → 名单用户（仍查 Sys_User 过滤在职）。
+                IQueryable<int> userQuery = ids.Count > 0
+                    ? _db.SysUsers.AsNoTracking()
+                        .Where(u => u.Status != 0 && u.Status != 29 && ids.Contains(u.UserId))
+                        .Select(u => u.UserId)
+                    : _db.SysUsers.AsNoTracking()
+                        .Where(u => u.Status != 0 && u.Status != 29)
+                        .Select(u => u.UserId);
+
+                var recipients = await userQuery
+                    .Where(u => u != senderId)
+                    .ToListAsync()
+                    .ConfigureAwait(false);
+
+                var dingTalkUserIds = await LoadDingTalkUserIdsAsync(recipients).ConfigureAwait(false);
+                if (dingTalkUserIds.Count == 0) return;
+
+                var senderName = await LoadSenderNameAsync(senderId).ConfigureAwait(false);
+                var message = BuildInformationMessage(senderName, noticeTitle, noticeContent);
+                var title = BuildInformationTitle(noticeTitle);
+
+                var (ok, error) = await _dingtalk
+                    .SendRobotMessageAsync(dingTalkUserIds, message, title)
+                    .ConfigureAwait(false);
+                if (!ok)
+                {
+                    Debug.WriteLine(
+                        $"[DingTalkNotify] 通知推送发送失败（senderId={senderId}, title={noticeTitle}）：{error}");
+                }
+            }
+            finally
+            {
+                _sendGate.Release();
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine(
+                $"[DingTalkNotify] 通知推送异常（senderId={senderId}, title={noticeTitle}）：{ex}");
+        }
+    }
+
     // ------------------------------------------------------------------ 文案（纯）
 
     /// <summary>项目详情页链接：baseUrl 空白返回 null（退化为纯文本），否则去尾斜杠拼 /projects/{id}。</summary>
@@ -140,6 +197,29 @@ public class DingTalkNotifyService
         UploadTaskDomain.ProjectFiles => "文件管理",
         _ => "未知",
     };
+
+    /// <summary>Sys_Information.ToUser（逗号分隔 UserId 名单，库内真实格式如 "211,290,308"）→ UserId 列表。
+    /// 分隔符兼容逗号/分号；Trim 后 int.TryParse 过滤垃圾项；Distinct 保序。空/全非数字 → 空表。</summary>
+    public static List<int> ParseToUserIds(string? toUser)
+    {
+        if (string.IsNullOrWhiteSpace(toUser)) return new List<int>();
+        return toUser
+            .Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(part => part.Trim())
+            .Where(part => part.Length > 0)
+            .Select(part => int.TryParse(part, out var id) ? (int?)id : null)
+            .Where(id => id.HasValue)
+            .Select(id => id!.Value)
+            .Distinct()
+            .ToList();
+    }
+
+    /// <summary>通知推送的 sampleMarkdown 文案（设计 2026-12-16 §2：发布人 + 标题 + 正文）。</summary>
+    public static string BuildInformationMessage(string senderName, string noticeTitle, string noticeContent)
+        => $"【QQCPA·通知】{senderName}：{noticeTitle}\n{noticeContent ?? string.Empty}";
+
+    /// <summary>通知推送的 sampleMarkdown title（通知栏预览/卡片标题）。</summary>
+    public static string BuildInformationTitle(string noticeTitle) => $"QQCPA·{noticeTitle}";
 
     /// <summary>排除发送者、排除非在职、按 UserId 去重（保持首次出现顺序）。</summary>
     public static List<int> SelectRecipients(
