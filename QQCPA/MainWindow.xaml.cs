@@ -100,6 +100,10 @@ public partial class MainWindow : ThemedWindow
         _ = ChatUploadManager.Instance.ScanAndResumeAsync();
     }
 
+    /// <summary>代码级隐藏的菜单模块（暂时不用的功能；要恢复删条目即可，不动数据库/权限数据）。
+    /// 对 admin 同样生效（需求是全员隐藏）。设计 2026-12-16 §1。</summary>
+    public static readonly HashSet<string> HiddenMenuModuleIds = new() { "005001" }; // 人员管理
+
     private void BuildMenuTree()
     {
         MenuTree.Items.Clear();
@@ -108,9 +112,12 @@ public partial class MainWindow : ThemedWindow
         // This matches the old system's GetSystemMenu query:
         //   Sys_Module.Where(c => c.isListMenu == true).OrderBy(e => e.Sort)
         // The database has exactly two levels marked: roots & their immediate children.
+        // HiddenMenuModuleIds 过滤在内存侧做（HashSet.Contains 不可翻译为 SQL）。
         var allModules = _db.SysModules
             .Where(m => m.IsListMenu == true)
             .OrderBy(m => m.Sort)
+            .AsEnumerable()
+            .Where(m => !HiddenMenuModuleIds.Contains(m.ModuleId))
             .ToList();
 
         var permittedIds = Session.ModulePermissions
