@@ -118,6 +118,26 @@ public class MyProjectListPageTests
         Assert.Equal(new[] { observed }, openedProjects);
     }
 
+    [Fact(DisplayName = "TC-MYPROJ-04 并发两次加载不炸（每次独立 DbContext），最终 ItemsSource 有数据")]
+    public void TC_MYPROJ_04_ConcurrentLoadsDoNotCrash()
+    {
+        BackendSession.LoginAsTestUser();
+        var rowCount = RunOnSta(async () =>
+        {
+            var page = new MyProjectListPage();
+            var t1 = page.LoadDataAsync();
+            var t2 = page.LoadDataAsync();
+            await Task.WhenAll(t1, t2);
+            var grid = page.GridControlForTest;
+            for (var i = 0; i < 100 && grid.ItemsSource is null; i++)
+                await Task.Delay(50);
+            return (grid.ItemsSource as IEnumerable<ProjectListRow>)?.Count() ?? -1;
+        });
+
+        _out.WriteLine($"并发加载后行数={rowCount}");
+        Assert.True(rowCount > 0);
+    }
+
     #region 测试脚手架（同 ProjectListPageOpenWindowTests）
 
     private sealed class LauncherScope : IDisposable

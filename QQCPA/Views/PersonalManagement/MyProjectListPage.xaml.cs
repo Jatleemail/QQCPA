@@ -4,7 +4,9 @@ using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Services;
 using QQCPA.Views.ProjectManagement;
+using System;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -21,22 +23,40 @@ public partial class MyProjectListPage : UserControl
     /// <summary>直测用只读视图（必须 public：本仓没有 InternalsVisibleTo，同 ProjectListPage 惯例）。</summary>
     public DevExpress.Xpf.Grid.GridControl GridControlForTest => gridControl;
 
+    /// <summary>加载代次：连点刷新/构造期加载与手动刷新重叠时，只让最后一次的结果落地（丢弃过期结果）。</summary>
+    private int _loadGeneration;
+
     public MyProjectListPage()
     {
         InitializeComponent();
-        LoadData();
+        _ = LoadDataAsync();
     }
 
-    private async void LoadData()
+    /// <summary>加载我的项目列表（设计 2026-12-16 §3）。public 供直测并发重入场景。
+    /// 每次加载使用独立 DbContext（不与他人共享），避免同一上下文并发操作抛
+    /// InvalidOperationException（评审 Important #1）；加载异常走消息框，不冒泡成未处理异常。</summary>
+    public async Task LoadDataAsync()
     {
-        var userId = Session.CurrentUser?.UserId;
-        var filtered = _db.ProjBaseInfos.AsNoTracking()
-            .Where(p => p.SalesUserId == userId || p.PmuserId == userId);
-        var rows = await ProjectListRowBuilder.BuildAsync(_db, filtered);
-        gridControl.ItemsSource = rows;
+        var generation = ++_loadGeneration;
+        try
+        {
+            var userId = Session.CurrentUser?.UserId;
+            using var db = new SageLightDbContext();
+            var filtered = db.ProjBaseInfos.AsNoTracking()
+                .Where(p => p.SalesUserId == userId || p.PmuserId == userId);
+            var rows = await ProjectListRowBuilder.BuildAsync(db, filtered);
+            if (generation != _loadGeneration) return;   // 过期结果丢弃
+            gridControl.ItemsSource = rows;
+        }
+        catch (Exception ex)
+        {
+            if (generation != _loadGeneration) return;
+            MessageBox.Show($"加载我的项目失败: {ex.Message}\n{ex.InnerException?.Message}",
+                "数据加载错误", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
-    private void BtnRefresh_ItemClick(object sender, ItemClickEventArgs e) => LoadData();
+    private void BtnRefresh_ItemClick(object sender, ItemClickEventArgs e) => _ = LoadDataAsync();
 
     private void Grid_MouseDoubleClick(object sender, MouseButtonEventArgs e) => OpenFocusedProject();
 
@@ -53,6 +73,6 @@ public partial class MyProjectListPage : UserControl
         row.Model ??= _db.ProjBaseInfos.AsNoTracking().First(p => p.ProjectId == row.ProjectId);
 
         if (ProjectWindowLauncher.Open(Window.GetWindow(this), row.Model) == true)
-            LoadData();
+            _ = LoadDataAsync();
     }
 }

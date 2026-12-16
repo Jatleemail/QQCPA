@@ -2,6 +2,7 @@ using DevExpress.Xpf.Bars;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
+using System;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -18,6 +19,15 @@ public partial class InfoListPage : UserControl
     /// <summary>直测用只读视图（必须 public：本仓没有 InternalsVisibleTo，同 ProjectListPage 惯例）。</summary>
     public DevExpress.Xpf.Bars.BarButtonItem BtnAddForTest => BtnAdd;
     public DevExpress.Xpf.Bars.BarButtonItem BtnEditForTest => BtnEdit;
+
+    /// <summary>当前用户是否有通知修改权限（按钮与双击分支共用同一判定，不依赖控件启用态）。</summary>
+    private bool _canModify = true;
+
+    /// <summary>通知详情弹窗打开缝（直测可替换）。</summary>
+    public static Action<SysInformation> OpenDetailDialog { get; set; } = DefaultOpenDetailDialog;
+
+    /// <summary>通知编辑窗打开缝（直测可替换）：返回 true = 已保存 → 刷新列表。</summary>
+    public static Func<SysInformation, bool> OpenEditDialog { get; set; } = DefaultOpenEditDialog;
 
     public InfoListPage()
     {
@@ -36,7 +46,8 @@ public partial class InfoListPage : UserControl
         if (Session.RolePermissions.TryGetValue(NoticeModuleId, out var access))
         {
             BtnAdd.IsEnabled = access.CanCreate;
-            BtnEdit.IsEnabled = access.CanModify;
+            _canModify = access.CanModify;
+            BtnEdit.IsEnabled = _canModify;
         }
     }
 
@@ -57,8 +68,7 @@ public partial class InfoListPage : UserControl
     {
         var info = gridControl.GetFocusedRow() as SysInformation;
         if (info == null) return;
-        var win = new InfoListEditWindow(info);
-        if (win.ShowDialog() == true) LoadData();
+        if (OpenEditDialog(info)) LoadData();
     }
 
     private void BtnDelete_ItemClick(object sender, ItemClickEventArgs e)
@@ -83,29 +93,36 @@ public partial class InfoListPage : UserControl
         var info = gridControl.GetFocusedRow() as SysInformation;
         if (info == null) return;
 
-        ShowDetail(info);
+        OpenDetailDialog(info);
     }
 
     private void BtnRefresh_ItemClick(object sender, ItemClickEventArgs e) => LoadData();
 
     private void TableView_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        => HandleDoubleClick(gridControl.GetFocusedRow() as SysInformation);
+
+    /// <summary>行双击入口（双击事件与直测共用）：无修改权限时改开「查看详情」（设计 2026-12-16 §2）。</summary>
+    public void HandleDoubleClick(SysInformation? info)
     {
-        var info = gridControl.GetFocusedRow() as SysInformation;
         if (info == null) return;
 
-        // 双击与工具栏同权限口径：无修改权限时改开「查看详情」（设计 2026-12-16 §2）。
-        if (!BtnEdit.IsEnabled)
+        if (!_canModify)
         {
-            ShowDetail(info);
+            OpenDetailDialog(info);
             return;
         }
 
+        if (OpenEditDialog(info)) LoadData();
+    }
+
+    private static bool DefaultOpenEditDialog(SysInformation info)
+    {
         var win = new InfoListEditWindow(info);
-        if (win.ShowDialog() == true) LoadData();
+        return win.ShowDialog() == true;
     }
 
     /// <summary>通知详情弹窗（与「查看详情」按钮同款包装）。</summary>
-    private void ShowDetail(SysInformation info)
+    private static void DefaultOpenDetailDialog(SysInformation info)
     {
         var detailPage = new InformationInfoPage(info.InformationId);
         new Window

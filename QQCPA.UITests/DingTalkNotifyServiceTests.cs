@@ -361,13 +361,17 @@ public class DingTalkNotifyServiceTests
 
         try
         {
-            // 三个在职且无既有映射的真人：sender 排除、a 插临时映射（唯一收件人）、c 无映射。
+            // 三个在职且无既有映射的真人：sender 也插临时映射（确保「排除发送者」真的被测到——
+            // 若 sender 无映射，即使实现没排除也发不出去，测试会假绿）、a 插临时映射（唯一收件人）、c 无映射。
             var ids = PickActiveUnmappedUserIds(3);
             var senderId = ids[0];
             var a = ids[1];
             var c = ids[2];
+            InsertMapping(senderId);
             InsertMapping(a);
 
+            var senderDingTalkIds = LoadDingTalkIds(new List<int> { senderId });
+            Assert.Single(senderDingTalkIds);
             var expectedDingTalkIds = LoadDingTalkIds(new List<int> { a });
             Assert.Single(expectedDingTalkIds);
             var senderName = LoadUserName(senderId);
@@ -383,6 +387,7 @@ public class DingTalkNotifyServiceTests
             _out.WriteLine($"收件钉钉ID={string.Join(",", call.UserIds)}；标题={call.Title}；文案={call.Content}");
 
             Assert.Equal(expectedDingTalkIds, call.UserIds);
+            Assert.DoesNotContain(senderDingTalkIds[0], call.UserIds);
             Assert.Equal(
                 DingTalkNotifyService.BuildInformationMessage(senderName, "测试通知", "测试内容"),
                 call.Content);
@@ -403,19 +408,34 @@ public class DingTalkNotifyServiceTests
 
         try
         {
-            // 给一个在职未映射的真人插临时映射，保证广播名单非空。
-            var ids = PickActiveUnmappedUserIds(1);
-            InsertMapping(ids[0]);
+            // 发送者与收件人各插临时映射（发送者虽有映射也必须被排除），
+            // 再给一个离职/终止用户插临时映射（不得收到广播）。
+            var ids = PickActiveUnmappedUserIds(2);
+            var senderId = ids[0];
+            var target = ids[1];
+            InsertMapping(senderId);
+            InsertMapping(target);
+            var inactiveId = PickInactiveUnmappedUserIds(1)[0];
+            InsertMapping(inactiveId);
 
+            var senderDingTalkIds = LoadDingTalkIds(new List<int> { senderId });
+            var targetDingTalkIds = LoadDingTalkIds(new List<int> { target });
+            var inactiveDingTalkIds = LoadDingTalkIds(new List<int> { inactiveId });
+            Assert.Single(senderDingTalkIds);
+            Assert.Single(targetDingTalkIds);
+            Assert.Single(inactiveDingTalkIds);
+
+            // 预言不走实现的 SQL 谓词：按 DingTalkUserMatcher.IsActive 在内存里判在职。
             List<int> activeAll;
             using (var db0 = new SageLightDbContext())
             {
-                activeAll = db0.SysUsers.AsNoTracking()
-                    .Where(u => u.Status != 0 && u.Status != 29)
+                var users = db0.SysUsers.AsNoTracking()
+                    .Select(u => new { u.UserId, u.Status })
+                    .ToList();
+                activeAll = users.Where(u => DingTalkUserMatcher.IsActive(u.Status))
                     .Select(u => u.UserId)
                     .ToList();
             }
-            var senderId = activeAll[0];
             var expected = LoadDingTalkIds(activeAll.Where(id => id != senderId).ToList());
             Assert.NotEmpty(expected);
 
@@ -432,8 +452,51 @@ public class DingTalkNotifyServiceTests
             Assert.Equal(
                 expected.OrderBy(id => id, StringComparer.Ordinal).ToList(),
                 call.UserIds.OrderBy(id => id, StringComparer.Ordinal).ToList());
+            Assert.DoesNotContain(senderDingTalkIds[0], call.UserIds);
+            Assert.Contains(targetDingTalkIds[0], call.UserIds);
+            Assert.DoesNotContain(inactiveDingTalkIds[0], call.UserIds);
             Assert.Contains("广播通知", call.Title);
             Assert.Contains("全员内容", call.Content);
+        }
+        finally
+        {
+            RestoreSnapshot(snapshot);
+        }
+    }
+
+    [Fact(DisplayName = "TC-DTN-N9 NotifyInformationAsync：ToUser 中的离职/终止用户（即使有钉钉映射）不得收到")]
+    public async Task NotifyInformationAsync_InactiveRecipientExcluded()
+    {
+        BackendSession.LoginAsTestUser();
+        var snapshot = SnapshotMappings();
+
+        try
+        {
+            var inactiveId = PickInactiveUnmappedUserIds(1)[0];
+            InsertMapping(inactiveId);
+
+            var ids = PickActiveUnmappedUserIds(2);
+            var senderId = ids[0];
+            var recipient = ids[1];
+            InsertMapping(recipient);
+
+            var inactiveDingTalk = LoadDingTalkIds(new List<int> { inactiveId });
+            var recipientDingTalk = LoadDingTalkIds(new List<int> { recipient });
+            Assert.Single(inactiveDingTalk);
+            Assert.Single(recipientDingTalk);
+
+            var client = new RecordingDingTalkClient();
+            using (var db = new SageLightDbContext())
+            {
+                await new DingTalkNotifyService(db, client)
+                    .NotifyInformationAsync($"{inactiveId},{recipient}", senderId, "标题", "内容");
+            }
+
+            var call = Assert.Single(client.Calls);
+            _out.WriteLine($"收件钉钉ID={string.Join(",", call.UserIds)}");
+
+            Assert.Equal(recipientDingTalk, call.UserIds);
+            Assert.DoesNotContain(inactiveDingTalk[0], call.UserIds);
         }
         finally
         {
@@ -497,17 +560,19 @@ public class DingTalkNotifyServiceTests
         }
     }
 
-    /// <summary>挑 count 个在职（≠0/29）且无任何钉钉映射的真人 UserId（真库仅 12 个映射用户，未映射者充足）。</summary>
+    /// <summary>挑 count 个在职且无任何钉钉映射的真人 UserId（在职判定走 DingTalkUserMatcher.IsActive，
+    /// 不用实现的 SQL 谓词做预言——避免循环验证）。</summary>
     private static List<int> PickActiveUnmappedUserIds(int count)
     {
         List<int> candidates;
         using (var db = new SageLightDbContext())
         {
-            candidates = db.SysUsers.AsNoTracking()
-                .Where(u => u.Status != 0 && u.Status != 29)
+            var users = db.SysUsers.AsNoTracking()
                 .OrderBy(u => u.UserId)
+                .Select(u => new { u.UserId, u.Status })
+                .ToList();
+            candidates = users.Where(u => DingTalkUserMatcher.IsActive(u.Status))
                 .Select(u => u.UserId)
-                .Take(500)
                 .ToList();
         }
 
@@ -515,6 +580,28 @@ public class DingTalkNotifyServiceTests
         var picked = candidates.Where(id => !mapped.Contains(id)).Take(count).ToList();
         if (picked.Count < count)
             throw new InvalidOperationException($"前置条件不满足：在职未映射用户不足 {count} 个");
+        return picked;
+    }
+
+    /// <summary>挑 count 个离职(0)/终止(29)且无任何钉钉映射的真人 UserId。</summary>
+    private static List<int> PickInactiveUnmappedUserIds(int count)
+    {
+        List<int> candidates;
+        using (var db = new SageLightDbContext())
+        {
+            var users = db.SysUsers.AsNoTracking()
+                .OrderBy(u => u.UserId)
+                .Select(u => new { u.UserId, u.Status })
+                .ToList();
+            candidates = users.Where(u => !DingTalkUserMatcher.IsActive(u.Status))
+                .Select(u => u.UserId)
+                .ToList();
+        }
+
+        var mapped = LoadMappedUserIds(candidates);
+        var picked = candidates.Where(id => !mapped.Contains(id)).Take(count).ToList();
+        if (picked.Count < count)
+            throw new InvalidOperationException($"前置条件不满足：离职/终止且未映射用户不足 {count} 个");
         return picked;
     }
 

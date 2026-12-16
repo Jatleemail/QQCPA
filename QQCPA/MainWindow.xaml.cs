@@ -104,7 +104,11 @@ public partial class MainWindow : ThemedWindow
     /// 对 admin 同样生效（需求是全员隐藏）。设计 2026-12-16 §1。</summary>
     public static readonly HashSet<string> HiddenMenuModuleIds = new() { "005001" }; // 人员管理
 
-    private void BuildMenuTree()
+    /// <summary>直测用只读视图（必须 public：本仓没有 InternalsVisibleTo，同 ProjectListPage 惯例）。</summary>
+    public System.Windows.Controls.TreeView MenuTreeForTest => MenuTree;
+
+    /// <summary>构建左侧菜单树（Loaded 与直测共用；直测可不 Show 窗直接调用，避开启动扫描副作用）。</summary>
+    public void BuildMenuTree()
     {
         MenuTree.Items.Clear();
 

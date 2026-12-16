@@ -1,5 +1,6 @@
 using QQCPA.Data;
 using QQCPA.Helpers;
+using QQCPA.Models;
 using QQCPA.Views.PersonnelManagement;
 using System;
 using System.Collections.Generic;
@@ -22,13 +23,23 @@ public class InfoListPagePermissionTests : IDisposable
 {
     private readonly ITestOutputHelper _out;
 
+    private readonly Func<SysInformation, bool> _origOpenEdit;
+    private readonly Action<SysInformation> _origOpenDetail;
+
     public InfoListPagePermissionTests(ITestOutputHelper output)
     {
         _out = output;
+        _origOpenEdit = InfoListPage.OpenEditDialog;
+        _origOpenDetail = InfoListPage.OpenDetailDialog;
         BackendSession.LoginAsTestUser();
     }
 
-    public void Dispose() => Session.Clear();
+    public void Dispose()
+    {
+        InfoListPage.OpenEditDialog = _origOpenEdit;
+        InfoListPage.OpenDetailDialog = _origOpenDetail;
+        Session.Clear();
+    }
 
     private (bool addEnabled, bool editEnabled) NewPageButtons()
         => RunOnSta(() =>
@@ -64,6 +75,57 @@ public class InfoListPagePermissionTests : IDisposable
         var (add, edit) = NewPageButtons();
         Assert.True(add);
         Assert.True(edit);
+    }
+
+    [Fact(DisplayName = "TC-INFO-06 FireDingTalkNotification：服务构造抛异常也不向调用方传播（保存结果不受影响）")]
+    public void TC_INFO_06_FireWrapperSwallowsFactoryException()
+    {
+        var ex = Record.Exception(() => InfoListEditWindow.FireDingTalkNotification(
+            () => throw new InvalidOperationException("测试：服务构造失败"),
+            "211", 211, "标题", "内容"));
+        Assert.Null(ex);
+    }
+
+    [Fact(DisplayName = "TC-INFO-04 无修改权限：行双击走详情弹窗，不进编辑窗")]
+    public void TC_INFO_04_DoubleClickWithoutModifyOpensDetail()
+    {
+        Session.RolePermissions["005004"] = new ModuleAccess(true, true, false, false, false);
+        var detailCalls = 0;
+        var editCalls = 0;
+        InfoListPage.OpenDetailDialog = _ => detailCalls++;
+        InfoListPage.OpenEditDialog = _ => { editCalls++; return false; };
+
+        RunOnSta(() =>
+        {
+            var page = new InfoListPage();
+            page.HandleDoubleClick(new SysInformation { InformationId = 1, Title = "t", Information = "x" });
+            return true;
+        });
+
+        _out.WriteLine($"detailCalls={detailCalls}，editCalls={editCalls}");
+        Assert.Equal(1, detailCalls);
+        Assert.Equal(0, editCalls);
+    }
+
+    [Fact(DisplayName = "TC-INFO-05 有修改权限：行双击走编辑窗，不进详情弹窗")]
+    public void TC_INFO_05_DoubleClickWithModifyOpensEditor()
+    {
+        Session.RolePermissions["005004"] = new ModuleAccess(true, false, true, false, false);
+        var detailCalls = 0;
+        var editCalls = 0;
+        InfoListPage.OpenDetailDialog = _ => detailCalls++;
+        InfoListPage.OpenEditDialog = _ => { editCalls++; return false; };
+
+        RunOnSta(() =>
+        {
+            var page = new InfoListPage();
+            page.HandleDoubleClick(new SysInformation { InformationId = 1, Title = "t", Information = "x" });
+            return true;
+        });
+
+        _out.WriteLine($"detailCalls={detailCalls}，editCalls={editCalls}");
+        Assert.Equal(0, detailCalls);
+        Assert.Equal(1, editCalls);
     }
 
     private static T RunOnSta<T>(Func<T> action)

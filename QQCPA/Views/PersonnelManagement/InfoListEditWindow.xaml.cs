@@ -67,10 +67,27 @@ public partial class InfoListEditWindow : DXWindow
     }
 
     /// <summary>保存成功后经 QQCPA 钉钉机器人推送（设计 2026-12-16 §2，新增/编辑都推）。
-    /// fire-and-forget：不阻塞保存、不影响窗口关闭；失败在服务内部吞掉（只写 Debug）。</summary>
+    /// fire-and-forget：服务构造与发送都收在 catch 内——ChatServerUrl 非法/连接串缺失等
+    /// 构造期异常也不得冒泡出 BtnSave_Click（否则窗口不关、重试会插重复行）。</summary>
     private void NotifyDingTalk()
-        => _ = DingTalkNotifyService.Create().NotifyInformationAsync(
+        => FireDingTalkNotification(DingTalkNotifyService.Create,
             TxtToUser.Text, Session.CurrentUser?.UserId ?? 0, TxtTitle.Text, TxtContent.Text);
+
+    /// <summary>推送接线（fire-and-forget）：任何异常只写 Debug，绝不向调用方抛出（评审 Important #2）。</summary>
+    public static void FireDingTalkNotification(
+        Func<DingTalkNotifyService> createService,
+        string? toUser, int senderId, string noticeTitle, string noticeContent)
+    {
+        try
+        {
+            _ = createService().NotifyInformationAsync(toUser, senderId, noticeTitle, noticeContent);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine(
+                $"[DingTalkNotify] 通知推送启动异常（不影响保存，senderId={senderId}, title={noticeTitle}）：{ex}");
+        }
+    }
 
     private void BtnCancel_Click(object sender, RoutedEventArgs e) => Close();
 }
