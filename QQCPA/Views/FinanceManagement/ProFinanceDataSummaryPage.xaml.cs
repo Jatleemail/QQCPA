@@ -201,18 +201,19 @@ LEFT JOIN (SELECT ProjectID, SUM(Amount) AS Amount FROM Fina_HasPayable GROUP BY
         CmbStatus.DisplayMember = "Name";
         CmbStatus.SelectedIndex = 0;
 
-        // 业务人员
-        var users = db.SysUsers.OrderBy(u => u.Name)
-            .Select(u => new { u.UserId, u.Name }).ToList();
-        users.Insert(0, new { UserId = 0, Name = "全部" });
-        CmbSales.ItemsSource = users;
+        // 业务人员（只列业务人员角色授权用户）
+        var salesUsers = RoleUserService.GetUsersInRole(db, RoleUserService.BusinessRoleId);
+        salesUsers.Insert(0, new SysUser { UserId = 0, Name = "全部" });
+        CmbSales.ItemsSource = salesUsers;
         CmbSales.DisplayMember = "Name";
-        CmbSales.SelectedItem = users[0];
+        CmbSales.SelectedItem = salesUsers[0];
 
-        // PM
-        CmbPm.ItemsSource = users;
+        // PM（只列项目经理角色授权用户）
+        var pmUsers = RoleUserService.GetUsersInRole(db, RoleUserService.PmRoleId);
+        pmUsers.Insert(0, new SysUser { UserId = 0, Name = "全部" });
+        CmbPm.ItemsSource = pmUsers;
         CmbPm.DisplayMember = "Name";
-        CmbPm.SelectedItem = users[0];
+        CmbPm.SelectedItem = pmUsers[0];
 
         // 渠道
         var channels = db.CustChannels.OrderBy(c => c.Name).ToList();
@@ -308,16 +309,12 @@ LEFT JOIN (SELECT ProjectID, SUM(Amount) AS Amount FROM Fina_HasPayable GROUP BY
             filtered = filtered.Where(r => r.Status == status.ProjectDictionaryId);
 
         // 业务人员
-        if (CmbSales.SelectedItem is { } sales
-            && sales.GetType().GetProperty("UserId")?.GetValue(sales) is int salesUserId
-            && salesUserId > 0)
-            filtered = filtered.Where(r => r.SalesUserId == salesUserId);
+        if (CmbSales.SelectedItem is SysUser sales && sales.UserId > 0)
+            filtered = filtered.Where(r => r.SalesUserId == sales.UserId);
 
         // PM
-        if (CmbPm.SelectedItem is { } pm
-            && pm.GetType().GetProperty("UserId")?.GetValue(pm) is int pmUserId
-            && pmUserId > 0)
-            filtered = filtered.Where(r => r.PmuserId == pmUserId);
+        if (CmbPm.SelectedItem is SysUser pm && pm.UserId > 0)
+            filtered = filtered.Where(r => r.PmuserId == pm.UserId);
 
         // 渠道
         if (CmbChannel.SelectedItem is CustChannel channel && channel.ChannelId > 0)

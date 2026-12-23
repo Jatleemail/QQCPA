@@ -36,7 +36,8 @@ public partial class RoleEditWindow : DXWindow
 
     private void LoadModules(SysRole? role)
     {
-        var modules = _db.SysModules.OrderBy(m => m.ModuleName).ToList();
+        // 按模块编号顺序加载，父模块在子模块之前；树形视图按 ParentModuleId 自引用展开。
+        var modules = _db.SysModules.AsNoTracking().OrderBy(m => m.ModuleId).ToList();
         var existingPerms = role != null
             ? _db.SysRoleModules.Where(rm => rm.RoleId == role.RoleId).ToList()
             : new List<SysRoleModule>();
@@ -48,6 +49,7 @@ public partial class RoleEditWindow : DXWindow
             {
                 ModuleId = m.ModuleId,
                 ModuleName = m.ModuleName,
+                ParentModuleId = string.IsNullOrWhiteSpace(m.ParentModuleId) ? null : m.ParentModuleId,
                 CanLook = existing?.CanLook ?? false,
                 CanCreate = existing?.CanCreate ?? false,
                 CanModify = existing?.CanModify ?? false,
@@ -139,6 +141,7 @@ public class ModulePermissionItem
 {
     public string ModuleId { get; set; } = "";
     public string ModuleName { get; set; } = "";
+    public string? ParentModuleId { get; set; }
     public bool? CanLook { get; set; }
     public bool? CanCreate { get; set; }
     public bool? CanModify { get; set; }

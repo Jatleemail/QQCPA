@@ -223,15 +223,16 @@ public partial class ProjectListPage : UserControl
             StatusComboBox.DisplayMember = "Value";
             StatusComboBox.ValueMember = "Key";
 
+            // _users 全表保留给 _userNameLookup 翻译列表行姓名；三个下拉只列对应角色的授权用户。
             _users = _db.SysUsers.OrderBy(u => u.Name).ToList();
             _projectDicts = _db.SysProjectDictionaries.ToList();
-            PMComboBox.ItemsSource = _users;
+            PMComboBox.ItemsSource = RoleUserService.GetUsersInRole(_db, RoleUserService.PmRoleId);
             PMComboBox.DisplayMember = "Name";
             PMComboBox.ValueMember = "UserId";
-            AssistantComboBox.ItemsSource = _users;
+            AssistantComboBox.ItemsSource = RoleUserService.GetUsersInRole(_db, RoleUserService.AssistantRoleId);
             AssistantComboBox.DisplayMember = "Name";
             AssistantComboBox.ValueMember = "UserId";
-            SalesComboBox.ItemsSource = _users;
+            SalesComboBox.ItemsSource = RoleUserService.GetUsersInRole(_db, RoleUserService.BusinessRoleId);
             SalesComboBox.DisplayMember = "Name";
             SalesComboBox.ValueMember = "UserId";
 
@@ -469,6 +470,10 @@ public partial class ProjectListPage : UserControl
         var salesUserId = SalesComboBox.EditValue as int?;
         if (salesUserId.HasValue)
             query = query.Where(p => p.SalesUserId == salesUserId.Value);
+
+        var assistantUserId = AssistantComboBox.EditValue as int?;
+        if (assistantUserId.HasValue)
+            query = ProjectAssistantFilter.WhereAssistant(query, assistantUserId.Value);
 
         var workMethod = WorkMethodComboBox.EditValue as short?;
         if (workMethod.HasValue)

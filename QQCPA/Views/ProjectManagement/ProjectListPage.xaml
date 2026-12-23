@@ -25,6 +25,20 @@
             <Setter Property="IsTextEditable" Value="False"/>
             <Setter Property="AutoComplete" Value="True"/>
         </Style>
+
+        <!-- 可搜索下拉（项目经理/项目助理/业务人员）的弹出内容：只显示名称一列。
+             PART_GridControl 是 LookUpEdit 弹出模板的约定部件名。 -->
+        <ControlTemplate x:Key="NameLookupPopupTemplate">
+            <dxg:GridControl x:Name="PART_GridControl">
+                <dxg:GridControl.Columns>
+                    <dxg:GridColumn FieldName="Name" Header="名称" Width="220"/>
+                </dxg:GridControl.Columns>
+                <dxg:GridControl.View>
+                    <dxg:TableView ShowGroupPanel="False" ShowIndicator="False" AllowEditing="False"
+                                   ShowHorizontalLines="False" ShowVerticalLines="False"/>
+                </dxg:GridControl.View>
+            </dxg:GridControl>
+        </ControlTemplate>
     </UserControl.Resources>
     <Grid x:Name="RootGrid">
         <Grid.ColumnDefinitions>
@@ -170,19 +184,34 @@
                     </Grid>
 
                     <TextBlock Grid.Row="4" Grid.Column="0" Text="项目经理" Style="{StaticResource SearchLabelStyle}"/>
-                    <dxe:ComboBoxEdit Grid.Row="4" Grid.Column="1" x:Name="PMComboBox"
-                                      DisplayMember="Name" ValueMember="UserId"
-                                      Style="{StaticResource SearchComboStyle}"/>
+                    <dxg:LookUpEdit Grid.Row="4" Grid.Column="1" x:Name="PMComboBox"
+                                    Height="24" Margin="2"
+                                    DisplayMember="Name" ValueMember="UserId"
+                                    AutoPopulateColumns="False"
+                                    PopupContentTemplate="{StaticResource NameLookupPopupTemplate}"
+                                    IsTextEditable="True" ValidateOnTextInput="False"
+                                    IncrementalFiltering="True" ImmediatePopup="True"
+                                    FilterCondition="Contains"/>
 
                     <TextBlock Grid.Row="5" Grid.Column="0" Text="项目助理" Style="{StaticResource SearchLabelStyle}"/>
-                    <dxe:ComboBoxEdit Grid.Row="5" Grid.Column="1" x:Name="AssistantComboBox"
-                                      DisplayMember="Name" ValueMember="UserId"
-                                      Style="{StaticResource SearchComboStyle}"/>
+                    <dxg:LookUpEdit Grid.Row="5" Grid.Column="1" x:Name="AssistantComboBox"
+                                    Height="24" Margin="2"
+                                    DisplayMember="Name" ValueMember="UserId"
+                                    AutoPopulateColumns="False"
+                                    PopupContentTemplate="{StaticResource NameLookupPopupTemplate}"
+                                    IsTextEditable="True" ValidateOnTextInput="False"
+                                    IncrementalFiltering="True" ImmediatePopup="True"
+                                    FilterCondition="Contains"/>
 
                     <TextBlock Grid.Row="6" Grid.Column="0" Text="业务/开发" Style="{StaticResource SearchLabelStyle}"/>
-                    <dxe:ComboBoxEdit Grid.Row="6" Grid.Column="1" x:Name="SalesComboBox"
-                                      DisplayMember="Name" ValueMember="UserId"
-                                      Style="{StaticResource SearchComboStyle}"/>
+                    <dxg:LookUpEdit Grid.Row="6" Grid.Column="1" x:Name="SalesComboBox"
+                                    Height="24" Margin="2"
+                                    DisplayMember="Name" ValueMember="UserId"
+                                    AutoPopulateColumns="False"
+                                    PopupContentTemplate="{StaticResource NameLookupPopupTemplate}"
+                                    IsTextEditable="True" ValidateOnTextInput="False"
+                                    IncrementalFiltering="True" ImmediatePopup="True"
+                                    FilterCondition="Contains"/>
 
                     <TextBlock Grid.Row="7" Grid.Column="0" Text="工作方式" Style="{StaticResource SearchLabelStyle}"/>
                     <dxe:ComboBoxEdit Grid.Row="7" Grid.Column="1" x:Name="WorkMethodComboBox"

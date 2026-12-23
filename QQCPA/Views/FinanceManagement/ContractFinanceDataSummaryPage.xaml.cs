@@ -6,6 +6,7 @@ using QQCPA.Controls;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
+using QQCPA.Services;
 using System;
 using System.Collections.Generic;
 using System.Dynamic;
@@ -187,13 +188,12 @@ LEFT JOIN (SELECT ContractID, SUM(Amount) AS Amount FROM Fina_Invoice GROUP BY C
         CmbCustomer.DisplayMember = "Name";
         CmbCustomer.SelectedItem = customers[0];
 
-        // 业务人员
-        var users = db.SysUsers.OrderBy(u => u.Name)
-            .Select(u => new { u.UserId, u.Name }).ToList();
-        users.Insert(0, new { UserId = 0, Name = "全部" });
-        CmbSales.ItemsSource = users;
+        // 业务人员（只列业务人员角色授权用户）
+        var salesUsers = RoleUserService.GetUsersInRole(db, RoleUserService.BusinessRoleId);
+        salesUsers.Insert(0, new SysUser { UserId = 0, Name = "全部" });
+        CmbSales.ItemsSource = salesUsers;
         CmbSales.DisplayMember = "Name";
-        CmbSales.SelectedItem = users[0];
+        CmbSales.SelectedItem = salesUsers[0];
 
         // 渠道
         var channels = db.CustChannels.OrderBy(c => c.Name).ToList();

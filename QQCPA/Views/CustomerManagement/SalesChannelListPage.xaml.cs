@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using QQCPA.Data;
 using QQCPA.Helpers;
 using QQCPA.Models;
+using QQCPA.Services;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -193,9 +194,8 @@ OUTER APPLY (
 
         if (isAdmin)
         {
-            var users = db.SysUsers
-                .Where(u => u.Status != UserStatus.Abort)
-                .OrderBy(u => u.Name)
+            // 只列业务人员角色（45）授权用户
+            var users = RoleUserService.GetUsersInRole(db, RoleUserService.BusinessRoleId)
                 .Select(u => new SalesFilterItem { UserId = u.UserId, Name = u.Name })
                 .ToList();
             LstSalesFilter.DisplayMemberPath = nameof(SalesFilterItem.Name);
